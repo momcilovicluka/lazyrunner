@@ -720,6 +720,11 @@ mod tests {
             (asked()["op"].clone(), asked()["args"].clone()),
             (json!("pull_database"), json!({ "source": "qa", "confirm": true }))
         );
+        ask(&server, call(31, "database", json!({ "op": "sync", "apply": "both", "confirm": true }))).await;
+        assert_eq!(
+            (asked()["op"].clone(), asked()["args"].clone()),
+            (json!("sync_databases"), json!({ "apply": "both", "confirm": true }))
+        );
 
         let calls = server.channel.calls.load(Ordering::SeqCst);
         let wrong = text(&ask(&server, call(4, "get_view", json!({ "view": "weather" }))).await.0.unwrap());

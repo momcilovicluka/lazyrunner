@@ -206,11 +206,11 @@ fn row_key(ui: &mut Ui, controller: &mut Controller, name: &str, row: &Row) -> b
             ),
             Hue::Gray,
         ),
-        "g" => super::pull_view::proceed(ui, controller, Want::new(Purpose::List, &source.name, None)),
+        "r" | "g" => super::pull_view::proceed(ui, controller, Want::new(Purpose::List, &source.name, None)),
         "p" => on_remote(Purpose::Pull, ui, controller),
         "e" => on_remote(Purpose::Export, ui, controller),
         "i" => on_remote(Purpose::Import, ui, controller),
-        "l" | "L" => match remote {
+        "l" | "Ctrl+L" => match remote {
             Some((source, database)) => {
                 let database = database
                     .or_else(|| controller.source(&source).and_then(|found| found.database().map(String::from)));
@@ -234,7 +234,7 @@ fn row_key(ui: &mut Ui, controller: &mut Controller, name: &str, row: &Row) -> b
             Row::Source(_) => controller.add_log("+ keeps a database under a server as a source of its own", Hue::Gray),
         },
         "," => super::pull_view::proceed(ui, controller, Want::new(Purpose::Password, &source.name, None)),
-        "E" => super::source_form::open_edit(ui, controller, &source.name),
+        "c" => super::source_form::open_edit(ui, controller, &source.name),
         "Delete" => ask_remove(ui, &source),
         _ => return false,
     }
@@ -308,13 +308,13 @@ pub fn hint(ui: &Ui, controller: &Controller) -> Option<String> {
     }
     let hint = match picked(ui, controller) {
         Some(Row::Source(source)) if source.is_server() => {
-            " Enter open · g list again · , password · E edit · Del remove · a add · / filter · Tab databases · Esc back"
+            " Enter open · r list again · , password · c change · Del remove · a add · / filter · Tab databases · Esc back"
         }
         Some(Row::Source(_)) => {
-            " p pull · e export · i import · l link · , password · E edit · Del remove · a add · / filter · Esc back"
+            " p pull · e export · i import · l link · , password · c change · Del remove · a add · / filter · Esc back"
         }
         Some(Row::Database { .. }) => {
-            " p pull · e export only · i import · l link · + keep as a source · g list again · / filter · Esc back"
+            " p pull · e export only · i import · l link · + keep as a source · r list again · / filter · Esc back"
         }
         None => " a add a source - paste its connection string, or fill it in · Tab databases · Esc back",
     };

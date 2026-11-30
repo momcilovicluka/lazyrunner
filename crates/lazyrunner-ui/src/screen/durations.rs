@@ -17,7 +17,9 @@ use unicode_width::UnicodeWidthStr;
 
 use super::columns::{SPARKS, fit};
 use super::icons::{self, Icon};
+use super::list_filter;
 use super::mouse::Target;
+use super::screens::Screen;
 use super::seg::{Seg, aim, pad, seg, take_cells};
 use super::theme::C;
 use super::{Overlay, Ui};
@@ -42,8 +44,8 @@ const DETAIL_FIXED: usize = 7;
 const FOLD: Duration = Duration::from_millis(150);
 /// A picked group's slowest, by name: at most this many cells of it.
 const GROUP_NAME: usize = 26;
-const KEYS: &str = " j k choose · Enter a build's map · Space, or a click on a title, folds its group · g G first / last · \
-     Esc closes · usual = median of the earlier successful runs · red = failed";
+const KEYS: &str = " j k choose · Enter a build's map · Space folds its group · g G first / last · / filter · y copy the \
+     row · Esc closes · usual = median of the earlier successful runs · red = failed";
 
 /// The groups' folds: the folded ones, kept while lazyrunner runs, and the one sliding open or shut now.
 #[derive(Default)]
@@ -78,17 +80,57 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
         controller.add_log("No durations yet: they're recorded from the next build, start or npm ci.", Hue::DarkGray);
         return;
     }
-    let index = entries(&ui.durations, &items(controller))
+    let index = entries(&ui.durations, &items(ui, controller))
         .iter()
         .position(|entry| matches!(entry, Entry::Item(_)))
         .unwrap_or(0);
     ui.overlay = Some(Overlay::Durations { index, picked: ui.now });
 }
 
-/// The items as the table lists them: by kind, each kind's by name.
-fn items(controller: &Controller) -> Vec<(Kind, &Item)> {
-    let grouped = controller.durations.grouped();
-    grouped.into_iter().flat_map(|(kind, items)| items.into_iter().map(move |item| (kind, item))).collect()
+/// The items as the table lists them: by kind, each kind's by name - those the filter lets through.
+fn items<'a>(ui: &Ui, controller: &'a Controller) -> Vec<(Kind, &'a Item)> {
+    grouped(ui, controller)
+        .into_iter()
+        .flat_map(|(kind, items)| items.into_iter().map(move |item| (kind, item)))
+        .collect()
+}
+
+/// The groups and their items the filter lets through (`/`: an item's name or key, or its group's title); a group
+/// with none left goes.
+fn grouped<'a>(ui: &Ui, controller: &'a Controller) -> Vec<(Kind, Vec<&'a Item>)> {
+    let mut groups = controller.durations.grouped();
+    for (kind, items) in &mut groups {
+        items.retain(|item| list_filter::passes(ui, Screen::Durations, &words(*kind, item)));
+    }
+    groups.retain(|(_, items)| !items.is_empty());
+    groups
+}
+
+/// An item's words for the filter and `y`: its name, its key and its group.
+fn words(kind: Kind, item: &Item) -> String {
+    format!("{} {} {}", item.label, item.key, kind.title())
+}
+
+/// `y`'s text: the picked item - its name and group, its last run and its usual - or a group's title and how many it
+/// holds.
+fn row_text(controller: &Controller, entry: Option<Entry>, all: &[(Kind, &Item)]) -> Option<String> {
+    let text = match entry {
+        Some(Entry::Item(at)) => {
+            let (kind, item) = all.get(at)?;
+            let last = item.runs.last().map_or("no run".to_string(), |run| format_duration(run.sec));
+            let usual = controller
+                .durations
+                .usual(*kind, &item.key)
+                .map_or(String::new(), |usual| format!(" · usual {}", format_duration(usual)));
+            format!("{} · {} · last {last}{usual}", item.label, kind.title())
+        }
+        Some(Entry::Group(kind)) => {
+            let count = all.iter().filter(|(of, _)| *of == kind).count();
+            format!("{} · {count}", kind.title())
+        }
+        None => return None,
+    };
+    Some(text)
 }
 
 /// What can be picked, in order: each group's title, then its items while it's open.
@@ -109,14 +151,32 @@ fn entries(folds: &Folds, all: &[(Kind, &Item)]) -> Vec<Entry> {
 
 /// j k choose a title or an item, g G (Home End) the first and the last, Enter a build's map or folds a group, Space
 /// folds the picked one's group, Esc q D close.
-pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
+/// The screen's keys; false for one it doesn't use (it does what it does on the columns).
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
+    if list_filter::key(ui, Screen::Durations, name) {
+        let first =
+            entries(&ui.durations, &items(ui, controller)).iter().position(|entry| matches!(entry, Entry::Item(_)));
+        pick(ui, first.unwrap_or(0));
+        return true;
+    }
     if matches!(name, "Escape" | "q" | "D") {
         ui.overlay = None;
-        return;
+        return true;
     }
-    let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return };
+    if name == "y" {
+        let index = match &ui.overlay {
+            Some(Overlay::Durations { index, .. }) => *index,
+            _ => 0,
+        };
+        let all = items(ui, controller);
+        if let Some(text) = row_text(controller, entries(&ui.durations, &all).get(index).copied(), &all) {
+            super::copy::put(ui.clipboard, controller, &text, "the picked row");
+        }
+        return true;
+    }
+    let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return false };
     let act = {
-        let all = items(controller);
+        let all = items(ui, controller);
         let entries = entries(&ui.durations, &all);
         let last = entries.len().saturating_sub(1);
         match (name, entries.get(*index).copied()) {
@@ -129,7 +189,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
             ("Ctrl+U" | "PageUp", _) => Act::Move(index.saturating_sub(10)),
             ("g" | "Home" | "<", _) => Act::Move(0),
             ("G" | "End" | ">", _) => Act::Move(last),
-            _ => Act::Move(*index),
+            _ => return false,
         }
     };
     match act {
@@ -137,6 +197,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
         Act::Map => open_build(ui, controller),
         Act::Move(to) => pick(ui, to),
     }
+    true
 }
 
 /// Picks entry `to`; its details grow in again when it's another.
@@ -160,7 +221,7 @@ fn fold(ui: &mut Ui, controller: &Controller, kind: Kind) {
         folds.folded.push(kind);
     }
     folds.moving = Some(Fold { kind, opening, at: now });
-    let title = entries(&ui.durations, &items(controller)).iter().position(|entry| *entry == Entry::Group(kind));
+    let title = entries(&ui.durations, &items(ui, controller)).iter().position(|entry| *entry == Entry::Group(kind));
     pick(ui, title.unwrap_or(0));
 }
 
@@ -168,7 +229,7 @@ fn fold(ui: &mut Ui, controller: &Controller, kind: Kind) {
 fn open_build(ui: &mut Ui, controller: &mut Controller) {
     let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return };
     let picked = {
-        let all = items(controller);
+        let all = items(ui, controller);
         match entries(&ui.durations, &all).get(*index) {
             Some(Entry::Item(at)) => all.get(*at).map(|(kind, item)| (*kind, (*item).clone())),
             _ => None,
@@ -195,7 +256,7 @@ pub fn click(ui: &mut Ui, controller: &Controller, target: Option<Target>) -> bo
         return false;
     }
     let Some(Target::Item(at)) = target else { return false };
-    match entries(&ui.durations, &items(controller)).get(at) {
+    match entries(&ui.durations, &items(ui, controller)).get(at) {
         Some(Entry::Group(kind)) => fold(ui, controller, *kind),
         _ => pick(ui, at),
     }
@@ -305,7 +366,7 @@ fn bar_segs(item: &Item, bars: usize) -> Vec<Seg> {
 /// The table: a title row per group and a row per item of an open group (each aimed at its entry, for a click); and
 /// each entry's row in it - a group's sliding open or shut shows as many of its rows as it has got to.
 fn table(
-    controller: &Controller,
+    groups: Vec<(Kind, Vec<&Item>)>,
     folded: &[Kind],
     moving: Option<(Kind, bool, f64)>,
     width: usize,
@@ -316,7 +377,7 @@ fn table(
     let label = width.saturating_sub(bars + ROW_FIXED + if count { COUNT_CELLS } else { 0 }).max(8);
     let runs = pad(&if bars >= 11 { format!("last {bars} runs") } else { "runs".to_string() }, bars);
     let (mut rows, mut at_entry) = (Vec::new(), Vec::new());
-    for (kind, items) in controller.durations.grouped() {
+    for (kind, items) in groups {
         let open = !folded.contains(&kind);
         rows.push(aim(group_line(kind, &items, open, label, &runs, nerd), Target::Item(at_entry.len())));
         let title = rows.len() - 1;
@@ -504,19 +565,21 @@ fn light(row: &mut [Seg]) {
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let Some(Overlay::Durations { index, picked }) = &ui.overlay else { return Vec::new() };
     let (index, picked) = (*index, *picked);
-    let all = items(controller);
+    let all = items(ui, controller);
     let entries = entries(&ui.durations, &all);
     let index = index.min(entries.len().saturating_sub(1));
     let Some(&entry) = entries.get(index) else { return Vec::new() };
     let beside = cells >= BESIDE_FROM;
     let table_width = if beside { cells.saturating_sub(DETAIL_WIDTH + 3) } else { cells };
-    let (mut table, at_entry) = table(controller, &ui.durations.folded, folding(ui), table_width, ui.nerd);
+    let groups = grouped(ui, controller);
+    let (mut table, at_entry) = table(groups, &ui.durations.folded, folding(ui), table_width, ui.nerd);
     let row = at_entry.get(index).copied().unwrap_or(0);
     let bar = ui.motion.bar(row, ui.now);
     if let Some(line) = table.get_mut(bar) {
         light(line);
     }
-    let keys = super::viewbar::keys(KEYS, cells);
+    let mut keys = super::viewbar::keys(list_filter::hint(ui, Screen::Durations).unwrap_or(KEYS), cells);
+    keys.extend(list_filter::line(ui, Screen::Durations));
     let body = rows.saturating_sub(2 + keys.len());
     let mut out = vec![header(&all, ui.durations.folded.len(), ui.nerd)];
     out.extend(keys);

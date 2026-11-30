@@ -26,6 +26,7 @@ pub mod coverage_needs;
 pub mod credentials;
 pub mod database_files;
 pub mod db_links;
+pub mod db_sync;
 pub mod diff;
 pub mod entries;
 pub mod faults;

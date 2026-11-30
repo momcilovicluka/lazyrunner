@@ -2,29 +2,29 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
- ▸ ◆ Orders   ○ stopp┳ ■ Billing   ○ stoppe┬ ■ Shop   ○ stopped ─┬ ■ Docs   ○ stopped ─┬ ■ Console   ○ stopped
-                     ┃                     │   dev server · dev  │   watch build · wat…│   live · dev
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-           ┌─ Marks ──────────────────────────────────────────────────────────────────────────────┐
-           │  Orders          5s ago  first sign · warn: Payment timed out after 30000 ms         │
-           │   ┆ before info: Checkout started                                                    │
-           │   ┆ after  at Shop.Billing.Charge()                                                  │
-           │  Billing         4s ago  Billing ready on http://localhost:47202                     │
-           │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  │
-           │  ▌  name: ▏                                                                          │ed yet
-           │    its note comes along: first sign                                                  │
-           │ type its name · Enter keeps it (empty: after its line) · Esc leaves it a mark        │3 · free
-info: Check└──────────────────────────────────────────────────────────────────────────────────────┘
-started              ┃                     │                     │                     │
-▌warn: Payment       ┃                     │                     │                     │
-▌timed out after     ┃                     │                     │                     │
-▌30000 ms            ┃                     │                     │                     │
-      at Shop.       ┃▌Billing ready on    │                     │                     │
-Billing.Charge()     ┃▌http://localhost:   │                     │                     │
-info: Retrying       ┃▌47202               │                     │                     │
+ ▸ ◆ Orders  :47201  ○ stopped ━━━━━━━━┳ ■ Billing  :47202  ○ stopped ──────────┬ ■  ─────┬ ■  ─────┬ ■  ─────
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+           ┌─ Marks ──────────────────────────────────────────────────────────────────────────────┐ │
+           │  Orders          5s ago  first sign · warn: Payment timed out after 30000 ms         │ │    ■
+           │   ┆ before info: Checkout started                                                    │ │
+           │   ┆ after  at Shop.Billing.Charge()                                                  │ │    C
+           │  Billing         4s ago  Billing ready on http://localhost:47202                     │ │    o
+           │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  │ │    n
+           │  ▌  name: ▏                                                                          │ │    s
+           │    its note comes along: first sign                                                  │ │    o
+           │ type its name · Enter keeps it (empty: after its line) · Esc leaves it a mark        │d│    l
+           └──────────────────────────────────────────────────────────────────────────────────────┘ │    e
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │○ stopped
+                                       ┃                                        │         │         │ :47303
+info: Checkout started                 ┃                                        │         │         │
+▌warn: Payment timed out after 30000 ms┃                                        │         │         │
+      at Shop.Billing.Charge()         ┃                                        │         │         │
+info: Retrying                         ┃▌Billing ready on http://localhost:47202│         │         │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
   u  start   b  build   /  search   U  start all     :  commands   x  menu   ?  keys   ,  settings   q  quit

@@ -133,7 +133,7 @@ impl Controller {
         self.sources()
     }
 
-    /// The source and database `P` pulls from again: the last pull's, else the newest that went well.
+    /// The source and database `.` pulls from again: the last pull's, else the newest that went well.
     pub fn last_pull(&self) -> Option<(String, Option<String>)> {
         let last = self.pull.as_ref().filter(|pull| pull.mode == Mode::Pull).map(|pull| {
             let whole = self.source(&pull.source).is_some_and(|source| source.is_server());
@@ -142,7 +142,7 @@ impl Controller {
         last.or_else(|| self.pulled.last().map(|pulled| (pulled.source.clone(), pulled.remote.clone())))
     }
 
-    /// The source `P` pulls from again.
+    /// The source `.` pulls from again.
     pub fn last_pull_source(&self) -> Option<String> {
         self.last_pull().map(|(source, _)| source)
     }
@@ -286,7 +286,7 @@ impl Controller {
         Ok(said)
     }
 
-    /// `P`: pulls again from the last source.
+    /// `.` on the database screen: pulls again from the last source.
     pub fn pull_again(&mut self) -> Result<String, String> {
         let (source, database) =
             self.last_pull().ok_or_else(|| "nothing pulled yet - p pulls from a source".to_string())?;

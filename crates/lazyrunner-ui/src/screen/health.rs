@@ -576,7 +576,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         " j k another target · type a number · Enter saves it (on this machine) · Esc done"
     } else {
         " h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it · Enter its \
-         column, an endpoint's requests · Tab the map · Esc back"
+         column, an endpoint's requests · O open in editor · Tab the map · Esc back"
     };
     let mut lines = vec![super::columns::fit(header(ui, controller), cells)];
     lines.extend(super::viewbar::keys(hint, cells));

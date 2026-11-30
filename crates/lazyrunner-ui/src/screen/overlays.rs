@@ -393,6 +393,17 @@ pub fn help(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
             entries.push(entry(key, &format!("{label} ×{count}")));
         }
     }
+    // Opened from a screen: its own keys first. Filtered: every screen's.
+    if let Some((title, keys)) = super::screen_keys::of(ui.behind.as_ref(), ui.picker.is_some()) {
+        entries.push(vec![seg(format!("On {title}"), C::Cyan)]);
+        entries.extend(keys.iter().map(|(keys, does)| entry(keys, does)));
+    }
+    if !ui.help_filter.is_empty() {
+        entries.push(vec![seg("On the screens", C::Cyan)]);
+        for (title, keys) in super::screen_keys::ALL {
+            entries.extend(keys.iter().map(|(keys, does)| entry(keys, &format!("{title} · {does}"))));
+        }
+    }
     for (place, group) in groups.into_iter().enumerate() {
         color.set(GROUP_COLORS[place % GROUP_COLORS.len()]);
         entries.push(vec![seg(group, C::Cyan)]);
@@ -440,6 +451,7 @@ pub fn help(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
         ("^u ^d ^b ^f", "half page / page (PgUp PgDn)"),
         ("gg G < >", "oldest / follow new output"),
         ("n N Esc", "search: older / newer / clear"),
+        ("? on a screen", "its own keys, listed first"),
     ] {
         entries.push(entry(keys, label));
     }

@@ -265,7 +265,7 @@ pub(super) fn timeline(
     if fall.unaccounted >= IN_THE_APP_MS && fall.unaccounted >= fall.ms * IN_THE_APP_SHARE {
         let name = controller.app(&request.app).map_or(request.app.as_str(), |app| app.name.as_str());
         let text = format!(
-            "◉ f profiles {name}: {:.0} ms of it ran in the app itself, where no line says what",
+            "◉ p profiles {name}: {:.0} ms of it ran in the app itself, where no line says what",
             fall.unaccounted
         );
         lines.push(super::columns::fit(vec![seg(text, C::Magenta)], width));

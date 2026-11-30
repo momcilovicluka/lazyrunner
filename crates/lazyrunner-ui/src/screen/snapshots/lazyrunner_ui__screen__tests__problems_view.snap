@@ -5,7 +5,7 @@ expression: screen.frame()
   K △ PROBLEMS   H  M  A  T  P  D  ~  d
   2 problems · 1 error · 1 warning · by count
  j k choose · Enter its line · n N its occurrences · s sort · a by app · / filter · v errors only · m mute
- u muted · y copy · Esc closes
+ u muted · y copy · O open in editor · Esc closes
 
 ▌✗     3  Orders ×2 · Billing ×1  0s ago             ▁▁▁▁▁▁▁█  fail: Api.Orders[9]
 ▌!     1  Billing ×1              0s ago             ▁▁▁▁▁▁▁█  warn: a slow query
@@ -22,4 +22,4 @@ expression: screen.frame()
        Order 9 was not found
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   /  search   U  start all     :  commands   x  menu   ?  keys   ,  settings   q  quit
+  b  build   U  start all                                      :  commands   x  menu   ?  keys   ,  settings

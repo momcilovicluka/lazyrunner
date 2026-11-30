@@ -665,8 +665,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let known = |key: &str| controller.app(key).is_some();
     let shown: Vec<calls::Edge> = edges.iter().filter(|edge| known(&edge.from) && known(&edge.to)).cloned().collect();
     let below = figures(controller, &shown, controller.apps.get(picked).map(|app| app.key.as_str()));
-    let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A T P its requests, \
-                migrations, audit, tests, port · f faults on its calls · F take them all away · Esc back";
+    let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A T P its screens · p \
+                profile it · f faults on its calls · F take them all away · Esc back";
     let keys = super::viewbar::keys(hint, width);
     let map_rows = rows.saturating_sub(2 + keys.len() + below.len() + 1).max(3);
     let mut dots = std::mem::take(&mut ui.stack_dots);

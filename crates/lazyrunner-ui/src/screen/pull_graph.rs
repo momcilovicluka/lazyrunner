@@ -49,11 +49,13 @@ const MARGIN: usize = 2;
 /// The progress bar's cells; below this width the graph is a list.
 const BAR: usize = 20;
 const LIST_BELOW: usize = 60;
-/// A box's rows, and the section's rows besides the graph: its header, a blank row, the picked step's two.
+/// A box's rows, and the section's rows besides the graph: its header, a blank row and the picked step's line.
 const BOX_ROWS: usize = 5;
-const AROUND: usize = 4;
+const AROUND: usize = 3;
 /// The fewest rows the graph is drawn in whole: one row of boxes with its title and progress around it.
-pub const LEAST: usize = BOX_ROWS + 2 + AROUND;
+pub const LEAST: usize = BOX_ROWS + AROUND;
+/// Once the switch is reached, the graph grows to its fan-out over this long.
+const GROW: Duration = Duration::from_millis(300);
 /// The swap's names trade places over this long, in a loop while it runs.
 const TRADE: Duration = Duration::from_millis(1200);
 
@@ -122,7 +124,7 @@ pub fn graph_shown(ui: &Ui, controller: &Controller) -> bool {
 /// Whether anything of it moves.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     let Some(pull) = controller.pull.as_ref().filter(|_| ui.picker.is_some() && moving(ui)) else { return false };
-    if !pull.is_over() {
+    if !pull.is_over() || growing(ui, pull) {
         return true;
     }
     let ended = pull.ended.map_or(Duration::MAX, |at| since(ui, at));
@@ -326,15 +328,22 @@ fn app_node(ui: &Ui, controller: &Controller, pull: &PullRun, (key, before): &(S
     graph::Node { lines: node_lines, pad: 1, border, dashed: !up && !restarting, target: None, bare: false }
 }
 
-/// The graph's boxes, lines and motion.
-fn model(ui: &mut Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::Node>, Vec<graph::Edge>, Vec<Motion>) {
+/// Whether the graph fans out to the apps: once the step that restarts them is reached (not before - the boxes it
+/// would fan out to would only be blank rows meanwhile).
+fn fanned(pull: &PullRun) -> bool {
+    let last = last(pull);
+    !pull.apps.is_empty()
+        && pull.steps().contains(&last)
+        && !matches!(pull.step(last).state, State::Waiting | State::Skipped)
+}
+
+/// The graph's boxes and lines: the steps, and the apps once it fans out.
+fn shape(ui: &Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::Node>, Vec<graph::Edge>) {
     let mut nodes: Vec<graph::Node> = pull.steps().iter().map(|step| step_node(ui, controller, pull, *step)).collect();
-    nodes.extend(pull.apps.iter().map(|app| app_node(ui, controller, pull, app)));
-    let (mut edges, mut motion) = (Vec::new(), Vec::new());
+    let mut edges = Vec::new();
     for pair in pull.steps().windows(2) {
         let (from, to) = (pair[0], pair[1]);
-        let run = pull.step(to);
-        let state = run.state;
+        let state = pull.step(to).state;
         let failed_before = pull.error.as_ref().is_some_and(|(failed, _)| to.index() > failed.index());
         let (color, dashed) = match state {
             _ if failed_before => (C::DarkGray, true),
@@ -343,13 +352,6 @@ fn model(ui: &mut Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::No
             State::Done | State::Skipped => (C::Gray, false),
             State::Waiting => (C::DarkGray, true),
         };
-        let mut look = Motion::default();
-        if state == State::Running && moving(ui) {
-            look.shown = run.started.map_or(1.0, |at| since(ui, at).as_secs_f64() / EDGE_IN.as_secs_f64());
-            let speed = if to.flows() { DOT_FLOWING } else { DOT_SLOW };
-            let travelled = ui.pull_view.dots.advance((pull.job, to.index()), speed, ui.now);
-            look.dot = Some((travelled, C::White));
-        }
         edges.push(graph::Edge {
             from: at(pull, from),
             to: at(pull, to),
@@ -359,8 +361,11 @@ fn model(ui: &mut Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::No
             quiet: false,
             top: state == State::Running,
         });
-        motion.push(look);
     }
+    if !fanned(pull) {
+        return (nodes, edges);
+    }
+    nodes.extend(pull.apps.iter().map(|app| app_node(ui, controller, pull, app)));
     let switch = pull.step(last(pull)).state;
     let steps = pull.steps().len();
     for (app, (key, before)) in pull.apps.iter().enumerate() {
@@ -376,8 +381,27 @@ fn model(ui: &mut Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::No
             quiet: false,
             top: false,
         });
-        motion.push(Motion::default());
     }
+    (nodes, edges)
+}
+
+/// The graph's boxes, lines and motion: the dots travelling into the running step, its edge drawing itself in.
+fn model(ui: &mut Ui, controller: &Controller, pull: &PullRun) -> (Vec<graph::Node>, Vec<graph::Edge>, Vec<Motion>) {
+    let (nodes, edges) = shape(ui, controller, pull);
+    let mut motion = Vec::new();
+    for pair in pull.steps().windows(2) {
+        let to = pair[1];
+        let run = pull.step(to);
+        let mut look = Motion::default();
+        if run.state == State::Running && moving(ui) {
+            look.shown = run.started.map_or(1.0, |at| since(ui, at).as_secs_f64() / EDGE_IN.as_secs_f64());
+            let speed = if to.flows() { DOT_FLOWING } else { DOT_SLOW };
+            let travelled = ui.pull_view.dots.advance((pull.job, to.index()), speed, ui.now);
+            look.dot = Some((travelled, C::White));
+        }
+        motion.push(look);
+    }
+    motion.resize_with(edges.len(), Motion::default);
     (nodes, edges, motion)
 }
 
@@ -531,17 +555,60 @@ fn summary(pull: &PullRun) -> Vec<Seg> {
     }
 }
 
-/// The rows the section takes, out of `left`: none without a pull, its summary row once it's folded or put away.
-pub fn height(ui: &Ui, controller: &Controller, left: usize) -> usize {
-    if controller.pull.is_none() || left == 0 {
-        return 0;
+/// The rows the graph draws, `cells` wide: a row of boxes (a list when narrow) until it fans out to the apps, then
+/// growing to them over `GROW` (at once when still).
+fn graph_rows(ui: &Ui, controller: &Controller, pull: &PullRun, cells: usize) -> usize {
+    if cells < LIST_BELOW {
+        return pull.steps().len();
     }
+    if !fanned(pull) {
+        return BOX_ROWS;
+    }
+    let (nodes, edges) = shape(ui, controller, pull);
+    let map = Map::draw(&nodes, &edges, &vec![Motion::default(); edges.len()]);
+    let room = cells.saturating_sub(2);
+    // Only what's in view counts: apps' boxes scrolled off to the side leave no rows to keep.
+    let drawn = map.rows(view_from(ui, pull, &map, room), room);
+    let inked = drawn.iter().rposition(|row| row.iter().any(|part| !part.text.trim().is_empty()));
+    let full = inked.map_or(BOX_ROWS, |last| last + 1).max(BOX_ROWS);
+    let run = pull.step(last(pull));
+    let grown = match run.started.or(run.ended) {
+        Some(at) if moving(ui) => ease(since(ui, at).as_secs_f64() / GROW.as_secs_f64()),
+        _ => 1.0,
+    };
+    BOX_ROWS + ((full - BOX_ROWS) as f64 * grown).round() as usize
+}
+
+/// Where the graph's view starts, `room` wide: far enough along for the running step (else the picked one) to show -
+/// and once it fans out, the apps it fans out to, unless another step was picked.
+fn view_from(ui: &Ui, pull: &PullRun, map: &Map, room: usize) -> usize {
+    let step = pull.running().unwrap_or_else(|| picked(ui, pull));
+    let chosen = ui.pull_view.picked.is_some() && pull.running().is_none();
+    let keep = if step == last(pull) && fanned(pull) && !chosen { pull.steps().len() } else { at(pull, step) };
+    map.layout.boxes.get(keep).map_or(0, |at| (at.x + at.w + MARGIN).saturating_sub(room))
+}
+
+/// Short of room, the graph's rows cut under the last box in view that's whole in `rows`, never through one.
+fn whole_boxes(map: &Map, from: usize, room: usize, rows: usize) -> usize {
+    let ends = map.layout.boxes.iter().filter(|at| at.x < from + room && at.x + at.w > from).map(|at| at.y + at.h);
+    ends.filter(|end| *end <= rows).max().unwrap_or(rows)
+}
+
+/// Whether the graph still grows to its fan-out.
+fn growing(ui: &Ui, pull: &PullRun) -> bool {
+    let run = pull.step(last(pull));
+    fanned(pull) && moving(ui) && run.started.or(run.ended).is_some_and(|at| since(ui, at) < GROW)
+}
+
+/// The rows the section takes, out of `left`, `cells` wide: none without a pull, its summary row once it's folded or
+/// put away, else its header, the graph as it draws now, a blank row and the picked step's lines.
+pub fn height(ui: &Ui, controller: &Controller, cells: usize, left: usize) -> usize {
+    let Some(pull) = controller.pull.as_ref().filter(|_| left > 0) else { return 0 };
     if !graph_shown(ui, controller) {
         return 1;
     }
-    let apps = controller.pull.as_ref().map_or(0, |pull| pull.apps.len()).max(1);
-    let graph = BOX_ROWS * apps + (apps - 1) + 2;
-    (graph + AROUND).min(left)
+    let below = 1 + usize::from(pull.error.is_some());
+    (1 + graph_rows(ui, controller, pull, cells) + 1 + below).min(left)
 }
 
 /// A step's whole output, `Enter` on it: its newest lines, scrolled back `scroll`.
@@ -582,15 +649,19 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let mut lines = vec![header(ui, pull, cells)];
     let below = picked_lines(ui, pull, cells);
     let room = cells.saturating_sub(2);
-    let graph_rows = rows.saturating_sub(lines.len() + below.len() + 1);
+    // The picked step's lines stay; the graph gives way to them down to its row of boxes, never cut through them; the
+    // blank row between goes first.
+    let fits = rows.saturating_sub(lines.len() + below.len()).max(BOX_ROWS);
+    let wanted = graph_rows(ui, controller, pull, cells);
+    let drawing = wanted.min(fits).min(rows.saturating_sub(lines.len()));
     if cells < LIST_BELOW {
-        lines.extend(list(ui, controller, pull, cells).into_iter().take(graph_rows));
+        lines.extend(list(ui, controller, pull, cells).into_iter().take(drawing));
     } else {
         let (nodes, edges, motion) = model(ui, controller, pull);
         let map = Map::draw(&nodes, &edges, &motion);
-        let keep = at(pull, pull.running().unwrap_or_else(|| picked(ui, pull)));
-        let from = map.layout.boxes.get(keep).map_or(0, |at| (at.x + at.w + MARGIN).saturating_sub(room));
-        let mut drawn: Vec<Vec<Seg>> = map.rows(from, room).into_iter().take(graph_rows).collect();
+        let from = view_from(ui, pull, &map, room);
+        let drawing = if drawing < wanted { whole_boxes(&map, from, room, drawing) } else { drawing };
+        let mut drawn: Vec<Vec<Seg>> = map.rows(from, room).into_iter().take(drawing).collect();
         match over(ui, pull) {
             Some(Over::Sweeping(through)) => {
                 drawn = drawn.into_iter().map(|row| sweep(row, through, room, C::Black, C::Cyan)).collect();
@@ -608,7 +679,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
             line
         }));
     }
-    lines.push(Vec::new());
+    if rows.saturating_sub(lines.len()) > below.len() {
+        lines.push(Vec::new());
+    }
     lines.extend(below);
     lines.truncate(rows);
     lines

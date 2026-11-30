@@ -409,6 +409,10 @@ pub fn yes(ui: &mut Ui, controller: &mut Controller, yes: SavePointYes) {
             Ok(())
         }
         SavePointYes::ForgetPassword(source) => controller.forget_password_of(&source).map(|_| ()),
+        SavePointYes::ClearRequests => {
+            super::requests::clear(ui, controller);
+            Ok(())
+        }
         SavePointYes::Switch { server, database } => {
             switch_to(ui, controller, &server, &database);
             Ok(())
@@ -438,7 +442,7 @@ fn switch_to(ui: &mut Ui, controller: &mut Controller, server: &str, database: &
 }
 
 /// The picker's connection strings read again, the highlight on `keep` (else where it was).
-pub(super) fn reload(ui: &mut Ui, keep: Option<(&str, &str)>) {
+pub(crate) fn reload(ui: &mut Ui, keep: Option<(&str, &str)>) {
     let Some(picker) = ui.picker.as_mut() else { return };
     let text = std::fs::read_to_string(&picker.path).unwrap_or_default();
     let was = picker.entries().get(picker.index).map(|entry| (entry.server.clone(), entry.database.clone()));

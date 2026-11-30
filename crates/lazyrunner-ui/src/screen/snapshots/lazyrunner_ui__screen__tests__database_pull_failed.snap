@@ -15,16 +15,16 @@ expression: frame
   │ qa · 38 ms     │──────▶│ 612 MB         │──────▶│ failed         │┄┄┄┄┄┄▶┆ 2 scripts      ┆┄┄┄┄┄┄▶┆ pendin
   │ 2s             │       │ 3m20s          │       │ 52s            │       ┆                ┆       ┆
   ╰────────────────╯       ╰────────────────╯       ╰────────────────╯       ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯       ╰┄┄┄┄┄┄┄
-
-
-
-
  ✓ check · sqlcmd   qa · 38 ms · as reader
  ✗ import failed: Could not import package. The target database is full.
 
+ SAVE POINTS · Shop
 
  FILES · …\sample\databases
  none yet - b backs a database up to the server's backup folder, e exports a .bacpac here
+
+ SOURCES   1 · Tab here: Enter open · p pull · e export · l link · a add
+   DB qa          qa-sql.example.com,1433 · Shop · reader
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+                                                                                       :  commands   ?  keys

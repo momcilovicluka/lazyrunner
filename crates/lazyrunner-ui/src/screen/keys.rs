@@ -66,10 +66,11 @@ pub fn prompt(ui: &Ui) -> bool {
         || matches!(&ui.overlay, Some(Overlay::Marks { note: Some(_), .. } | Overlay::Marks { naming: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Sheet { typing: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Audit { typing: true, .. }))
-        || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing)
+        || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing || view.form.is_some())
         || matches!(&ui.overlay, Some(Overlay::Timeline(view)) if view.typing)
         || (ui.tests_typing && matches!(ui.overlay, Some(Overlay::Tests { .. })))
         || super::code::typing(ui)
+        || super::list_filter::typing(ui)
 }
 
 pub(super) fn typed(key: &KeyEvent) -> Option<char> {
@@ -515,13 +516,25 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::ShareQr { .. }) => super::share::key(ui, controller, name),
         Some(Overlay::Crashes { .. }) => super::crashes::key(ui, controller, name),
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
-        Some(Overlay::Timeline(_)) => super::timeline::key(ui, controller, name, key),
-        Some(Overlay::Durations { .. }) => super::durations::key(ui, controller, name),
+        Some(Overlay::Timeline(_)) => {
+            if !super::timeline::key(ui, controller, name, key) {
+                from_view(ui, controller, name);
+            }
+        }
+        Some(Overlay::Durations { .. }) => {
+            if !super::durations::key(ui, controller, name) {
+                from_view(ui, controller, name);
+            }
+        }
         Some(Overlay::Faults(_)) => {
             super::faults::key(ui, controller, name, key);
         }
-        Some(Overlay::Problems(_)) => super::problems::key(ui, controller, name),
-        // The views' own keys first; the rest do what they do on the columns (, settings, d database, ...).
+        Some(Overlay::Problems(_)) => {
+            if !super::problems::key(ui, controller, name) {
+                from_view(ui, controller, name);
+            }
+        }
+        // The views' own keys first; the rest do what they do on the columns (, settings, ? keys, L git, ...).
         Some(Overlay::Tests { .. }) => {
             if !super::suites::typing_key(ui, name, key) && !super::suites::key(ui, controller, name) {
                 from_view(ui, controller, name);
@@ -709,7 +722,13 @@ fn run_from_overlay(ui: &mut Ui, controller: &mut Controller, action: &Action, k
         controller.add_log(format!("▸ {}", action.label), Hue::DarkGray);
     }
     super::repeat::note(ui, controller, &action.run);
+    let over_database = ui.picker.is_some();
     run(ui, controller, &action.run);
+    // Run from the database screen, a command that opens a view leaves it for that view.
+    if over_database && ui.overlay.as_ref().is_some_and(|open| !matches!(open, Overlay::Pull(_) | Overlay::Confirm(_)))
+    {
+        ui.picker = None;
+    }
 }
 
 // ---------------------------------------------------------------- actions
@@ -1080,12 +1099,7 @@ fn picker_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEve
 
 fn picker_keys(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
     let typing = ui.picker.as_ref().is_some_and(|picker| picker.filtering || picker.new_name.is_some());
-    let pulls = name == "P" && !controller.pull_sources().is_empty();
-    let linked = ui.picker.as_ref().and_then(|picker| picker.entries().get(picker.index).cloned());
-    let updates =
-        name == "U" && linked.is_some_and(|entry| controller.link_of(&entry.server, &entry.database).is_some());
-    let sources_keys = super::sources::typing(ui) || (ui.sources_view.focused && name == "E");
-    if !pulls && !updates && !sources_keys && super::screens::switch_key(ui, controller, name) {
+    if super::screens::switch_key(ui, controller, name) {
         return;
     }
     if !typing && super::sources::key(ui, controller, name, typed(key)) {
@@ -1206,6 +1220,8 @@ fn picker_keys(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
                 select_database(ui, controller, &entry);
             }
         }
+        // The git tool, the key reference and the commands, as on every other screen.
+        "L" | "?" | ":" | "Ctrl+P" => action_key(ui, controller, name),
         _ => {}
     }
 }

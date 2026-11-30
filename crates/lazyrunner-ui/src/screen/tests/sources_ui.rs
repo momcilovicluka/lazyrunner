@@ -181,8 +181,8 @@ async fn a_pasted_connection_string_fills_the_form_is_tried_and_saved_for_the_te
     let said: Vec<String> = screen.controller.log.iter().map(|entry| entry.text.clone()).collect();
     assert!(!said.iter().any(|line| line.contains(SECRET)), "{said:?}");
 
-    screen.press("E");
-    assert_eq!(form(&screen).editing.as_deref(), Some("qa-2-shop"), "E opens the form filled in");
+    screen.press("c");
+    assert_eq!(form(&screen).editing.as_deref(), Some("qa-2-shop"), "c opens the form filled in");
     assert_eq!(form(&screen).text[source_form::SERVER], "qa-sql.example.com,1433");
 }
 
@@ -193,6 +193,10 @@ async fn a_local_database_links_to_its_closest_twin_and_unlinks_again() {
     let databases = vec![listed("Shop_Audit", 1, 1), listed("Shop", 1, 1)];
     screen.controller.catalogs.insert("qa-all".into(), Catalog { at: ago(60), databases });
     screen.press("L");
+    assert!(screen.ui.git_tool_wanted, "L is the git tool on the database screen too");
+    assert!(screen.ui.overlay.is_none());
+    screen.ui.git_tool_wanted = false;
+    screen.press("Ctrl+L");
     let frame = screen.frame();
     assert!(frame.contains("Link Shop to") && frame.contains("qa/Shop   suggested"), "{frame}");
     insta::assert_snapshot!("database_link_card", frame);
@@ -204,8 +208,8 @@ async fn a_local_database_links_to_its_closest_twin_and_unlinks_again() {
         frame.contains("Shop @ localhost  ↔ qa-all/Shop") && frame.contains("U update from qa-all/Shop"),
         "{frame}"
     );
-    screen.press("L");
-    assert!(screen.controller.link_of("localhost", "Shop").is_none(), "L again unlinks");
+    screen.press("Ctrl+L");
+    assert!(screen.controller.link_of("localhost", "Shop").is_none(), "Ctrl+L again unlinks");
 }
 
 #[tokio::test]
@@ -269,6 +273,25 @@ async fn a_connection_string_the_terminal_types_in_stays_in_the_form() {
         }
         assert!(matches!(screen.ui.overlay, Some(Overlay::Pull(_))), "the form closed at {c:?}");
     }
+}
+
+#[tokio::test]
+async fn the_screen_keys_switch_from_the_sources_section_too() {
+    let (mut screen, _) = pulling_screen("sources-screen-keys");
+    screen.press("Tab");
+    assert!(screen.ui.sources_view.focused, "the sources have the keys");
+    screen.press("E");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Problems(_))), "E goes to the Problems, as from every screen");
+}
+
+#[tokio::test]
+async fn dot_pulls_again_and_p_goes_to_the_ports_from_the_database_screen() {
+    let (mut screen, _) = pulling_screen("dot-pulls-again");
+    assert!(screen.frame().contains(". pull again"), "{}", screen.frame());
+    screen.press(".");
+    assert_eq!(screen.last_log(), "Nothing pulled yet - p pulls a copy from a source");
+    screen.press("P");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Ports { .. })), "P is the Ports screen's, with sources too");
 }
 
 #[tokio::test]

@@ -4,8 +4,8 @@ expression: frame
 ---
   K  E  H  M ◈ AUDIT   T  P  D  ~  d
   Sample  1 high  3 packages · last scan just now · 2 at once (+ -)  ▕████████████▏ 1 vulnerable  outdated 1 m
- i install · I install many · y copy · Enter advisory · e details · / filter · v vulnerable · r rescan
- h apps ·              Esc
+ i install · I install many · y copy the fix · o advisory · e details · / filter · v vulnerable · r rescan
+ + - at once · h apps · Esc back
  APPS                       │  PACKAGES · BILLING   / filter
    ◆ Orders   ↑ 1 outdated  │   Package                  Current     Latest       Severity         Type
  ▸ ■ Billing        1 high  │ ▌ Example.Json             12.0.1      13.0.4      ▕HIGH▏            direct
@@ -27,7 +27,7 @@ expression: frame
                             │  a new major version: check what changed first
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings
 
  12:00:00   Audit: Orders - 1 outdated
  12:00:00   Audit: Billing - 1 high · 1 outdated

@@ -99,7 +99,7 @@ impl Controller {
         self.secrets_at.clone().or_else(|| secrets::secrets_path(&self.root, &self.apps))
     }
 
-    pub(super) fn secrets_text(&self) -> Option<String> {
+    pub(crate) fn secrets_text(&self) -> Option<String> {
         std::fs::read_to_string(self.secrets_file()?).ok()
     }
 

@@ -5,7 +5,7 @@ expression: screen.frame()
   K  E  H  M  A  T  P  D  ~ DB DATABASE
  DefaultConnection · secrets.json · 2 connection strings · the active one ●
  j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin
- u changes · c copy · b back up · e export · i import · Del drop · p pull · P pull again · L link · o folder
+ u changes · c copy · b back up · e export · i import · Del drop · p pull · Ctrl+L link · o folder
  Tab save points, files, pull, sources · n new connection string · a servers vs secrets.json · / filter
  y copy row · Esc back
 
@@ -27,4 +27,4 @@ expression: screen.frame()
 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+                                                                                       :  commands   ?  keys

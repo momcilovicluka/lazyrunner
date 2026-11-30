@@ -467,10 +467,14 @@ fn hint(packages: bool, only: bool, typing: bool) -> String {
     let only = if only { "v everything" } else { "v vulnerable" };
     if packages {
         format!(
-            " i install · I install many · y copy · Enter advisory · e details · / filter · {only} · r rescan · h apps ·              Esc"
+            " i install · I install many · y copy the fix · o advisory · e details · / filter · {only} · r rescan · + - at \
+             once · h apps · Esc back"
         )
     } else {
-        format!(" j k choose · l its packages · I install many · r scan it · R scan all · / filter · {only} · Esc back")
+        format!(
+            " j k choose · l its packages · I install many · r scan it · R scan all · / filter · {only} · y copy the fix · \
+             o advisory · + - at once · Esc back"
+        )
     }
 }
 

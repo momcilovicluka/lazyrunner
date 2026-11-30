@@ -283,6 +283,44 @@ async fn wider_columns_are_saved() {
 }
 
 #[tokio::test]
+async fn an_app_with_nothing_to_show_yet_is_a_slim_strip_that_glides_wide_once_it_starts() {
+    let mut screen = screen("slim-columns", json!({}));
+    let wide = |screen: &Screen, index: usize| -> u16 {
+        screen.ui.hits.iter().filter(|hit| hit.target == Target::Title(index) && hit.y == 0).map(|hit| hit.width).sum()
+    };
+    screen.frame();
+    assert!(wide(&screen, 2) > 15, "nothing started yet: every column whole, there's no one to give the room to");
+    screen.running();
+    let frame = screen.frame();
+    assert_eq!(wide(&screen, 2), super::slim::CELLS as u16, "Shop, never started, is a strip: {frame}");
+    assert!(wide(&screen, 0) > 30 && wide(&screen, 1) > 30, "the started ones take the room: {frame}");
+    assert!(frame.contains(" :47301 ") && frame.contains("│○ stopped│"), "its state and port: {frame}");
+    screen.press("+ + +");
+    screen.frame();
+    assert!(wide(&screen, 0) > wide(&screen, 1), "a wider column is still wider");
+    assert_eq!(wide(&screen, 2), super::slim::CELLS as u16);
+    screen.click(Target::Title(2));
+    assert_eq!(screen.ui.focus, 2, "a click on the strip focuses its app");
+
+    screen.ui.motion.enabled = true;
+    screen.frame();
+    screen.controller.states[2].started_wall = Some(std::time::SystemTime::now());
+    screen.controller.states[2].status = AppStatus::Running;
+    let start = screen.ui.now;
+    screen.frame();
+    screen.ui.now = start + super::motion::GLIDE / 2;
+    screen.frame();
+    let halfway = wide(&screen, 2);
+    screen.ui.now = start + super::motion::GLIDE;
+    screen.frame();
+    let whole = wide(&screen, 2);
+    assert!(
+        (super::slim::CELLS as u16) < halfway && halfway < whole,
+        "started, it glides out to a whole column: {halfway} then {whole}"
+    );
+}
+
+#[tokio::test]
 async fn key_reference() {
     let mut screen = screen("snap-help", json!({}));
     screen.press("?");
@@ -399,10 +437,10 @@ async fn reduced_motion_keeps_a_search_cursor_and_starting_status_static() {
     let second = screen.frame();
     assert!(first.contains("/e▏"), "{}", first);
     assert!(second.contains("/e▏"), "{}", second);
-    assert!(first.contains("Billing   ●"), "{}", first);
-    assert!(second.contains("Billing   ●"), "{}", second);
-    assert!(!first.contains("Billing   ○"), "{}", first);
-    assert!(!second.contains("Billing   ○"), "{}", second);
+    assert!(first.contains(":47202  ●"), "{}", first);
+    assert!(second.contains(":47202  ●"), "{}", second);
+    assert!(!first.contains(":47202  ○"), "{}", first);
+    assert!(!second.contains(":47202  ○"), "{}", second);
 }
 
 #[tokio::test]
@@ -1590,9 +1628,9 @@ async fn y_copies_a_request_as_curl_powershell_and_more_and_p_sends_a_get_again(
         copied().last().map(String::as_str),
         Some("Invoke-WebRequest -Uri 'http://localhost:47201/api/orders' -Method POST")
     );
-    screen.press("p");
+    screen.press(".");
     assert!(screen.last_log().contains("a POST changes data"), "{}", screen.last_log());
-    screen.press("k p");
+    screen.press("k .");
     assert!(screen.last_log().contains("Orders isn't running"), "{}", screen.last_log());
     screen.press("y Esc");
     assert!(matches!(&screen.ui.overlay, Some(Overlay::Requests(view)) if view.copying.is_none()));
@@ -1854,6 +1892,13 @@ async fn in_the_requests_view_filters_copy_and_open_narrow_and_act_on_the_select
     screen.click(Target::Item(1));
     assert!(matches!(&screen.ui.overlay, Some(Overlay::Requests(view)) if view.index == 1 && !view.follow));
     screen.press("c");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Confirm(_))), "c asks first: {}", screen.frame());
+    assert!(screen.frame().contains("requests kept?"), "{}", screen.frame());
+    screen.press("n");
+    screen.frame();
+    assert!(!screen.controller.requests.items.is_empty(), "n keeps them");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Requests(_))), "back on the requests");
+    screen.press("c y");
     assert!(screen.frame().contains("No requests yet"));
 }
 
@@ -2722,7 +2767,10 @@ async fn stacked_apps_take_the_focused_ones_share_and_keep_it_on_screen() {
         ys.dedup();
         ys
     };
-    assert!(rows(&screen, 0).len() > rows(&screen, 1).len() * 2, "Orders has twice the share");
+    assert!(rows(&screen, 0).len() >= rows(&screen, 1).len(), "Orders, focused, keeps the spare rows");
+    let shop = 2;
+    assert!(rows(&screen, shop).is_empty(), "an app with nothing to show yet is its title row alone");
+    assert!(screen.ui.hits.iter().any(|hit| hit.target == Target::Title(shop)));
     screen.render(110, 18);
     let last = screen.controller.apps.len() - 1;
     screen.press("Tab ".repeat(last).trim());
@@ -3103,8 +3151,10 @@ async fn the_spec_tab_lists_an_apps_documented_endpoints_and_fills_one_in_to_sen
     assert!(frame.contains("not called") && frame.contains("in the log, not in the document"), "{frame}");
     screen.press("j Enter Enter");
     assert!(screen.last_log().starts_with("id needs a value"), "a path parameter is needed: {}", screen.last_log());
-    screen.press("4 2");
-    assert!(screen.render(160, 30).contains("42"), "typed into the field");
+    screen.press("4 2 d A");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Requests(_))), "letters are text, not the screens' keys");
+    assert!(screen.render(160, 30).contains("42dA"), "typed into the field");
+    screen.press("Backspace Backspace");
     screen.press("Enter");
     assert!(screen.last_log().starts_with("Sending DELETE /api/orders/{id} to"), "{}", screen.last_log());
     assert!(!screen.ui.replays.is_empty(), "it's on its way; how it went comes to the log");
@@ -3764,7 +3814,7 @@ async fn a_pages_error_counts_as_an_error_for_the_agent_and_has_a_globe_in_its_c
     );
     screen.ui.focus = shop;
     let frame = screen.frame();
-    assert!(frame.contains("@ browser ✗ Uncaught") && frame.contains("  TypeError: Cannot"), "{frame}");
+    assert!(frame.contains("@ browser ✗ Uncaught TypeError") && frame.contains("  (reading 'id')"), "{frame}");
 }
 
 #[tokio::test]
@@ -4757,7 +4807,7 @@ async fn a_in_the_tests_view_watches_the_selected_suites_and_says_so() {
         "cart",
         lazyrunner_core::run::suites::Runner::Npm { dir: screen.temp.join("cart"), vitest: false },
     )]);
-    screen.press("T a");
+    screen.press("T w");
     assert!(screen.controller.test_watch.suites.contains("npm:cart"), "{}", screen.last_log());
     let frame = screen.frame();
     assert!(frame.contains("WATCH 1") && frame.contains("◉"), "{frame}");
@@ -4767,8 +4817,10 @@ async fn a_in_the_tests_view_watches_the_selected_suites_and_says_so() {
     assert!(screen.frame().contains("WATCH 1 · ▰▰▰▰▰▰▰▰"), "a save fills the capsule: {}", screen.frame());
     screen.ui.now += Duration::from_millis(200);
     assert!(screen.frame().contains("WATCH 1 · ▰▰▰▰▱▱▱▱"), "it drains over the quiet: {}", screen.frame());
-    screen.press("A");
-    assert!(screen.controller.test_watch.suites.is_empty(), "A on all of them watched unwatches");
+    screen.press("W");
+    assert!(screen.controller.test_watch.suites.is_empty(), "W on all of them watched unwatches");
+    screen.press("a");
+    assert!(screen.controller.test_watch.suites.contains("npm:cart"), "a still watches the selected ones");
 }
 
 #[tokio::test]
@@ -5033,7 +5085,13 @@ async fn the_port_map_shows_who_holds_each_port_and_stops_what_took_one() {
     let frame = screen.render(150, 40);
     assert!(frame.contains("stopping it") && frame.contains("waiting for it to free up"), "{frame}");
     screen.press("y");
-    assert!(copied().last().is_some_and(|text| text.contains("net stop winnat")), "{:?}", copied());
+    assert!(copied().last().is_some_and(|text| text.starts_with(&taken.to_string())), "the row: {:?}", copied());
+    screen.press("/ n o d e Enter");
+    let frame = screen.render(150, 40);
+    assert!(frame.contains("/ node") && frame.contains(&format!("▌ {taken}")), "the filter: {frame}");
+    assert!(!frame.contains("● free"), "only what holds node: {frame}");
+    screen.press("Esc");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Ports { .. })), "Esc drops the filter first");
     screen.press("Esc");
     screen.render(150, 40);
     screen.ui.motion.enabled = true;
@@ -5560,6 +5618,9 @@ async fn a_capture_opens_as_a_flame_chart_with_its_top_frames_and_compares_with_
     assert!(matches!(screen.ui.overlay, Some(Overlay::Flame(_))), "Alt+p on a stopped app: its captures");
     screen.press("+");
     assert_eq!(screen.controller.profile_seconds(), 15, "+ makes a capture longer, saved");
+    screen.press("K");
+    assert!(screen.ui.overlay.is_none(), "K closes it, as the Stack screen's own key");
+    screen.press("Alt+p");
 
     (screen.ui.motion.enabled, screen.ui.reduced_motion) = (true, false);
     screen.press("Esc Alt+p");
@@ -5700,13 +5761,31 @@ async fn the_bar_of_screens_goes_from_one_to_another_on_the_app_looked_at() {
     assert!(matches!(screen.ui.overlay, Some(Overlay::Durations { .. })), "a click on the bar");
     screen.press("T");
     let bar = screen.render(150, 40).lines().next().unwrap_or_default().to_string();
-    assert!(bar.contains(" Audit") && !bar.contains("A Audit"), "the tests keep A (watch them all): {bar}");
+    assert!(bar.contains("A Audit"), "no screen keeps another's key: {bar}");
     screen.press("A");
-    assert!(matches!(screen.ui.overlay, Some(Overlay::Tests { .. })), "A stays the tests'");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Audit { .. })), "A goes to the audit from the tests too");
+    screen.press("T");
     screen.press("~ D");
     assert!(matches!(screen.ui.overlay, Some(Overlay::Durations { .. })), "from the timeline too");
     screen.press("D");
     assert!(screen.ui.overlay.is_none(), "a screen's own key still closes it");
+}
+
+#[tokio::test]
+async fn esc_drops_a_filter_before_it_closes_the_problems_and_the_requests() {
+    let mut screen = screen("esc-filters", json!({}));
+    with_requests(&mut screen);
+    screen.press("H / o r d Enter");
+    screen.press("Esc");
+    assert!(matches!(&screen.ui.overlay, Some(Overlay::Requests(view)) if view.filter.is_empty()), "the filter goes");
+    screen.press("Esc");
+    assert!(screen.ui.overlay.is_none(), "then it closes");
+    fail(&mut screen, 0, 1);
+    screen.press("E / e r r Enter");
+    screen.press("Esc");
+    assert!(matches!(&screen.ui.overlay, Some(Overlay::Problems(view)) if view.filter.is_empty()), "the filter goes");
+    screen.press("Esc");
+    assert!(screen.ui.overlay.is_none(), "then it closes");
 }
 
 // ---------------------------------------------------------------- the 1.96 polish
@@ -6492,10 +6571,12 @@ async fn a_starting_app_fills_its_title_yellow_with_an_eighth_block_edge() {
 async fn an_empty_column_has_its_apps_icon_and_says_how_it_exited_in_red() {
     let mut screen = screen("empty-exited", json!({}));
     screen.controller.states[1].status = AppStatus::Exited(Some(1));
+    // Started earlier this session: a whole column, not a slim one.
+    screen.controller.states[0].started_wall = Some(std::time::SystemTime::now());
     let frame = screen.frame();
     assert!(frame.contains("✗ exited · code 1"), "{frame}");
     assert!(frame.contains("◆") && frame.contains("■"), "each app's icon over its hint: {frame}");
-    let narrow = screen.render(70, 24);
+    let narrow = screen.render(62, 24);
     assert!(narrow.contains("u starts it"), "a narrow column's keys are a cell each, so they fit: {narrow}");
 }
 
@@ -6585,6 +6666,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
     }
 }
 
+mod keys_ui;
 mod missing_db;
 mod sources_ui;
 
@@ -6616,6 +6698,43 @@ fn pulling_screen(label: &str) -> (Screen, std::sync::Arc<lazyrunner_core::run::
         Picker { path, groups, group: 0, index: 0, top: 0, filter: String::new(), filtering: false, new_name: None };
     screen.ui.picker = Some(picker);
     (screen, store)
+}
+
+#[tokio::test]
+async fn the_pull_graph_is_a_row_of_boxes_until_it_fans_out_to_the_apps_then_grows_to_them() {
+    use lazyrunner_core::run::database_files::Progress;
+    use lazyrunner_core::run::pull::{State, Step};
+
+    let (mut screen, _) = pulling_screen("pull-graph-grows");
+    let started = screen.ui.now - Duration::from_secs(60);
+    let states = [State::Done, State::Running, State::Waiting, State::Waiting, State::Waiting, State::Waiting];
+    screen.controller.pretend_pull(("qa", "Shop_qa_20261123"), started, &states, Progress::default());
+    let rows = |screen: &Screen| super::pull_graph::height(&screen.ui, &screen.controller, 110, 100);
+    assert_eq!(rows(&screen), super::pull_graph::LEAST, "a row of boxes, its header and the picked step's line");
+    let frame = screen.frame();
+    let lines: Vec<&str> = frame.lines().collect();
+    let bottom = lines.iter().position(|line| line.contains("╰")).unwrap();
+    assert!(lines[bottom + 1].trim().is_empty() && lines[bottom + 2].contains("● export"), "no blank rows: {frame}");
+
+    let reached = [State::Done, State::Done, State::Done, State::Done, State::Done, State::Running];
+    screen.controller.pretend_pull(("qa", "Shop_qa_20261123"), started, &reached, Progress::default());
+    let whole = rows(&screen);
+    assert!(whole > super::pull_graph::LEAST, "the switch reached: it fans out to the apps");
+    let frame = screen.frame();
+    assert!(frame.contains("restart"), "the apps' boxes: {frame}");
+
+    screen.ui.motion.enabled = true;
+    let now = screen.ui.now;
+    if let Some(pull) = screen.controller.pull.as_mut() {
+        pull.steps[Step::Switch.index()].started = Some(now);
+    }
+    assert_eq!(rows(&screen), super::pull_graph::LEAST, "it grows from the row of boxes");
+    screen.ui.now = now + Duration::from_millis(100);
+    let growing = rows(&screen);
+    assert!(super::pull_graph::LEAST < growing && growing < whole, "{growing} on its way to {whole}");
+    assert!(super::pull_graph::animating(&screen.ui, &screen.controller), "every frame while it grows");
+    screen.ui.now = now + Duration::from_secs(1);
+    assert_eq!(rows(&screen), whole);
 }
 
 #[tokio::test]
@@ -6865,7 +6984,7 @@ async fn a_bookmark_from_an_earlier_run_shows_its_kept_lines_until_it_finds_its_
     let said = screen.controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
     assert!(said.contains("\"Payment timeout\" found its line again in Orders"), "{said}");
     let frame = screen.frame();
-    assert!(frame.contains("▌warn: Payment") && frame.contains("▌77bd0e12") && frame.contains("▌ 1"), "{frame}");
+    assert!(frame.contains("▌warn: Payment") && frame.contains("▌30001 ms") && frame.contains("▌ 1"), "{frame}");
     screen.press("]");
     assert_eq!(screen.last_log(), "Bookmark: Payment timeout - comes before every failed checkout");
 

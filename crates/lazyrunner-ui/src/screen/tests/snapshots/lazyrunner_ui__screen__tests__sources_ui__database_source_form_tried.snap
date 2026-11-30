@@ -4,7 +4,7 @@ expression: frame
 ---
   K  E  H  M  A  T  P  D  ~ DB DATABASE
  DefaultConnection · secrets.json · 1 connection strings · the active one ●
- p pull · e export · i import · l link · , password · E edit · Del remove · a add · / filter · Esc back
+ p pull · e export · i import · l link · , password · c change · Del remove · a add · / filter · Esc back
                     ┌─ New source ───────────────────────────────────────────────────────┐
    DATABASE @ SERVER│  Paste a connection string (Ctrl+V), or fill in:                   │  SWITCHED TO
  ● Shop @ localhost │  Name     qa-2                                                     │  -
@@ -27,4 +27,4 @@ expression: frame
 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+                                                                                       :  commands   ?  keys

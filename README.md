@@ -227,7 +227,8 @@ The line under the header shows the keys that matter now, as keycaps: on the lef
 is - start or build it stopped, restart, stop or open it running, cancel what it's busy with, look at what went wrong
 when it crashed - with search and start or stop all, and the alerts (a port in use, a changed package-lock.json); on
 the right `:` commands, `x` the focused app's menu, `?` keys, `,` settings and `q` quit, which give way first in a
-narrow terminal.
+narrow terminal. On a full screen the ones whose letter means something else there (`r` runs the tests, `s` takes a
+snapshot on the database screen, `q` closes a screen...) give way to the screen's own keys, listed under its header.
 
 The command palette lists every command and setting with its keys as keycaps, grouped (Run, Tools, View, Help,
 Settings) until you type; then the best matches come first with the typed letters lit. What acts on the focused app
@@ -289,7 +290,7 @@ at once while the palette wipes away.
 | `Ctrl+O` or `Alt+←` / `Alt+→` | Jump back to where you were before a jump, / forward again - as an editor's jump list. A view opened (`H` `T` `M`), `gg` / `G`, a search match, a mark or a scroll of more than half a page is a jump; the place you land on flashes, and the header shows `↶ 3/12` while there's somewhere to go back to (at most 50 places; one whose line is gone is skipped) |
 | `/`, `n` / `N`, `Esc` | Search the focused column (matches highlighted), older / newer match, clear. While typing: `Tab` shows only the matching lines (a line either side), `Alt+r` takes it as a regex, `Alt+c` minds case; the prompt counts the matches. `/` again brings the column's last search back |
 | `z` | Zoom: only the focused column |
-| `~` | The timeline: every app's output in one list, in the order it came - each line tagged with its app and coloured by its level, a quiet stretch of more than 3 s as a dim `· 4.2 s ·` row. `j` `k` scroll (the bottom row is the picked one), `G` follows new output, `Enter` jumps to the picked line in its own column. `/` narrows it to lines holding some words, `app:orders` to an app's lines, `level:warn` to warnings and up; `f` cycles the levels as in the columns; `Esc` shows every line again. A request's lines are bracketed by a faint rule with its method, path and status. A strip down the right edge has a lane per app over the whole stretch kept, shaded by how busy it was, red where it logged an error, with an edge beside the time on screen |
+| `~` | The timeline: every app's output in one list, in the order it came - each line tagged with its app and coloured by its level, a quiet stretch of more than 3 s as a dim `· 4.2 s ·` row. `j` `k` scroll (the bottom row is the picked one), `G` follows new output, `Enter` jumps to the picked line in its own column. `/` narrows it to lines holding some words, `app:orders` to an app's lines, `level:warn` to warnings and up; `f` cycles the levels as in the columns; `y` copies the picked line; `Esc` shows every line again. A request's lines are bracketed by a faint rule with its method, path and status. A strip down the right edge has a lane per app over the whole stretch kept, shaded by how busy it was, red where it logged an error, with an edge beside the time on screen |
 | the rail | A column with more lines than rows has a rail at its right edge in place of a scrollbar: a map of all its lines - errors red, warnings yellow, search matches cyan, marks magenta, bookmarks in the accent, the rest dim ticks - with a bracket on the lines on screen (`▼` while it follows new output). The rest is dotted by how fast the app logged it: a dotted line at its usual pace, fuller where it logged faster, brighter where a burst came. A click on the rail jumps there, a drag along it scrolls, and the pointer on a row previews the line it jumps to, over the column. A new error that lands off-screen sends an ember down the rail to its mark, which waits for it and then settles in; `G` sends a shimmer down the map from where the view was, then down the bracket to its `▼`, a search's jump pulses its row, and the rail's top end dims while the oldest lines drop out of the buffer (not with reduced motion) |
 | `H` `T` `M` `A` chips | What's new since a view was last open, in the panel's header: `H 3 new errors` (requests that failed since), `T 2 suites done · 1 red`, `M 1 pending` (a migration that appeared), `A 3 new findings · 1 critical` (what an audit scan found). The view's key or a click on the chip opens it on the first new thing; having it open clears the chip. While the audit or the migrations view is closed, what it does in the background has a chip too: `A ⠋ scanning 2 of 5`, `M ⠋ checking · 2 left` |
 | `,` `A` then `v` | **Snapshot of this run**, to hand a teammate or an agent: one HTML file - each app's state, port, errors and last error (its own frames bright), the last 5 minutes' requests and slowest endpoints, the tests' failures and likely causes, Health's alerts, the stack map, what's on screen and the screen as a picture, masked as the diagnostics zip is. Read-only - a picture, not a remote - and it never updates itself. In the project's state folder (`snapshots`, the last 5 kept), its path copied; the JSON in it is what `get_view` answers for `snapshot` |
@@ -307,7 +308,7 @@ at once while the palette wipes away.
 | `Ctrl+L` | Clear all columns and the panel log |
 | `Ctrl+R` | **Reload window**, like VS Code's: reads the settings and themes again, sets the terminal up again (screen, mouse, tab, colours) and repaints - with a little CRT show (none with reduced motion). The apps keep running. Handy after editing a setting or a theme by hand, or when the terminal got garbled |
 | `t` | Theme picker: preview each theme live, `Enter` keeps one (saved), `Esc` undoes; see [Themes](#themes) |
-| `?` | Key reference: each group in its own colour, the keys you use most first; `/` filters it |
+| `?` | Key reference: each group in its own colour, the keys you use most first; from a full screen, that screen's own keys first; `/` filters it - across every screen's keys too |
 | `:` / `Ctrl+P` | Command palette: fuzzy-find any action or setting; `↑` `↓` (or `Alt+j` / `Alt+k`) choose. With nothing typed, the five you ran last come first (Recent) |
 
 **Settings (`,` then a letter)**, saved in `lazyrunner.config.json` (the letter highlights the setting it flips):
@@ -378,7 +379,11 @@ A column's title moves as its app changes: coming up fills its chip green from t
 had from the right, and a crash pulses it twice - a glance across the titles says what just happened where. An empty
 column says what its app is (`not started yet`, `stopped · started 10:42`, `exited · code 1`) - a stopped one also its
 last start and build (against its usual) and whether its port is free or who holds it - the focused one what starts it
-too. The panel's log keeps each line's mark (`✓` `×` `!` `▸`) in a column of its own, the newest line slides
+too. An app with nothing to show yet - not started this session, no output, no last start or build to say - is a slim
+strip instead of a whole column: its icon, its name down the strip, its state and its port (focused, `u` to start it),
+and the width it frees goes to the others; it glides out to a whole column once it starts or prints anything (at once
+with reduced motion). When no app has anything to show yet, they all keep whole columns; stacked top to bottom, a slim
+app is its title row alone. A click on a strip focuses it, as `h` `l` `Tab` and its number do. The panel's log keeps each line's mark (`✓` `×` `!` `▸`) in a column of its own, the newest line slides
 in from the right, and a line too long for the panel scrolls sideways, its time and mark staying put. The settings
 (`,`) show as switches - a green `●` on, a dim `○` off - grouped under Startup, Running, Display and Integrations when
 there's room.
@@ -439,8 +444,17 @@ focused app's build or take it out of the queue, and `q`.
   fit). Another screen's key, or a click on its name, goes there on the app the open one is looking at - the Map's
   picked box, the requests' app, the migrations' context, the audited app, the picked suite or port - with its column
   focused: `M` on the Map shows the picked app's migrations, `H` its requests alone. A screen's own key still closes
-  it; the tests keep `A` for watching them all (a click on Audit goes there). A screen with nothing to show yet says
-  why and leaves you where you were.
+  it, and no screen keeps another's key for itself: they go to their screen from every screen (the tests watch with
+  `w` / `W`, the database screen pulls again with `.` and links with `Ctrl+L`, a source changes with `c`). A screen
+  with nothing to show yet says why and leaves you where you were. A card or a y/n box over the database screen keeps
+  the screen keys until it's closed, so what you typed or picked in it isn't lost.
+- **Alike on every screen**: a key a screen doesn't use does what it does on the columns (`?` keys, `:` commands, `,`
+  settings, `L` lazygit...); every screen with rows filters them with `/` (`Esc` drops the filter, then closes) and
+  copies the picked one with `y` - the stack map, code map, health cards and flame graph have no rows, and keep their
+  own `/` search and `y` copy (a path, the top frames) or the columns' copy box; `v` shows errors (or the vulnerable
+  packages) only, `p` profiles the picked app, `.` does the picked thing again (sends a request again, pulls again),
+  `O` opens the picked thing in your editor, and `r` reads again (on the tests `r` runs, on the code map it shows the
+  implied edges, on the database screen it rewinds - there `u` counts the changes again).
 
 ## Startup checklist
 
@@ -523,7 +537,10 @@ narrow to what matches, and `Tab` fills one in.
 its databases - `●` in a connection string too, `+` in none, `✗` in one but gone from the server - and a server that
 doesn't answer (an old name of this machine) in red with its connection strings. `Enter` acts on the picked row (adds
 a `+`, takes a `✗` out, goes to a `●`), `+` adds every `+`, `-` takes every `✗` out, and `r` does both: `secrets.json`
-made to match the servers. The one in use is never taken out, and nothing on a server is touched.
+made to match the servers. The one in use is never taken out, and nothing on a server is touched. What changes moves
+(not with reduced motion): a row taken out strikes through, then folds away; a row added slides in, its `+` turning
+into a green `●`; the counts roll to their new numbers - whoever made the change, you or an agent (`database` op
+`sync`).
 
 It's a screen in the bar like the others, a row per connection string: whether its server answers - each is tried as
 the screen opens, `◌ checking` breathing meanwhile, then `● 12 ms` or `✗ no answer` (`– local` for LocalDB or a
@@ -633,7 +650,7 @@ and says it's on the server. A finished backup, export or pull says `o` in its l
 ### Pulling a copy from another environment
 
 `p` pulls a copy of another environment's database - QA, staging - onto the server in use, as a new database, and
-switches to it; `P` pulls again from the last source, a one-key refresh. The sources are in the profile, without
+switches to it; `.` pulls again from the last source, a one-key refresh (as `.` repeats the last action elsewhere). The sources are in the profile, without
 secrets:
 
 ```json
@@ -655,7 +672,7 @@ password 1.118.0 kept under `lazyrunner/<project>/<source>` is found there and m
 profile, the config, a log or an answer to an agent, and `y` never copies it; `,` changes it or, with nothing typed,
 `Del` forgets it. Other OSes' credential stores aren't supported yet: there, it's asked for each time.
 
-A source **with** `database` is one database: `p` pulls it, `P` pulls it again. A source **without** it is a whole
+A source **with** `database` is one database: `p` pulls it, `.` pulls it again. A source **without** it is a whole
 server: its databases are listed and picked (below). Both can be in one list, also for the same server. The same list
 under the project in `lazyrunner.config.json` (`"projects": { "<id>": { "databaseSources": [...] } }`) is this
 machine's only - a server only you use, or one you're trying out; with the same name in both, yours wins, and the
@@ -664,7 +681,7 @@ list marks it `only mine`.
 **The Sources section** is under the files on the database screen (`Tab` to it): every source, the team's and yours. A
 whole server opens (`Enter`) into its databases - name, size, when it last changed, where the login may see it
 (`sys.databases`, `sys.master_files`, the index usage since the server's start; `-` otherwise, never a failure) - as
-last listed: the list is kept in lazyrunner's state with its age, so opening the screen never reaches the server; `g`
+last listed: the list is kept in lazyrunner's state with its age, so opening the screen never reaches the server; `r`
 lists again and `/` filters. Everything run against a source only reads. On a remote database (a database source, or
 one under a server):
 
@@ -673,10 +690,10 @@ one under a server):
 | `p` | Pulls it, as above |
 | `e` | Only exports its `.bacpac` into lazyrunner's folder - no import, no switch; it shows in the files list |
 | `i` | Imports it as a new local database without switching to it |
-| `l` | Links a local database to it (below) |
+| `l`, `Ctrl+L` | Links a local database to it (below) |
 | `+` | Keeps it as a database source of its own (`<server source>-<database>`), saved where the server source is |
 
-On a source, `,` sets or changes its password, `E` edits it and `Del` takes it out of its list (asked - nothing on the
+On a source, `,` sets or changes its password, `c` changes it and `Del` takes it out of its list (asked - nothing on the
 server is touched - then offering to forget its password when no other source shares it).
 
 **Adding a source without JSON.** `a` in the Sources section - or `p` when there's no source yet - opens a form: name,
@@ -690,13 +707,13 @@ left out and listed once; `host,port\instance` keeps `host,port`. The name is su
 databases - and `Database` becomes a pick of them, the whole server first; picking several (`Space`) makes a database
 source each, `<name>-<database>`. `Enter` saves it. The profile keeps its shape: only `databaseSources` changes - its
 item added, replaced or taken out, written as the items around it are - with the file's order, indentation and line
-endings, and lazyrunner trusts the profile it just wrote without asking (a change from outside still asks). `E` opens
+endings, and lazyrunner trusts the profile it just wrote without asking (a change from outside still asks). `c` opens
 the same form filled in.
 
-**Links.** A local database can be linked to its remote twin: `L` on one (the table at the top) suggests the closest
+**Links.** A local database can be linked to its remote twin: `Ctrl+L` on one (the table at the top) suggests the closest
 first - the same name, then the same without a pull's suffix (`Shop_qa_20261123` is `Shop`), then the most alike - lit,
 its matching part underlined; `Enter` takes it, `j` `k` pick another. `l` on a remote database in Sources links the
-other way round, and `L` on a linked database unlinks it. A pull or an import from a source links what it made. Links
+other way round, and `Ctrl+L` on a linked database unlinks it (`L` is lazygit there too, as on every screen). A pull or an import from a source links what it made. Links
 are this machine's, in lazyrunner's state. A linked row says `↔ qa/Shop · pulled 12 d ago`, and `•` when its twin changed
 after the copy, where the server says so.
 
@@ -723,7 +740,9 @@ in use - one database job at a time - through these steps:
 | switch | Adds its connection string beside the others and makes it the one in use, restarting the APIs - as `Enter` does, `secrets.json.lazyrunner-backup` and all - and waits for them to answer again |
 
 The pull shows as a graph of its steps under the databases, drawn like the stack map: a box per step left to right, the
-switch fanning out to the APIs it restarts. Done steps are solid, the running one lit with its `●` breathing and dots
+switch fanning out to the APIs it restarts. It takes only the rows it draws - its header, a row of boxes and the picked
+step's line - so the databases above keep theirs; once the switch is reached it scrolls to the APIs and grows downwards
+to them (every frame; at once with reduced motion). Short of rows it cuts under a whole box, never through one. Done steps are solid, the running one lit with its `●` breathing and dots
 travelling into it - faster while data flows - and the ones to come dashed; a step that finishes settles into `✓` with
 one glint, and the edge to the next draws itself in before that one lights. Under the graph, the picked step's line:
 what it runs, a progress bar of the tables SqlPackage reports (`112 / 214 tables · dbo.OrderLines · 612 MB so far`), and
@@ -778,7 +797,8 @@ selected context, `R` finds the contexts again (a branch may add some) and check
 checks them again. Each check is kept, per database, for the next run: a context shows its last check on the database
 you picked - when, with the day once it isn't today - or "not checked" when it has none there. `l` chooses a migration, `m` moves the context to it - forward
 applies up to it, back reverts the newer ones through their `Down()` - and `u` applies what's pending (`U`: in every
-context); each asks first, naming the database.
+context); each asks first, naming the database. `/` filters the contexts (by name or app) and `y` copies the selected
+one's row.
 
 Choosing a target lights the stretch of rail between the database and it: green with dashes flowing down to apply
 (`applies 3`), amber flowing up to revert (`reverts 2 - may lose data`), with `⚠` on a migration whose `Down()`
@@ -893,9 +913,9 @@ The keys sit under the header, as in the other views, and a status line under th
 under the table, the apps' ports in them marked.
 
 `!` stops what holds the picked port (after a yes; never the app itself): its row dims and spins until the port is
-free. `Enter` goes to its app's column, `w` opens the port in the browser, `r` reads the ports again and `y` copies
-what frees the reserved ranges (`net stop winnat; net start winnat`, in an elevated terminal). `Esc`, `q` or `P`
-closes it. The ports come from the snapshots lazyrunner takes anyway, once a second; nothing else is sampled. With no
+free. `Enter` goes to its app's column, `w` opens the port in the browser, `r` reads the ports again, `/` filters the
+rows (the port, the app, what holds it) and `y` copies the picked row - on a reserved port, what frees the reserved
+ranges (`net stop winnat; net start winnat`, in an elevated terminal). `Esc`, `q` or `P` closes it. The ports come from the snapshots lazyrunner takes anyway, once a second; nothing else is sampled. With no
 port in the way, `!` anywhere opens it too.
 
 While it's closed, a stopped app's port that something else has held for a few seconds puts a chip in the panel's
@@ -1065,7 +1085,7 @@ its column. The targets come from the profile, per app, else p95 1000 ms, 5% 5xx
 `path` is the app's own health endpoint, which the response-time probe asks for instead of the Swagger page; with
 `expectedStatus` another answer counts as not responding.
 
-**Profiling** (`Alt+p`, or `p` on a Health card or a Map box, or `f` on a request in `H`): where an app's CPU time
+**Profiling** (`Alt+p`, or `p` on a Health card, a Map box or a request in `H`): where an app's CPU time
 goes. lazyrunner samples the running app - the process holding its port, not `dotnet run` or `npm` - for 10 s while it
 keeps serving, so you can make the slow request meanwhile; its title says `◉ profiling` with a bar filling, and
 `Alt+p` again stops it. A .NET app is sampled with `dotnet-trace`; an npm app samples itself with Node's own inspector,
@@ -1150,13 +1170,14 @@ at a time: its row says `N+1`, its details show the query, how often and how lon
 many of its requests do it. lazyrunner sums a request's database commands up as it finishes, so they stay after its
 log lines scroll away.
 
-`l` (or →) on an endpoint lists its requests; `h` (or ←, `Tab`, `Esc`) goes back to it. `e` shows errors only, `a` one
+`l` (or →) on an endpoint lists its requests; `h` (or ←, `Tab`, `Esc`) goes back to it. `v` shows errors only, `a` one
 app, `/` filters by path; `y` asks what to copy the selected request as - the row (`y` again), curl for
 bash (`c`), PowerShell (`p`), `curl.exe` for cmd (`w`), an `.http` request for REST Client, Rider and Visual Studio
 (`h`), JavaScript's `fetch` (`f`) or the URL (`u`); bodies aren't in ASP.NET's log, so a POST's comes empty, with
-its content type. `p` sends a GET (HEAD, OPTIONS) request again from lazyrunner: it shows as the newest, and the log
+its content type. `.` sends a GET (HEAD, OPTIONS) request again from lazyrunner: it shows as the newest, and the log
 says how it went; an agent's `replay_request` sends any request again, with the headers and body it gives, and its `wait` for a `request` answers with the next one you make, so when it asks you to reproduce a bug it gets exactly your request (Agents, MCP). `w` opens a GET request in the
-browser, `o` opens the selected row's app log, `c` clears the list, `Esc` / `q` / `H` close. The top row follows new requests; any other
+browser, `o` opens the selected row's app log, `O` its place in code in your editor, `p` profiles its app, `c` clears the list
+(after a yes), `Esc` / `q` / `H` close (`Esc` drops a filter first). The Spec tab filters its endpoints with `/` too. The top row follows new requests; any other
 row stays put as new ones arrive. The last 5,000 are kept while lazyrunner runs (lazyrunner's own response-time probe
 isn't among them); the full lines are still in each app's log file.
 
@@ -1257,7 +1278,7 @@ vitest suite a coverage provider (`@vitest/coverage-v8` or `@vitest/coverage-ist
 `coverage` on the startup doctor checks this and its `f` adds what's missing (see Startup checklist). The MCP's `get_test_results` gives each suite its `coverage`: the percent, its change and the
 most changed files.
 
-**Test watch:** `a` watches the selected suites (a side or an app: all of its), `A` all of them; again unwatches. A watched suite (`◉`) runs again when its code is saved, once saving has been quiet for 400 ms: a green one whole, a red one its failed tests, then, if they pass, whole. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project is theirs or one they reference (`<ProjectReference>`, directly or not), and the log says why (`Orders.Tests (references Orders.Core, which changed)`); a file no project owns, such as `Directory.Build.props`, runs them all. npm and Nx suites follow their own folder. A running suite is never cancelled - a save during its run runs it again after - and a suite runs at most every 1.5 s. The header and the panel show `◉ WATCH 2`, and while a save waits a capsule (`▰▰▰▱▱▱▱▱`) that drains over the 400 ms (`rerun in 0.3s` with reduced motion); a suite the watch queues gets one sweep across its row; `s` drops what a save was about to run but keeps the watch. For this session only: lazyrunner never runs tests by itself when it opens. For a new test, `l`, pick it, `a`: the suite watches only that test - a save runs just it - and its row says `pinned: <test>`; `a` on it again stops, `a` on the suite (or `A`) watches all of it again. A pinned test that's gone after a rename stops being watched, with a line in the log. A watched suite (or its pinned test) that turns red or green again gets a desktop notification - the change is what's worth one; a run that stays the same colour notifies nothing.
+**Test watch:** `w` (or `a`) watches the selected suites (a side or an app: all of its), `W` all of them; again unwatches. A watched suite (`◉`) runs again when its code is saved, once saving has been quiet for 400 ms: a green one whole, a red one its failed tests, then, if they pass, whole. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project is theirs or one they reference (`<ProjectReference>`, directly or not), and the log says why (`Orders.Tests (references Orders.Core, which changed)`); a file no project owns, such as `Directory.Build.props`, runs them all. npm and Nx suites follow their own folder. A running suite is never cancelled - a save during its run runs it again after - and a suite runs at most every 1.5 s. The header and the panel show `◉ WATCH 2`, and while a save waits a capsule (`▰▰▰▱▱▱▱▱`) that drains over the 400 ms (`rerun in 0.3s` with reduced motion); a suite the watch queues gets one sweep across its row; `s` drops what a save was about to run but keeps the watch. For this session only: lazyrunner never runs tests by itself when it opens. For a new test, `l`, pick it, `w`: the suite watches only that test - a save runs just it - and its row says `pinned: <test>`; `w` on it again stops, `w` on the suite (or `W`) watches all of it again. A pinned test that's gone after a rename stops being watched, with a line in the log. A watched suite (or its pinned test) that turns red or green again gets a desktop notification - the change is what's worth one; a run that stays the same colour notifies nothing.
 
 `l` opens the selected suite's tests (the failed first, then the skipped and the passed) to pick one: `j` `k` choose,
 the right side shows its message and stack, `r` runs just that test (its result joins the suite's), `y` copies it,
@@ -1279,7 +1300,7 @@ first seen soon after its app (re)started, that (`↳ first seen 3s after Orders
 when too, and a red or amber edge.
 
 `j` `k` pick one, `Enter` jumps to its occurrence in its column (a jump: `Ctrl+O` comes back), `n` `N` step through its
-occurrences, `s` sorts by count, latest or first seen, `/` filters, `v` shows errors only, `y` copies it as Markdown -
+occurrences, `s` sorts by count, latest or first seen, `/` filters (`Esc` drops the filter, then closes), `v` shows errors only, `y` copies it as Markdown -
 its message, count, apps and lines. `m` mutes the picked problem for the session - off the list and the chip, the
 header counting them - and `u` shows the muted ones, dim; `a` groups them by app. It counts what the columns still
 have. A new problem while it's closed puts an `E`
@@ -1301,7 +1322,8 @@ folder. `D` shows them full screen, grouped:
 When a run finishes notably off its usual, its log line says so, e.g.
 `✓ Orders built in 52s (41 projects) · 37% slower than usual (38s)`. A cancelled build or `npm ci` isn't recorded; an
 unreadable `history.json` is kept as `history.json.bad` and a new one starts.
-`j` `k` pick an item (`g` `G` the first and the last, a click too), `Esc` / `q` / `D` close. The picked item's details
+`j` `k` pick an item (`g` `G` the first and the last, a click too), `/` filters the items by name, `y` copies the
+picked row, `Esc` / `q` / `D` close. The picked item's details
 sit beside the table (under it on a narrow terminal): its last and usual, its runs as a taller chart that grows in as
 it's picked - the last run bright, a failed one red - and each run listed, newest first: when, how long, and whether it
 failed. The header names the item that slowed down most.
@@ -1351,7 +1373,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `open_in_editor` | A file of the repo at a line in your editor, as `O` does - to show you the code it's talking about; after `"confirm": true` |
 | `save_point`, `rewind`, `database_changes` | A save point of a database (a snapshot, or a backup); a rewind to one (with `confirm`); what changed since one, table by table - rows then and now, and the small tables changed in place |
 | `query_database` | One read-only `SELECT` (`sql`) against the database in use or `database`: its columns, its rows (each an array of values in the columns' order, numbers as numbers), `count`, `more` when there were over `max_rows` (100; 1000 at most) and how long it took - or the SQL error. Pairs with `save_point` and `database_changes`: checking data is the most common side trip while debugging |
-| `database` | Database work that drops nothing, by `op`: `add` a connection string to secrets.json as `n` on the database screen does - a copy of one there (`from`; the one in use when left out) with another database (`name`), not in use yet, or with `switch` (and `confirm`) the one in use; `copy` a database to a new one beside it; `backup` it to a `.bak`; `export` it to a `.bacpac`; `import` a file as a new database; `pull` a copy of `source` (a `databaseSources` one, with `database` for a whole server's; the last one when left out) as a new database and switch to it (with `confirm`) - refused while its password isn't kept, since only you type it: pull once from lazyrunner first; `export` and `import` with a `source` (and `database`) take a source's database - only its `.bacpac`, or a new database not switched to; `sources`: the sources, the links and, with `source`, its databases as last listed; `update` a linked `database` from its twin (with `confirm`); `link` a local `database` to `source`'s `remote`; `files`: the files, the databases' sizes, the job running and the pull's steps - no connection string or password, ever. An agent never adds a source or types a password |
+| `database` | Database work that drops nothing, by `op`: `add` a connection string to secrets.json as `n` on the database screen does - a copy of one there (`from`; the one in use when left out) with another database (`name`), not in use yet, or with `switch` (and `confirm`) the one in use; `copy` a database to a new one beside it; `backup` it to a `.bak`; `export` it to a `.bacpac`; `import` a file as a new database; `pull` a copy of `source` (a `databaseSources` one, with `database` for a whole server's; the last one when left out) as a new database and switch to it (with `confirm`) - refused while its password isn't kept, since only you type it: pull once from lazyrunner first; `export` and `import` with a `source` (and `database`) take a source's database - only its `.bacpac`, or a new database not switched to; `sources`: the sources, the links and, with `source`, its databases as last listed; `update` a linked `database` from its twin (with `confirm`); `link` a local `database` to `source`'s `remote`; `sync`: every server the connection strings name next to secrets.json, as `a` shows it - whether each answers (a quick TCP check) and, per database, `both`, `only_on_server` or `gone` - and with `apply` (`add`, `remove` or `both`, with `confirm`) makes secrets.json match as `+`, `-` and `r` do, never taking out the one in use; `files`: the files, the databases' sizes, the job running and the pull's steps - no connection string or password, ever. An agent never adds a source or types a password |
 | `drop_database` | A database dropped (with `confirm`; never the one in use) |
 | `set_log_level` | One of a running .NET app's log categories (`category`; `Default` too) at `level` for `minutes` (10; 120 at most), live through its user secrets - no restart; back by itself when its time is up, when the app stops or starts again and when lazyrunner quits. `"level": "reset"` puts it back now (all of the app's without `category`) |
 

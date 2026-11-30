@@ -24,8 +24,10 @@ use lazyrunner_core::run::ports::{CELLS, Holder, Holding, Port, Ports, TAKEN_AFT
 use super::checklist::WINNAT;
 use super::columns::{fit, spinner};
 use super::icons;
+use super::list_filter;
 use super::motion::COPY_FLASH;
 use super::mouse::Target;
+use super::screens::Screen;
 use super::seg::{Seg, aim, on, pad, seg, take_cells, width};
 use super::theme::C;
 use super::{Overlay, Ui};
@@ -61,7 +63,7 @@ const STOPPING: Duration = Duration::from_secs(5);
 /// the first conflict. The ports and the ranges Windows reserved are read again.
 pub fn open(ui: &mut Ui, controller: &mut Controller, port: Option<u16>) {
     controller.rescan_ports();
-    let shown = shown(controller.port_map());
+    let shown = shown(ui, controller.port_map());
     let index = port.and_then(|port| shown.iter().position(|row| row.port == port)).unwrap_or(0);
     ui.overlay = Some(Overlay::Ports { index, confirm: false, copied: None, opened: ui.now, stopping: None });
 }
@@ -75,14 +77,22 @@ pub fn open_taken(ui: &mut Ui, controller: &mut Controller) {
 /// The app whose port is picked in the view, by its key.
 pub(super) fn picked_app(ui: &Ui, controller: &Controller) -> Option<String> {
     let Some(Overlay::Ports { index, .. }) = &ui.overlay else { return None };
-    shown(controller.port_map()).get(*index).map(|row| row.key.clone())
+    shown(ui, controller.port_map()).get(*index).map(|row| row.key.clone())
 }
 
-/// The ports as the table lists them: the conflicts first, then the rest in the apps' order.
-fn shown(map: &Ports) -> Vec<&Port> {
+/// The ports as the table lists them: the conflicts first, then the rest in the apps' order - those the filter lets
+/// through (`/`: the port, the app, what holds it).
+fn shown<'a>(ui: &Ui, map: &'a Ports) -> Vec<&'a Port> {
     let (mut first, rest): (Vec<&Port>, Vec<&Port>) = map.rows.iter().partition(|row| row.holding == Holding::Other);
     first.extend(rest);
+    first.retain(|row| list_filter::passes(ui, Screen::Ports, &words(row)));
     first
+}
+
+/// A port's row as words: the port, the app, how it's held, what holds it.
+fn words(row: &Port) -> String {
+    let holder = row.holder.as_ref().map_or(String::new(), |holder| format!(" {} ({})", holder.name, holder.pid));
+    format!("{} {} {}{holder}", row.port, row.key, row.holding.name())
 }
 
 /// The header's chip while a stopped app's port has been taken (`! 5001 taken`, and how many more), and whether it's
@@ -123,7 +133,11 @@ fn with(ui: &mut Ui, change: impl FnOnce(&mut usize, &mut bool, &mut Option<Inst
 /// close; false for a key it doesn't use.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let Some(state) = view(ui) else { return false };
-    let rows = shown(controller.port_map());
+    if !state.confirm && list_filter::key(ui, Screen::Ports, name) {
+        with(ui, |index, _, _, _| *index = 0);
+        return true;
+    }
+    let rows = shown(ui, controller.port_map());
     let count = rows.len();
     let picked = rows.get(state.index.min(count.saturating_sub(1))).map(|row| (*row).clone());
     if state.confirm {
@@ -170,7 +184,14 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             }
         }
         "r" => controller.rescan_ports(),
-        "y" => copy_fix(ui, controller),
+        "y" => match &picked {
+            Some(row) if row.holding == Holding::Reserved => copy_fix(ui, controller),
+            Some(row) => {
+                let text = words(row);
+                super::copy::put(ui.clipboard, controller, &text, &format!("port {}'s row", row.port));
+            }
+            None => {}
+        },
         "Escape" | "q" | "P" => ui.overlay = None,
         _ => return false,
     }
@@ -498,7 +519,7 @@ fn overview(ui: &Ui, map: &Ports, opened: Instant) -> Vec<Vec<Seg>> {
         seg(format!("{reserved} reserved"), if reserved > 0 { C::Yellow } else { C::DarkGray }),
         seg(" · read from the system, never guessed from the profile", C::DarkGray),
     ];
-    let rows = shown(map);
+    let rows = shown(ui, map);
     let mut strip = vec![seg(" occupancy ", C::DarkGray)];
     for row in rows.iter().take(arrived(ui, opened, rows.len())) {
         let color = look(row.holding).2;
@@ -526,7 +547,7 @@ fn bands(controller: &Controller, room: usize) -> Vec<Vec<Seg>> {
         Vec::new(),
         vec![
             seg(" RESERVED BY WINDOWS", C::DarkCyan),
-            seg("   no app can listen in these - y copies what frees them", C::DarkGray),
+            seg("   no app can listen in these - y on a port in one copies what frees them", C::DarkGray),
         ],
     ];
     let shown = room.saturating_sub(out.len() + 1).max(1);
@@ -548,8 +569,8 @@ fn bands(controller: &Controller, room: usize) -> Vec<Vec<Seg>> {
 /// The keys, under the header as in the other views - or, while `!` asks, the question: the keys first.
 fn keys(state: &View, picked: Option<&Port>, cells: usize) -> Vec<Vec<Seg>> {
     let Some(row) = picked.filter(|row| state.confirm && row.holding == Holding::Other) else {
-        let keys = " j k move · ! stops the holder · Enter its column · w opens it · r reads again · y copies the fix · \
-                    Esc closes";
+        let keys = " j k move · ! stops the holder · Enter its column · w opens it · r reads again · / filter · y copies \
+                    the row (a reserved one: what frees it) · Esc closes";
         return super::viewbar::keys(keys, cells);
     };
     let who = row
@@ -578,7 +599,7 @@ fn status(ui: &Ui, controller: &Controller, state: &View) -> Vec<Seg> {
     }
     let (_, _, reserved) = map.summary();
     line.push(if reserved > 0 {
-        seg(format!("∅ {reserved} port(s) in a range Windows reserved - y copies what frees it"), C::Yellow)
+        seg(format!("∅ {reserved} port(s) in a range Windows reserved - y on one copies what frees it"), C::Yellow)
     } else {
         seg("✓ every port is free or held by its own app", C::Green)
     });
@@ -596,12 +617,16 @@ fn across(line: Vec<Seg>, cells: usize) -> Vec<Seg> {
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let Some(state) = view(ui) else { return Vec::new() };
     let map = controller.port_map();
-    let list = shown(map);
+    let list = shown(ui, map);
     let index = state.index.min(list.len().saturating_sub(1));
     let bar = ui.motion.bar(index, ui.now);
     let columns = columns(cells);
     let mut lines = vec![header(controller)];
-    lines.extend(keys(&state, list.get(index).copied(), cells));
+    match list_filter::hint(ui, Screen::Ports) {
+        Some(typing) => lines.extend(super::viewbar::keys(typing, cells)),
+        None => lines.extend(keys(&state, list.get(index).copied(), cells)),
+    }
+    lines.extend(list_filter::line(ui, Screen::Ports));
     lines.push(Vec::new());
     lines.extend(overview(ui, map, state.opened));
     lines.extend([status(ui, controller, &state), Vec::new(), titles(&columns)]);

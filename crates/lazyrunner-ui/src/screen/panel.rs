@@ -249,13 +249,17 @@ fn hints(ui: &Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
     if let Some(said) = &repeat {
         now.push((".", said.as_str(), C::Gray));
     }
-    let always = [
+    let always: Vec<(&str, &str, C)> = vec![
         (":", "commands", C::Gray),
         ("x", "menu", C::Gray),
         ("?", "keys", C::Gray),
         (",", "settings", C::Gray),
         ("q", "quit", C::Gray),
     ];
+    // On a screen that gives a letter its own meaning, the screen's hints say what it does: the panel's don't.
+    now.retain(|(key, ..)| !super::screen_keys::taken(ui, key));
+    let always: Vec<(&str, &str, C)> =
+        always.into_iter().filter(|(key, ..)| !super::screen_keys::taken(ui, key)).collect();
     let pills = |items: &[(&str, &str, C)], room: usize| {
         let mut segs = Vec::new();
         for &(key, label, color) in items {
