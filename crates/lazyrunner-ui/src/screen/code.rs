@@ -915,7 +915,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let shown = map.map(|map| shown(ui, map, &current));
     let hint = " h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z \
                 zoom · r implied edges · t tests · a all projects · c cycles · b the build (w follow it · B it alone) · o \
-                open · y copy path · Tab health · Esc back";
+                open · O open in editor · y copy path · Tab health · Esc back";
     let mut lines = vec![header(ui, controller, &current, shown.as_ref(), width)];
     lines.extend(super::viewbar::keys(hint, width));
     if let Some(run) = current.build.as_deref().and_then(|key| controller.build_run(key)) {

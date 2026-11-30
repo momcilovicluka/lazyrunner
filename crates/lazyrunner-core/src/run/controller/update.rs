@@ -21,7 +21,7 @@ impl Controller {
         let link = self
             .link_of(server, database)
             .cloned()
-            .ok_or_else(|| format!("{database} isn't linked to a remote database - L links it"))?;
+            .ok_or_else(|| format!("{database} isn't linked to a remote database - Ctrl+L links it"))?;
         let source = self.known_source(&link.source)?;
         self.ready_for_sql()?;
         self.package.ready()?;

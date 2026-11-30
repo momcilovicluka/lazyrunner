@@ -184,11 +184,23 @@ fn summed(view: &View, controller: &Controller) -> Vec<Endpoint> {
     list
 }
 
-/// Tab requests / endpoints, j k choose, Enter / Space details, l an endpoint's requests (h, Esc back to it), e errors
-/// only, a app, s sort, / filter by path, y copy (a request: as the row, curl, PowerShell, ...), p send a GET again, w
-/// open a GET request, o the app's log, c clear, Esc the details or back, q / H back; false for a key it doesn't use.
+/// Tab requests / endpoints, j k choose, Enter / Space details, l an endpoint's requests (h, Esc back to it), v errors
+/// only, a app, s sort, / filter by path, y copy (a request: as the row, curl, PowerShell, ...), p profile its app, .
+/// send a GET again, w open a GET request, o the app's log, O its place in code, c clear (asked first), Esc the details
+/// or back, q / H back; false for a key it doesn't use.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) -> bool {
-    if matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.tab == Tab::Spec) {
+    let spec = matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.tab == Tab::Spec && view.form.is_none());
+    let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
+    if spec && !view.typing {
+        match name {
+            "/" => view.typing = true,
+            "Escape" if !view.filter.is_empty() => view.filter.clear(),
+            _ => return super::spec::key(ui, controller, name, key),
+        }
+        view.spec_index = 0;
+        return true;
+    }
+    if matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.tab == Tab::Spec && view.form.is_some()) {
         return super::spec::key(ui, controller, name, key);
     }
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
@@ -204,7 +216,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             }
             _ => view.filter.extend(super::keys::typed(key)),
         }
-        (view.index, view.follow) = (0, true);
+        (view.index, view.follow, view.spec_index) = (0, true, 0);
         return true;
     }
     if let Some(path) = view.url_edit.as_mut() {
@@ -285,6 +297,10 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             view.url_edit = shown(view, controller).get(view.index).map(|request| request.path.clone());
         }
         "Escape" | "h" | "LeftArrow" | "Tab" if view.endpoint.is_some() => back_to_endpoints(view),
+        "Escape" if !view.filter.is_empty() => {
+            view.filter.clear();
+            (view.index, view.follow) = (0, true);
+        }
         "Escape" | "q" | "H" => ui.overlay = None,
         "Enter" | "Space" => view.details = !view.details,
         "l" | "RightArrow" if view.tab == Tab::Endpoints => {
@@ -308,7 +324,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "Ctrl+U" | "PageUp" => step(view, controller, -(PAGE as isize), count),
         "g" | "Home" | "<" => (view.index, view.follow) = (0, true),
         "G" | "End" | ">" => step(view, controller, count as isize, count),
-        "e" => {
+        "v" | "e" => {
             view.errors_only = !view.errors_only;
             (view.index, view.follow) = (0, true);
         }
@@ -331,17 +347,13 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             (view.index, view.follow) = (0, true);
         }
         "/" => view.typing = true,
-        "c" => {
-            controller.requests.items.clear();
-            (view.index, view.follow) = (0, true);
-            controller.add_log("Requests cleared.", Hue::DarkGray);
-        }
+        "c" => ask_clear(ui, controller),
         "y" if view.tab == Tab::Requests && count > 0 => view.copying = Some(0),
         "y" => {
             let view = view.clone();
             copy_row(ui, controller, &view);
         }
-        "f" if view.tab == Tab::Requests => {
+        "p" | "f" if view.tab == Tab::Requests => {
             let Some(app) = shown(view, controller).get(view.index).map(|request| request.app.clone()) else {
                 return true;
             };
@@ -358,7 +370,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             };
             controller.add_log(text, Hue::DarkGray);
         }
-        "p" if view.tab == Tab::Requests => {
+        "." if view.tab == Tab::Requests => {
             let snapshot = view.clone();
             (view.index, view.follow) = (0, true);
             replay(ui, controller, &snapshot);
@@ -378,6 +390,33 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         _ => return false,
     }
     true
+}
+
+/// `c`: a y/n box before every request kept is cleared.
+fn ask_clear(ui: &mut Ui, controller: &Controller) {
+    let count = controller.requests.items.len();
+    let lines = vec![
+        format!("Clear the {count} requests kept?"),
+        "H and an agent's get_requests start empty; new requests keep coming.".to_string(),
+    ];
+    let yes = super::migrations::SavePointYes::ClearRequests;
+    let confirm = super::migrations::Confirm {
+        lines,
+        jobs: Vec::new(),
+        risk: super::migrations::Risk::LosesData,
+        save_point: Some(yes),
+    };
+    ui.behind = ui.overlay.take();
+    ui.overlay = Some(Overlay::Confirm(Box::new(confirm)));
+}
+
+/// The yes to `c`: the requests cleared, the view back on its top row.
+pub fn clear(ui: &mut Ui, controller: &mut Controller) {
+    controller.requests.items.clear();
+    if let Some(Overlay::Requests(view)) = ui.behind.as_mut().or(ui.overlay.as_mut()) {
+        (view.index, view.follow) = (0, true);
+    }
+    controller.add_log("Requests cleared.", Hue::DarkGray);
 }
 
 /// O: the selected request's place in code (from its log lines), or the selected endpoint's controller.
@@ -540,7 +579,7 @@ pub(super) fn send_again(ui: &mut Ui, controller: &mut Controller, request: &Req
     if !REPLAYABLE.contains(&method.as_str()) {
         controller.add_log(
             format!(
-                "p sends GET, HEAD and OPTIONS requests again; a {method} changes data and its body isn't in the log - \
+                ". sends GET, HEAD and OPTIONS requests again; a {method} changes data and its body isn't in the log - \
                  y then c copies it as curl."
             ),
             Hue::DarkGray,
@@ -1149,13 +1188,13 @@ fn hint(view: &View, controller: &Controller) -> String {
     match (view.tab, view.endpoint.is_some()) {
         (Tab::Spec, _) => super::spec::hint(view).to_string(),
         (Tab::Endpoints, _) => format!(
-            " Tab requests/endpoints · j k choose · l its requests · Enter details · e errors only · a app · \
-             s sort ({sort}) · / filter · y copy · o log · c clear · Esc back"
+            " Tab requests/endpoints · j k choose · l its requests · Enter details · v errors only · a app · \
+             s sort ({sort}) · / filter · y copy · o log · O open in editor · c clear · Esc back"
         ),
         (Tab::Requests, filtered) => format!(
-            " {} · j k choose · Enter details · e errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \
-             m baseline · f profile its app · p send again · u edit its URL and send · ] [ its bars · w open · o log · c clear · \
-             Esc back",
+            " {} · j k choose · Enter details · v errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \
+             m baseline · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log · \
+             O open in editor · c clear · Esc back",
             if filtered { "h endpoints" } else { "Tab requests/endpoints" }
         ),
     }

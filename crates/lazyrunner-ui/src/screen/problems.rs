@@ -23,7 +23,7 @@ use super::{Overlay, Ui};
 /// What `s` orders the problems by, errors before warnings always.
 const SORTS: [&str; 3] = ["count", "latest", "first seen"];
 const KEYS: &str = " j k choose · Enter its line · n N its occurrences · s sort · a by app · / filter · v errors only \
-     · m mute · u muted · y copy · Esc closes";
+     · m mute · u muted · y copy · O open in editor · Esc closes";
 /// From this wide the details go beside the list, this wide; else under it.
 const BESIDE_FROM: usize = 150;
 const DETAIL_WIDTH: usize = 52;
@@ -256,19 +256,27 @@ pub fn typing(ui: &Ui) -> bool {
     matches!(&ui.overlay, Some(Overlay::Problems(view)) if view.typing)
 }
 
-pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
+/// The screen's keys; false for one it doesn't use (it does what it does on the columns).
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     refresh(ui, controller);
     if typing(ui) {
-        return type_filter(ui, name);
+        type_filter(ui, name);
+        return true;
     }
     match name {
+        "Escape" if matches!(&ui.overlay, Some(Overlay::Problems(view)) if !view.filter.is_empty()) => {
+            if let Some(Overlay::Problems(view)) = &mut ui.overlay {
+                view.filter.clear();
+            }
+        }
         "Escape" | "q" | "E" => ui.overlay = None,
         "Enter" | "Space" => jump(ui, controller),
         "y" => copy(ui, controller),
         "m" => mute(ui, controller),
         "O" => open_in_editor(ui, controller),
-        _ => pick(ui, name),
+        _ => return pick(ui, name),
     }
+    true
 }
 
 /// m: the picked problem muted for the session - off the list and the chip - or, muted, back.
@@ -303,13 +311,13 @@ fn type_filter(ui: &mut Ui, name: &str) {
 
 /// j k g G move, n N step through the picked problem's occurrences, s sorts, a groups by app, v errors only, u the
 /// muted ones, / filters.
-fn pick(ui: &mut Ui, name: &str) {
+fn pick(ui: &mut Ui, name: &str) -> bool {
     let count = match &ui.overlay {
         Some(Overlay::Problems(view)) => shown(&ui.problems, view).len(),
-        _ => return,
+        _ => return false,
     };
     let occurrences = picked(ui).map_or(0, |(problem, _)| problem.occurrences.len());
-    let Some(Overlay::Problems(view)) = &mut ui.overlay else { return };
+    let Some(Overlay::Problems(view)) = &mut ui.overlay else { return false };
     let last = count.saturating_sub(1);
     let index = match name {
         "j" | "DownArrow" => super::keys::wrapped(view.index, 1, count.max(1)),
@@ -321,7 +329,7 @@ fn pick(ui: &mut Ui, name: &str) {
         "n" | "N" => {
             let by = if name == "n" { 1 } else { -1 };
             view.occurrence = super::keys::wrapped(view.occurrence, by, occurrences.max(1));
-            return;
+            return true;
         }
         "s" => {
             view.sort = (view.sort + 1) % SORTS.len();
@@ -343,12 +351,13 @@ fn pick(ui: &mut Ui, name: &str) {
             view.typing = true;
             0
         }
-        _ => return,
+        _ => return false,
     };
     if index != view.index {
         view.occurrence = 0;
     }
     view.index = index;
+    true
 }
 
 /// Enter: the picked occurrence's first line in its column - a jump, `Ctrl+O` comes back.

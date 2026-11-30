@@ -399,8 +399,8 @@ fn header(nerd: bool, controller: &Controller, view: &View, profile: &Profile) -
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let Some(current) = view(ui).cloned() else { return Vec::new() };
     let Some(profile) = profile_of(controller, &current) else { return Vec::new() };
-    let hint = " h j k l move · Enter zoom in · Backspace out · / find · [ ] captures · c compare · o its source · \
-                y copy the top · p profile again · + - its length · Esc back";
+    let hint = " h j k l move · Enter zoom in · Backspace out · g the root · / find · [ ] captures · c compare · o its \
+                source · y copy the top · p profile again · + - its length · Esc back";
     let mut lines = vec![super::columns::fit(header(ui.nerd, controller, &current, profile), cells)];
     lines.extend(super::viewbar::keys(hint, cells));
     if current.typing || !current.query.is_empty() {
@@ -574,6 +574,10 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &crossterm
             super::copy::put(ui.clipboard, controller, &text.join("\n"), "the top frames");
         }
         "o" | "O" => open_source(ui, controller, &profile, current.picked),
+        "K" => {
+            ui.overlay = None;
+            return true;
+        }
         "+" | "=" => controller.set_profile_seconds(controller.profile_seconds() + SECONDS_STEP),
         "-" => controller.set_profile_seconds(controller.profile_seconds().saturating_sub(SECONDS_STEP)),
         "p" => {

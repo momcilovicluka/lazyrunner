@@ -1,0 +1,287 @@
+//! Every full screen's own keys, in one place: the key reference (`?`) lists the open screen's first (and finds every
+//! screen's when filtered), and the panel hides its hints for the focused app where the screen gives those letters
+//! a meaning of its own - the screen's own hints stand instead.
+
+use super::requests::Tab;
+use super::{Overlay, Ui};
+
+/// A screen's keys: a key (or a few, space-separated) and what it does there.
+pub type Keys = &'static [(&'static str, &'static str)];
+
+const MAP: Keys = &[
+    ("h j k l", "choose an app"),
+    ("Enter", "its column"),
+    ("c", "its code"),
+    ("Tab", "the code map"),
+    ("p", "profile it"),
+    ("f", "faults on its calls"),
+    ("F", "take every fault away"),
+    ("Esc q K", "back"),
+];
+const CODE: Keys = &[
+    ("h j k l", "choose"),
+    ("Enter", "inside"),
+    ("Backspace", "out"),
+    ("/", "search"),
+    ("g", "its graph"),
+    ("f + - =", "focus, and how far"),
+    ("z Z", "zoom out / in"),
+    ("r", "implied edges"),
+    ("t", "tests"),
+    ("a", "all projects"),
+    ("c", "cycles"),
+    ("b", "the build"),
+    ("w", "follow the build"),
+    ("B", "the build alone"),
+    ("o", "open its folder"),
+    ("O", "open in your editor"),
+    ("y", "copy its path"),
+    ("Tab", "health"),
+    ("Esc q K", "back"),
+];
+const HEALTH: Keys = &[
+    ("h j k l", "choose"),
+    ("v", "another chart"),
+    ("s", "sort"),
+    (",", "its targets"),
+    ("a", "acknowledge its alerts"),
+    ("p", "profile it"),
+    ("Enter", "its column, an endpoint's requests"),
+    ("O", "open the endpoint in your editor"),
+    ("g G", "first / last"),
+    ("Tab", "the map"),
+    ("Esc q K", "back"),
+];
+const FLAME: Keys = &[
+    ("h j k l", "move"),
+    ("Enter", "zoom in"),
+    ("Backspace", "out"),
+    ("g", "the root"),
+    ("/", "find"),
+    ("[ ]", "captures"),
+    ("c", "compare"),
+    ("o O", "its source in your editor"),
+    ("y", "copy the top frames"),
+    ("p", "profile again"),
+    ("+ - =", "its length"),
+    ("Esc q", "back"),
+    ("K", "close"),
+];
+const PROBLEMS: Keys = &[
+    ("j k", "choose"),
+    ("Enter Space", "its line"),
+    ("n N", "its occurrences"),
+    ("s", "sort"),
+    ("a", "by app"),
+    ("/", "filter"),
+    ("v", "errors only"),
+    ("m", "mute"),
+    ("u", "the muted ones"),
+    ("y", "copy"),
+    ("O", "open in your editor"),
+    ("g G", "first / last"),
+    ("Esc q E", "close (Esc: the filter first)"),
+];
+const REQUESTS: Keys = &[
+    ("Tab", "requests / endpoints / spec"),
+    ("j k", "choose"),
+    ("Enter Space", "details"),
+    ("l h", "an endpoint's requests / back"),
+    ("v", "errors only"),
+    ("a", "one app"),
+    ("s", "sort"),
+    ("/", "filter"),
+    ("y", "copy as"),
+    ("m", "baseline"),
+    ("p", "profile its app"),
+    (".", "send it again"),
+    ("u", "edit its URL and send"),
+    ("] [", "its bars"),
+    ("w", "open it"),
+    ("o", "its app's log"),
+    ("O", "open in your editor"),
+    ("c", "clear (asked first)"),
+    ("g G", "first / last"),
+    ("Esc q H", "back (Esc: the filter first)"),
+];
+const SPEC: Keys = &[
+    ("Tab", "requests"),
+    ("j k", "choose"),
+    ("Enter", "fill it in and send"),
+    ("l", "its request"),
+    ("/", "filter"),
+    ("y", "copy as curl"),
+    ("Y", "copy as .http"),
+    ("r", "read again"),
+    ("Esc q H", "back"),
+];
+const MIGRATIONS: Keys = &[
+    ("j k", "choose"),
+    ("l Enter", "its migrations"),
+    ("h", "back to the contexts"),
+    ("m", "migrate to the picked one"),
+    ("r", "check it"),
+    ("R", "find and check all"),
+    ("u", "apply pending"),
+    ("U", "apply pending everywhere"),
+    ("+ -", "how many at once"),
+    ("/", "filter"),
+    ("y", "copy its row"),
+    ("Esc q M", "back"),
+];
+const AUDIT: Keys = &[
+    ("j k", "choose"),
+    ("l Tab", "its packages"),
+    ("h", "back to the apps"),
+    ("/", "filter"),
+    ("v", "vulnerable only / everything"),
+    ("e", "details"),
+    ("r", "scan it"),
+    ("R", "scan all"),
+    ("i", "install the fix"),
+    ("I", "install many"),
+    ("y", "copy the fix"),
+    ("o Enter", "the advisory"),
+    ("+ -", "how many at once"),
+    ("Esc q A", "back"),
+];
+const TESTS: Keys = &[
+    ("j k", "choose"),
+    ("1-9", "an app"),
+    ("r Enter", "run it"),
+    ("R", "run all"),
+    ("Alt+r", "run the affected"),
+    ("l", "its tests"),
+    ("f F", "failed again"),
+    ("Alt+f", "flaky again"),
+    ("[ ]", "a run"),
+    ("w W", "watch it / all"),
+    ("v", "all / failed / flaky / affected"),
+    ("/", "filter"),
+    ("s", "stop"),
+    ("o", "its log"),
+    ("O", "its failed test in your editor"),
+    ("y", "copy failures"),
+    ("Esc q T", "back"),
+];
+const PORTS: Keys = &[
+    ("j k", "move"),
+    ("!", "stop what holds it"),
+    ("Enter", "its column"),
+    ("w", "open it"),
+    ("r", "read again"),
+    ("/", "filter"),
+    ("y", "copy the row (a reserved one: what frees it)"),
+    ("Esc q P", "close"),
+];
+const DURATIONS: Keys = &[
+    ("j k", "choose"),
+    ("Enter", "a build's map"),
+    ("Space", "fold its group"),
+    ("g G", "first / last"),
+    ("/", "filter"),
+    ("y", "copy the row"),
+    ("Esc q D", "close"),
+];
+const TIMELINE: Keys = &[
+    ("j k", "scroll"),
+    ("G", "follow"),
+    ("g", "the oldest"),
+    ("/", "search"),
+    ("f", "level"),
+    ("Enter", "the line in its column"),
+    ("y", "copy the line"),
+    ("Esc q ~", "close (Esc: the search first)"),
+];
+const DATABASE: Keys = &[
+    ("j k", "choose"),
+    ("Enter", "switch + restart the APIs"),
+    ("h l", "another key"),
+    ("s", "snapshot"),
+    ("S", "backup save point"),
+    ("r", "rewind"),
+    ("R", "pin"),
+    ("u", "count the changes again"),
+    ("c", "copy (a new database)"),
+    ("b", "back up"),
+    ("e", "export"),
+    ("i", "import"),
+    ("Del", "drop"),
+    ("p", "pull"),
+    (".", "pull again"),
+    ("x", "cancel the pull"),
+    (",", "a source's password"),
+    ("Ctrl+L", "link / unlink"),
+    ("U", "update from its twin"),
+    ("o", "the files' folder"),
+    ("Tab", "save points, files, pull, sources"),
+    ("n", "new connection string"),
+    ("a", "servers vs secrets.json"),
+    ("/", "filter"),
+    ("y", "copy the row"),
+    ("Esc q d", "back"),
+];
+
+/// Every screen's keys, by its title, for a filtered key reference.
+pub const ALL: [(&str, Keys); 14] = [
+    ("Stack", MAP),
+    ("Code map", CODE),
+    ("Health", HEALTH),
+    ("Flame graph", FLAME),
+    ("Problems", PROBLEMS),
+    ("Requests", REQUESTS),
+    ("Spec", SPEC),
+    ("Migrations", MIGRATIONS),
+    ("Audit", AUDIT),
+    ("Tests", TESTS),
+    ("Ports", PORTS),
+    ("Durations", DURATIONS),
+    ("Timeline", TIMELINE),
+    ("Database", DATABASE),
+];
+
+/// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
+pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys)> {
+    if picker {
+        return Some(("Database", DATABASE));
+    }
+    Some(match overlay? {
+        Overlay::Stack { .. } => ("Stack", MAP),
+        Overlay::Code(_) => ("Code map", CODE),
+        Overlay::Health { .. } => ("Health", HEALTH),
+        Overlay::Flame(_) => ("Flame graph", FLAME),
+        Overlay::Problems(_) => ("Problems", PROBLEMS),
+        Overlay::Requests(view) if view.tab == Tab::Spec => ("Spec", SPEC),
+        Overlay::Requests(_) => ("Requests", REQUESTS),
+        Overlay::Migrations { .. } => ("Migrations", MIGRATIONS),
+        Overlay::Audit { .. } => ("Audit", AUDIT),
+        Overlay::Tests { .. } => ("Tests", TESTS),
+        Overlay::Ports { .. } => ("Ports", PORTS),
+        Overlay::Durations { .. } => ("Durations", DURATIONS),
+        Overlay::Timeline(_) => ("Timeline", TIMELINE),
+        _ => return None,
+    })
+}
+
+/// Whether the screen open gives `key` a meaning of its own.
+pub fn taken(ui: &Ui, key: &str) -> bool {
+    of(ui.overlay.as_ref(), ui.picker.is_some())
+        .is_some_and(|(_, keys)| keys.iter().any(|(each, _)| each.split(' ').any(|one| one == key)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_screen_has_its_keys_and_its_way_back() {
+        for (title, keys) in ALL {
+            assert!(keys.iter().any(|(each, _)| each.starts_with("Esc")), "{title} says how to go back");
+            let mut seen: Vec<&str> = Vec::new();
+            for one in keys.iter().flat_map(|(each, _)| each.split(' ')) {
+                assert!(!seen.contains(&one), "{title} lists {one} once");
+                seen.push(one);
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ expression: masked(screen.frame())
 ---
   K  E  H  M  A  T  P ⧗ DURATIONS   ~  d
   5 items · slowed down most: Api ▲ +1150%
- j k choose · Enter a build's map · Space, or a click on a title, folds its group · g G first / last
+ j k choose · Enter a build's map · Space folds its group · g G first / last · / filter · y copy the row
  Esc closes · usual = median of the earlier successful runs · red = failed
 
 ▾ Builds (2)                  runs      last    usual           │  API · Builds
@@ -27,6 +27,6 @@ expression: masked(screen.frame())
                                                                 │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings
 
  12:00:00   No durations yet: they're recorded from the next build, start or npm ci.

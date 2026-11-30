@@ -2,12 +2,12 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: "screen.render(60, 15)"
 ---
- ▸ ◆ Orders ┳ ■ Billing  ┬ ■ Shop   ○ ┬ ■ Docs   ○ ┬ ■ Conso
-            ┃            │   dev serve│   watch bui│   live
-ed once     ┃error: Billi│not started │       ■    │not star
-info: Applic┃ng.cs(3,1): │            │            │
-ation starte┃ something  │port 47301 ·│not started │port 473
-d.          ┃is off      │            │            │
+ ▸ ◆ Orders   ┳ ■ Billing   ○ ┬ ■  ─────┬ ■  ─────┬ ■  ─────
+              ┃               │         │         │
+warn: an error┃Building...    │    ■    │    ■    │    ■
+ happened once┃error: Billing.│    …    │    D    │    …
+info: Applicat┃cs(3,1): someth│○ stopped│    …    │○ stopped
+ion started.  ┃ing is off     │ :47301  │○ stopped│ :47303
 ────────────────────────────────────────────────────────────
  lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main
   r  restart   s  stop   w  open               :  commands

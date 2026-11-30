@@ -26,8 +26,8 @@ const PATH_CELLS: usize = 38;
 const CALLED_CELLS: usize = 20;
 const JSON: &str = "application/json";
 const NOT_IN_SPEC: &str = "in the log, not in the document";
-const HINT: &str = " Tab requests · j k choose · Enter fill it in and send · l its request · y copy as curl · Y as .http · r read again \
-     · Esc back";
+const HINT: &str = " Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as \
+     .http · r read again · Esc back";
 const FORM_HINT: &str = " ↑ ↓ (Tab) a field · type to change it · Enter sends it · Esc cancels";
 
 /// A method pill's cells, the answer's body lines shown, and the `↗` that rises from the form as it's sent: how long
@@ -141,7 +141,10 @@ fn same(method: &str, route: &str, other_method: &str, other_route: &str) -> boo
 }
 
 /// The tab's rows: each app's documents by tag, then what its log has that the document doesn't.
-fn items<'a>(specs: &'a Specs, controller: &'a Controller) -> Vec<Item<'a>> {
+/// The tab's rows: each app's line, then its endpoints by tag - those holding `filter` (`/`: the method, the path or
+/// the summary) - and the endpoints in the log the document doesn't have.
+fn items<'a>(specs: &'a Specs, controller: &'a Controller, filter: &str) -> Vec<Item<'a>> {
+    let passes = |text: &str| filter.is_empty() || super::columns::contains_ignore_case(text, filter);
     let summed = endpoints(controller.requests.items.iter());
     let mut items = Vec::new();
     for app in &controller.apps {
@@ -163,6 +166,9 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller) -> Vec<Item<'a>> {
         };
         let mut tag = None;
         for operation in operations {
+            if !passes(&format!("{} {} {}", operation.method, operation.path, operation.summary)) {
+                continue;
+            }
             if tag != Some(operation.tag.as_str()) {
                 tag = Some(operation.tag.as_str());
                 items.push(Item::Tag(&operation.tag));
@@ -180,6 +186,8 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller) -> Vec<Item<'a>> {
         };
         let logged: Vec<Endpoint> =
             summed.iter().filter(|each| each.app == app.key && !documented(each)).cloned().collect();
+        let logged: Vec<Endpoint> =
+            logged.into_iter().filter(|each| passes(&format!("{} {}", each.method, each.endpoint))).collect();
         if !logged.is_empty() {
             items.push(Item::Tag(NOT_IN_SPEC));
             items.extend(logged.into_iter().map(Item::Logged));
@@ -189,8 +197,8 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller) -> Vec<Item<'a>> {
 }
 
 /// The picked endpoint: its app, port and operation.
-fn picked(specs: &Specs, controller: &Controller, index: usize) -> Option<(String, u16, Operation)> {
-    let items = items(specs, controller);
+fn picked(specs: &Specs, controller: &Controller, filter: &str, index: usize) -> Option<(String, u16, Operation)> {
+    let items = items(specs, controller, filter);
     let mut ops = items.into_iter().filter_map(|item| match item {
         Item::Op { app, port, operation, .. } => Some((app.to_string(), port, operation.clone())),
         _ => None,
@@ -232,7 +240,7 @@ pub fn rows(
     fetch_missing(specs, controller);
     poll(specs);
     poll_answer(memory);
-    let items = items(specs, controller);
+    let items = items(specs, controller, &view.filter);
     let count = items.iter().filter(|item| matches!(item, Item::Op { .. })).count();
     view.spec_index = view.spec_index.min(count.saturating_sub(1));
     if items.is_empty() {
@@ -401,7 +409,9 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         }
         return true;
     }
-    let count = items(&ui.specs, controller).iter().filter(|item| matches!(item, Item::Op { .. })).count();
+    let Some(Overlay::Requests(view)) = &ui.overlay else { return false };
+    let count =
+        items(&ui.specs, controller, &view.filter).iter().filter(|item| matches!(item, Item::Op { .. })).count();
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
     match name {
         "Escape" | "q" | "H" => ui.overlay = None,
@@ -412,7 +422,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "G" | "End" => view.spec_index = count.saturating_sub(1),
         "r" => ui.specs.clear(),
         "Enter" | "Space" => {
-            let picked = picked(&ui.specs, controller, view.spec_index);
+            let picked = picked(&ui.specs, controller, &view.filter, view.spec_index);
             if let Some((app, port, operation)) = picked {
                 let form = fill_in(app, port, operation, &ui.spec_memory);
                 if let Some(Overlay::Requests(view)) = &mut ui.overlay {
@@ -536,7 +546,7 @@ fn open_answered(ui: &mut Ui, controller: &mut Controller) {
 /// y: the picked endpoint, with its values, as curl; Y as a .http file's request.
 fn copy(ui: &mut Ui, controller: &mut Controller, kind: CopyAs) {
     let Some(Overlay::Requests(view)) = &ui.overlay else { return };
-    let Some((app, port, operation)) = picked(&ui.specs, controller, view.spec_index) else { return };
+    let Some((app, port, operation)) = picked(&ui.specs, controller, &view.filter, view.spec_index) else { return };
     let form = fill_in(app, port, operation, &ui.spec_memory);
     let (values, headers, body) = parts(&form);
     let url = openapi::url(port, &form.operation, &values);

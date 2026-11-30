@@ -1,4 +1,4 @@
-//! Test watch (`a` / `A` in the tests view): a watched suite runs again when its code is saved - a quiet moment after
+//! Test watch (`w` / `W` in the tests view): a watched suite runs again when its code is saved - a quiet moment after
 //! the last save, so a formatter pass or a checkout is one run. A green suite runs whole; a red one its failed tests,
 //! then, if they pass, whole, so the green is real. A running suite is never cancelled: a save during its run runs it
 //! again after. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project
@@ -83,7 +83,7 @@ impl TestWatch {
 }
 
 impl Controller {
-    /// `a` / `A`: watches these suites, or, when all of them are watched, stops; one watching a pinned test watches
+    /// `w` / `W`: watches these suites, or, when all of them are watched, stops; one watching a pinned test watches
     /// all of itself again.
     pub fn toggle_watch(&mut self, keys: &[String]) {
         let keys: Vec<String> =

@@ -19,6 +19,7 @@ use crate::screen::Ui;
 use crate::screen::copy::{self, Pick};
 
 pub(crate) mod databases;
+pub(crate) mod db_sync;
 pub(crate) mod drive;
 pub(crate) mod history;
 pub(crate) mod levels;
@@ -105,6 +106,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         "database_changes" => databases::changes(controller, args),
         "database_files" => Ok(databases::files(controller)),
         "database_sources" => sources::sources(controller, args),
+        "sync_databases" if args["apply"].is_null() => db_sync::read(ui, controller),
         "query_database" => query::start(controller, args, &client),
         "query_result" => query::answer(controller, args),
         "set_log_level" => {
@@ -117,7 +119,8 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         | "run_action" | "press_keys" | "switch_database" | "add_database" | "install_packages"
         | "apply_migrations" | "kill_port_holder" | "set_setting" | "run_task" | "profile" | "open_in_editor"
         | "save_point" | "rewind" | "copy_database" | "backup_database" | "export_database"
-        | "import_database" | "drop_database" | "pull_database" | "update_database" | "link_database") => {
+        | "import_database" | "drop_database" | "pull_database" | "update_database" | "link_database"
+        | "sync_databases") => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| act(ui, controller, op, args, &client))
         }
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
@@ -1092,6 +1095,7 @@ fn act(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, client:
         "pull_database" => databases::pull(controller, args)?,
         "update_database" => sources::update(controller, args)?,
         "link_database" => sources::link(controller, args)?,
+        "sync_databases" => db_sync::apply(ui, controller, args)?,
         "kill_port_holder" => drive::kill_port_holder(controller, args)?,
         "open_in_editor" => drive::open_in_editor(ui, controller, args)?,
         "set_setting" => drive::set_setting(controller, args)?,

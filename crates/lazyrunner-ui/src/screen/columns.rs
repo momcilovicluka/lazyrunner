@@ -171,10 +171,16 @@ pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> 
     }
     // Zoomed, the others are 0 wide: the focused one glides to the whole width, and back.
     let room = total.saturating_sub(count - 1);
+    let slim = if ui.zoom {
+        vec![false; count]
+    } else {
+        super::slim::of(controller, &all, room, MIN_WIDTH, super::slim::CELLS)
+    };
     let target = if ui.zoom {
         all.iter().map(|&index| if index == ui.focus { room } else { 0 }).collect()
     } else {
-        shares(controller, &all, room, MIN_WIDTH, count - 1)
+        let share = |keys: &[usize], total: usize, spare: usize| shares(controller, keys, total, MIN_WIDTH, spare);
+        super::slim::sizes(&all, &slim, room, super::slim::CELLS, share)
     };
     let glided = ui.motion.widths(&all, target, ui.now);
     let keys: Vec<usize> = all.iter().copied().filter(|&index| glided[index] > 0).collect();
@@ -192,7 +198,13 @@ pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> 
     let columns: Vec<Vec<Vec<Seg>>> = keys
         .iter()
         .zip(&widths)
-        .map(|(&index, &cells)| pane(ui, controller, index, cells, rows, &mut found, base))
+        .map(|(&index, &cells)| {
+            if slim[index] {
+                super::slim::pane(ui, controller, index, cells, rows)
+            } else {
+                pane(ui, controller, index, cells, rows, &mut found, base)
+            }
+        })
         .collect();
     ui.links.extend(found);
     // Each border takes the state colour of the column on its left; both borders of the focused column are heavy
@@ -229,8 +241,20 @@ fn stacked(ui: &mut Ui, controller: &Controller, keys: &[usize], total: usize, r
     let at = keys.iter().position(|&index| index == ui.focus).unwrap_or(0);
     let first = (at + 1).saturating_sub(fits).min(keys.len().saturating_sub(fits));
     let shown = &keys[first..keys.len().min(first + fits)];
+    let slim = if ui.zoom {
+        vec![false; shown.len()]
+    } else {
+        super::slim::of(controller, shown, rows, MIN_BAND, super::slim::BAND)
+    };
     let target = if ui.zoom {
         shown.iter().map(|&index| if index == ui.focus { rows } else { 0 }).collect()
+    } else if slim.contains(&true) {
+        let share = |keys: &[usize], total: usize, spare: usize| {
+            // The focused app gets the spare rows, else the last that isn't slim.
+            let spare = keys.iter().position(|&index| index == ui.focus).unwrap_or(spare);
+            shares(controller, keys, total, MIN_BAND, spare)
+        };
+        super::slim::sizes(shown, &slim, rows, super::slim::BAND, share)
     } else {
         shares(controller, shown, rows, MIN_BAND, at - first) // the focused app gets the spare rows
     };
@@ -1012,7 +1036,7 @@ fn body(
             }
             let mut segs = if line_links.is_empty() {
                 let text = if back.is_some() { pad(text, room) } else { text.clone() };
-                vec![Seg { text, fg: color, bg: back, style: None, target: None, underline: false }]
+                vec![Seg { text, fg: color, bg: back, style: None, target: None, underline: false, strike: false }]
             } else {
                 linked(text, start, &line_links, &ids, color, index)
             };

@@ -3,6 +3,32 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.123.0] - 2026-11-30
+
+### Added
+- An app with nothing to show yet - not started this session, no output, no last start or build to say - is a slim strip instead of a whole column: its icon, its name down the strip, its state and its port (focused, `u` to start it). The other columns get the width; once it starts or prints anything it glides out to a whole column, every frame (at once with reduced motion). When no app has anything to show yet they all keep whole columns, and stacked top to bottom a slim app is its title row alone. Saved column widths still apply to the others.
+- The servers-vs-`secrets.json` card (`a` on the database screen) moves as it changes: a row taken out strikes through, then folds away; a row added slides in, its `+` turning into a green `●`; the counts roll to their new numbers.
+- Agents can do what `a` does: the `database` tool's op `sync` answers each server the connection strings name - whether it answers, and per database whether it's in both, only on the server or gone - with no connection string or password; with `apply` (`add`, `remove` or `both`) and `confirm` it makes `secrets.json` match, never taking out the one in use and touching nothing on a server. Follow mode opens the card.
+- Every screen with rows filters them with `/` and copies the picked one with `y`: the Migrations (`/` by context or app, `y` its row), the Ports (`/` by port, app or holder; `y` the row, on a reserved port what frees it), the Durations (`/` by name, `y` the row), the Requests' Spec tab (`/` its endpoints) and the Timeline (`y` the picked line). `Esc` drops a filter before it closes the screen.
+- `?` on a full screen lists that screen's own keys first; filtered, the key reference finds every screen's keys too.
+
+### Changed
+- `Ctrl+L` links or unlinks a database on the database screen (and in the Sources section, beside `l`); `L` opens lazygit there too, as on every other screen.
+- No screen keeps another screen's key any more: the tests watch with `w` / `W` (`a` still watches the picked suites), so `A` goes to the Audit from the tests; the database screen pulls again with `.` (shown only when there are sources), so `P` goes to the Ports; a source changes with `c`, so `E` goes to the Problems from the Sources section.
+- The pull graph on the database screen takes only the rows it draws: a row of boxes with its header and the picked step's line, without blank rows, so the list of databases keeps more of its rows during a pull. Once the switch (or an update's swap) is reached it scrolls to the APIs and grows down to them, every frame; short of rows it cuts under a whole box, never through one.
+- `Esc` on the Problems and Requests screens drops a filter before it closes, as on the Tests, Audit and Timeline.
+- A key the Problems, Durations or Timeline screen doesn't use does what it does on the columns, as on the other screens: `?`, `:`, `,`, `x` and `L` work there too, and `?` and `L` on the database screen.
+- The panel's hints for the focused app (`r` restart, `s` stop, `q` quit...) give way on a full screen that gives the letter its own meaning; the screen's own hints stand.
+- A card or a y/n box over the database screen keeps the screen keys until it's closed, as the Migrations' y/n box does, so nothing picked or typed in it is lost to a screen switch.
+- Every key that works is in its screen's hints: `O` (open in your editor) on the Problems, Requests, Tests, Code map and Health; `p` on the Map; `o`, `y` and `+` `-` on the Audit; `+` `-` on the Migrations; `g` on a flame graph; `y` on the Timeline.
+- One key per action across the screens: on the Requests `v` shows errors only (as on the Problems; `e` still works), `p` profiles the picked request's app (as on the Map and Health; `f` still works) and `.` sends it again; in the Sources section `r` lists a source again (`g` still works).
+- `c` on the Requests asks before it clears every request kept.
+
+### Fixed
+- Letters typed into the Requests screen's Spec form went to the screens instead (`d` opened the database screen, `D` the Durations): the form now takes every key as text, as the other forms do.
+- `K` on a flame graph closes it, as on the Map, the Code map and Health; it reopened the Map's last tab.
+- `r` in the Sources section went to the database above it - asking to rewind its newest save point - instead of listing the source again.
+
 ## [1.122.0] - 2026-11-27
 
 ### Added

@@ -166,7 +166,15 @@ fn item(
     inner: usize,
 ) -> Vec<Seg> {
     let (fg, bg) = if on_bar { (C::FocusText, Some(C::FocusBack)) } else { (C::White, None) };
-    let paint = |text: String, color: C| Seg { text, fg: color, bg, style: None, target: None, underline: false };
+    let paint = |text: String, color: C| Seg {
+        text,
+        fg: color,
+        bg,
+        style: None,
+        target: None,
+        underline: false,
+        strike: false,
+    };
     let icon = match controller.apps.get(ui.focus).filter(|_| action.focused) {
         Some(app) => icons::app(ui.nerd, app, controller.framework(&app.key)).to_string(),
         // The , menu's entry is filed under Help, but it's the settings.

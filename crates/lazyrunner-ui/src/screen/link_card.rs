@@ -1,7 +1,7 @@
-//! Linking a local database to its remote twin (#114): `L` on a local database (or `l` on a remote one in the Sources
-//! section, the other way round) opens a card of the other side's databases, the closest first - the same name, the
-//! same without a pull's suffix, then the most alike - the suggested one lit with its matching part underlined.
-//! `Enter` links it, `j` `k` pick another; `L` on a linked database unlinks it. Once linked, its row's `↔` draws
+//! Linking a local database to its remote twin (#114): `Ctrl+L` on a local database (or `l` on a remote one in the
+//! Sources section, the other way round) opens a card of the other side's databases, the closest first - the same name,
+//! the same without a pull's suffix, then the most alike - the suggested one lit with its matching part underlined.
+//! `Enter` links it, `j` `k` pick another; `Ctrl+L` on a linked database unlinks it. Once linked, its row's `↔` draws
 //! itself in (`database`).
 
 use std::time::{Duration, Instant};
@@ -41,7 +41,7 @@ pub struct LinkCard {
     pub opened: Instant,
 }
 
-/// `L` on a local database: unlinks a linked one, else opens the card of remote databases, the closest first.
+/// `Ctrl+L` on a local database: unlinks a linked one, else opens the card of remote databases, the closest first.
 pub fn open_for_local(ui: &mut Ui, controller: &mut Controller, server: &str, database: &str) {
     if controller.link_of(server, database).is_some() {
         if let Err(why) = controller.unlink_database(server, database) {
@@ -100,7 +100,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
         "j" | "DownArrow" => link.index = (link.index + 1) % count,
         "k" | "UpArrow" => link.index = (link.index + count - 1) % count,
         "Escape" | "q" => ui.overlay = None,
-        "Enter" | "l" | "L" => {
+        "Enter" | "l" | "Ctrl+L" => {
             let Some(pair) = link.choices.get(link.index).cloned() else { return };
             ui.overlay = None;
             let (server, database) = (&pair.local.0, &pair.local.1);

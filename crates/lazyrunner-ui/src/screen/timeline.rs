@@ -200,8 +200,9 @@ fn picked(rows: &[Row], scroll: usize) -> Option<(usize, usize)> {
     })
 }
 
-pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
-    let Some(Overlay::Timeline(view)) = &mut ui.overlay else { return };
+/// The screen's keys; false for one it doesn't use (it does what it does on the columns).
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) -> bool {
+    let Some(Overlay::Timeline(view)) = &mut ui.overlay else { return false };
     if view.typing {
         match name {
             "Escape" => {
@@ -215,7 +216,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             _ => view.query.extend(super::keys::typed(key)),
         }
         view.scroll = 0;
-        return;
+        return true;
     }
     let rows = rows_of(controller, &lines_of(controller, view));
     let last = rows.len().saturating_sub(1);
@@ -231,8 +232,8 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "g" | "Home" | "<" => view.scroll = last,
         "G" | "End" | ">" => view.scroll = 0,
         "Enter" if matches!(rows.iter().rev().nth(view.scroll), Some(Row::Request { .. })) => {
-            let Some(Row::Request { request, .. }) = rows.iter().rev().nth(view.scroll) else { return };
-            let Some(seq) = controller.requests.items.get(*request).map(|request| request.seq) else { return };
+            let Some(Row::Request { request, .. }) = rows.iter().rev().nth(view.scroll) else { return true };
+            let Some(seq) = controller.requests.items.get(*request).map(|request| request.seq) else { return true };
             let opened = super::requests::View { follow: false, selected: seq, details: true, ..Default::default() };
             ui.overlay = Some(Overlay::Requests(Box::new(opened)));
         }
@@ -244,8 +245,19 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
                 super::marks::go_to(ui, controller, app, number);
             }
         }
-        _ => {}
+        "y" => {
+            let line = picked(&rows, view.scroll).and_then(|(app, position)| {
+                let text = controller.states.get(app)?.output.at(position)?.text.clone();
+                Some(format!("{} {text}", controller.apps[app].name))
+            });
+            match line {
+                Some(line) => super::copy::put(ui.clipboard, controller, &line, "the picked line"),
+                None => controller.add_log("No line here to copy.", lazyrunner_core::output::Hue::DarkGray),
+            }
+        }
+        _ => return false,
     }
+    true
 }
 
 fn header(ui: &Ui, controller: &Controller, view: &View, shown: usize, cells: usize) -> Vec<Seg> {
@@ -283,10 +295,11 @@ fn hint(view: &View) -> &'static str {
     if view.typing {
         " words, app:name or level:warn · Enter keeps the filter · Esc clears it"
     } else if view.narrowed() {
-        " j k scroll · / search · f level · Enter jumps to the picked line in its column · Esc shows every line"
+        " j k scroll · / search · f level · Enter jumps to the picked line in its column · y copy it · Esc shows every \
+         line"
     } else {
         " j k scroll · G follow · / search · f level · Enter jumps to the picked line in its column (on a request's \
-         rule: the request in H) · Esc closes"
+         rule: the request in H) · y copy it · Esc closes"
     }
 }
 

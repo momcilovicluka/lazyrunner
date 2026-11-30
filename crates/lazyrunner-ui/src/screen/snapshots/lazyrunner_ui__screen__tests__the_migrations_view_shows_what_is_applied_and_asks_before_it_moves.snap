@@ -4,7 +4,8 @@ expression: screen.frame()
 ---
   K  E  H ⛁ MIGRATIONS   A  T  P  D  ~  d
    database ShopLocal @ localhost   3 at once (+ -)
- j k choose · l its migrations · r check it · R find and check all · u apply pending · U everywhere · Esc back
+ j k choose · l its migrations · r check it · R find and check all · u apply pending · U everywhere
+ + - at once · / filter · y copy its row · Esc back
  dotnet ef uses each app's last build (b rebuilds it) and its Development settings - the database d picks
  ▸ ◌ ShopDbContext        1 pending │ ShopDbContext   Orders · Data.csproj
                                     │ 2 applied · 1 pending · checked 09:41:07 on ShopLocal
@@ -24,7 +25,6 @@ expression: screen.frame()
                                     │
                                     │
                                     │
-                                    │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost ○ 1   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  b  build                                                     :  commands   x  menu   ?  keys   ,  settings

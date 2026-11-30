@@ -121,11 +121,6 @@ impl Screen {
             _ => return None,
         })
     }
-
-    /// Another screen's key this one keeps for itself: the tests' `A` watches them all.
-    fn keeps(self, key: &str) -> bool {
-        self == Self::Tests && key == Self::Audit.key()
-    }
 }
 
 /// The bar over `open`: each screen with its key - just the keys when the names don't fit - the open one lit, each a
@@ -149,9 +144,8 @@ pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
                 segs.push(super::viewbar::chip(ui.nerd, screen.icon(), screen.name()).at(target));
                 continue;
             }
-            let key = if open.keeps(screen.key()) { "" } else { screen.key() };
-            segs.push(seg(format!("  {key}"), C::Cyan).at(target));
-            if names || key.is_empty() {
+            segs.push(seg(format!("  {}", screen.key()), C::Cyan).at(target));
+            if names {
                 segs.push(seg(format!(" {}", screen.name()), C::DarkGray).at(target));
             }
         }
@@ -249,6 +243,9 @@ pub fn current(ui: &Ui) -> Option<Screen> {
 
 /// Whether the open screen takes typed text now: its keys are letters then.
 fn typing(ui: &Ui) -> bool {
+    if super::list_filter::typing(ui) {
+        return true;
+    }
     if let Some(picker) = &ui.picker {
         return picker.filtering
             || picker.new_name.is_some()
@@ -256,7 +253,7 @@ fn typing(ui: &Ui) -> bool {
             || super::database_files::typing(ui);
     }
     match &ui.overlay {
-        Some(Overlay::Requests(view)) => view.typing || view.url_edit.is_some(),
+        Some(Overlay::Requests(view)) => view.typing || view.url_edit.is_some() || view.form.is_some(),
         Some(Overlay::Timeline(view)) => view.typing,
         Some(Overlay::Tests { .. }) => ui.tests_typing,
         Some(Overlay::Code(_)) => super::code::typing(ui),
@@ -270,8 +267,12 @@ fn typing(ui: &Ui) -> bool {
 /// Another screen's key on a screen goes there; false for any other key.
 pub fn switch_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let Some(open) = current(ui) else { return false };
+    // A card or a y/n box over the database screen has the keys, as the migrations' y/n box has them.
+    if matches!(ui.overlay, Some(Overlay::Pull(_) | Overlay::Confirm(_))) {
+        return false;
+    }
     let Some(next) = Screen::ALL.into_iter().find(|screen| screen.key() == name) else { return false };
-    if next == open || open.keeps(name) || typing(ui) || super::keys::prompt(ui) {
+    if next == open || typing(ui) || super::keys::prompt(ui) {
         return false;
     }
     go(ui, controller, next);

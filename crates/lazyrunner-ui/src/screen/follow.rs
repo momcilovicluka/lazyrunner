@@ -162,6 +162,7 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             | "drop_database"
             | "pull_database"
             | "database_files"
+            | "sync_databases"
             | "query_database"
             | "query_result"
     );
@@ -181,6 +182,13 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
         "database_files" => {
             database_view(ui, controller, args);
             Some("read the database files".into())
+        }
+        "sync_databases" => {
+            database_view(ui, controller, args);
+            if ui.picker.is_some() && ui.overlay.is_none() {
+                super::db_sync::open(ui, controller);
+            }
+            Some(result["doing"].as_str().unwrap_or("compared the servers with secrets.json").to_string())
         }
         "query_database" => {
             database_view(ui, controller, args);

@@ -187,7 +187,7 @@ pub struct Controller {
     pub failed_build_errors: HashMap<String, Vec<String>>,
     /// Desktop notifications to show (title, message); the UI takes them and shows them when the setting is on.
     pub notifications: Vec<(String, String)>,
-    /// The test suites watched (a / A in the tests view), and what a save is about to run.
+    /// The test suites watched (w / W in the tests view), and what a save is about to run.
     pub test_watch: TestWatch,
     /// The launch profile or npm variant chosen for each app on this branch (x then p), when it isn't the profile's.
     launch_chosen: HashMap<String, String>,

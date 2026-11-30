@@ -2,29 +2,29 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
- ▸ ◆ Orders   ⠋ check┳ ■ Billing   ○ starti┬ ■ Shop   ○ stopped ─┬ ■ Docs   ○ stopped ─┬ ■ Console   ○ stopped
-                     ┃                     │   dev server · dev  │   watch build · watc│   live · dev
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │                     │                     │
-                     ┃                     │          ■          │          ■          │          ■
-                     ┃                     │                     │                     │
-                     ┃                     │  not started yet    │   not started yet   │  not started yet
-                     ┃                     │                     │                     │
-info: Microsoft.     ┃                     │  port 47301 · free  │                     │  port 47303 · free
-Hosting.Lifetime[14] ┃                     │                     │                     │
-      Now listening  ┃                     │                     │                     │
-on: http://localhost:┃                     │                     │                     │
-47201                ┃                     │                     │                     │
-warn: an error       ┃                     │                     │                     │
-happened once        ┃Building...          │                     │                     │
-info: Application    ┃error: Billing.cs(3, │                     │                     │
-started.             ┃1): something is off │                     │                     │
+ ▸ ◆ Orders   ⠋ checking…  up in 3s ━━━┳ ■ Billing  :47202  ○ starting 5s ──────┬ ■  ─────┬ ■  ─────┬ ■  ─────
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │    ■    │    ■    │    ■
+                                       ┃                                        │         │         │
+                                       ┃                                        │    S    │    D    │    C
+                                       ┃                                        │    h    │    o    │    o
+                                       ┃                                        │    o    │    c    │    n
+                                       ┃                                        │    p    │    s    │    s
+                                       ┃                                        │         │         │    o
+                                       ┃                                        │○ stopped│○ stopped│    l
+                                       ┃                                        │ :47301  │         │    e
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │○ stopped
+info: Microsoft.Hosting.Lifetime[14]   ┃                                        │         │         │ :47303
+      Now listening on: http://        ┃                                        │         │         │
+localhost:47201                        ┃                                        │         │         │
+warn: an error happened once           ┃Building...                             │         │         │
+info: Application started.             ┃error: Billing.cs(3,1): something is off│         │         │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost   /work/sample
   r  restart   s  stop   w  open   /  search   S  stop all     :  commands   x  menu   ?  keys   ,  settings

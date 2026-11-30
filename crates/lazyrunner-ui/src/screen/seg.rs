@@ -21,6 +21,8 @@ pub struct Seg {
     pub target: Option<Target>,
     /// Underlined: a link.
     pub underline: bool,
+    /// Struck through: a row on its way out.
+    pub strike: bool,
 }
 
 impl Seg {
@@ -31,7 +33,7 @@ impl Seg {
 }
 
 pub fn seg(text: impl Into<String>, fg: C) -> Seg {
-    Seg { text: text.into(), fg, bg: None, style: None, target: None, underline: false }
+    Seg { text: text.into(), fg, bg: None, style: None, target: None, underline: false, strike: false }
 }
 
 /// A key as keycaps: each part of it (", f", "i c") a pill, a space between them.
@@ -47,12 +49,12 @@ pub fn keycaps(key: &str, fg: C, bg: C) -> Vec<Seg> {
 }
 
 pub fn on(text: impl Into<String>, fg: C, bg: C) -> Seg {
-    Seg { text: text.into(), fg, bg: Some(bg), style: None, target: None, underline: false }
+    Seg { text: text.into(), fg, bg: Some(bg), style: None, target: None, underline: false, strike: false }
 }
 
 /// Text in a style of its own, whatever theme is showing.
 pub fn styled(text: impl Into<String>, style: Style) -> Seg {
-    Seg { text: text.into(), fg: C::Gray, bg: None, style: Some(style), target: None, underline: false }
+    Seg { text: text.into(), fg: C::Gray, bg: None, style: Some(style), target: None, underline: false, strike: false }
 }
 
 /// The row's segments that have no target yet get this one.
@@ -202,7 +204,15 @@ pub fn splice(under: Vec<Seg>, over: Vec<Seg>) -> Vec<Seg> {
 /// A row behind a box: grey, without its backgrounds, nothing in it to click.
 pub fn dim(segs: Vec<Seg>) -> Vec<Seg> {
     segs.into_iter()
-        .map(|part| Seg { fg: C::DarkGray, bg: None, style: None, target: None, underline: false, ..part })
+        .map(|part| Seg {
+            fg: C::DarkGray,
+            bg: None,
+            style: None,
+            target: None,
+            underline: false,
+            strike: false,
+            ..part
+        })
         .collect()
 }
 
@@ -360,6 +370,9 @@ pub fn draw(
         let mut style = seg.style.unwrap_or_else(|| theme.style(seg.fg, seg.bg));
         if seg.underline {
             style = style.add_modifier(Modifier::UNDERLINED);
+        }
+        if seg.strike {
+            style = style.add_modifier(Modifier::CROSSED_OUT);
         }
         if let Some(target) = seg.target.filter(|target| clickable(*target)) {
             if touch.pressed == Some(target) {

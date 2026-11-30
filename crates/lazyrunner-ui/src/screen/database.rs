@@ -7,7 +7,7 @@
 //! washes across it as it runs ([`super::database_files`]). Under the files, the database sources
 //! ([`super::sources`], #114). A database linked to its remote twin says so on its row - `↔ qa/Shop · pulled 12 d
 //! ago`, a `•` when the twin changed after the copy, dim once it's older than `stalePulled` - the `↔` drawing itself
-//! in as it's linked; `L` links or unlinks, `U` updates it from its twin.
+//! in as it's linked; `Ctrl+L` links or unlinks, `U` updates it from its twin.
 
 use std::collections::HashMap;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -121,7 +121,7 @@ pub fn check(entries: &[Entry]) -> Reachability {
     reach
 }
 
-pub(super) fn reach_of(ui: &Ui, server: &str) -> Option<Reach> {
+pub(crate) fn reach_of(ui: &Ui, server: &str) -> Option<Reach> {
     ui.db_reach.as_ref()?.lock().ok()?.get(server).copied()
 }
 
@@ -339,8 +339,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     } else {
         format!(
             "{update} j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin \
-             · u changes · c copy · b back up · e export · i import · Del drop · p pull · P pull again · L link{} · o \
+             · u changes · c copy · b back up · e export · i import · Del drop · p pull{} · Ctrl+L link{} · o \
              folder · Tab save points, files, pull, sources · n new connection string · a servers vs secrets.json · / filter · y copy row · Esc back",
+            if controller.pull_sources().is_empty() { "" } else { " · . pull again" },
             if linked.is_some() { " (unlink)" } else { "" }
         )
     };
@@ -364,7 +365,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     if entries.is_empty() {
         lines.push(vec![seg("   nothing matches", C::DarkGray)]);
     }
-    let pulling = super::pull_graph::height(ui, controller, super::pull_graph::LEAST);
+    let pulling = super::pull_graph::height(ui, controller, cells, super::pull_graph::LEAST);
     let beside_pull = if pulling > 0 { pulling + 1 + SOURCES_LEAST } else { 0 };
     let lower = if entries.is_empty() { 0 } else { super::save_points::LOWER_LEAST + beside_pull };
     let room = rows.saturating_sub(lines.len() + 2 + lower).max(1).min(entries.len().max(1));
@@ -450,7 +451,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         let kept = super::sources::height(ui, controller, SOURCES_LEAST);
         let beside = left.saturating_sub(files + 2 + kept + 2);
         let room = if beside >= super::pull_graph::LEAST { beside } else { left.saturating_sub(files + 2) };
-        let pull = super::pull_graph::height(ui, controller, room);
+        let pull = super::pull_graph::height(ui, controller, cells, room);
         let taken = files + 2 + if pull > 0 { pull + 1 } else { 0 };
         let sources = super::sources::height(ui, controller, left.saturating_sub(taken + 1));
         let below = files + if sources > 0 { sources + 1 } else { 0 };

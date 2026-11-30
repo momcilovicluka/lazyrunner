@@ -176,3 +176,89 @@ async fn del_on_a_server_that_doesnt_answer_offers_to_take_out_one_or_all_of_its
     assert!(!text.contains("OLD-PC") && text.contains("Shop_old"), "only OLD-PC's: {text}");
     assert!(screen.controller.log.back().unwrap().text.starts_with("Removed 2 connection strings to OLD-PC"));
 }
+
+#[tokio::test]
+async fn the_card_strikes_out_folds_away_slides_in_and_rolls_its_counts() {
+    use std::time::Duration;
+
+    let (mut screen, _) = servers_and_secrets("servers-and-secrets-motion");
+    screen.ui.motion.enabled = true;
+    screen.press("a");
+    screen.frame();
+    screen.ui.now += Duration::from_millis(500);
+    screen.frame();
+    screen.press("r");
+    let start = screen.ui.now;
+    let frame = screen.frame();
+    assert!(frame.contains("✗ Shop_old  gone from the server"), "struck through where it was: {frame}");
+    assert!(!frame.contains("0 to add · 0 to take out"), "the counts roll there: {frame}");
+    screen.ui.now = start + Duration::from_millis(20);
+    let frame = screen.frame();
+    assert!(frame.contains("+ Tenant_A"), "sliding in, still a +: {frame}");
+    screen.ui.now = start + Duration::from_millis(150);
+    let frame = screen.frame();
+    assert!(frame.contains("● Tenant_Acme") && !frame.contains("0 to add"), "a ● now, the counts rolling: {frame}");
+    screen.ui.now = start + Duration::from_secs(1);
+    let frame = screen.frame();
+    assert!(!frame.contains("✗ Shop_old") && !frame.contains("✗ Orders"), "folded away: {frame}");
+    assert!(frame.contains("● Tenant_Acme") && frame.contains("● Shop_Audit"), "now in both: {frame}");
+    assert!(frame.contains("0 to add · 0 to take out"), "{frame}");
+    assert!(!super::super::pull_view::animating(&screen.ui), "it settles");
+}
+
+#[tokio::test]
+async fn an_agent_reads_the_comparison_and_makes_secrets_json_match_after_a_confirm() {
+    let (mut screen, path) = servers_and_secrets("agent-servers-and-secrets");
+    let read = super::agent(&mut screen, "sync_databases", json!({}), None);
+    assert_eq!(read["ok"], true, "{read}");
+    let result = &read["result"];
+    assert_eq!((result["to_add"].clone(), result["to_take_out"].clone()), (json!(2), json!(3)), "{result}");
+    let server =
+        |name: &str| result["servers"].as_array().unwrap().iter().find(|server| server["server"] == name).cloned();
+    let localhost = server("localhost").unwrap();
+    assert_eq!((localhost["answers"].clone(), localhost["databases_on_server"].clone()), (json!(true), json!(3)));
+    let state = |name: &str| {
+        localhost["databases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|db| db["database"] == name)
+            .map(|db| db["state"].clone())
+    };
+    assert_eq!(state("Shop"), Some(json!("both")));
+    assert_eq!(state("Tenant_Acme"), Some(json!("only_on_server")));
+    assert_eq!(state("Shop_old"), Some(json!("gone")));
+    let old = server("OLD-PC").unwrap();
+    assert_eq!((old["answers"].clone(), old["databases"].as_array().unwrap().len()), (json!(false), 2));
+    let said = read.to_string();
+    assert!(!said.contains("Trusted_Connection") && !said.contains("Server="), "no connection strings: {said}");
+
+    let asked = super::agent(&mut screen, "sync_databases", json!({ "apply": "add" }), None);
+    assert_eq!(asked["code"], "needs_confirm", "{asked}");
+    assert!(asked["error"].as_str().unwrap().contains("Tenant_Acme @ localhost"), "{asked}");
+    let wrong = super::agent(&mut screen, "sync_databases", json!({ "apply": "all", "confirm": true }), None);
+    assert_eq!(wrong["code"], "bad_args");
+    let added = super::agent(&mut screen, "sync_databases", json!({ "apply": "add", "confirm": true }), None);
+    assert_eq!(added["ok"], true, "{added}");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("Database=Tenant_Acme;") && text.contains("Database=Shop_Audit;"), "{text}");
+    assert!(text.contains("Shop_old") && text.contains("OLD-PC"), "add only adds: {text}");
+
+    let removed = super::agent(&mut screen, "sync_databases", json!({ "apply": "both", "confirm": true }), None);
+    assert_eq!(removed["ok"], true, "{removed}");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("Shop_old") && !text.contains("OLD-PC"), "{text}");
+    assert!(text.contains("\"DefaultConnection\": \"Server=localhost;Database=Shop;"), "the one in use stays in use");
+    let again = super::agent(&mut screen, "sync_databases", json!({ "apply": "both", "confirm": true }), None);
+    assert_eq!(again["code"], "nothing_to_do", "{again}");
+}
+
+#[tokio::test]
+async fn following_an_agent_that_compares_the_servers_opens_the_card() {
+    let (mut screen, _) = servers_and_secrets("follow-servers-and-secrets");
+    screen.ui.follow.on = true;
+    let read = super::agent(&mut screen, "sync_databases", json!({}), None);
+    assert_eq!(read["ok"], true, "{read}");
+    assert!(screen.ui.picker.is_some(), "the database screen");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Pull(_))), "with the servers and secrets.json card");
+}

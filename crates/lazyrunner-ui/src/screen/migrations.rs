@@ -11,9 +11,11 @@ use lazyrunner_core::run::migrations::{Context, Migration, Status};
 
 use super::columns::{fit, spinner};
 use super::icons::{self, Icon};
+use super::list_filter;
 use super::migrations_rail::{self, Look};
 use super::mouse::Target;
 use super::overlays::boxed_in;
+use super::screens::Screen;
 use super::seg::{self, Seg, aim, focus_row, keycaps, pad, seg, take_cells};
 use super::theme::C;
 use super::{Overlay, Ui};
@@ -65,6 +67,8 @@ pub enum SavePointYes {
         all: Vec<String>,
     },
     ForgetPassword(Box<lazyrunner_core::profile::sources::DatabaseSource>),
+    /// `c` on the requests: every request kept is cleared.
+    ClearRequests,
 }
 
 /// What a yes risks: nothing much (applying), a revert through Down(), or a step that drops or deletes data.
@@ -117,11 +121,45 @@ fn contexts(controller: &Controller) -> &[Context] {
     controller.contexts.as_deref().unwrap_or_default()
 }
 
+/// A context's words for the filter: its name, its app's key and name.
+fn words(controller: &Controller, context: &Context) -> String {
+    let app = controller.app(&context.app).map_or("", |app| app.name.as_str());
+    format!("{} {} {app}", context.name, context.app)
+}
+
+/// The contexts the filter lets through, by their place.
+fn shown(ui: &Ui, controller: &Controller) -> Vec<usize> {
+    let all = contexts(controller);
+    (0..all.len()).filter(|&at| list_filter::passes(ui, Screen::Migrations, &words(controller, &all[at]))).collect()
+}
+
+/// `y`: the selected context as its row says it - its name, its app, how it stands.
+fn copy_row(ui: &Ui, controller: &mut Controller, context: &Context) {
+    let app = controller.app(&context.app).map_or(context.app.clone(), |app| app.name.clone());
+    let stands = match (context.status, context.known()) {
+        (Status::Ok, true) if context.pending().is_empty() => "up to date".to_string(),
+        (Status::Ok, true) => format!("{} pending", context.pending().len()),
+        _ => "not checked".to_string(),
+    };
+    let text = format!("{} · {app} · {stands}", context.name);
+    super::copy::put(ui.clipboard, controller, &text, &format!("{}'s row", context.name));
+}
+
 /// j k choose, l / Enter its migrations, h back, r check the selected context, R find and check them all, u apply
 /// pending, U apply pending everywhere, m migrate to the chosen migration, Esc / q / M back; false for a key it
 /// doesn't use.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let all = contexts(controller).to_vec();
+    let picking_one = matches!(ui.overlay, Some(Overlay::Migrations { picking: Some(_), .. }));
+    if (!picking_one || list_filter::typing(ui)) && list_filter::key(ui, Screen::Migrations, name) {
+        let shown = shown(ui, controller);
+        if let Some(Overlay::Migrations { index, .. }) = &mut ui.overlay {
+            *index = list_filter::kept(&shown, *index);
+        }
+        return true;
+    }
+    let shown = shown(ui, controller);
+    let filtered = !list_filter::text(ui, Screen::Migrations).is_empty();
     let Some(Overlay::Migrations { index, picking }) = &mut ui.overlay else { return false };
     *index = (*index).min(all.len().saturating_sub(1));
     let selected = all.get(*index).cloned();
@@ -139,6 +177,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     if let Some(by) = step {
         match picking {
             Some(at) => *at = moved(*at, by, count),
+            None if filtered => *index = list_filter::step(&shown, *index, by),
             None => *index = moved(*index, by, all.len()),
         }
         return true;
@@ -172,6 +211,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         "U" => {
             let keys: Vec<String> = all.iter().map(Context::key).collect();
             apply_pending(ui, controller, &keys);
+        }
+        "y" => {
+            if let Some(context) = &selected {
+                copy_row(ui, controller, context);
+            }
         }
         "m" => match (selected, *picking) {
             (Some(context), Some(at)) => migrate_to(ui, controller, &context, at),
@@ -369,11 +413,15 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let list_width = (width / 3).clamp(LIST_WIDTH.0, LIST_WIDTH.1).min(width.saturating_sub(20));
     let detail_width = width.saturating_sub(list_width + 2);
     let hint = if picking.is_some() {
-        " j k choose · m migrate to it (forward or back) · u apply pending · h back · Esc back"
+        " j k choose · m migrate to it (forward or back) · u apply pending · y copy its row · h back · Esc back"
     } else {
-        " j k choose · l its migrations · r check it · R find and check all · u apply pending · U everywhere · Esc back"
+        list_filter::hint(ui, Screen::Migrations).unwrap_or(
+            " j k choose · l its migrations · r check it · R find and check all · u apply pending · U everywhere · + - \
+             at once · / filter · y copy its row · Esc back",
+        )
     };
-    let keys = super::viewbar::keys(hint, width);
+    let mut keys = super::viewbar::keys(hint, width);
+    keys.extend(list_filter::line(ui, Screen::Migrations));
     let height = rows.saturating_sub(2 + keys.len());
     let jobs = &controller.migration_jobs;
     let working = match jobs.first() {
@@ -405,9 +453,11 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     out.extend(keys);
     out.push(fit(vec![seg(note, C::DarkGray)], width));
     let several_apps = all.iter().any(|context| all.first().is_some_and(|first| first.app != context.app));
+    let passing = shown(ui, controller);
     let list: Vec<Vec<Seg>> = all
         .iter()
         .enumerate()
+        .filter(|(at, _)| passing.contains(at))
         .map(|(at, context)| {
             let (icon, summary, color) = summary(context, &look);
             let label = if several_apps {

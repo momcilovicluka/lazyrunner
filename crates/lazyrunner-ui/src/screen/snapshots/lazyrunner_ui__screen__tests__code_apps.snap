@@ -6,7 +6,7 @@ expression: frame
  Map  Code  Health    2 apps
  h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z zoom
  r implied edges · t tests · a all projects · c cycles · b the build (w follow it · B it alone) · o open
- y copy path · Tab health · Esc back
+ O open in editor · y copy path · Tab health · Esc back
 
   ╭─────────────────────────╮               ╭─────────────────────────╮
   │  ■ Orders               │               │  ▲ Shop                 │
@@ -27,4 +27,4 @@ expression: frame
    shares 1 projects with Shop
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  u  start   U  start all                                      :  commands   x  menu   ?  keys   ,  settings

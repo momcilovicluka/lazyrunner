@@ -313,7 +313,7 @@ impl Controller {
         }
     }
 
-    /// Saves `drafts` (one, or one per database picked) for the team or only you, in place of `replacing` (`E`) when
+    /// Saves `drafts` (one, or one per database picked) for the team or only you, in place of `replacing` (`c`) when
     /// it's given; a password typed is kept for their server and login. What it says it did.
     pub fn save_sources(
         &mut self,

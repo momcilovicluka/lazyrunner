@@ -145,7 +145,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     }
     match name {
         "p" => choose(ui, controller, Purpose::Pull),
-        "P" if !controller.pull_sources().is_empty() => match controller.last_pull() {
+        "." if !controller.pull_sources().is_empty() => match controller.last_pull() {
             Some((source, database)) => {
                 proceed(ui, controller, Want { database, ..Want::new(Purpose::Pull, &source, None) })
             }
@@ -160,7 +160,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             let Some((server, database)) = highlighted(ui) else { return false };
             update(ui, controller, &server, &database);
         }
-        "L" => {
+        "Ctrl+L" => {
             let Some((server, database)) = highlighted(ui) else { return false };
             super::link_card::open_for_local(ui, controller, &server, &database);
         }
@@ -172,7 +172,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
 /// `U`: updates the linked database from its twin, its password asked for first when one is needed.
 pub fn update(ui: &mut Ui, controller: &mut Controller, server: &str, database: &str) {
     let Some(link) = controller.link_of(server, database).cloned() else {
-        controller.add_log(format!("{database} isn't linked to a remote database - L links it"), Hue::Gray);
+        controller.add_log(format!("{database} isn't linked to a remote database - Ctrl+L links it"), Hue::Gray);
         return;
     };
     let want = Want {

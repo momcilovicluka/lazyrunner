@@ -345,8 +345,8 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             controller.run_tests(&keys, failed_only);
             ui.again = Some(super::repeat::Again::Tests { keys, failed_only });
         }
-        "a" => controller.toggle_watch(&selected),
-        "A" => controller.toggle_watch(&all),
+        "w" | "a" => controller.toggle_watch(&selected),
+        "W" => controller.toggle_watch(&all),
         "s" if controller.tests_active() => controller.stop_tests(false),
         "s" => controller.add_log("No tests are running.", Hue::DarkGray),
         "o" if !a_suite => controller.add_log("o opens a suite's log - choose one.", Hue::DarkGray),
@@ -382,7 +382,7 @@ fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         "Ctrl+D" | "PageDown" => *at = (*at + PAGE).min(last),
         "Ctrl+U" | "PageUp" => *at = at.saturating_sub(PAGE),
         "g" | "Home" | "<" => *at = 0,
-        "a" => {
+        "w" | "a" => {
             if let Some(test) = names.get(*at) {
                 controller.pin_watch(&key, test);
             }
@@ -728,11 +728,11 @@ pub fn wiping(ui: &Ui) -> bool {
 
 fn hint(width: usize, picking: bool) -> Vec<Vec<Seg>> {
     let text = if picking {
-        " j k choose a test · r run it · a watch only it · y copy it · f failed again · s stop · h back to the suites"
+        " j k choose a test · r run it · w watch only it · y copy it · f failed again · s stop · h back to the suites"
     } else {
         " j k choose · 1-9 an app · < > first / last · r run it (a side or an app: all of it) · R run all · Alt+r \
-         run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · a / A watch · v all / \
-         failed / flaky / affected · / filter · s stop · o log · y copy failures · Esc back"
+         run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · w / W watch · v all / \
+         failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · Esc back"
     };
     super::viewbar::keys(text, width)
 }

@@ -38,6 +38,7 @@ pub mod keys;
 pub mod launch;
 pub mod link_card;
 pub mod links;
+pub mod list_filter;
 pub mod log_levels;
 pub mod marks;
 pub mod migrations;
@@ -63,12 +64,14 @@ pub mod request_waterfall;
 pub mod requests;
 pub mod save_points;
 pub mod save_rail;
+pub mod screen_keys;
 pub mod screens;
 pub mod seen;
 pub mod seg;
 pub mod session;
 pub mod share;
 pub mod sheet;
+pub mod slim;
 pub mod snapshot;
 pub mod source_form;
 pub mod sources;
@@ -470,6 +473,8 @@ pub struct Ui {
     pub tests_run: Option<usize>,
     /// The tests view's filter by name (`/`), and whether it's being typed.
     pub tests_query: String,
+    /// `/` on the migrations, the ports and the durations.
+    pub list_filter: list_filter::ListFilter,
     pub tests_typing: bool,
     /// The suite the tests view's details were last of, and when it was picked (the details wipe in).
     pub tests_detail: Option<(Option<String>, Instant)>,
@@ -655,6 +660,7 @@ impl Ui {
             tests_only: suites::Only::All,
             tests_run: None,
             tests_query: String::new(),
+            list_filter: list_filter::ListFilter::default(),
             tests_typing: false,
             tests_detail: None,
             tests_impact: suite_impact::Seen::default(),
@@ -1153,8 +1159,12 @@ fn body(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<
     save_points::poll(ui, controller);
     database_files::poll(ui, controller);
     pull_view::poll(ui, controller);
+    db_sync::poll(ui, controller);
     let screen = screens::current(ui);
     if screen != ui.last_screen {
+        if ui.list_filter.screen != screen {
+            ui.list_filter = list_filter::ListFilter::default();
+        }
         if let (Some(from), Some(to)) = (ui.last_screen, screen) {
             ui.screen_change = Some((from, to, ui.now));
         }
@@ -1215,6 +1225,8 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Checklist(_)) => return overlays::checklist(ui, width, rows),
         Some(Overlay::Confirm(_)) => return migrations::confirm_rows(ui, width, rows),
         Some(Overlay::Pull(_)) => return pull_view::card_rows(ui, controller, width, rows),
+        Some(Overlay::Help) if ui.picker.is_some() => return overlays::help(ui, controller, width, rows),
+        Some(Overlay::Palette { .. }) if ui.picker.is_some() => return palette::rows(ui, controller, width, rows),
         _ if ui.picker.is_some() => return database::rows(ui, controller, width, rows),
         Some(Overlay::Palette { .. }) => return palette::rows(ui, controller, width, rows),
         Some(Overlay::Changelog { .. }) => return overlays::changelog(ui, width, rows),

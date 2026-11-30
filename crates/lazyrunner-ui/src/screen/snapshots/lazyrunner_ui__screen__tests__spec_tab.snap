@@ -4,8 +4,8 @@ expression: screen.frame()
 ---
   K  E ⇄ REQUESTS   M  A  T  P  D  ~  d
  requests  endpoints  spec    4 shown · 1 error · avg 400 ms
- Tab requests · j k choose · Enter fill it in and send · l its request · y copy as curl · Y as .http
- r read again · Esc back
+ Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl
+ Y as .http · r read again · Esc back
  Orders · 2 endpoints · /swagger/v1/swagger.json
    Orders
       GET      /api/orders/{id}                      2× · p95 12 ms        One order
@@ -27,4 +27,4 @@ expression: screen.frame()
 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings

@@ -4,7 +4,7 @@ expression: frame
 ---
   K  E  H  M  A  T  P  D  ~ DB DATABASE
  DefaultConnection · secrets.json · 1 connection strings · the active one ●
- Enter open · g list again · , password · E edit · Del remove · a add · / filter · Tab databases · Esc back
+ Enter open · r list again · , password · c change · Del remove · a add · / filter · Tab databases · Esc back
 
    DATABASE @ SERVER                                    ANSWERS      APPS ON IT  MIGRATIONS  SIZE  SWITCHED TO
  ● Shop @ localhost  ↔ qa-all/Shop · pulled 12 d ago •  – local      -           -           -     -
@@ -27,7 +27,7 @@ expression: frame
 
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+                                                                                       :  commands   ?  keys
 
  12:00:00   Saved qa-all (only mine)
  12:00:00   Linked Shop @ localhost ↔ qa-all/Shop - U updates it from there

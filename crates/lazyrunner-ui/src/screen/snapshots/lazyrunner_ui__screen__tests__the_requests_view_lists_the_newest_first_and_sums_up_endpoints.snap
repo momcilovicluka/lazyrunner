@@ -4,9 +4,9 @@ expression: screen.frame()
 ---
   K  E ⇄ REQUESTS   M  A  T  P  D  ~  d
  requests  endpoints  spec    4 shown · 1 error · avg 400 ms
- Tab requests/endpoints · j k choose · Enter details · e errors only · a app · s sort (time) · / filter
- y copy (curl…) · m baseline · f profile its app · p send again · u edit its URL and send · ] [ its bars
- w open · o log · c clear · Esc back
+ Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter
+ y copy (curl…) · m baseline · p profile its app · . send again · u edit its URL and send · ] [ its bars
+ w open · o log · O open in editor · c clear · Esc back
  TIME      APP       METHOD STATUS      MS  PATH
  09:41:07  Orders    GET       200      10  /api/orders/43
  09:41:07  Billing   GET       500    1530  /api/invoices/7
@@ -27,4 +27,4 @@ expression: screen.frame()
  GET /api/orders/43   200 · 10 ms · 512 bytes · application/json · Orders · 09:41:07
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
-  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
+  b  build   U  start all                                      :  commands   x  menu   ?  keys   ,  settings

@@ -5,7 +5,7 @@ expression: frame
  ⋈ STACK   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
  Map  Code  Health    ● 0 healthy · △ 0 warning · ✗ 1 failing · 4 stopped   p95 565 ms · 0.3 req/s · 0.0% 5xx · ! 1 alert
  h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
- Enter its column, an endpoint's requests · Tab the map · Esc back
+ Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back
  memory ▕█████████▏░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 2.9 GB of 16.0 GB · 13.1 GB free
  cpu    ▕██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 12% of the machine · 88% headroom
          ■ Orders  ■ Billing
@@ -35,7 +35,7 @@ expression: frame
  │ cpu -   mem -                        │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost   /work/sample
-  r  restart   s  stop   w  open   /  search   S  stop all               :  commands   x  menu   ?  keys   ,  settings   q  quit
+  r  restart   w  open   /  search   S  stop all                                                 :  commands   x  menu   ?  keys
 
  12:00:00   Starting Orders + Billing
  12:00:00 ✓ Orders is up (3.2 s)
