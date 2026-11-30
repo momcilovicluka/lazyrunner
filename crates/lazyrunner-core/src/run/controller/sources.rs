@@ -456,19 +456,8 @@ impl Controller {
         if let Some(problem) = problems.into_iter().next() {
             return Err(problem);
         }
-        let store = self.paths.trust_store();
-        let trusted = profile::trust::is_trusted(&self.project, &store);
-        crate::config::write_text(&path, &written).map_err(|error| error.to_string())?;
+        self.write_profile(&written)?;
         self.project.pulling.sources = sources::to_sources(&reread["databaseSources"]);
-        self.project.file_hash = profile::load::text_hash(crate::json::strip_bom(&written));
-        let found = profile::Found { path: path.clone(), source: self.project.source, root: self.project.root.clone() };
-        if let Ok(now) = profile::resolve(&found, &self.paths.profiles) {
-            self.project.hash = now.hash;
-            self.project.file_hash = now.file_hash;
-        }
-        if trusted && self.project.source == Source::Repo {
-            profile::trust::approve(&self.project, &store).map_err(|error| error.to_string())?;
-        }
         Ok(())
     }
 

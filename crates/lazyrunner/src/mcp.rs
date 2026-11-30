@@ -715,6 +715,11 @@ mod tests {
         assert_eq!(asked()["args"], json!({ "database": "Shop", "name": "Shop_2" }));
         ask(&server, call(3, "database", json!({ "op": "files" }))).await;
         assert_eq!(asked()["op"], "database_files");
+        ask(&server, call(32, "get_view", json!({ "view": "settings" }))).await;
+        assert_eq!(asked()["op"], "settings", "every setting and profile field (#115)");
+        let setting = json!({ "setting": "keepPulled", "value": 3, "scope": "profile" });
+        ask(&server, call(33, "set_setting", setting.clone())).await;
+        assert_eq!((asked()["op"].clone(), asked()["args"].clone()), (json!("set_setting"), setting));
         ask(&server, call(30, "database", json!({ "op": "pull", "source": "qa", "confirm": true }))).await;
         assert_eq!(
             (asked()["op"].clone(), asked()["args"].clone()),

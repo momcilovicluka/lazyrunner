@@ -92,6 +92,8 @@ pub enum Run {
     Reload,
     Theme,
     Settings,
+    /// `,` then `Tab`: every setting and the profile in the settings editor (#115).
+    AllSettings,
     Help,
     Palette,
     Setting {
@@ -562,8 +564,14 @@ pub fn settings(controller: &Controller) -> Vec<Action> {
     list.push(action("Settings", "p", &format!("Reload the project profile{changed}"), "", Run::ReloadProfile));
     let file = controller.project.path.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
     list.push(action("Settings", "P", "Open the project profile in your editor", &file, Run::OpenProfile).safe());
+    list.push(
+        action("Settings", ALL_SETTINGS_KEY, "All settings…", "every setting and the profile", Run::AllSettings).safe(),
+    );
     list
 }
+
+/// The key of the `,` menu's last row, All settings…: it grows into the settings editor (#115).
+pub const ALL_SETTINGS_KEY: &str = "Tab";
 
 /// The action a key runs.
 pub fn find(ui: &Ui, controller: &Controller, name: &str) -> Option<Action> {

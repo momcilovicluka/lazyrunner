@@ -234,6 +234,7 @@ mod tests {
             depends_on: Vec::new(),
             health: Health::default(),
             restart_on_crash: false,
+            enabled: true,
         }
     }
 

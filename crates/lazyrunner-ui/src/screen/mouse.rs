@@ -72,6 +72,11 @@ pub enum Target {
     Chart { app: usize, cell: usize },
     /// A step of the pull graph on the database screen (#110), by its place: a click picks it.
     Step(usize),
+    /// A field's name in a message (`keepPulled`, `apps[0] (orders).project`), by its place in `Ui::field_links`: a
+    /// click opens the settings editor on it (#115).
+    Field(usize),
+    /// A place in the settings editor (#115).
+    Settings(super::settings_view::Spot),
 }
 
 /// Where a target was drawn in the last frame: one row, from `x`, `width` cells.
@@ -171,6 +176,10 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
                     }
                 }
                 Some(Target::Box) if list.is_holding() => {}
+                Some(Target::Field(link)) => {
+                    ui.open_field = ui.field_links.get(link).cloned();
+                    list.skip = true;
+                }
                 _ => list.skip = true, // as any key
             }
             return;
@@ -194,7 +203,8 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         super::screens::go(ui, controller, screen);
         return;
     }
-    if super::suites::click(ui, controller, target, double)
+    if super::settings_keys::click(ui, controller, target, double)
+        || super::suites::click(ui, controller, target, double)
         || super::migrations::click(ui, controller, target, double)
         || super::audit::click(ui, target)
         || super::ports::click(ui, controller, target, double)
@@ -253,6 +263,12 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         Some(Target::Reveal(link)) => {
             if link_click(ui, controller, modified) {
                 super::bundle::reveal(ui, controller, link);
+            }
+        }
+        Some(Target::Field(link)) => {
+            if let Some((tab, path)) = ui.field_links.get(link).and_then(|key| super::settings_change::find(key)) {
+                ui.overlay = None;
+                super::settings_view::open_at(ui, controller, tab, &path);
             }
         }
         Some(Target::Link { column, link }) => {

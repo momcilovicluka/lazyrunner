@@ -6668,6 +6668,8 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 
 mod keys_ui;
 mod missing_db;
+mod settings_reach_ui;
+mod settings_ui;
 mod sources_ui;
 
 /// The database screen on Shop @ localhost, with the source `qa` (a SQL login) and the tests' credential store.

@@ -31,6 +31,7 @@ fn dotnet_app(key: &str, project: &str) -> App {
         depends_on: Vec::new(),
         health: crate::profile::Health::default(),
         restart_on_crash: false,
+        enabled: true,
     }
 }
 

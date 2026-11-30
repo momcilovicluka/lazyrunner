@@ -184,6 +184,9 @@ A small one looks like this:
 }
 ```
 
+Or open lazyrunner in the repo: with no profile yet it shows what `profile init` found in the settings editor (All
+settings, under Keys), the apps as a checklist and their fields to edit, and `Ctrl+S` writes it.
+
 Commit `.lazyrunner.json` to share it with your team, or keep it in your own profiles folder (`projects` in the
 settings folder, below) for yourself. The first time lazyrunner meets a repo's profile (and whenever it changes) it
 shows what it would run and asks you to trust it. [projects/README.md](projects/README.md) is the full guide: where
@@ -209,6 +212,7 @@ lazyrunner --fresh    either of them, without resuming the last session (below)
 lazyrunner stop       stop everything in the open lazyrunner (also cancels a running build)
 lazyrunner restart    stop, rebuild if anything changed, run again
 lazyrunner profile …  init / check a project profile (above)
+lazyrunner settings [field]  the settings editor on a field - a setting (frameRate) or a profile field (apps[0].launchProfile)
 lazyrunner update     update lazyrunner now (also when auto-update is off)
 lazyrunner version    the installed version, where updates come from, and what's new in it
 lazyrunner mcp        an MCP server for an agent such as Claude Code (below)
@@ -332,6 +336,42 @@ at once while the palette wipes away.
 | `l` | Links in the output open on Alt+click (on by default; off: on a plain click) |
 | `c` | What's new: the changelog, with a rail of versions - the ones since you last opened it lit |
 | `A` | About lazyrunner (below) |
+| `Tab` | **All settings…** (the last row, `Enter` on it too): the settings editor (below) |
+
+**All settings** (`,` then `Tab`): every setting and the profile, edited in lazyrunner - no JSON by hand. It grows
+out of the `,` menu into the whole screen. Two tabs (`Tab` between them): **lazyrunner** - this machine's settings,
+for every project and for this one - and **Project** - the profile. Sections on the left (`j` `k`, `l` or `Enter` into
+one), the section's fields on the right, made from the same descriptions as the profile's schema and the table under
+Configuration, so every field is there, and each new one with it. A switch flips with `Enter` or `Space`, a choice
+opens as a short list, a number steps with `←` `→` (or `-` `+`) within its range or is typed, text is typed - a path
+completes with `Tab` and shows `✓` or `✗`, and where the repo knows the answer it offers it as `profile init` finds it:
+a .NET app's project, its launch profiles, an npm app's scripts, the apps' keys. Lists add (`a`), remove (`Del`) and
+reorder (`Alt+j` / `Alt+k`); an app, a variant or a database source opens into its own fields. A value is checked as
+it's typed, the profile with the same checks as `lazyrunner profile check`: an error says why under its field, its
+section and tab show a red count, and the profile can't be saved with one. `●` marks a value that isn't its default,
+the default dimmed beside it; `r` puts the default back, `u` undoes (every change, one at a time - a move's two sides
+in one), `/` searches every field of both tabs by name and meaning - each app's, variant's, source's and task's too -
+and `Enter` goes there with its item open, `y` copies one. Each field shows where its value comes from - the default,
+the profile (the team's), this project or every project - and what it overrides: `2 (profile: 3)`. A field set in two
+places pairs them: `keepPulled`, `migrateAfterPull`, `databaseSources`, and an app's own `enabled`, `launchProfile` and
+`restart` on this machine (`projects.<id>.apps.<key>`) over its profile's - they apply when lazyrunner next opens;
+`m` moves a value between the team and only you (or every project and this one). The mouse works throughout: a
+click picks a tab, a section or a field (twice: as `Enter`), flips a switch, takes a picker's choice or a search
+result, and the pending bar's diff, save and drop; the wheel moves through the fields. This machine's settings save at once; the profile's
+changes wait in a bar - `3 changes to .lazyrunner.json`, `c` shows them as a diff, `Ctrl+S` writes them, `Esc` asks
+before it drops them - and only the changed keys are written, the file's order, indentation and line endings kept.
+lazyrunner trusts the profile it wrote (a change from outside still asks); when the file changes on disk while you
+edit, it's read in under your changes and a field changed in both places is named. What a change needs is said and
+offered - `R` restarts what it needs, `p` reloads the profile - and nothing restarts by itself. A field never holds a
+password: a connection string pasted with `Password=` is split, the password to the credential store (as the
+database's sources keep theirs), the rest to its fields. Opened in a repo with no profile yet, lazyrunner shows the
+editor with what `profile init` found - the apps as a checklist (`Space`), their fields editable - and `Ctrl+S` saves
+it to the repo (`.lazyrunner.json`, for the team) or to your own profiles folder (only you). A field's name in the
+log or in the startup doctor's Profile row (`keepPulled`, `apps[0] (orders).project`) is a link to it - a click, or
+`Enter` on the doctor's row - and `lazyrunner settings <field>` opens it from a shell (in the open lazyrunner if there
+is one), as `lazyrunner profile check` suggests for its first problem. Screen keys still go to their screens unless
+you're typing. It grows out of the `,` menu, its group titles gliding to become the sections; going back to the
+sections slides the fields out, going in slides them in. With reduced motion nothing in it moves.
 
 **About lazyrunner** (`,` then `A`, or `:` about): the version and when it was released, who makes lazyrunner, and
 its links - a letter (or `j` `k` and Enter, or a double click) opens the README, the changelog, the releases, the
@@ -1356,7 +1396,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test or the affected suites |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
-| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again) or `snapshot` (this run as `, A v`'s snapshot holds it, masked) |
+| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked) or `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |
@@ -1369,7 +1409,8 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `list_actions` | Everything lazyrunner can do: every action as the palette lists it (its key, whether it runs while an app builds, whether it needs `confirm`) and every setting with its state - for what no other tool does |
 | `run_action` | Any action by its key, on an app, as your key would |
 | `press_keys` | Keys as the key reference names them (`"g g"`, `"Ctrl+o"`, `"Esc"`), for what no tool covers; answers with the screen after. It waits while you type in a prompt |
-| `switch_database`, `install_packages`, `apply_migrations`, `kill_port_holder`, `set_setting` | The database by name, `npm ci` / `npm install`, a DbContext's pending migrations or one to move to, what holds a needed port, a setting |
+| `switch_database`, `install_packages`, `apply_migrations`, `kill_port_holder` | The database by name, `npm ci` / `npm install`, a DbContext's pending migrations or one to move to, what holds a needed port |
+| `set_setting` | Any setting by its key (`frameRate`, `apps.orders.enabled`), typed and checked as the settings editor checks it, saved for `scope` `global` (every project) or `project` (this one) - where it's set now when left out; `on` still flips a switch. `scope` `profile`: a change to the profile, never written by the agent - it waits in the settings editor's bar for you to look at and save |
 | `open_in_editor` | A file of the repo at a line in your editor, as `O` does - to show you the code it's talking about; after `"confirm": true` |
 | `save_point`, `rewind`, `database_changes` | A save point of a database (a snapshot, or a backup); a rewind to one (with `confirm`); what changed since one, table by table - rows then and now, and the small tables changed in place |
 | `query_database` | One read-only `SELECT` (`sql`) against the database in use or `database`: its columns, its rows (each an array of values in the columns' order, numbers as numbers), `count`, `more` when there were over `max_rows` (100; 1000 at most) and how long it took - or the SQL error. Pairs with `save_point` and `database_changes`: checking data is the most common side trip while debugging |
@@ -1635,7 +1676,7 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 ## Configuration
 
 `lazyrunner.config.json` is in the settings folder; lazyrunner writes it when you change a setting. The panel saves the
-`,` settings, the theme and column widths there. Settings that depend on the project live in its section:
+`,` settings, the theme and column widths there, and `,` then `Tab` (All settings) edits every one of them. Settings that depend on the project live in its section:
 
 ```json
 {
@@ -1648,53 +1689,63 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 }
 ```
 
+<!-- settings reference: made from projects/config.schema.json (LAZYRUNNER_WRITE_REFERENCE=1 cargo test -p lazyrunner-core reference) - change the schema, not this -->
+
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `repoRoot` | | The project used when you run lazyrunner outside any project |
+| `repoRoot` |  | The project used when you run lazyrunner outside any project |
 | `autoStartOnOpen` | `true` | Build and start everything as soon as lazyrunner opens |
+| `startupChecklist` | `true` | The startup checklist |
+| `autoUpdate` | `true` | Install a newer lazyrunner when it opens |
+| `restoreSession` | `true` | Keep the session when lazyrunner closes and resume it when it opens: the apps that were running and the screen (see Session) |
+| `checkMigrationsOnOpen` | `false` | `M` checks every DbContext against the database when it opens, and again after a database or branch switch |
+| `updateRepoUrl` |  | Where updates come from on this machine (a GitHub repo URL; `none`: no updates) |
 | `autoRestartOnBranchChange` | `false` | Restart when the git branch changes |
 | `skipUnchangedBuilds` | `true` | Skip `dotnet build` when nothing in the watched folder changed since the last build |
 | `restartOnCodeChange` | `false` | Rebuild + restart the running .NET apps when code changes |
 | `coverage` | `false` | A test suite's full run collects its code coverage, and the tests view shows it and its change (see Tests) |
-| `notifications` | `true` | Desktop notifications (none while the terminal has the focus) |
-| `startupChecklist` | `true` | The startup checklist |
-| `restoreSession` | `true` | Keep the session when lazyrunner closes and resume it when it opens: the apps that were running and the screen (see Session) |
-| `panelLogLines` | `5` | How many recent events the panel shows |
-| `theme` | `default` | A theme's id (a built-in one, or a file in `themes` without `.json`) |
-| `autoUpdate` | `true` | Install a newer lazyrunner when it opens |
-| `mouse` | `true` | Clicks and the wheel (off: the terminal selects text) |
-| `reducedMotion` | `false` | No blinking, spinners, glides or fades |
-| `frameRate` | `"auto"` | Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480 |
-| `keepPulled` | | How many pulled copies of a source are kept (Database, Pulling a copy): after a pull, lazyrunner offers to drop the older ones; overrides the profile's |
-| `migrateAfterPull` | | Whether a pull applies the pending migrations to its copy; overrides the profile's |
-| `stalePulled` | | Days after which a linked database (Database, Pulling a copy) is dimmed and its hint offers `U` - never pulls by itself; off when not set |
-| `rewindPinned` | `"manualRestarts"` | Which restarts rewind the database to a pinned save point first (Database, Save points): `manualRestarts` (the ones you ask for) or `everyRestart` (those after a code change too) |
-| `gitTool` | `"lazygit"` | What `L` runs: a command (with arguments) on PATH or a path |
-| `gitBeside` | `false` | `L` opens it beside lazyrunner (in Windows Terminal) instead of in place |
-| `tunnelTool` | | What `Alt+s` shares an app through: `devtunnel` or `ngrok` (without it, the first of them installed) |
-| `nerdIcons` | `true` | Nerd Font icons in the chrome; for a terminal whose font is a Nerd Font (a "Mono" one) |
-| `checkMigrationsOnOpen` | `false` | `M` checks every DbContext against the database when it opens, and again after a database or branch switch |
-| `linksOnAltClick` | `true` | Links in the output open on Alt+click (Ctrl+click too, where the terminal allows); off, on a plain click |
-| `followAgent` | `true` | An agent's call over MCP starts follow mode (`F`): the screen shows what it reads, your keys rest until `F`; while the terminal is in the background a notification says an agent is at work |
-| `browserErrors` | `true` | A frontend's browser errors - uncaught errors, unhandled rejections, `console.error` - show in its column as errors (see npm apps); from its next start |
-| `spinner` | lazyrunner's | What spins while something runs, as lazygit's `gui.spinner`: `{ "frames": ["◐", "◓", "◑", "◒"], "rate": 120 }` - texts of up to 8 cells, and milliseconds a frame (16 to 2000; 100 left out) |
-| `columnView` | `"raw"` | The view a column starts with: `raw` (the lines as the app printed them) or `parsed` (a row per log entry) - until `v` picks one for it |
-| `layout` | `"auto"` | `columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`\|`) |
 | `testParallelism` | half the cores | How many test suites `T` runs at once |
 | `auditParallelism` | `2` | How many apps the audit view (`A`) scans at once, 1 to 8 (`+` / `-` there) |
 | `migrationParallelism` | `3` | How many DbContexts the migrations view (`M`) checks at once, 1 to 8 (`+` / `-` there); a migration runs alone |
+| `profileSeconds` | `10` | How long a CPU capture samples, in seconds (`+` / `-` in the flame chart) |
+| `theme` | `"default"` | A theme's id (a built-in one, or a file in `themes` without `.json`) |
+| `layout` | `"auto"` | `columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`\|`) |
+| `frameRate` | `"auto"` | Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480 |
+| `panelLogLines` | `5` | How many recent events the panel shows |
+| `columnView` | `"raw"` | The view a column starts with: `raw` (the lines as the app printed them) or `parsed` (a row per log entry) - until `v` picks one for it |
+| `reducedMotion` | `false` | No blinking, spinners, glides or fades |
+| `nerdIcons` | `true` | Nerd Font icons in the chrome; for a terminal whose font is a Nerd Font (a "Mono" one) |
+| `mouse` | `true` | Clicks and the wheel (off: the terminal selects text) |
+| `linksOnAltClick` | `true` | Links in the output open on Alt+click (Ctrl+click too, where the terminal allows); off, on a plain click |
+| `spinner` | lazyrunner's | What spins while something runs, as lazygit's `gui.spinner`: `{ "frames": ["◐", "◓", "◑", "◒"], "rate": 120 }` - texts of up to 8 cells, and milliseconds a frame (16 to 2000; 100 left out) |
+| `notifications` | `true` | Desktop notifications (none while the terminal has the focus) |
+| `followAgent` | `true` | An agent's call over MCP starts follow mode (`F`): the screen shows what it reads, your keys rest until `F`; while the terminal is in the background a notification says an agent is at work |
+| `openTelemetry` | `false` | Request timelines from the .NET apps' OpenTelemetry spans (from their next start) |
+| `browserErrors` | `true` | A frontend's browser errors - uncaught errors, unhandled rejections, `console.error` - show in its column as errors (see npm apps); from its next start |
 | `editor` | `"auto"` | Opens a clicked file link: `auto` (VS Code, else Rider, else the default app), `code`, `rider`, `default`, or a command with `{file}`, `{line}`, `{column}` - `wt -w 0 new-tab nvim +{line} {file}` opens a terminal editor in a new tab of the Windows Terminal lazyrunner runs in |
 | `terminal` | `""` | The `wt` that commands starting with `wt` (the editor's, the git tool's pane) run: empty is the Windows Terminal lazyrunner runs in - stable, Preview or Canary, found up the process tree - else `wt` on PATH; a path or name picks one |
-| `hooks` | | Your own commands, run when something happens - see Hooks below |
-| `updateRepoUrl` | | Where updates come from on this machine (a GitHub repo URL; `none`: no updates) |
-| `projects.<id>.theme` | | This project's own theme, instead of `theme` (`t`, then `Tab`) |
-| `projects.<id>.spinner` | | This project's own spinner, instead of `spinner` |
+| `gitTool` | `"lazygit"` | What `L` runs: a command (with arguments) on PATH or a path |
+| `gitBeside` | `false` | `L` opens it beside lazyrunner (in Windows Terminal) instead of in place |
+| `tunnelTool` |  | What `Alt+s` shares an app through: `devtunnel` or `ngrok` (without it, the first of them installed) |
+| `keepPulled` |  | How many pulled copies of a source are kept (Database, Pulling a copy): after a pull, lazyrunner offers to drop the older ones; overrides the profile's |
+| `migrateAfterPull` |  | Whether a pull applies the pending migrations to its copy; overrides the profile's |
+| `stalePulled` |  | Days after which a linked database (Database, Pulling a copy) is dimmed and its hint offers `U` - never pulls by itself; off when not set |
+| `rewindPinned` | `"manualRestarts"` | Which restarts rewind the database to a pinned save point first (Database, Save points): `manualRestarts` (the ones you ask for) or `everyRestart` (those after a code change too) |
+| `hooks` |  | Your own commands, run when something happens - see Hooks below |
+| `projects.<id>.theme` |  | This project's own theme, instead of `theme` (`t`, then `Tab`) |
+| `projects.<id>.spinner` |  | This project's own spinner, instead of `spinner` |
 | `projects.<id>.columnWidths` | equal | Relative width per app key, or height when stacked (`>` / `<` / `=`) |
 | `projects.<id>.columnViews` | `columnView` | `raw` or `parsed` per app key (`v`) |
-| `projects.<id>.apps.<key>.enabled` | `true` | `false` leaves that app out on this machine |
-| `projects.<id>.apps.<key>.includeInAll` | | `false` keeps that app running on Stop all / Restart all |
+| `projects.<id>.apps.<key>.enabled` | `true` | `false` leaves that app out on this machine, `true` runs it though the profile leaves it out (its `enabled`) |
+| `projects.<id>.apps.<key>.launchProfile` |  | A .NET app's launch profile on this machine, instead of the profile's |
+| `projects.<id>.apps.<key>.restart` |  | Whether the app starts again after a crash on this machine (`onCrash`), instead of what the profile says |
+| `projects.<id>.apps.<key>.includeInAll` | `true` | `false` keeps that app running on Stop all / Restart all |
+| `projects.<id>.apps.<key>.filter` |  | The lines its column shows (`f`): errors only, warnings and errors, info and up; all without it |
 | `projects.<id>.frontend` | `true` | `false` leaves out every npm app |
 | `projects.<id>.stopFrontendOnStop` | `true` | Stop/Restart all include the npm apps (`,` then `s`) |
+| `projects.<id>.databaseSources` |  | This machine's own database sources, as the profile's are written: they win over the profile's by name (Database, Sources) |
+
+<!-- end of settings reference -->
 
 **Hooks** run your own commands when something happens. They live in your settings, never in a project's profile,
 as a hook runs a command on your machine:

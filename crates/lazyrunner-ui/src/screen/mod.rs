@@ -69,6 +69,15 @@ pub mod screens;
 pub mod seen;
 pub mod seg;
 pub mod session;
+pub mod settings_change;
+pub mod settings_diff;
+pub mod settings_draw;
+pub mod settings_init;
+pub mod settings_keys;
+pub mod settings_move;
+pub mod settings_rows;
+pub mod settings_search;
+pub mod settings_view;
 pub mod share;
 pub mod sheet;
 pub mod slim;
@@ -200,6 +209,8 @@ pub enum Overlay {
     Settings {
         index: usize,
     },
+    /// `,` then `Tab`: every setting and the profile, edited in lazyrunner (#115).
+    AllSettings(Box<settings_view::View>),
     Checklist(Box<checklist::Checklist>),
     Changelog {
         lines: Vec<Line>,
@@ -362,6 +373,7 @@ impl Overlay {
             Self::Help => "help",
             Self::Menu { .. } => "menu",
             Self::Settings { .. } => "settings",
+            Self::AllSettings(_) => "all settings",
             Self::Checklist(_) => "checklist",
             Self::Changelog { .. } => "changelog",
             Self::Durations { .. } => "durations",
@@ -515,6 +527,8 @@ pub struct Ui {
     pub pull_view: pull_view::View,
     /// The database screen's sources: the section's keys, the row picked, the servers open, their motion (#114).
     pub sources_view: sources::View,
+    /// The profile's changes not saved yet, made in the settings editor or by an agent (#115).
+    pub profile_draft: Option<lazyrunner_core::settings::draft::Draft>,
     /// Reads the system clipboard (`Ctrl+V` in the add-source form; the tests swap this for their own text).
     pub paste: copy::Paste,
     /// The resumed apps whose columns fade in once they run, and the fades under way, by app (#85).
@@ -567,6 +581,11 @@ pub struct Ui {
     pub hits: Vec<mouse::Hit>,
     /// The links on screen in the last frame (what a `Target::Link` points at).
     pub links: Vec<lazyrunner_core::links::Target>,
+    /// The fields named in messages on screen in the last frame (what a `Target::Field` points at, #115).
+    pub field_links: Vec<String>,
+    /// A field to open in the settings editor once the startup checklist has closed (Enter on the doctor's row that
+    /// names it), or that `lazyrunner settings <field>` asked for.
+    pub open_field: Option<String>,
     /// Starts a program without waiting (the editor for a link); tests swap it for one that only records.
     pub launcher: fn(&std::path::Path, &[String]) -> bool,
     /// Shows a file in the file manager (a diagnostics zip); tests swap it for one that only records.
@@ -682,6 +701,7 @@ impl Ui {
             files_view: database_files::View::default(),
             pull_view: pull_view::View::default(),
             sources_view: sources::View::default(),
+            profile_draft: None,
             paste: copy::from_clipboard,
             restoring: Vec::new(),
             fades: HashMap::new(),
@@ -712,6 +732,8 @@ impl Ui {
             pending_g: None,
             hits: Vec::new(),
             links: Vec::new(),
+            field_links: Vec::new(),
+            open_field: None,
             launcher: links::launch,
             revealer: links::reveal,
             last_click: None,
@@ -943,6 +965,7 @@ impl Ui {
             || sources::animating(self, controller)
             || session::animating(self)
             || durations::animating(self)
+            || settings_view::animating(self)
             || problems::animating(self)
             || share::animating(self, controller)
             || crashes::animating(self, controller)
@@ -1015,7 +1038,7 @@ pub fn draw(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     }
     // A box that just appeared opens from its middle; the checklist and the theme picker have their own motion.
     let revealing = match &ui.overlay {
-        Some(Overlay::Checklist(_) | Overlay::Themes { .. }) => None,
+        Some(Overlay::Checklist(_) | Overlay::Themes { .. } | Overlay::AllSettings(_)) => None,
         Some(overlay) => Some(overlay.kind()),
         None => ui.picker.as_ref().map(|_| "picker"),
     };
@@ -1027,6 +1050,7 @@ pub fn draw(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     ui.height = height;
     ui.hits.clear();
     ui.links.clear();
+    ui.field_links.clear();
     if area.width < MIN_SIZE.0 || area.height < MIN_SIZE.1 {
         let hint = format!(" lazyrunner: make the terminal a bit bigger ({}x{} at least)", MIN_SIZE.0, MIN_SIZE.1);
         let touch = seg::Touch::default();
@@ -1255,6 +1279,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Flame(_)) => return flame::rows(ui, controller, width, rows),
         Some(Overlay::Code(_)) => return code::rows(ui, controller, width, rows),
         Some(Overlay::Menu { .. } | Overlay::Settings { .. }) => return overlays::menu(ui, controller, width, rows),
+        Some(Overlay::AllSettings(_)) => return settings_draw::rows(ui, controller, width, rows),
         Some(Overlay::Themes { .. }) => return with_theme_picker(ui, controller, width, rows),
         Some(Overlay::About { .. }) => return about::rows(ui, controller, width, rows),
         _ => {}

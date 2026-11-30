@@ -71,6 +71,7 @@ pub fn prompt(ui: &Ui) -> bool {
         || (ui.tests_typing && matches!(ui.overlay, Some(Overlay::Tests { .. })))
         || super::code::typing(ui)
         || super::list_filter::typing(ui)
+        || super::settings_view::typing(ui)
 }
 
 pub(super) fn typed(key: &KeyEvent) -> Option<char> {
@@ -126,6 +127,18 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     }
     if name == "c" && matches!(&ui.overlay, Some(Overlay::Checklist(list)) if list.is_holding()) {
         copy_checklist(ui, controller);
+        return;
+    }
+    if name == "Enter"
+        && let Some(Overlay::Checklist(list)) = &mut ui.overlay
+        && list.is_holding()
+        && let Some(field) = list.items.get(list.selected).and_then(|item| {
+            super::settings_change::mention(&item.detail).map(|(start, end)| item.detail[start..end].to_string())
+        })
+    {
+        // The doctor's row names a field: the checklist closes and the settings editor opens on it (#115).
+        list.skip = true;
+        ui.open_field = Some(field);
         return;
     }
     if let Some(Overlay::Checklist(list)) = &mut ui.overlay {
@@ -541,6 +554,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
             }
         }
         Some(Overlay::Places { .. }) => super::editor::key(ui, controller, name),
+        Some(Overlay::AllSettings(_)) => super::settings_keys::key(ui, controller, name, key),
         Some(Overlay::Copy { index }) => {
             use super::copy::PICKS;
             let pick = match name {
@@ -906,6 +920,10 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         }
         Run::Theme => super::theme_picker::open(ui, controller),
         Run::Settings => ui.overlay = Some(Overlay::Settings { index: 0 }),
+        Run::AllSettings => {
+            let from_menu = matches!(ui.overlay, Some(Overlay::Settings { .. }));
+            super::settings_view::open(ui, controller, super::settings_view::Tab::Machine, from_menu);
+        }
         Run::Help => ui.overlay = Some(Overlay::Help),
         Run::Palette => {
             ui.recent_commands = super::palette::recent(controller);

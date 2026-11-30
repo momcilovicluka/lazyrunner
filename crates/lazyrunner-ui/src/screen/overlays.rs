@@ -551,11 +551,19 @@ pub fn checklist(ui: &mut Ui, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let wide = inner >= TWO_PANES_FROM;
     let left_width = if wide { inner * 3 / 5 } else { inner };
     let right_width = inner.saturating_sub(left_width + 3);
+    // The fields the checks name, one place per check (empty: none): links to them in the settings editor (#115).
+    let named: Vec<String> = doctor(ui).map_or_else(Vec::new, |list| {
+        let mention =
+            |text: &str| super::settings_change::mention(text).map(|(start, end)| text[start..end].to_string());
+        list.items.iter().map(|item| mention(&item.detail).unwrap_or_default()).collect()
+    });
+    let links = ui.field_links.len();
+    ui.field_links.extend(named);
     let Some(list) = doctor(ui) else { return Vec::new() };
     let news = changelog::wrap(&list.news, left_width.saturating_sub(3));
     let news_rows = if news.is_empty() { 0 } else { news.len().min(WHATS_NEW_MAX_LINES) + 2 };
     let fold = 7 + groups(list).len() + list.items.len() + news_rows > rows.saturating_sub(4);
-    let (mut left, picked) = checks_pane(ui, list, left_width, wide, fold);
+    let (mut left, picked) = checks_pane(ui, (list, links), left_width, wide, fold);
     let bar = ui.motion.bar(picked, ui.now);
     let bright = ui.motion.lit(&Spot::Wrapped, ui.now).is_some();
     if let Some(row) = left.get_mut(bar) {
@@ -610,7 +618,13 @@ fn doctor(ui: &Ui) -> Option<&Checklist> {
 
 /// The checks under their groups' headers (a group that passed folds to one row when `fold`), with the picked
 /// check's details under its row when they aren't beside the list; and the line of the picked check.
-fn checks_pane(ui: &Ui, list: &Checklist, width: usize, wide: bool, fold: bool) -> (Vec<Vec<Seg>>, usize) {
+fn checks_pane(
+    ui: &Ui,
+    (list, links): (&Checklist, usize),
+    width: usize,
+    wide: bool,
+    fold: bool,
+) -> (Vec<Vec<Seg>>, usize) {
     let slowest = list.rows.iter().filter_map(|row| row.took).max().unwrap_or_default();
     let (mut left, mut picked) = (Vec::new(), 0);
     for (group, members) in &groups(list) {
@@ -626,7 +640,7 @@ fn checks_pane(ui: &Ui, list: &Checklist, width: usize, wide: bool, fold: bool) 
             if index == list.selected {
                 picked = left.len();
             }
-            left.push(check_row(ui, list, index, width, slowest));
+            left.push(check_row(ui, (list, links), index, width, slowest));
             if !wide && index == list.selected && list.is_holding() && list.is_problem(index) {
                 for row in details(ui, list, index, width.saturating_sub(4), true) {
                     let mut indented = vec![seg("    ", C::Gray)];
@@ -784,7 +798,7 @@ fn severity(status: Status) -> u8 {
 /// when skipped or ignored), how long it took with a bar of its share of the slowest, and a `FIX` tag when it has
 /// one. A running fix spins its mark; once it worked the edge turns green and the mark flashes once, and when it
 /// didn't the mark pulses red twice. A check that just finished lands with its mark bright for a moment.
-fn check_row(ui: &Ui, list: &Checklist, index: usize, width: usize, slowest: Duration) -> Vec<Seg> {
+fn check_row(ui: &Ui, (list, links): (&Checklist, usize), index: usize, width: usize, slowest: Duration) -> Vec<Seg> {
     let (item, row) = (&list.items[index], &list.rows[index]);
     let animated = !ui.reduced_motion;
     let ignored = list.is_ignored(index);
@@ -820,11 +834,16 @@ fn check_row(ui: &Ui, list: &Checklist, index: usize, width: usize, slowest: Dur
         (Status::Ok, _) => C::Gray,
         (other, _) => status_color(other),
     };
+    // A field the check names is a link to it in the settings editor (#115).
+    let mut detail = seg(detail, detail_color);
+    if ui.field_links.get(links + index).is_some_and(|field| !field.is_empty()) {
+        detail = detail.at(Target::Field(links + index));
+    }
     let segs = vec![
         edge,
         mark,
         seg(check_name(ui.nerd, &item.name, row.language), if dim { C::DarkGray } else { C::White }),
-        seg(detail, detail_color),
+        detail,
     ];
     let running = row.started.filter(|_| status == Status::Running && row.took.is_none());
     let took = row.took.or_else(|| running.map(|started| ui.now.saturating_duration_since(started)));
@@ -882,6 +901,9 @@ fn details(ui: &Ui, list: &Checklist, index: usize, width: usize, inline: bool) 
     let mut fixes: Vec<(&str, String)> = Vec::new();
     if let Some(fix) = list.fix_of(index) {
         fixes.push(("f", fix.label().trim_start_matches("f ").to_string()));
+    }
+    if super::settings_change::mention(&item.detail).is_some() {
+        fixes.push(("Enter", "the field it names, in the settings editor".into()));
     }
     if problem {
         fixes.push(("r", "check it again".into()));

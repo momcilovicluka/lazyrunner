@@ -38,6 +38,12 @@ use crate::theme::{ColorMode, downsample};
 const LEAST_AUTO_FRAME_RATE: u32 = 60;
 const MIN_GAP: Duration = Duration::from_millis(2);
 const TICK: Duration = Duration::from_millis(250);
+/// The control request that opens the settings editor on a field (`lazyrunner settings`, #115), and its field.
+pub const SETTINGS_ACTION: &str = "settings";
+pub const FIELD: &str = "field";
+/// What the log says when lazyrunner opens in a folder with no profile (#115).
+const NO_PROFILE: &str =
+    "No profile here yet - the settings editor shows what profile init found: keep the apps you want, then Ctrl+S";
 const FRAME_DUMP_EVERY: Duration = Duration::from_millis(100);
 const ANSWER_GRACE: Duration = Duration::from_millis(100);
 /// How often the console's title is compared with the one lazyrunner wrote, which something else may have changed.
@@ -57,6 +63,9 @@ pub struct ProjectOptions {
     pub fresh: bool,
     /// Said in the log at the start (why lazyrunner reopened on this project, say).
     pub notes: Vec<String>,
+    /// `lazyrunner settings [field]` (#115): the settings editor opens on this field once lazyrunner is up (empty: on
+    /// its first page).
+    pub setting: Option<String>,
     /// The handover file of the lazyrunner this one takes the running apps over from.
     pub handover: Option<PathBuf>,
     /// Every handle value it passed on (on the command line too): closed if the file can't be read, so the apps
@@ -127,6 +136,19 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
         take_over(&mut controller, file, &options.handover_handles);
         screen::session::restore(&mut ui, &mut controller, true);
         quiet = None;
+    } else if let Some(field) = options.setting.clone() {
+        // `lazyrunner settings`: no checklist in the way of the editor.
+        log_whats_new(&mut controller, &whats_new);
+        quiet = quiet_update(&controller);
+        begin(&mut ui, &mut controller, options.start_now, false);
+        ui.open_field = Some(field);
+        screen::settings_view::open_wanted(&mut ui, &mut controller);
+    } else if !controller.project.path.exists() {
+        // No profile yet (#115): the settings editor offers profile init.
+        log_whats_new(&mut controller, &whats_new);
+        quiet = None;
+        controller.add_log(NO_PROFILE, Hue::Yellow);
+        screen::settings_view::open(&mut ui, &mut controller, screen::settings_view::Tab::Project, false);
     } else if controller.setting(Toggle::StartupChecklist) {
         let checklist = Checklist::start(&controller, false, &whats_new, options.start_now);
         ui.overlay = Some(Overlay::Checklist(Box::new(checklist)));
@@ -469,6 +491,7 @@ fn update_checklist(ui: &mut Ui, controller: &mut Controller, still_checking: &m
     } else if !manual {
         begin(ui, controller, start_after, resumed);
     }
+    screen::settings_view::open_wanted(ui, controller);
 }
 
 /// After an update lazyrunner reopens on the new binary. At startup nothing runs yet, so it reopens right away (and
@@ -858,6 +881,13 @@ fn control(
         let _ = request.reply.send(json!({ "ok": true }));
         ui.exit = Some(Exit::Quit);
         return true;
+    }
+    if action == Some(SETTINGS_ACTION) {
+        // `lazyrunner settings [field]` from another terminal (#115).
+        ui.open_field = Some(body.get(FIELD).and_then(Value::as_str).unwrap_or_default().to_string());
+        screen::settings_view::open_wanted(ui, controller);
+        let _ = request.reply.send(json!({ "ok": true }));
+        return false;
     }
     let command = match action {
         Some("start") => Some(Command::StartAll),

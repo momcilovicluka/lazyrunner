@@ -222,8 +222,30 @@ const DATABASE: Keys = &[
     ("Esc q d", "back"),
 ];
 
+const SETTINGS: Keys = &[
+    ("Tab", "lazyrunner / Project"),
+    ("j k", "choose"),
+    ("l h", "the fields / the sections"),
+    ("Enter Space", "edit, flip, pick, open"),
+    ("LeftArrow RightArrow - +", "step a number or a pick"),
+    ("a", "add an item"),
+    ("Delete", "remove it"),
+    ("Alt+j Alt+k", "move it down / up"),
+    ("r", "its default"),
+    ("u", "undo"),
+    ("m", "the team's / only mine"),
+    ("/", "search every field"),
+    ("c", "the profile's changes as a diff"),
+    ("Ctrl+S", "save the profile's changes"),
+    ("R", "restart what a change needs"),
+    ("p", "reload the profile"),
+    ("y", "copy the field"),
+    ("g G", "first / last"),
+    ("Esc q ,", "back (asks to drop changes)"),
+];
+
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 14] = [
+pub const ALL: [(&str, Keys); 15] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -238,6 +260,7 @@ pub const ALL: [(&str, Keys); 14] = [
     ("Durations", DURATIONS),
     ("Timeline", TIMELINE),
     ("Database", DATABASE),
+    ("Settings", SETTINGS),
 ];
 
 /// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
@@ -259,6 +282,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Ports { .. } => ("Ports", PORTS),
         Overlay::Durations { .. } => ("Durations", DURATIONS),
         Overlay::Timeline(_) => ("Timeline", TIMELINE),
+        Overlay::AllSettings(_) => ("Settings", SETTINGS),
         _ => return None,
     })
 }

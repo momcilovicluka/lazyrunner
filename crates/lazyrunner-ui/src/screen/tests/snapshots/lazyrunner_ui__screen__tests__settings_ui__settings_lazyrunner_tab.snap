@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/settings_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project                                          / search · Ctrl+S save · Esc back
+ j k field · Enter edit / open · ◂ ▸ - + step · r default · u undo · m team / only me · a add · Del remove
+ Alt+j Alt+k move · y copy · / search · c diff · Ctrl+S save · R restart · p reload · g G first / last
+ Tab other tab · h sections · Esc back
+                      │
+   Startup            │   Theme                 default                         A theme's id (a built-in one,…
+   Running            │ ● Layout                columns ▾                       every project (default: auto)
+ ▸ Display            │ ● Frame rate            144                             every project (default: auto)
+   Integrations       │   Panel log lines       5                               How many recent events the pa…
+   Database           │   Column view           raw ▾                           The view a column starts with…
+   Hooks              │   Reduced motion        ●━━ off                         No blinking, spinners, glides…
+   This project       │ ● Nerd icons            ●━━ off                         every project (default: true)
+                      │   Mouse                 ━━● on                          Clicks and the wheel (off: th…
+                      │   Links on alt click    ━━● on                          Links in the output open on A…
+                      │   ▸ Spinner             (not set)                       What spins while something ru…
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

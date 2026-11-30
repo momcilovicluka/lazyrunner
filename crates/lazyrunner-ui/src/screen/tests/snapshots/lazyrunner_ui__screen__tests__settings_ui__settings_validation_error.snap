@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/settings_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project                                          / search · Ctrl+S save · Esc back
+ type · Enter keep · Tab complete · ↑ ↓ a pick · Esc cancel
+                      │
+   Startup            │   Theme                 default                         A theme's id (a built-in one,…
+   Running            │ ● Layout                columns ▾                       every project (default: auto)
+ ▸ Display            │   Frame rate            10▏                             Frames a second for what move…
+   Integrations       │    ✗ a whole number from 30 to 480, or auto
+   Database           │   Panel log lines       5                               How many recent events the pa…
+   Hooks              │   Column view           raw ▾                           The view a column starts with…
+   This project       │   Reduced motion        ●━━ off                         No blinking, spinners, glides…
+                      │ ● Nerd icons            ●━━ off                         every project (default: true)
+                      │   Mouse                 ━━● on                          Clicks and the wheel (off: th…
+                      │   Links on alt click    ━━● on                          Links in the output open on A…
+                      │   ▸ Spinner             (not set)                       What spins while something ru…
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

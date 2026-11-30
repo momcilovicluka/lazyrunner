@@ -40,12 +40,18 @@ fn read_profile(path: &Path) -> Result<(String, Value)> {
     let file = file_name(path);
     let text =
         json::read_text(path).map_err(|_| anyhow!("lazyrunner: project profile not found: {}", path.display()))?;
-    let data: Value =
-        serde_json::from_str(&text).map_err(|error| anyhow!("lazyrunner: {file} is not valid JSON - {error}"))?;
+    let data = parse_profile(&file, &text)?;
+    Ok((text, data))
+}
+
+/// A profile's text as JSON; it must hold one object.
+fn parse_profile(file: &str, text: &str) -> Result<Value> {
+    let data: Value = serde_json::from_str(json::strip_bom(text))
+        .map_err(|error| anyhow!("lazyrunner: {file} is not valid JSON - {error}"))?;
     if !data.is_object() {
         bail!("lazyrunner: {file} must hold one JSON object");
     }
-    Ok((text, data))
+    Ok(data)
 }
 
 /// The profiles lazyrunner knows besides a repo's own, yours first (one with the id of a bundled profile replaces
@@ -118,8 +124,14 @@ pub fn find_project_profile(start: &Path, dirs: &ProfileDirs) -> Result<Option<F
 /// A found profile, checked and turned into a [`Project`]. A broken profile is one error naming the file and every
 /// problem in it.
 pub fn resolve(found: &Found, dirs: &ProfileDirs) -> Result<Project> {
+    let (raw, _) = read_profile(&found.path)?;
+    resolve_text(found, dirs, &raw)
+}
+
+/// A found profile as `raw` would have it (the settings editor's draft, #115), checked and turned into a [`Project`].
+pub fn resolve_text(found: &Found, dirs: &ProfileDirs, raw: &str) -> Result<Project> {
     let file = file_name(&found.path);
-    let (raw, mut data) = read_profile(&found.path)?;
+    let mut data = parse_profile(&file, raw)?;
     let in_repo = found.source == Source::Repo;
     if in_repo && truthy(field(&data, "extends")) {
         let extends = text(field(&data, "extends"));
@@ -146,7 +158,7 @@ pub fn resolve(found: &Found, dirs: &ProfileDirs) -> Result<Project> {
     }
     project.root = found.root.clone();
     project.source = found.source;
-    project.file_hash = text_hash(&raw);
+    project.file_hash = text_hash(raw);
     project.hash = text_hash(&json::sorted(&data));
     Ok(project)
 }
@@ -382,6 +394,7 @@ fn to_app(app: &Value) -> App {
         depends_on,
         health,
         restart_on_crash: text(field(app, "restart")) == super::RESTART_ON_CRASH,
+        enabled: field(app, "enabled").as_bool().unwrap_or(true),
     }
 }
 

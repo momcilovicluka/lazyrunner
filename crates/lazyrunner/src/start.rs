@@ -13,7 +13,7 @@ use lazyrunner_core::paths::Paths;
 use lazyrunner_core::profile::{self, Project, REPO_PROFILE_FILE, trust};
 use lazyrunner_core::run::child::Guard;
 use lazyrunner_core::run::controller::Passed;
-use lazyrunner_ui::project_run::{Finished, ProjectOptions, ProjectRun, run_project};
+use lazyrunner_ui::project_run::{FIELD, Finished, ProjectOptions, ProjectRun, SETTINGS_ACTION, run_project};
 use lazyrunner_ui::screen::Exit;
 use lazyrunner_ui::terminal::Surface;
 use lazyrunner_ui::theme::ColorMode;
@@ -84,6 +84,10 @@ fn find_project(paths: &Paths) -> Result<Project> {
     {
         return profile::resolve(&found, dirs);
     }
+    if io::stdin().is_terminal() && io::stdout().is_terminal() {
+        let root = lazyrunner_core::profiletools::init_root(None, &here)?;
+        return Ok(Project::unprofiled(&root));
+    }
     let place = if fallback.is_empty() {
         "and no repoRoot is configured".to_string()
     } else {
@@ -96,20 +100,51 @@ fn find_project(paths: &Paths) -> Result<Project> {
 
 /// How lazyrunner opens: whether it starts the apps, and whether it leaves the session kept when it last closed
 /// (`--fresh`, #85).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Opening {
     pub start_now: bool,
     pub fresh: bool,
+    /// `lazyrunner settings [field]`: the settings editor opens on it (#115).
+    pub setting: Option<String>,
+}
+
+/// What a control request names its action by.
+const ACTION: &str = "action";
+
+/// `lazyrunner settings [field]` (#115): the open lazyrunner shows the field in its settings editor, else lazyrunner
+/// opens on the project here with the editor on it.
+pub fn settings(field: Option<String>, fresh: bool) -> Result<()> {
+    let paths = Paths::from_env(&install_dir());
+    let field = field.unwrap_or_default();
+    let request = json!({ ACTION: SETTINGS_ACTION, FIELD: field });
+    let sent = runtime()
+        .map(|runtime| {
+            runtime.block_on(ipc::request(&control_name(&paths), &request)).is_ok_and(|answer| answer["ok"] == true)
+        })
+        .unwrap_or(false);
+    if sent {
+        println!(
+            "lazyrunner is open in another terminal - its settings editor shows {}.",
+            if field.is_empty() { "the settings" } else { &field }
+        );
+        return Ok(());
+    }
+    open(false, fresh, Some(field))
 }
 
 /// `lazyrunner` and `lazyrunner start`: opens the project here (or tells the open lazyrunner to start it).
 pub fn start(explicit: bool, fresh: bool) -> Result<()> {
+    open(explicit, fresh, None)
+}
+
+fn open(explicit: bool, fresh: bool, setting: Option<String>) -> Result<()> {
     let paths = Paths::from_env(&install_dir());
     let project = find_project(&paths)?;
-    if !confirm_trust(&project, &paths)? {
+    let profiled = project.path.exists();
+    if profiled && !confirm_trust(&project, &paths)? {
         std::process::exit(1);
     }
-    if send_to_open(&paths, "start", project.root.as_deref()) {
+    if setting.is_none() && send_to_open(&paths, "start", project.root.as_deref()) {
         println!("lazyrunner is open in another terminal - sent it 'start'.");
         return Ok(());
     }
@@ -117,8 +152,8 @@ pub fn start(explicit: bool, fresh: bool) -> Result<()> {
         bail!("lazyrunner: needs an interactive terminal (input or output is redirected).");
     }
     let config = ConfigFile::new(&paths.config_file).load(Some(&project.id));
-    let start_now = explicit || lazyrunner_core::config::Toggle::AutoStartOnOpen.read(&config);
-    run(project, paths, None, Opening { start_now, fresh })
+    let start_now = profiled && (explicit || lazyrunner_core::config::Toggle::AutoStartOnOpen.read(&config));
+    run(project, paths, None, Opening { start_now, fresh, setting })
 }
 
 /// The trust question on the terminal (answered already when the profile is trusted as it is).
@@ -180,9 +215,11 @@ fn run_with(
     let (mut project, mut opening, mut notes, mut handover) = (project, opening, notes, handover);
     let binary = Binary::now();
     loop {
-        let finished = run_once(project.clone(), paths.clone(), headless, ipc.clone(), opening, notes, handover.take());
-        // A reopen resumes the session this one kept as it closed.
+        let finished =
+            run_once(project.clone(), paths.clone(), headless, ipc.clone(), opening.clone(), notes, handover.take());
+        // A reopen resumes the session this one kept as it closed, and doesn't open the settings again.
         opening.fresh = false;
+        opening.setting = None;
         let Finished { exit, handover: passed, notes: carried } = finished.inspect_err(|_| {
             // A reopen may have left the last frame on screen: the error shows on the shell's screen.
             let _ = ratatui::crossterm::execute!(io::stdout(), ratatui::crossterm::terminal::LeaveAlternateScreen);
@@ -321,6 +358,7 @@ fn run_once(
         headless: headless.is_some(),
         start_now: opening.start_now,
         fresh: opening.fresh,
+        setting: opening.setting,
         notes,
         handover_handles: handover.as_ref().map(|(_, handles)| handles.clone()).unwrap_or_default(),
         handover: handover.map(|(file, _)| file),

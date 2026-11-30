@@ -67,10 +67,20 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Vec<Seg>>
                 row.extend([seg(bundle::WRITTEN, color), path, seg(bundle::SHARE, color)]);
                 rows.push(row);
             }
-            None => {
-                row.push(seg(text.to_string(), color));
-                rows.push(ui.scrolling_row(row, keep, cells));
-            }
+            None => match super::settings_change::mention(text) {
+                Some((start, end)) => {
+                    // A field's name is a link to it in the settings editor: its line doesn't scroll.
+                    ui.field_links.push(text[start..end].to_string());
+                    let mut field = seg(&text[start..end], color).at(Target::Field(ui.field_links.len() - 1));
+                    field.underline = true;
+                    row.extend([seg(&text[..start], color), field, seg(&text[end..], color)]);
+                    rows.push(row);
+                }
+                None => {
+                    row.push(seg(text.to_string(), color));
+                    rows.push(ui.scrolling_row(row, keep, cells));
+                }
+            },
         }
     }
     for _ in entries.len()..count {

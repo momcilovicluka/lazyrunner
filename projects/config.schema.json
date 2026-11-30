@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lazyrunner/config.schema.json",
+  "title": "lazyrunner settings",
+  "description": "This machine's settings: lazyrunner.config.json in the settings folder. Its top level is for every project; a project's own settings live in its section, \"projects\": { \"<id>\": {} }, where one of the others set again wins over the top level's. x-section names the settings editor's section (, then All settings…), x-team the profile field a setting overrides on this machine, x-needs what a change needs before it counts (restart: lazyrunner's, app: an app's next start).",
+  "type": "object",
+  "properties": {
+    "repoRoot": { "type": "string", "x-section": "Startup", "description": "The project used when you run lazyrunner outside any project" },
+    "autoStartOnOpen": { "type": "boolean", "default": true, "x-section": "Startup", "description": "Build and start everything as soon as lazyrunner opens" },
+    "startupChecklist": { "type": "boolean", "default": true, "x-section": "Startup", "description": "The startup checklist" },
+    "autoUpdate": { "type": "boolean", "default": true, "x-section": "Startup", "description": "Install a newer lazyrunner when it opens" },
+    "restoreSession": { "type": "boolean", "default": true, "x-section": "Startup", "description": "Keep the session when lazyrunner closes and resume it when it opens: the apps that were running and the screen (see Session)" },
+    "checkMigrationsOnOpen": { "type": "boolean", "default": false, "x-section": "Startup", "description": "`M` checks every DbContext against the database when it opens, and again after a database or branch switch" },
+    "updateRepoUrl": { "type": "string", "x-section": "Startup", "description": "Where updates come from on this machine (a GitHub repo URL; `none`: no updates)" },
+    "autoRestartOnBranchChange": { "type": "boolean", "default": false, "x-section": "Running", "description": "Restart when the git branch changes" },
+    "skipUnchangedBuilds": { "type": "boolean", "default": true, "x-section": "Running", "description": "Skip `dotnet build` when nothing in the watched folder changed since the last build" },
+    "restartOnCodeChange": { "type": "boolean", "default": false, "x-section": "Running", "description": "Rebuild + restart the running .NET apps when code changes" },
+    "coverage": { "type": "boolean", "default": false, "x-section": "Running", "description": "A test suite's full run collects its code coverage, and the tests view shows it and its change (see Tests)" },
+    "testParallelism": { "type": "integer", "minimum": 1, "maximum": 64, "x-default": "half the cores", "x-section": "Running", "description": "How many test suites `T` runs at once" },
+    "auditParallelism": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2, "x-section": "Running", "description": "How many apps the audit view (`A`) scans at once, 1 to 8 (`+` / `-` there)" },
+    "migrationParallelism": { "type": "integer", "minimum": 1, "maximum": 8, "default": 3, "x-section": "Running", "description": "How many DbContexts the migrations view (`M`) checks at once, 1 to 8 (`+` / `-` there); a migration runs alone" },
+    "profileSeconds": { "type": "integer", "minimum": 3, "maximum": 120, "default": 10, "x-section": "Running", "description": "How long a CPU capture samples, in seconds (`+` / `-` in the flame chart)" },
+    "theme": { "type": "string", "minLength": 1, "default": "default", "x-pick": "themes", "x-section": "Display", "description": "A theme's id (a built-in one, or a file in `themes` without `.json`)" },
+    "layout": { "enum": ["auto", "columns", "stacked"], "default": "auto", "x-section": "Display", "description": "`columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`|`)" },
+    "frameRate": { "oneOf": [{ "const": "auto" }, { "type": "integer", "minimum": 30, "maximum": 480 }], "default": "auto", "x-section": "Display", "description": "Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480" },
+    "panelLogLines": { "type": "integer", "minimum": 0, "maximum": 50, "default": 5, "x-section": "Display", "description": "How many recent events the panel shows" },
+    "columnView": { "enum": ["raw", "parsed"], "default": "raw", "x-section": "Display", "description": "The view a column starts with: `raw` (the lines as the app printed them) or `parsed` (a row per log entry) - until `v` picks one for it" },
+    "reducedMotion": { "type": "boolean", "default": false, "x-section": "Display", "description": "No blinking, spinners, glides or fades" },
+    "nerdIcons": { "type": "boolean", "default": true, "x-section": "Display", "description": "Nerd Font icons in the chrome; for a terminal whose font is a Nerd Font (a \"Mono\" one)" },
+    "mouse": { "type": "boolean", "default": true, "x-section": "Display", "description": "Clicks and the wheel (off: the terminal selects text)" },
+    "linksOnAltClick": { "type": "boolean", "default": true, "x-section": "Display", "description": "Links in the output open on Alt+click (Ctrl+click too, where the terminal allows); off, on a plain click" },
+    "spinner": {
+      "type": "object", "additionalProperties": false, "x-default": "lazyrunner's", "x-section": "Display",
+      "description": "What spins while something runs, as lazygit's `gui.spinner`: `{ \"frames\": [\"◐\", \"◓\", \"◑\", \"◒\"], \"rate\": 120 }` - texts of up to 8 cells, and milliseconds a frame (16 to 2000; 100 left out)",
+      "properties": {
+        "frames": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 8 }, "description": "The texts shown in turn" },
+        "rate": { "type": "integer", "minimum": 16, "maximum": 2000, "default": 100, "description": "Milliseconds a frame" }
+      }
+    },
+    "notifications": { "type": "boolean", "default": true, "x-section": "Integrations", "description": "Desktop notifications (none while the terminal has the focus)" },
+    "followAgent": { "type": "boolean", "default": true, "x-section": "Integrations", "description": "An agent's call over MCP starts follow mode (`F`): the screen shows what it reads, your keys rest until `F`; while the terminal is in the background a notification says an agent is at work" },
+    "openTelemetry": { "type": "boolean", "default": false, "x-needs": "app", "x-section": "Integrations", "description": "Request timelines from the .NET apps' OpenTelemetry spans (from their next start)" },
+    "browserErrors": { "type": "boolean", "default": true, "x-needs": "app", "x-section": "Integrations", "description": "A frontend's browser errors - uncaught errors, unhandled rejections, `console.error` - show in its column as errors (see npm apps); from its next start" },
+    "editor": { "type": "string", "minLength": 1, "default": "auto", "x-section": "Integrations", "description": "Opens a clicked file link: `auto` (VS Code, else Rider, else the default app), `code`, `rider`, `default`, or a command with `{file}`, `{line}`, `{column}` - `wt -w 0 new-tab nvim +{line} {file}` opens a terminal editor in a new tab of the Windows Terminal lazyrunner runs in" },
+    "terminal": { "type": "string", "default": "", "x-section": "Integrations", "description": "The `wt` that commands starting with `wt` (the editor's, the git tool's pane) run: empty is the Windows Terminal lazyrunner runs in - stable, Preview or Canary, found up the process tree - else `wt` on PATH; a path or name picks one" },
+    "gitTool": { "type": "string", "minLength": 1, "default": "lazygit", "x-section": "Integrations", "description": "What `L` runs: a command (with arguments) on PATH or a path" },
+    "gitBeside": { "type": "boolean", "default": false, "x-section": "Integrations", "description": "`L` opens it beside lazyrunner (in Windows Terminal) instead of in place" },
+    "tunnelTool": { "enum": ["devtunnel", "ngrok"], "x-section": "Integrations", "description": "What `Alt+s` shares an app through: `devtunnel` or `ngrok` (without it, the first of them installed)" },
+    "keepPulled": { "type": "integer", "minimum": 1, "x-team": "keepPulled", "x-section": "Database", "description": "How many pulled copies of a source are kept (Database, Pulling a copy): after a pull, lazyrunner offers to drop the older ones; overrides the profile's" },
+    "migrateAfterPull": { "type": "boolean", "x-team": "migrateAfterPull", "x-section": "Database", "description": "Whether a pull applies the pending migrations to its copy; overrides the profile's" },
+    "stalePulled": { "type": "integer", "minimum": 1, "x-section": "Database", "description": "Days after which a linked database (Database, Pulling a copy) is dimmed and its hint offers `U` - never pulls by itself; off when not set" },
+    "rewindPinned": { "enum": ["manualRestarts", "everyRestart"], "default": "manualRestarts", "x-section": "Database", "description": "Which restarts rewind the database to a pinned save point first (Database, Save points): `manualRestarts` (the ones you ask for) or `everyRestart` (those after a code change too)" },
+    "hooks": {
+      "type": "array", "x-section": "Hooks",
+      "description": "Your own commands, run when something happens - see Hooks below",
+      "items": {
+        "type": "object", "required": ["on", "run"], "additionalProperties": false,
+        "properties": {
+          "on": { "enum": ["app.up", "app.crashed", "build.passed", "build.failed", "tests.green", "tests.red", "migrations.applied", "update.installed", "task.passed", "task.failed"], "description": "What happened" },
+          "app": { "type": "string", "description": "Only for this app's events (its key)" },
+          "run": { "type": "string", "minLength": 1, "description": "The command, run through the shell in the project's folder" }
+        }
+      }
+    },
+    "projects": { "type": "object", "additionalProperties": { "$ref": "#/$defs/project" }, "description": "Each project's own settings, by its id" }
+  },
+  "$defs": {
+    "project": {
+      "type": "object",
+      "description": "A project's own settings: the ones only a project has, and any of the others set again for it alone.",
+      "properties": {
+        "theme": { "type": "string", "description": "This project's own theme, instead of `theme` (`t`, then `Tab`)" },
+        "spinner": { "type": "object", "description": "This project's own spinner, instead of `spinner`" },
+        "columnWidths": { "type": "object", "additionalProperties": { "type": "number", "minimum": 5, "maximum": 90 }, "x-default": "equal", "x-keys": "apps", "x-section": "This project", "description": "Relative width per app key, or height when stacked (`>` / `<` / `=`)" },
+        "columnViews": { "type": "object", "additionalProperties": { "enum": ["raw", "parsed"] }, "x-default": "`columnView`", "x-keys": "apps", "x-section": "This project", "description": "`raw` or `parsed` per app key (`v`)" },
+        "apps": {
+          "type": "object", "x-keys": "apps", "x-team": "apps", "x-team-by": "key", "x-section": "This project",
+          "description": "Each app's own settings on this machine, by its key; the ones the profile has too win over the profile's",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean", "default": true, "x-team": "enabled", "x-needs": "restart", "description": "`false` leaves that app out on this machine, `true` runs it though the profile leaves it out (its `enabled`)" },
+              "launchProfile": { "type": "string", "minLength": 1, "x-team": "launchProfile", "x-needs": "restart", "description": "A .NET app's launch profile on this machine, instead of the profile's" },
+              "restart": { "enum": ["never", "onCrash"], "x-team": "restart", "x-needs": "restart", "description": "Whether the app starts again after a crash on this machine (`onCrash`), instead of what the profile says" },
+              "includeInAll": { "type": "boolean", "default": true, "description": "`false` keeps that app running on Stop all / Restart all" },
+              "filter": { "enum": ["errors", "warnings", "info"], "description": "The lines its column shows (`f`): errors only, warnings and errors, info and up; all without it" }
+            }
+          }
+        },
+        "frontend": { "type": "boolean", "default": true, "x-needs": "restart", "x-section": "This project", "description": "`false` leaves out every npm app" },
+        "stopFrontendOnStop": { "type": "boolean", "default": true, "x-section": "This project", "description": "Stop/Restart all include the npm apps (`,` then `s`)" },
+        "databaseSources": { "type": "array", "items": { "type": "object" }, "x-team": "databaseSources", "x-section": "This project", "description": "This machine's own database sources, as the profile's are written: they win over the profile's by name (Database, Sources)" }
+      }
+    }
+  }
+}

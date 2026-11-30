@@ -118,6 +118,7 @@ fn check_passes_the_sample_repo_and_names_each_problem_of_a_broken_profile() {
     assert!(find(&report, "error", "apps", &["Shop and Console both use port 47301"]).is_some(), "{report}");
     let text = lazyrunner(&temp, &repo, &["check", "broken.lazyrunner.json"]);
     assert!(text.out.contains("  x apps[0] (orders).launchProfile: 'Ordres' is not in "), "{}", text.out);
+    assert!(text.out.contains("lazyrunner settings apps[0].launchProfile"), "opens the field (#115): {}", text.out);
     assert!(text.out.lines().last().unwrap_or_default().ends_with("- fix and check again"), "{}", text.out);
 }
 
