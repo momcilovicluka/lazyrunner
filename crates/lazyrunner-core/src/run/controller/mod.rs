@@ -40,6 +40,7 @@ mod pull_tests;
 mod queries;
 pub mod save_points;
 mod session;
+pub mod settings;
 pub mod sources;
 #[cfg(test)]
 mod sources_tests;

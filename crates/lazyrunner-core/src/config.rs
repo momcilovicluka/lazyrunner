@@ -184,6 +184,29 @@ impl ConfigFile {
         Ok(self.load(Some(project)))
     }
 
+    /// Sets a setting (`None` takes it out) at the top - every project's - or, with `project`, in that project's
+    /// section, whatever the setting (#115: the settings editor says where). Returns the settings as `load` reads
+    /// them.
+    pub fn put(&self, project: Option<&str>, name: &str, value: Option<Value>) -> Result<Value> {
+        let mut saved = self.saved()?;
+        match (project, value) {
+            (Some(id), value) => set_in_section(&mut saved, id, name, value),
+            (None, Some(value)) => {
+                saved.insert(name.to_string(), value);
+            }
+            (None, None) => {
+                saved.shift_remove(name);
+            }
+        }
+        write(&self.path, &Value::Object(saved))?;
+        Ok(self.load(project))
+    }
+
+    /// The settings file as saved: what's set where (an empty object without one).
+    pub fn raw(&self) -> Value {
+        json::read(&self.path).filter(Value::is_object).unwrap_or_else(|| json!({}))
+    }
+
     /// `project`'s own value of a setting, when its section has one.
     pub fn own(&self, project: &str, name: &str) -> Option<Value> {
         let Some(Value::Object(saved)) = json::read(&self.path) else { return None };

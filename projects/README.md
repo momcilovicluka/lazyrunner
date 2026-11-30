@@ -112,6 +112,7 @@ An ASP.NET (or any dotnet run) project. lazyrunner builds it with dotnet build, 
 | `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
 | `type` | `"dotnet"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
 | `project` | path | yes | The .csproj to build and run. Example: `"services/Orders/Orders.csproj"`. |
 | `launchProfile` | string | yes | A profile in the project's Properties/launchSettings.json. Its applicationUrl gives the port. Example: `"Orders"`. |
 | `swagger` | string |  | Optional. The Swagger UI path: lazyrunner probes <swagger>/index.html for the response time, and w opens it. Without it lazyrunner probes /. Example: `"/swagger"`. |
@@ -142,6 +143,7 @@ A folder with package.json, run with npm run <script>. It needs no build from la
 | `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
 | `type` | `"npm"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
 | `dir` | path | yes | The folder with package.json. Example: `"web/shop"`. |
 | `variants` | array of objects | yes | How it runs, chosen again on every start: the first variant whose when.packageScript package.json has. One without when always applies, so only the last can leave it out. Example: `[{"script":"dev","port":5173}]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them). Example: `{"VITE_API_URL":"http://localhost:5001"}`. |
@@ -193,6 +195,7 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
 | `type` | `"command"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
 | `run` | text or list |  | The long-running command; required unless its preset knows it for this folder. Example: `"uvicorn main:app --port {port}"`. |
 | `preset` | string |  | Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go) or rust (cargo build, cargo run by a src/main.rs). Example: `"python"`. |
 | `path` | array of strings |  | Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin). Example: `[".venv/Scripts",".venv/bin"]`. |
@@ -234,6 +237,7 @@ Docker Compose services as one app: starting it runs docker compose up for them,
 | `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
 | `type` | `"compose"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
 | `file` | path |  | Optional. The compose file, from cwd; without it Docker's own (compose.yaml, docker-compose.yml, with its override file). Example: `"docker-compose.dev.yml"`. |
 | `cwd` | path |  | Optional. The folder of the compose file, from the repo root (the root without it). Example: `"ops"`. |
 | `services` | array of strings |  | Optional. The services it runs; all of the file's without it. Example: `["db","redis"]`. |
@@ -475,6 +479,20 @@ is 1 when there are errors.
 | `extends 'x', which is not a known profile` | No profile with that id in your folder or `projects\` |
 
 A broken profile also stops `lazyrunner` itself, with the same messages.
+
+**In lazyrunner:** `,` then `Tab` (All settings) edits the profile on its Project tab - every field of the reference
+above, each as its type wants, checked as it's typed with these same checks, the problem under its field and a red
+count on its section. The changes wait until `Ctrl+S` writes them (`c` shows the diff), and only the changed keys are
+written: the file keeps its order, indentation and line endings, so its diff in git is just the change. In a repo with
+no profile yet, lazyrunner opens on that tab with what `profile init` found, the apps as a checklist, and saves it to
+the repo or to your own profiles folder. An agent's change (`set_setting` with `"scope": "profile"`) waits there too:
+it's never written without you. `lazyrunner settings apps[0].launchProfile` opens a field there from a shell - `profile
+check` prints that line for its first problem - and the doctor's Profile row links to the field it names.
+
+**Only me:** an app's `enabled`, `launchProfile` and `restart` can be set on one machine too, in lazyrunner's settings
+(`projects.<id>.apps.<key>`), where they win over the profile's from lazyrunner's next start: the editor shows both
+(`Mine (profile: Orders)`), and `m` moves a value between the profile and your machine. `"enabled": false` in the
+profile leaves an app out for the team unless a machine turns it on.
 
 ## Limits for now
 

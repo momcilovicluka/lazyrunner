@@ -158,6 +158,11 @@ pub fn command_port(command: &Command) -> Option<u16> {
     })
 }
 
+/// An app's own settings on this machine that override its profile's (#115).
+const ENABLED: &str = "enabled";
+const LAUNCH_PROFILE: &str = "launchProfile";
+const RESTART: &str = "restart";
+
 fn app_setting<'a>(config: &'a Value, key: &str, setting: &str) -> &'a Value {
     field_ci(field(config, "apps"), key).map_or(&Value::Null, |app| field(app, setting))
 }
@@ -180,17 +185,35 @@ pub fn column_view(config: &Value, key: &str) -> crate::output::ColumnView {
     own.or_else(|| read(field(config, "columnView"))).unwrap_or_default()
 }
 
-/// Whether the app runs on this machine: `"apps": { "<key>": { "enabled": false } }` turns one off, and
-/// `"frontend": false` every frontend.
+/// Whether the app runs on this machine: `"apps": { "<key>": { "enabled": false } }` turns one off (and `true` one
+/// the profile leaves out), the profile's `"enabled": false` leaves one out, and `"frontend": false` every frontend.
 pub fn is_enabled(config: &Value, app: &App) -> bool {
-    let setting = app_setting(config, &app.key, "enabled");
+    let setting = app_setting(config, &app.key, ENABLED);
     if !setting.is_null() {
         return truthy(setting);
+    }
+    if !app.enabled {
+        return false;
     }
     if app.traits().frontend {
         return truthy(field(config, "frontend"));
     }
     true
+}
+
+/// The app as this machine runs it: its own launch profile (`"apps": { "<key>": { "launchProfile": … } }`) and
+/// restart (`"restart"`) over the profile's (#115).
+pub fn with_own_settings(config: &Value, app: &App) -> App {
+    let mut app = app.clone();
+    if let (AppKind::Dotnet { launch_profile, .. }, Some(own)) =
+        (&mut app.kind, app_setting(config, &app.key, LAUNCH_PROFILE).as_str().filter(|own| !own.is_empty()))
+    {
+        *launch_profile = own.to_string();
+    }
+    if let Some(restart) = app_setting(config, &app.key, RESTART).as_str() {
+        app.restart_on_crash = restart == crate::profile::RESTART_ON_CRASH;
+    }
+    app
 }
 
 /// Whether Stop all / Restart all include the app: `"apps": { "<key>": { "includeInAll": false } }`, else the
@@ -575,6 +598,7 @@ mod tests {
                 depends_on: Vec::new(),
                 health: crate::profile::Health::default(),
                 restart_on_crash: false,
+                enabled: true,
             }
         };
         assert_eq!(language(&app(Some("python"), "./serve.ps1")), Some(PYTHON), "its preset's");
@@ -612,6 +636,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            enabled: true,
         };
         let write = |dir: &str, package: &str| {
             std::fs::create_dir_all(temp.join(dir)).unwrap();

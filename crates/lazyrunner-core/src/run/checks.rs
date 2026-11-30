@@ -572,13 +572,31 @@ fn project_check(controller: &Controller) -> Check {
         format!("{} profile {}", project.source.name(), project.path.display())
     };
     let (name, changed) = (project.name.clone(), controller.profile_changed);
+    let (checked, root) = (project.clone(), controller.root.clone());
     check(Kind::Project, "Profile", move || {
         if changed {
-            (Status::Warn, format!("{name} from {file} - this branch changed it (, then p reloads)"))
-        } else {
-            (Status::Ok, format!("{name} from {file}"))
+            return (Status::Warn, format!("{name} from {file} - this branch changed it (, then p reloads)"));
+        }
+        match checkout_problem(&checked, &root) {
+            Some(problem) => (Status::Warn, format!("{name} from {file} - {problem} (Enter opens it in the settings)")),
+            None => (Status::Ok, format!("{name} from {file}")),
         }
     })
+}
+
+/// The first of `profile check`'s problems with the checkout that names a field (#115: the doctor's row links to
+/// it), and how many more there are; none without a checkout to check.
+fn checkout_problem(project: &crate::profile::Project, root: &std::path::Path) -> Option<String> {
+    if !root.is_dir() || !project.path.exists() {
+        return None;
+    }
+    let problems: Vec<crate::profiletools::Problem> = crate::profiletools::checkout_problems(project, root)
+        .into_iter()
+        .filter(|problem| problem.level != crate::profiletools::Severity::Info && !problem.at.is_empty())
+        .collect();
+    let first = problems.first()?;
+    let more = if problems.len() > 1 { format!(" (+{} more)", problems.len() - 1) } else { String::new() };
+    Some(format!("{}: {}{more}", first.at, first.message))
 }
 
 #[cfg(test)]

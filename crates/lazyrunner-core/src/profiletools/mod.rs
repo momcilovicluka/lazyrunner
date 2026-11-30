@@ -17,6 +17,9 @@ use crate::apptypes;
 use crate::json::{field, list, truthy};
 use crate::profile::{self, Found, ProfileDirs, Project, REPO_PROFILE_FILE, Source};
 
+/// What opens a field in the settings editor, as `profile check` says it (#115).
+pub const OPEN_FIELD: &str = "lazyrunner settings";
+
 /// profile.schema.json, as shipped.
 pub const SCHEMA: &str = include_str!("../../../../projects/profile.schema.json");
 
@@ -116,6 +119,21 @@ pub fn problems(target: &Found, dirs: &ProfileDirs) -> (Option<Project>, Vec<Pro
         Some(root) => problems.extend(checkout_problems(&project, root)),
     }
     (Some(project), problems)
+}
+
+/// Every problem `problems` would find if the profile's file held `text` (the settings editor's draft, #115).
+pub fn draft_problems(target: &Found, dirs: &ProfileDirs, text: &str) -> Vec<Problem> {
+    let project = match profile::load::resolve_text(target, dirs, text) {
+        Ok(project) => project,
+        Err(error) => return problems_from_message(&error.to_string()),
+    };
+    let data: Value = serde_json::from_str(crate::json::strip_bom(text)).unwrap_or_default();
+    let mut problems: Vec<Problem> =
+        schema_errors(&data).into_iter().map(|message| Problem::new(Severity::Error, "schema", message)).collect();
+    if let Some(root) = &target.root {
+        problems.extend(checkout_problems(&project, root));
+    }
+    problems
 }
 
 static PROBLEM_COUNT: LazyLock<Regex> =
@@ -224,6 +242,15 @@ pub fn check(path: Option<&Path>, as_json: bool, here: &Path, dirs: &ProfileDirs
         };
         let at = if problem.at.is_empty() { String::new() } else { format!("{}: ", problem.at) };
         notes.push(note(format!("  {mark} {at}{}", problem.message), tone));
+    }
+    let field = problems
+        .iter()
+        .filter(|problem| problem.level != Severity::Info)
+        .map(crate::settings::checks::field_of)
+        .find(|path| !path.is_empty());
+    if let Some(field) = field {
+        let field = crate::settings::path_text(&field);
+        notes.push(note(format!("  Open a field in lazyrunner's settings editor: {OPEN_FIELD} {field}"), Tone::Dim));
     }
     let warnings = problems.iter().filter(|problem| problem.level == Severity::Warning).count();
     if errors > 0 {

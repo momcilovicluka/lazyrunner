@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/settings_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project                                          / search · Ctrl+S save · Esc back
+ type · Enter keep · Tab complete · ↑ ↓ a pick · Esc cancel
+         ┌ / keep▏ ─────────────────────────────────────────────────────────────────────────────────┐
+         │ Keep pulled  lazyrunner › Database  How many pulled copies of a source are kept (Databas…│
+         │ Keep pulled  Project › Database  Optional. How many pulled copies of a source are kept: …│
+         │ Restore session  lazyrunner › Startup  Keep the session when lazyrunner closes and resum…│
+         │ Include in all  lazyrunner › This project › orders  `false` keeps that app running on St…│
+         │ Include in all  lazyrunner › This project › billing  `false` keeps that app running on S…│
+         │ Include in all  lazyrunner › This project › shop  `false` keeps that app running on Stop…│
+         │ Include in all  lazyrunner › This project › docs  `false` keeps that app running on Stop…│
+         │ Include in all  lazyrunner › This project › console  `false` keeps that app running on S…│
+         │ Apps  lazyrunner › This project  Each app's own settings on this machine, by its key; th…│
+         │ Key  Project › Apps › Orders (dotnet)  Short name, unique in the profile. Used in settin…│
+         │ Key  Project › Apps › Billing (dotnet)  Short name, unique in the profile. Used in setti…│
+         │ Key  Project › Apps › Shop (npm)  Short name, unique in the profile.                     │
+         └ Enter goes to it · ↑ ↓ · Esc ────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

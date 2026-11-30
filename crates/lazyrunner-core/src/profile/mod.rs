@@ -27,6 +27,8 @@ pub use load::{Found, Known, find_project_profile, import, known_profiles, merge
 
 pub const SCHEMA_VERSION: i64 = 1;
 pub const REPO_PROFILE_FILE: &str = ".lazyrunner.json";
+/// The id of a folder with no profile and no name lazyrunner can make one of.
+const UNPROFILED_ID: &str = "project";
 /// An app's `"type"`.
 pub const TYPE_DOTNET: &str = "dotnet";
 pub const TYPE_NPM: &str = "npm";
@@ -203,6 +205,8 @@ pub struct App {
     pub health: Health,
     /// It starts again by itself after a crash (`"restart": "onCrash"`, #99).
     pub restart_on_crash: bool,
+    /// The team runs it (`"enabled"`, true without it); a machine's `apps.<key>.enabled` wins over it (#115).
+    pub enabled: bool,
 }
 
 /// An app's targets (#35) - p95 latency, the 5xx rate (in basis points: 200 is 2%), memory and CPU - and its own
@@ -283,15 +287,43 @@ pub struct Project {
 }
 
 impl Project {
+    /// A folder with no profile yet (#115): lazyrunner opens on it with no apps and offers `profile init` in the
+    /// settings editor; its profile is the repo's `.lazyrunner.json`, not written yet.
+    pub fn unprofiled(root: &std::path::Path) -> Self {
+        let name = root.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let slug: String =
+            name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let slug = slug.trim_matches('-').to_string();
+        Self {
+            id: if slug.is_empty() { UNPROFILED_ID.to_string() } else { slug },
+            name,
+            path: root.join(REPO_PROFILE_FILE),
+            repo_marker: REPO_PROFILE_FILE.to_string(),
+            source_dir: REPO_PROFILE_FILE.to_string(),
+            apps: Vec::new(),
+            layers: Vec::new(),
+            tasks: Vec::new(),
+            pulling: sources::Pulling::default(),
+            root: Some(root.to_path_buf()),
+            source: Source::Repo,
+            file_hash: String::new(),
+            hash: String::new(),
+        }
+    }
+
     pub fn app(&self, key: &str) -> Option<&App> {
         self.apps.iter().find(|app| app.key == key)
     }
 
     /// The apps not turned off on this machine (`"apps": { "<key>": { "enabled": false } }`, `"frontend": false`).
     pub fn active_apps(&self, config: &Value, config_path: &std::path::Path) -> Result<Vec<App>> {
-        let active: Vec<App> =
-            self.apps.iter().filter(|app| crate::apptypes::is_enabled(config, app)).cloned().collect();
-        if active.is_empty() {
+        let active: Vec<App> = self
+            .apps
+            .iter()
+            .filter(|app| crate::apptypes::is_enabled(config, app))
+            .map(|app| crate::apptypes::with_own_settings(config, app))
+            .collect();
+        if active.is_empty() && !self.apps.is_empty() {
             bail!(
                 "lazyrunner: every app of {} is turned off in {} (apps.<key>.enabled, frontend)",
                 self.name,

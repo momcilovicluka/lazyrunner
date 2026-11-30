@@ -11,12 +11,12 @@
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string", "description": "Lets editors check the file; lazyrunner ignores it." },
-    "schemaVersion": { "const": 1, "description": "The profile format version. lazyrunner refuses a version it doesn't know.", "examples": [1] },
-    "extends": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Only in a repo's .lazyrunner.json: the id of a known profile this file changes. Its top-level fields replace that profile's; apps merge by key.", "examples": ["shop"] },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Short lowercase name. Names the project's settings in lazyrunner.config.json and its state folder.", "examples": ["shop"] },
-    "name": { "type": "string", "minLength": 1, "description": "Shown in messages and notifications.", "examples": ["Shop"] },
+    "schemaVersion": { "const": 1, "x-section": "Project", "description": "The profile format version. lazyrunner refuses a version it doesn't know.", "examples": [1] },
+    "extends": { "type": "string", "x-section": "Project", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Only in a repo's .lazyrunner.json: the id of a known profile this file changes. Its top-level fields replace that profile's; apps merge by key.", "examples": ["shop"] },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "x-section": "Project", "description": "Short lowercase name. Names the project's settings in lazyrunner.config.json and its state folder.", "examples": ["shop"] },
+    "name": { "type": "string", "minLength": 1, "x-section": "Project", "description": "Shown in messages and notifications.", "examples": ["Shop"] },
     "detect": {
-      "type": "object",
+      "type": "object", "x-section": "Project",
       "description": "How lazyrunner recognises the repo. Required, except in a repo's .lazyrunner.json (that file marks the repo).",
       "required": ["anyFile"],
       "additionalProperties": false,
@@ -30,29 +30,29 @@
       }
     },
     "watch": {
-      "type": "array", "minItems": 1, "maxItems": 1,
+      "type": "array", "minItems": 1, "maxItems": 1, "x-section": "Project",
       "items": { "$ref": "#/$defs/relativePath" },
       "description": "The folder whose changes need a rebuild of the .NET apps (unchanged builds are skipped; restart on code change). One folder for now.",
       "examples": [["services"]]
     },
     "apps": {
-      "type": "array", "minItems": 1,
+      "type": "array", "minItems": 1, "x-section": "Apps",
       "description": "The apps lazyrunner runs, left to right as its columns: .NET apps, npm apps and command apps (the tables below)."
     },
     "tasks": {
-      "type": "array",
+      "type": "array", "x-section": "Tasks",
       "items": { "$ref": "#/$defs/task" },
       "description": "Optional. One-off commands run from the palette or by an agent (the task table below).",
       "examples": [[{ "key": "seed", "name": "Seed the database", "run": "python seed.py" }]]
     },
     "presets": {
-      "type": "object",
+      "type": "object", "x-section": "Presets",
       "additionalProperties": { "$ref": "#/$defs/preset" },
       "description": "Optional. This profile's own presets, by name: a command app's \"preset\" finds them before yours and lazyrunner's (the preset table below).",
       "examples": [{ "fastapi": { "run": "uvicorn main:app --port {port}", "install": "uv sync" } }]
     },
     "layers": {
-      "type": "object",
+      "type": "object", "x-section": "Code map",
       "description": "Optional. Rules for the code map (K, then Tab): each key a project's name (* for anything, e.g. *.Api), and the projects it must not reference - a link that does is marked as a rule break. Nx's module boundaries (.eslintrc.json's depConstraints) are read as well.",
       "additionalProperties": {
         "type": "object", "additionalProperties": false, "required": ["mustNotReference"],
@@ -61,25 +61,25 @@
       "examples": [{ "Orders.Core": { "mustNotReference": ["Orders.Api"] } }]
     },
     "databaseSources": {
-      "type": "array",
+      "type": "array", "x-section": "Database",
       "items": { "$ref": "#/$defs/databaseSource" },
       "description": "Optional. The other environments a copy of the database is pulled from (p on the database screen, the database source table below): one database each, or a whole server whose databases are listed and picked - never a password: one is asked for once and kept in the OS's credential store, one per server and login. The same list under the project in lazyrunner.config.json is this machine's only, and wins by name. The database screen's Sources section adds and edits them (a), changing only this key.",
       "examples": [[{ "name": "qa-shop", "server": "qa-sql.example.com,1433", "database": "Shop", "auth": "sql", "user": "reader" }, { "name": "qa", "server": "qa-sql.example.com,1433", "auth": "sql", "user": "reader" }, { "name": "staging", "connectionStringEnv": "SHOP_STAGING_DB" }]]
     },
     "afterPull": {
-      "type": "array",
+      "type": "array", "x-section": "Database",
       "items": { "$ref": "#/$defs/relativePath" },
       "description": "Optional. .sql files from the repo root run in order on a pulled copy, stopping at the first error: point integration URLs at local, reset test logins, mask personal data. GO lines split a file into batches.",
       "examples": [["scripts/local-urls.sql", "scripts/test-logins.sql"]]
     },
     "keepPulled": {
-      "type": "integer",
+      "type": "integer", "x-section": "Database",
       "minimum": 1,
       "description": "Optional. How many pulled copies of a source are kept: after a pull, lazyrunner offers to drop the older ones (never the one in use). The keepPulled setting overrides it on this machine.",
       "examples": [2]
     },
     "migrateAfterPull": {
-      "type": "boolean",
+      "type": "boolean", "x-section": "Database",
       "description": "Optional. A pull applies the pending EF Core migrations to its copy before switching to it, as the migrations screen does (false without it). The migrateAfterPull setting overrides it on this machine.",
       "examples": [true]
     }
@@ -119,6 +119,7 @@
         "icon": { "$ref": "#/$defs/icon" },
         "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
         "type": { "const": "dotnet", "description": "The app type: what lazyrunner does with the app follows from it." },
+        "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
         "project": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "pattern": "\\.csproj$", "description": "The .csproj to build and run.", "examples": ["services/Orders/Orders.csproj"] },
         "launchProfile": { "type": "string", "minLength": 1, "description": "A profile in the project's Properties/launchSettings.json. Its applicationUrl gives the port.", "examples": ["Orders"] },
         "swagger": { "type": "string", "pattern": "^/", "description": "Optional. The Swagger UI path: lazyrunner probes <swagger>/index.html for the response time, and w opens it. Without it lazyrunner probes /.", "examples": ["/swagger"] },
@@ -143,6 +144,7 @@
         "icon": { "$ref": "#/$defs/icon" },
         "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
         "type": { "const": "npm", "description": "The app type: what lazyrunner does with the app follows from it." },
+        "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
         "dir": { "$ref": "#/$defs/relativePath", "description": "The folder with package.json.", "examples": ["web/shop"] },
         "variants": {
           "type": "array", "minItems": 1,
@@ -177,6 +179,7 @@
         "icon": { "$ref": "#/$defs/icon" },
         "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
         "type": { "const": "command", "description": "The app type: what lazyrunner does with the app follows from it." },
+        "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
         "run": { "$ref": "#/$defs/command", "description": "The long-running command; required unless its preset knows it for this folder.", "examples": ["uvicorn main:app --port {port}", ["func", "start"]] },
         "preset": { "type": "string", "minLength": 1, "description": "Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go) or rust (cargo build, cargo run by a src/main.rs).", "examples": ["python", "go", "rust"] },
         "path": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin).", "examples": [[".venv/Scripts", ".venv/bin"]] },
@@ -220,6 +223,7 @@
         "icon": { "$ref": "#/$defs/icon" },
         "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
         "type": { "const": "compose", "description": "The app type: what lazyrunner does with the app follows from it." },
+        "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
         "file": { "$ref": "#/$defs/relativePath", "description": "Optional. The compose file, from cwd; without it Docker's own (compose.yaml, docker-compose.yml, with its override file).", "examples": ["docker-compose.dev.yml"] },
         "cwd": { "$ref": "#/$defs/relativePath", "description": "Optional. The folder of the compose file, from the repo root (the root without it).", "examples": ["ops"] },
         "services": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Optional. The services it runs; all of the file's without it.", "examples": [["db", "redis"]] },

@@ -138,6 +138,22 @@ pub fn agent_call(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Val
     }
 }
 
+/// The settings editor (#115), on the setting the agent set: the profile's tab for its pending change.
+fn settings_view(ui: &mut Ui, controller: &mut Controller, args: &Value) {
+    let wanted = args["setting"].as_str().unwrap_or_default();
+    let profile = args["scope"].as_str() == Some("profile");
+    match super::settings_change::find(wanted) {
+        Some((tab, path)) => {
+            let tab = if profile { super::settings_view::Tab::Project } else { tab };
+            super::settings_view::open_at(ui, controller, tab, &path);
+        }
+        None if super::settings_view::view(ui).is_none() => {
+            super::settings_view::open(ui, controller, super::settings_view::Tab::Machine, false);
+        }
+        None => {}
+    }
+}
+
 /// Opens the view `kind` with its action - unless it's open already (an action that toggles would close it).
 fn open_view(ui: &mut Ui, controller: &mut Controller, kind: &str, run: Run) {
     if ui.overlay.as_ref().map(|overlay| overlay.kind()) != Some(kind) {
@@ -195,6 +211,10 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             result["doing"].as_str().map(str::to_string)
         }
         "query_result" => None,
+        "set_setting" | "settings" => {
+            settings_view(ui, controller, args);
+            Some(result["doing"].as_str().map_or("read the settings".to_string(), str::to_string))
+        }
         "kill_port_holder" => {
             open_view(ui, controller, "ports", Run::Ports);
             result["doing"].as_str().map(str::to_string)

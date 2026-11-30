@@ -80,6 +80,12 @@ enum Command {
         #[arg(long)]
         save: bool,
     },
+    /// Open the settings editor (, then Tab) on a field: a setting's key (frameRate) or a profile field's path, as
+    /// profile check names it (apps[0].launchProfile). In the open lazyrunner if there is one, else lazyrunner opens.
+    Settings {
+        /// The field; without it, the editor's first page.
+        field: Option<String>,
+    },
     /// Your hooks ("hooks" in the settings): test runs the ones that wait for an event, as if it happened.
     Hook {
         /// test
@@ -127,6 +133,7 @@ fn run_cli() -> Result<()> {
         Some(Command::Mcp { ipc }) => mcp::run(ipc),
         Some(Command::Hook { action, event, app }) => hook_cli::run(&action, &event, app.as_deref()),
         Some(Command::Start) => start::start(true, cli.fresh),
+        Some(Command::Settings { field }) => start::settings(field, cli.fresh),
         None => start::start(false, cli.fresh),
         Some(Command::Update) => update_cli::update(),
         Some(Command::Version) => update_cli::version(),
@@ -135,7 +142,7 @@ fn run_cli() -> Result<()> {
         Some(Command::Restart) => start::send("restart"),
         Some(Command::Run { root, headless, ipc, start, handover, handover_handles, notes }) => {
             let size = headless.as_deref().map(parse_size).transpose()?;
-            let opening = start::Opening { start_now: start, fresh: cli.fresh };
+            let opening = start::Opening { start_now: start, fresh: cli.fresh, setting: None };
             start::run_root(&root, size, ipc, opening, handover.map(|file| (file, handover_handles)), notes)
         }
         Some(Command::Guard) => {

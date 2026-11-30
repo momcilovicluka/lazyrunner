@@ -25,6 +25,7 @@ pub(crate) mod history;
 pub(crate) mod levels;
 pub(crate) mod query;
 pub(crate) mod replay;
+pub(crate) mod settings;
 pub(crate) mod sources;
 pub(crate) mod views;
 pub(crate) mod waits;
@@ -100,6 +101,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         "timeline" => views::timeline(ui, controller, args),
         "sheet" => views::sheet(ui, controller, args),
         "checks" => Ok(views::checks(ui, controller, args)),
+        "settings" => Ok(settings::view(ui, controller)),
         "marks" => Ok(views::marks(controller)),
         "changelog" => Ok(views::changelog(args)),
         "build_map" => views::build(ui, controller, args),
@@ -1098,7 +1100,7 @@ fn act(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, client:
         "sync_databases" => db_sync::apply(ui, controller, args)?,
         "kill_port_holder" => drive::kill_port_holder(controller, args)?,
         "open_in_editor" => drive::open_in_editor(ui, controller, args)?,
-        "set_setting" => drive::set_setting(controller, args)?,
+        "set_setting" => settings::set(ui, controller, args)?,
         "run_task" => drive::run_task(controller, args)?,
         "profile" => {
             let key = controller.apps[app_index(controller, args)?].key.clone();

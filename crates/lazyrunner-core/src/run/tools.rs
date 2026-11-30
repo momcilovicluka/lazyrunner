@@ -663,6 +663,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            enabled: true,
         }
     }
 
@@ -776,6 +777,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            enabled: true,
             kind: AppKind::Dotnet {
                 project: crate::profile::native("services/Orders/Orders.csproj"),
                 launch_profile: "Orders".into(),

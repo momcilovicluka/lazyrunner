@@ -134,20 +134,6 @@ pub fn press_keys(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
     Ok(format!("pressed {}", clean(spec, CLIENT_CHARS)))
 }
 
-/// Turns a setting on or off (saved), as `,` does.
-pub fn set_setting(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
-    let names = || Toggle::ALL.iter().map(|toggle| toggle.key()).collect::<Vec<_>>().join(", ");
-    let wanted = args["setting"].as_str().unwrap_or_default();
-    let Some(toggle) = Toggle::ALL.into_iter().find(|toggle| toggle.key().eq_ignore_ascii_case(wanted)) else {
-        return Err(("bad_args", format!("\"setting\" is one of {}", names())));
-    };
-    let Some(on) = args["on"].as_bool() else {
-        return Err(("bad_args", "\"on\": true or false".into()));
-    };
-    execute(controller, Command::SetToggle { toggle, on })?;
-    Ok(format!("set {} {}", toggle.key(), if on { "on" } else { "off" }))
-}
-
 /// Runs one of the profile's tasks, by its key or name, in the background.
 pub fn run_task(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     let Some(wanted) = args["task"].as_str() else {

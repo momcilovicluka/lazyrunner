@@ -393,6 +393,136 @@ pub fn remove_item(text: &str, path: &[&str], index: usize) -> Result<String, St
     Ok(splice(text, span, ""))
 }
 
+/// A change to the text: the span it replaces and what goes there.
+type Edit = (usize, usize, String);
+
+/// The text with only what differs between `old` (what it holds) and `new` written again (#115): a changed value
+/// replaced where it is, a new member added after the object's last, a removed one taken out with its comma, a list
+/// that only grew or lost one item changed by that item - the rest of the file, its order, its indentation and its
+/// line endings, as it was.
+pub fn rewrite(text: &str, old: &Value, new: &Value) -> Result<String, String> {
+    let root = read(text)?;
+    let style = style(text);
+    let mut edits: Vec<Edit> = Vec::new();
+    changes(text, &root, (old, new), &style, &mut edits);
+    edits.sort_by_key(|(start, end, _)| (*start, *end));
+    let mut written = text.to_string();
+    for (start, end, with) in edits.into_iter().rev() {
+        written.replace_range(start..end, &with);
+    }
+    Ok(written)
+}
+
+/// Where the key of the member whose value starts at `value` starts: its opening quote.
+fn key_start(text: &str, value: usize) -> usize {
+    let bytes = text.as_bytes();
+    let colon = text[..value].rfind(':').unwrap_or(value);
+    let close = text[..colon].rfind('"').unwrap_or(colon);
+    let mut at = close;
+    while at > 0 {
+        at -= 1;
+        if bytes[at] == b'"' && (at == 0 || bytes[at - 1] != b'\\') {
+            return at;
+        }
+    }
+    close
+}
+
+fn changes(text: &str, node: &Node, (old, new): (&Value, &Value), style: &Style, edits: &mut Vec<Edit>) {
+    if old == new {
+        return;
+    }
+    match (node, old, new) {
+        (Node::Object { members, .. }, Value::Object(was), Value::Object(now))
+            if members.len() == was.len() && now.keys().any(|key| was.contains_key(key)) =>
+        {
+            object_changes(text, members, (was, now), style, edits);
+        }
+        (Node::Array { items, .. }, Value::Array(was), Value::Array(now))
+            if items.len() == was.len() && was.len() == now.len() =>
+        {
+            for (node, (old, new)) in items.iter().zip(was.iter().zip(now)) {
+                changes(text, node, (old, new), style, edits);
+            }
+        }
+        (Node::Array { start, end, items }, Value::Array(was), Value::Array(now))
+            if items.len() == was.len() && !was.is_empty() && now.len() > was.len() && now[..was.len()] == was[..] =>
+        {
+            let spread = text[*start..*end].contains('\n');
+            let indent = if spread { line_indent(text, items[0].span().0).to_string() } else { String::new() };
+            let gap = if spread { format!("{}{indent}", style.eol) } else { " ".into() };
+            let force = items_look(text, items);
+            let added: String =
+                now[was.len()..].iter().map(|item| format!(",{gap}{}", render(item, &indent, style, force))).collect();
+            let after = items[items.len() - 1].span().1;
+            edits.push((after, after, added));
+        }
+        (Node::Array { start, end, items }, Value::Array(was), Value::Array(now))
+            if items.len() == was.len() && now.len() + 1 == was.len() && !now.is_empty() =>
+        {
+            let gone = (0..was.len()).find(|&at| was[..at] == now[..at] && was[at + 1..] == now[at..]);
+            match gone {
+                Some(0) => edits.push((items[0].span().0, items[1].span().0, String::new())),
+                Some(at) => edits.push((items[at - 1].span().1, items[at].span().1, String::new())),
+                None => replace(text, (*start, *end), new, style, items_look(text, items), edits),
+            }
+        }
+        (Node::Array { start, end, items }, _, _) => {
+            replace(text, (*start, *end), new, style, items_look(text, items), edits);
+        }
+        _ => replace(text, node.span(), new, style, None, edits),
+    }
+}
+
+/// Writes `new` in place of the span, as the file writes its values (an array's items as its items were).
+fn replace(
+    text: &str,
+    span: (usize, usize),
+    new: &Value,
+    style: &Style,
+    force: Option<Option<OneLine>>,
+    edits: &mut Vec<Edit>,
+) {
+    let force = if new.is_array() { force } else { None };
+    edits.push((span.0, span.1, render(new, line_indent(text, span.0), style, force)));
+}
+
+/// The members of an object that changed, were taken out or were added.
+fn object_changes(
+    text: &str,
+    members: &[(String, Node)],
+    (was, now): (&serde_json::Map<String, Value>, &serde_json::Map<String, Value>),
+    style: &Style,
+    edits: &mut Vec<Edit>,
+) {
+    let first_kept = members.iter().position(|(key, _)| now.contains_key(key)).unwrap_or(members.len());
+    for (at, (key, node)) in members.iter().enumerate() {
+        match now.get(key) {
+            Some(value) => changes(text, node, (&was[key], value), style, edits),
+            None if at == 0 => {
+                let until = members.get(first_kept).map_or(node.span().1, |(_, kept)| key_start(text, kept.span().0));
+                edits.push((key_start(text, node.span().0), until, String::new()));
+            }
+            None if at < first_kept => {}
+            None => edits.push((members[at - 1].1.span().1, node.span().1, String::new())),
+        }
+    }
+    let Some((_, last)) = members.last() else { return };
+    let first_key = key_start(text, members[0].1.span().0);
+    let object_start = text[..first_key].rfind('{').unwrap_or(first_key);
+    let spread = text[object_start..last.span().1].contains('\n');
+    let indent = if spread { line_indent(text, first_key).to_string() } else { String::new() };
+    let gap = if spread { format!("{}{indent}", style.eol) } else { " ".into() };
+    let added: String = now
+        .iter()
+        .filter(|(key, _)| !was.contains_key(*key))
+        .map(|(key, value)| format!(",{gap}{}: {}", Value::from(key.as_str()), render(value, &indent, style, None)))
+        .collect();
+    if !added.is_empty() {
+        edits.push((last.span().1, last.span().1, added));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -468,6 +598,50 @@ mod tests {
             push_item(tight, &["s"], &json!({ "name": "dev" })).unwrap(),
             "{\"s\":[{\"name\":\"qa\"}, {\"name\":\"dev\"}]}"
         );
+    }
+
+    #[test]
+    fn a_rewrite_changes_only_the_keys_that_changed_and_keeps_order_indent_and_line_endings() {
+        let text = "{\r\n\t\"id\": \"shop\",\r\n\t\"keepPulled\": 3,\r\n\t\"apps\": [\r\n\t\t{ \"key\": \"api\", \"port\": 1 },\r\n\t\t{ \"key\": \"web\" }\r\n\t],\r\n\t\"watch\": [\"src\"]\r\n}\r\n";
+        let old = parsed(text);
+        let mut new = old.clone();
+        new["keepPulled"] = json!(2);
+        new["apps"][0]["port"] = json!(5);
+        new["migrateAfterPull"] = json!(true);
+        let written = rewrite(text, &old, &new).unwrap();
+        assert_eq!(
+            written,
+            text.replace("\"keepPulled\": 3", "\"keepPulled\": 2")
+                .replace("\"port\": 1", "\"port\": 5")
+                .replace("[\"src\"]\r\n}", "[\"src\"],\r\n\t\"migrateAfterPull\": true\r\n}")
+        );
+        assert_eq!(parsed(&written), new);
+        assert!(!written.replace("\r\n", "").contains('\n'), "CRLF throughout");
+    }
+
+    #[test]
+    fn a_rewrite_takes_members_and_items_out_with_their_commas_and_adds_items_as_their_neighbours_are() {
+        let old = parsed(LF);
+        let mut gone = old.clone();
+        gone.as_object_mut().unwrap().remove("id");
+        assert_eq!(rewrite(LF, &old, &gone).unwrap(), LF.replace("\"id\": \"shop\",\n  ", ""));
+        let mut last = old.clone();
+        last.as_object_mut().unwrap().remove("watch");
+        assert_eq!(rewrite(LF, &old, &last).unwrap(), LF.replace(",\n  \"watch\": \"src\"", ""));
+        let mut grown = old.clone();
+        grown["apps"].as_array_mut().unwrap().push(json!({ "key": "web" }));
+        assert_eq!(
+            rewrite(LF, &old, &grown).unwrap(),
+            LF.replace("{ \"key\": \"api\" }", "{ \"key\": \"api\" },\n    { \"key\": \"web\" }")
+        );
+        assert_eq!(rewrite(&rewrite(LF, &old, &grown).unwrap(), &grown, &old).unwrap(), LF, "and back");
+        let mut swapped = parsed("{ \"a\": [1, 2, 3] }");
+        swapped["a"] = json!([2, 1, 3]);
+        assert_eq!(
+            rewrite("{ \"a\": [1, 2, 3] }", &parsed("{ \"a\": [1, 2, 3] }"), &swapped).unwrap(),
+            "{ \"a\": [2, 1, 3] }"
+        );
+        assert_eq!(rewrite(LF, &old, &old).unwrap(), LF, "nothing changed, nothing written");
     }
 
     #[test]

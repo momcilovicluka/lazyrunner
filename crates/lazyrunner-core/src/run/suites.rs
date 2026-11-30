@@ -834,6 +834,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            enabled: true,
             kind: AppKind::Npm { dir: dir.into(), variants: Vec::new() },
         };
         let api = App {
@@ -847,6 +848,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            enabled: true,
             kind: AppKind::Dotnet {
                 project: "services/Shop/Shop.csproj".into(),
                 launch_profile: "Api".into(),

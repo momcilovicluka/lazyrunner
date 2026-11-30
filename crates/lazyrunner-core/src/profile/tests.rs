@@ -264,6 +264,27 @@ fn an_app_is_on_unless_the_settings_turn_it_off() {
     assert_eq!(left_out, ["billing", "shop", "docs", "console"]);
 }
 
+#[test]
+fn an_apps_own_settings_on_this_machine_win_over_its_profile_when_it_runs() {
+    let temp = TempDir::new("own-settings");
+    let mut data = sample();
+    data["apps"][2]["enabled"] = json!(false);
+    let path = temp.join("sample.json");
+    save(&data, &path);
+    let project = import(&path, &dirs(&temp)).unwrap();
+    let config = json!({
+        "frontend": true,
+        "apps": { "orders": { "launchProfile": "Mine", "restart": "onCrash" }, "billing": { "enabled": false } }
+    });
+    let apps = project.active_apps(&config, &path).unwrap();
+    let keys: Vec<&str> = apps.iter().map(|app| app.key.as_str()).collect();
+    assert_eq!(keys, ["orders", "docs", "console"], "billing off on this machine, shop off for the team");
+    let AppKind::Dotnet { launch_profile, .. } = &apps[0].kind else { panic!("orders is .NET") };
+    assert_eq!((launch_profile.as_str(), apps[0].restart_on_crash), ("Mine", true), "this machine's own");
+    let on_here = json!({ "frontend": true, "apps": { "shop": { "enabled": true } } });
+    assert!(project.active_apps(&on_here, &path).unwrap().iter().any(|app| app.key == "shop"), "turned on here");
+}
+
 // ---------------------------------------------------------------- variants
 
 #[test]
