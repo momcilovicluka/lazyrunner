@@ -138,6 +138,14 @@ mod tests {
 
     const TEXT: &str = "# Changelog\n\nIntro.\n\n## [0.3.0] - 2026-11-01\n\n### Added\n- A **bold** `thing`\n\n## [0.2.0] - 2026-10-20\n- Second\n\n## 0.1.0\n- First\n\n[0.3.0]: https://x\n";
 
+    /// GitHub hides text that looks like a password in a run's log and then drops a job output holding it:
+    /// the release plan carries these notes, and without it no binary is built.
+    #[test]
+    fn the_shipped_notes_hold_nothing_github_takes_for_a_secret() {
+        const LOOKS_LIKE_A_SECRET: &str = "password=";
+        assert!(!CHANGELOG.to_lowercase().contains(LOOKS_LIKE_A_SECRET));
+    }
+
     #[test]
     fn versions_compare_by_number() {
         assert!(version("0.10.0") > version("0.9.9"));

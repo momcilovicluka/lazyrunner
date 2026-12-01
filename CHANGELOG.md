@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.124.1] - 2026-12-01
+
+### Fixed
+- The release built no binaries for 1.124.0: one line of its notes looked like a password to GitHub, which then dropped the release plan, so nothing was built and `lazyrunner update` had nothing to download. The notes say it another way, and a test keeps such text out of this file.
+
 ## [1.124.0] - 2026-11-30
 
 ### Added
@@ -13,7 +18,7 @@ it updates itself; `,` then `c` shows the whole file. How to release a version: 
 - `●` marks what isn't its default, the default dimmed beside it; `r` puts the default back, `u` undoes every change one at a time (a move's two sides in one step), `/` searches every field of both tabs by name and meaning - each list item's too: every app, variant, source and task - and `Enter` goes to one with its item open, `y` copies one (#115).
 - Each field says where its value comes from - the default, the profile, this project or every project - and what it overrides (`2 (profile: 3)`); `m` moves a value between the team and only you, or between every project and this one (#115).
 - The profile's changes wait in a bar (`3 changes to .lazyrunner.json`): `c` shows them as a diff - each changed field first, by its path with its app named (`apps[0] (Orders).swagger: /swagger → /docs`), then the file's changed lines wrapped whole - `Ctrl+S` writes only the changed keys - the file's order, indentation and line endings kept - and `Esc` asks before it drops them. lazyrunner trusts the profile it wrote; when the file changes on disk under the editor, it's read in under your changes and a field changed in both is named. What a change needs is offered: `R` restarts it, `p` reloads the profile (#115).
-- A pasted value with a `Password=` is split: the password to the credential store (a database source's for its server and login), the rest to its fields - no field ever holds a secret (#115).
+- A pasted connection string with a password in it is split: the password to the credential store (a database source's for its server and login), the rest to its fields - no field ever holds a secret (#115).
 - No profile yet: lazyrunner opens in such a repo on the editor's Project tab with what `profile init` found - the apps as a checklist (`Space`), their fields editable - and `Ctrl+S` saves it to the repo (for the team) or to your own profiles folder (only you), then opens on it (#115).
 - A field's name in the log or in the startup doctor's Profile row (`keepPulled`, `apps[0] (orders).project`) is a link: a click - or `Enter` on the doctor's row - opens the editor on it. The doctor's Profile row names `profile check`'s first problem with the checkout (#115).
 - `lazyrunner settings [field]` opens the editor on a setting or a profile field, in the open lazyrunner if there is one; `lazyrunner profile check` prints that line for its first problem (#115).
