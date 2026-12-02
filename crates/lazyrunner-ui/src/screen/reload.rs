@@ -40,7 +40,9 @@ pub struct Show {
 /// Ctrl+R.
 pub fn start(ui: &mut Ui, controller: &mut Controller) {
     controller.reload_settings();
-    let (themes, warnings) = theme::load(ui.user_themes.as_deref());
+    let (themes, mut warnings) = theme::load(ui.user_themes.as_deref());
+    let place = ui.keymap.place.clone();
+    warnings.extend(ui.load_keymap(controller, place));
     ui.themes = themes;
     let wanted = controller.config["theme"].as_str().unwrap_or("default").to_string();
     ui.set_theme(&wanted);
@@ -57,7 +59,8 @@ pub fn start(ui: &mut Ui, controller: &mut Controller) {
     }
     let reload = icons::icon(controller.setting(Toggle::NerdIcons), Icon::Reload);
     controller.celebrate = Some((format!("{reload} window reloaded"), ui.now + celebrate));
-    controller.add_log("↻ Window reloaded: the settings and themes read again, the terminal set up again", Hue::Cyan);
+    controller
+        .add_log("↻ Window reloaded: the settings, themes and keys read again, the terminal set up again", Hue::Cyan);
 }
 
 /// Reopening (the profile reloaded, an update): the logo over the stars as the last frame, left on screen while the

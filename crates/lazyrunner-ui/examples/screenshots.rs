@@ -767,6 +767,7 @@ impl Demo {
         controller.log.clear();
         let started = Instant::now();
         let (mut ui, _) = Ui::new(&controller, None, started);
+        ui.keymap.place = lazyrunner_ui::screen::key_clash::Place::default();
         ui.now = started + Duration::from_secs(600);
         ui.motion.enabled = false; // one frame at one instant: a box would still be opening
         ui.machine_memory = || MACHINE_MEMORY_MB;

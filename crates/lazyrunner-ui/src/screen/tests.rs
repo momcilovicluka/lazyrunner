@@ -123,6 +123,7 @@ fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Sc
     let started = Instant::now();
     controller.session_started = started; // the session counts from the frozen clock, however long setting up took
     let (mut ui, _) = Ui::new(&controller, None, started);
+    ui.keymap.place = super::key_clash::Place::default(); // the snapshots don't depend on the terminal they run in
     ui.opener = opened;
     ui.machine_memory = || 16_384.0;
     ui.launcher = launched;
@@ -4033,10 +4034,11 @@ async fn an_action_key_lights_its_hint_and_the_apps_title_and_a_setting_flashes_
 #[tokio::test]
 async fn a_key_ends_the_checklist_and_is_run_and_a_key_ends_the_reload_show() {
     let mut screen = screen("no-waiting", json!({}));
-    screen.press(", r");
+    let startup = Checklist::start(&screen.controller, false, &[], false);
+    screen.ui.overlay = Some(Overlay::Checklist(Box::new(startup)));
     assert_eq!(screen.ui.overlay.as_ref().map(Overlay::kind), Some("checklist"));
     screen.press("T");
-    assert!(screen.ui.replay.is_some(), "the loop runs T once the checklist is gone");
+    assert!(screen.ui.replay.is_some(), "at startup the loop runs T once the checklist is gone");
     screen.press("Esc");
     assert!(screen.ui.replay.take().is_some(), "T still waits; Esc only skips");
     screen.ui.overlay = None; // what the loop does once the skipped checklist is done
@@ -4047,20 +4049,54 @@ async fn a_key_ends_the_checklist_and_is_run_and_a_key_ends_the_reload_show() {
 }
 
 #[tokio::test]
-async fn r_in_the_checklist_retries_what_failed_and_another_key_still_closes_it() {
+async fn r_in_the_checklist_retries_what_failed_and_only_its_close_keys_close_it() {
     let mut screen = screen("checklist-retry-key", json!({}));
     let failed = Item { name: "git".into(), status: Status::Fail, detail: "not found on PATH".into() };
     let mut list = Checklist::fixed(vec![failed], Vec::new(), "checking…");
     list.manual = true;
     list.update(screen.ui.now, &mut screen.controller);
     screen.ui.overlay = Some(Overlay::Checklist(Box::new(list)));
-    assert!(screen.frame().contains("any key closes · r retries git"), "{}", screen.frame());
+    assert!(screen.frame().contains("Esc closes · r retries git"), "{}", screen.frame());
     screen.press("r");
     let Some(Overlay::Checklist(list)) = &screen.ui.overlay else { panic!("r keeps the checklist open") };
     assert_eq!(list.items[0].status, Status::Pending, "git is checked again");
     assert!(screen.ui.replay.is_none(), "and r isn't run as a key afterwards");
     screen.press("T");
-    assert!(screen.ui.replay.is_some(), "any other key still closes it and is run");
+    let Some(Overlay::Checklist(list)) = &screen.ui.overlay else { panic!("another key leaves it open") };
+    assert!(!list.skip && screen.ui.replay.is_none(), "and isn't run");
+    screen.press("q");
+    let Some(Overlay::Checklist(list)) = &screen.ui.overlay else { panic!("closed by the loop") };
+    assert!(list.skip, "q closes it");
+}
+
+#[tokio::test]
+async fn the_doctor_opened_by_hand_moves_with_j_and_down_at_once_and_once_it_settles() {
+    let mut screen = screen("doctor-keys-at-once", json!({}));
+    screen.press(", r");
+    let picked = |screen: &Screen| match &screen.ui.overlay {
+        Some(Overlay::Checklist(list)) => (list.selected, list.skip),
+        _ => panic!("the doctor stays open"),
+    };
+    let first = picked(&screen).0;
+    screen.press("j");
+    let (moved, skip) = picked(&screen);
+    assert!(!skip && moved != first, "j right away moves the pick, it doesn't close the doctor");
+    screen.press("Down k Up");
+    assert!(!picked(&screen).1, "nor Down, k or Up");
+    for _ in 0..400 {
+        let Some(Overlay::Checklist(list)) = &mut screen.ui.overlay else { break };
+        if list.is_holding() {
+            break;
+        }
+        list.update(screen.ui.now, &mut screen.controller);
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let (before, _) = picked(&screen);
+    screen.press("Down");
+    let (after, skip) = picked(&screen);
+    assert!(!skip && after != before, "settled, Down still moves it");
+    screen.press("Esc");
+    assert!(picked(&screen).1, "Esc closes it");
 }
 
 #[tokio::test]
@@ -6672,6 +6708,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 }
 
 mod folds_ui;
+mod keymap_ui;
 mod keys_ui;
 mod missing_db;
 mod settings_reach_ui;

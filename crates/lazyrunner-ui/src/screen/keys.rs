@@ -95,8 +95,16 @@ pub fn press(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     super::jumps::noticed(ui, controller, before);
 }
 
+/// The id of an action, as the keymap knows it.
+fn id_of(run: &Run) -> String {
+    super::keymap::id(run)
+}
+
 fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
+    // A key the keymap binds is named as it binds it (Alt+t, Ctrl+Shift+K); text being typed is text (#88).
+    let bound = if prompt(ui) { None } else { super::key_names::of_event(&key) };
     let name = match key_name(&key) {
+        _ if bound.as_deref().is_some_and(|bound| ui.keymap.claims(bound)) => bound.unwrap_or_default(),
         // The Alt+letters that are actions of their own (a search's Alt+r and Alt+c are the search's).
         name if matches!(name.as_str(), "d" | "f" | "b" | "p" | "l" | "g" | "s" | "S" | "." | "q" | "x")
             && key.modifiers.contains(KeyModifiers::ALT)
@@ -107,7 +115,7 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         name => name,
     };
     let name = if name == "Enter" && key.modifiers.contains(KeyModifiers::CONTROL) && !prompt(ui) {
-        "O".to_string()
+        ui.keymap.first(&id_of(&Run::OpenInEditor), "O").unwrap_or_default()
     } else {
         name
     };
@@ -116,7 +124,7 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         return;
     }
     if ui.follow.on {
-        if name == "F" {
+        if ui.keymap.first(&id_of(&Run::Follow), "F").is_some_and(|follow| follow == name) {
             super::follow::toggle(ui, controller);
         }
         return;
@@ -155,6 +163,18 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
             }
             return;
         }
+        if list.manual && !matches!(name.as_str(), "Escape" | "q") {
+            // Opened by hand, it closes only on its close keys: j k move through it while it still checks too.
+            match name.as_str() {
+                "j" | "DownArrow" | "k" | "UpArrow" => {
+                    if list.select(if matches!(name.as_str(), "j" | "DownArrow") { 1 } else { -1 }) {
+                        ui.motion.flash(Spot::Wrapped, ui.now);
+                    }
+                }
+                _ => ui.shake_at = Some(ui.now),
+            }
+            return;
+        }
         // Skips what's still running; the loop closes the checklist and runs the key right away.
         list.skip = true;
         if !matches!(name.as_str(), "Escape" | "Enter" | "Space") {
@@ -162,7 +182,7 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         }
         return;
     }
-    if let Some(back) = super::jumps::travel_key(&name, &key)
+    if let Some(back) = super::jumps::travel_key(ui, &key)
         && super::jumps::can_travel(ui)
     {
         super::jumps::travel(ui, controller, back);
@@ -181,6 +201,11 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     }
     if ui.search.as_ref().is_some_and(|search| search.typing) {
         search_key(ui, controller, &name, &key);
+        return;
+    }
+    if ui.keymap.claims(&name) {
+        ui.pending_g = None;
+        action_key(ui, controller, &name);
         return;
     }
     let chord = ui.pending_g.is_some_and(|at| ui.now.saturating_duration_since(at) < CHORD);
@@ -296,15 +321,15 @@ fn from_view(ui: &mut Ui, controller: &mut Controller, name: &str) {
 /// The action a key runs, as the panel runs it: during a build only the safe ones (S cancels it, q quits).
 fn action_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
     let busy = controller.building.is_some();
-    if busy && name == "S" {
+    let found = actions::find(ui, controller, name);
+    if busy && found.as_ref().is_some_and(|action| action.run == Run::StopAll) {
         controller.cancel_start(); // like the PowerShell version: cancels the build and stops this start's apps
         return;
     }
-    if busy && (name == "q" || name == "Q") {
+    if busy && found.as_ref().is_some_and(|action| action.run == Run::Quit) {
         ui.exit = Some(Exit::Quit);
         return;
     }
-    let found = actions::find(ui, controller, name);
     if found.is_some() {
         *ui.key_counts.entry(name.to_string()).or_default() += 1;
     }
@@ -654,7 +679,8 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
                 let (query, index) = (query.clone(), *index);
                 let found = actions::palette(ui, controller, &query);
                 if let Some(action) = found.get(index).cloned() {
-                    super::palette::remember(ui, controller, &action.key);
+                    let remembered = if action.key.is_empty() { &action.id } else { &action.key };
+                    super::palette::remember(ui, controller, remembered);
                     ui.motion.close_palette(&query, index, ui.now);
                     run_from_overlay(ui, controller, &action, false);
                 } else {
@@ -671,13 +697,18 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::Menu { .. } | Overlay::Settings { .. }) => {
             let settings = matches!(ui.overlay, Some(Overlay::Settings { .. }));
             let items = menu_items(ui, controller);
-            let close = if settings { "," } else { "x" };
+            let close = if settings {
+                ui.keymap.first(&id_of(&Run::Settings), ",")
+            } else {
+                ui.keymap.first(&id_of(&Run::Menu), "x")
+            };
+            let stop_all = ui.keymap.first(&id_of(&Run::StopAll), "S");
             let Some(Overlay::Menu { index } | Overlay::Settings { index }) = &mut ui.overlay else { return };
             *index = (*index).min(items.len().saturating_sub(1));
             match name {
                 "Escape" | "q" => ui.overlay = None,
-                _ if name == close => ui.overlay = None,
-                "S" if controller.building.is_some() => controller.cancel_start(),
+                _ if close.as_deref() == Some(name) => ui.overlay = None,
+                _ if stop_all.as_deref() == Some(name) && controller.building.is_some() => controller.cancel_start(),
                 "j" | "DownArrow" | "Ctrl+N" => *index = wrapped(*index, 1, items.len()),
                 "<" | "Home" => *index = 0,
                 ">" | "End" => *index = items.len().saturating_sub(1),
@@ -923,6 +954,11 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::AllSettings => {
             let from_menu = matches!(ui.overlay, Some(Overlay::Settings { .. }));
             super::settings_view::open(ui, controller, super::settings_view::Tab::Machine, from_menu);
+        }
+        Run::KeyEditor => {
+            let from_menu = matches!(ui.overlay, Some(Overlay::Settings { .. }));
+            super::settings_view::open(ui, controller, super::settings_view::Tab::Machine, from_menu);
+            super::key_editor::open(ui);
         }
         Run::Help => ui.overlay = Some(Overlay::Help),
         Run::Palette => {

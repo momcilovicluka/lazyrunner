@@ -115,6 +115,9 @@ pub struct Search {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
     Tab(Tab),
+    /// The Keys tab (#88), and a row of it.
+    Keys,
+    KeyRow(usize),
     Section(usize),
     Row(usize),
     Switch(usize),
@@ -197,6 +200,8 @@ pub struct View {
     pub checked: String,
     file_seen: Option<(SystemTime, Instant)>,
     pub motion: Moves,
+    /// The Keys tab (#88), while it's the one open.
+    pub keys: Option<Box<super::key_editor::Editor>>,
 }
 
 impl View {
@@ -219,6 +224,7 @@ impl View {
             checked: String::new(),
             file_seen: None,
             motion: Moves { opened: Some(now), from_menu, ..Moves::default() },
+            keys: None,
         }
     }
 
@@ -345,7 +351,7 @@ pub fn look_at_file(ui: &mut Ui, controller: &Controller) {
 
 /// Whether text is being typed in the editor: its keys are letters then.
 pub fn typing(ui: &Ui) -> bool {
-    view(ui).is_some_and(|view| view.edit.is_some() || view.search.is_some())
+    view(ui).is_some_and(|view| view.edit.is_some() || view.search.is_some()) || super::key_editor::typing(ui)
 }
 
 /// Whether motion runs (none with reduced motion).

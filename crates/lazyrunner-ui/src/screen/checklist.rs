@@ -960,7 +960,7 @@ impl Checklist {
         } else if self.starts() && blocking > 0 {
             format!("{blocking} blocking the start · Enter starts anyway{retry}")
         } else if self.manual {
-            format!("any key closes{left}{retry}")
+            format!("Esc closes{left}{retry}")
         } else if !self.news.is_empty() {
             format!("what's new above (, then c shows the whole changelog) - any key continues{left}{retry}")
         } else if problems > 0 {
@@ -1280,7 +1280,7 @@ mod tests {
         list.manual = true;
         let now = Instant::now();
         assert!(!list.update(now, &mut controller), "holding, with the problem");
-        assert_eq!(list.footer, "any key closes · r retries git");
+        assert_eq!(list.footer, "Esc closes · r retries git");
         assert!(list.retry(&mut controller));
         assert_eq!((list.items[0].status, list.items[1].status), (Status::Ok, Status::Pending));
         assert_eq!(controller.log.back().unwrap().text, "Checking again: git");
@@ -1291,7 +1291,7 @@ mod tests {
         }
         list.update(Instant::now(), &mut controller);
         assert_eq!(list.items[1].status, Status::Ok, "git is there: {}", list.items[1].detail);
-        assert_eq!(list.footer, "any key closes (60 s)", "nothing left to retry: it closes by itself again");
+        assert_eq!(list.footer, "Esc closes (60 s)", "nothing left to retry: it closes by itself again");
         assert!(!list.retry(&mut controller));
     }
 
@@ -1304,7 +1304,7 @@ mod tests {
         let now = Instant::now();
         assert!(!list.update(now, &mut controller));
         assert!(!list.update(now + Duration::from_secs(600), &mut controller), "it never closes by itself");
-        assert_eq!(list.footer, "any key closes · r retries lazyrunner");
+        assert_eq!(list.footer, "Esc closes · r retries lazyrunner");
         assert_eq!(list.draining(now), None, "so nothing drains");
     }
 

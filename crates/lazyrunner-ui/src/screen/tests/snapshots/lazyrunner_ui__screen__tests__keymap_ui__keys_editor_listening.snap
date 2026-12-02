@@ -1,0 +1,11 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/keymap_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                                      preset default
+ press the key to bind · Esc cancels
+ /zoom
+   Zoom Orders                                    press a key…  5 s
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

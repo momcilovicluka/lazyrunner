@@ -23,6 +23,8 @@ pub enum Icon {
     Ok,
     Fail,
     Warn,
+    /// A key a terminal or the OS takes first (#88).
+    Clash,
     Skip,
     Queued,
     Cancelled,
@@ -158,6 +160,8 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Fail, true) => "\u{f00d}", // times
         (Icon::Warn, false) => "!",
         (Icon::Warn, true) => "\u{f071}", // warning
+        (Icon::Clash, false) => "⚠",
+        (Icon::Clash, true) => "\u{f071}", // warning
         (Icon::Skip, false) => "–",
         (Icon::Skip, true) => "\u{f068}", // minus
         (Icon::Queued, false) => "◌",
@@ -411,6 +415,7 @@ mod tests {
             Icon::Ok,
             Icon::Fail,
             Icon::Warn,
+            Icon::Clash,
             Icon::Skip,
             Icon::Queued,
             Icon::Cancelled,

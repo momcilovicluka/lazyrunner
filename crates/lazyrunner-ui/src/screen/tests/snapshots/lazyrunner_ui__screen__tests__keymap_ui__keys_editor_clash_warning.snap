@@ -1,0 +1,14 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/keymap_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                                      preset default
+ Enter keeps it anyway · Esc picks another
+ /zoom
+   Zoom Orders                                    Ctrl+T   ⚠ taken here
+     ⚠ Ctrl+T is Zellij's tab mode here - it may never reach lazyrunner
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys
+
+ 12:00:00   ⚠ Ctrl+T is Zellij's tab mode here - it may never reach lazyrunner

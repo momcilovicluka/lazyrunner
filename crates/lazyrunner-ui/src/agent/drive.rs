@@ -55,7 +55,9 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Value {
         .iter()
         .map(|action| {
             json!({
+                "id": action.id,
                 "key": action.key,
+                "keys": std::iter::once(&action.key).chain(&action.alt).filter(|key| !key.is_empty()).collect::<Vec<_>>(),
                 "label": action.label,
                 "hint": action.hint,
                 "group": action.group,
@@ -72,7 +74,8 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Value {
     json!({
         "actions": list,
         "settings": settings,
-        "hint": "run_action runs an action by its key (\"app\" focuses that app first); one that opens a box or a \
+        "hint": "run_action runs an action by its key or id (\"app\" focuses that app first); keys are the user's own \
+                 (keys.json); one that opens a box or a \
                  view leaves it on the user's screen - press_keys Esc closes it; set_setting sets a setting; \
                  press_keys for what no tool covers",
     })
@@ -85,7 +88,8 @@ pub fn run_action(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
     };
     let focus = if args["app"].is_null() { ui.focus } else { app_index(controller, args)? };
     let before = std::mem::replace(&mut ui.focus, focus);
-    let Some(action) = palette(ui, controller).into_iter().find(|action| action.key == key) else {
+    let found = palette(ui, controller).into_iter().find(|action| action.key == key || action.id == key);
+    let Some(action) = found else {
         ui.focus = before;
         return Err(("bad_args", format!("no action '{}' (list_actions has them)", clean(key, CLIENT_CHARS))));
     };
@@ -118,7 +122,11 @@ pub fn press_keys(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
     if crate::screen::pull_view::asking_password(ui) {
         return Err(("refused", "lazyrunner is asking the user for a password - only they type it".into()));
     }
-    let risky = pressed.iter().any(|key| RISKY_KEYS.contains(&keys::key_name(key).as_str()));
+    let risky = pressed.iter().any(|key| {
+        let name = keys::key_name(key);
+        let bound = crate::screen::key_names::of_event(key).and_then(|bound| actions::find(ui, controller, &bound));
+        RISKY_KEYS.contains(&name.as_str()) || bound.is_some_and(|action| needs_confirm(&action.run))
+    });
     if risky && !confirmed(args) {
         return Err(confirm_first(&format!(
             "{} (they quit, kill, clear or take the screen over)",

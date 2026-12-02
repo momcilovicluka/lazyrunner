@@ -254,8 +254,24 @@ const SETTINGS: Keys = &[
     ("Esc q ,", "back (asks to drop changes)"),
 ];
 
+/// The settings editor's Keys tab (#88).
+const KEYS: Keys = &[
+    ("j k", "choose an action"),
+    ("Enter Space", "rebind: press the key (Enter again swaps a conflict)"),
+    ("a", "add a key"),
+    ("Delete", "unbind"),
+    ("r", "its default"),
+    ("R", "every default"),
+    ("u", "undo"),
+    ("p", "presets: what one changes, Enter applies"),
+    ("/", "filter"),
+    ("g G", "first / last"),
+    ("Tab", "lazyrunner / Project / Keys"),
+    ("Esc q ,", "back"),
+];
+
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 15] = [
+pub const ALL: [(&str, Keys); 16] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -271,6 +287,7 @@ pub const ALL: [(&str, Keys); 15] = [
     ("Timeline", TIMELINE),
     ("Database", DATABASE),
     ("Settings", SETTINGS),
+    ("Keys", KEYS),
 ];
 
 /// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
@@ -292,6 +309,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Ports { .. } => ("Ports", PORTS),
         Overlay::Durations { .. } => ("Durations", DURATIONS),
         Overlay::Timeline(_) => ("Timeline", TIMELINE),
+        Overlay::AllSettings(view) if view.keys.is_some() => ("Keys", KEYS),
         Overlay::AllSettings(_) => ("Settings", SETTINGS),
         _ => return None,
     })

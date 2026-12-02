@@ -11,12 +11,15 @@ use super::keys::{list_step, typed, wrapped};
 use super::mouse::Target;
 use super::settings_change as change;
 use super::settings_rows::Sources;
-use super::settings_view::{self, Asking, Search, Spot, view, view_mut};
+use super::settings_view::{self, Asking, Search, Spot, Tab, view, view_mut};
 use super::{Ui, screens};
 
 /// Handles a key while the editor is open.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
     let Some(state) = view(ui) else { return };
+    if state.keys.is_some() {
+        return keys_tab_key(ui, controller, name, key);
+    }
     if let Some(asking) = state.asking {
         return answer(ui, controller, asking, name);
     }
@@ -29,7 +32,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
     if state.picker.is_some() {
         return picker_key(ui, controller, name);
     }
-    if let Some(screen) = screens::Screen::by_key(name) {
+    if let Some(screen) = screens::Screen::by_bound(ui, name) {
         ui.overlay = None;
         screens::open_on(ui, controller, screen, None);
         return;
@@ -77,6 +80,29 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             ui.overlay = Some(super::Overlay::Help);
         }
         _ => ui.shake_at = Some(ui.now),
+    }
+}
+
+/// The Keys tab's keys (#88): its own first; then the tabs, the way back and `?` as on the other tabs.
+fn keys_tab_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
+    if super::key_editor::key(ui, controller, name, key) {
+        return;
+    }
+    match name {
+        "Tab" | "Shift+Tab" => switch_tab(ui, controller),
+        "Escape" | "q" | "," => ui.overlay = None,
+        "?" => {
+            ui.behind = ui.overlay.take();
+            ui.overlay = Some(super::Overlay::Help);
+        }
+        _ => {
+            if let Some(screen) = screens::Screen::by_bound(ui, name) {
+                ui.overlay = None;
+                screens::open_on(ui, controller, screen, None);
+            } else {
+                ui.shake_at = Some(ui.now);
+            }
+        }
     }
 }
 
@@ -219,10 +245,15 @@ fn back(ui: &mut Ui, controller: &mut Controller) {
     ui.overlay = None;
 }
 
+/// `Tab`: lazyrunner, Project, Keys and round again.
 fn switch_tab(ui: &mut Ui, controller: &Controller) {
     let now = ui.now;
     let Some(view) = view_mut(ui) else { return };
-    view.tab = view.tab.other();
+    match (view.keys.is_some(), view.tab) {
+        (true, _) => (view.keys, view.tab) = (None, Tab::Machine),
+        (false, Tab::Project) => view.keys = Some(Box::default()),
+        (false, tab) => view.tab = tab.other(),
+    }
     view.row = 0;
     view.motion.section = Some(now);
     let _ = controller;
@@ -357,10 +388,19 @@ pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, d
     let now = ui.now;
     match spot {
         Spot::Tab(tab) => {
-            if view(ui).is_some_and(|view| view.tab != tab) {
-                switch_tab(ui, controller);
+            if let Some(view) = view_mut(ui)
+                && (view.tab != tab || view.keys.is_some())
+            {
+                (view.keys, view.tab, view.row) = (None, tab, 0);
+                view.motion.section = Some(now);
             }
         }
+        Spot::Keys => {
+            if view(ui).is_some_and(|view| view.keys.is_none()) {
+                super::key_editor::open(ui);
+            }
+        }
+        Spot::KeyRow(at) => super::key_editor::click_row(ui, controller, at, double),
         Spot::Section(at) => {
             if let Some(view) = view_mut(ui) {
                 view.set_section(at, now);

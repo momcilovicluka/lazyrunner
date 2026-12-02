@@ -3,7 +3,7 @@
 //! match, a mark, a page), or another column scrolled as it gets the focus (a mark's jump). A place is the view, the
 //! column and its bottom line - by number, so it stays put as new lines arrive; at most 50 are kept.
 
-use crossterm::event::{KeyEvent, KeyModifiers};
+use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 
@@ -137,14 +137,13 @@ pub fn noticed(ui: &mut Ui, controller: &Controller, before: Before) {
 }
 
 /// `Ctrl+O` or `Alt+←` go back (true), `Alt+→` forward.
-pub fn travel_key(name: &str, key: &KeyEvent) -> Option<bool> {
-    let alt = key.modifiers == KeyModifiers::ALT;
-    match name {
-        "Ctrl+O" => Some(true),
-        "LeftArrow" if alt => Some(true),
-        "RightArrow" if alt => Some(false),
-        _ => None,
+pub fn travel_key(ui: &Ui, key: &KeyEvent) -> Option<bool> {
+    let name = super::key_names::of_event(key)?;
+    let keys = |run: &super::actions::Run, defaults: &[&str]| ui.keymap.keys(&super::keymap::id(run), defaults).0;
+    if keys(&super::actions::Run::JumpBack, &["Ctrl+O", "Alt+←"]).contains(&name) {
+        return Some(true);
     }
+    keys(&super::actions::Run::JumpForward, &["Alt+→"]).contains(&name).then_some(false)
 }
 
 /// Back and forth work over the columns and the views, not while a box or a prompt is open.

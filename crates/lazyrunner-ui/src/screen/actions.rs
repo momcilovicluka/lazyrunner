@@ -7,6 +7,7 @@ use lazyrunner_core::profile::Task;
 use lazyrunner_core::run::{Controller, format_duration};
 
 use super::Ui;
+use super::keymap::{self, Source};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Run {
@@ -94,6 +95,8 @@ pub enum Run {
     Settings,
     /// `,` then `Tab`: every setting and the profile in the settings editor (#115).
     AllSettings,
+    /// `,` then `K`: the settings editor's Keys tab, to rebind any action (#88).
+    KeyEditor,
     Help,
     Palette,
     Setting {
@@ -117,9 +120,14 @@ pub const TASKS_GROUP: &str = "Tasks";
 
 #[derive(Clone, Debug)]
 pub struct Action {
+    /// Its id in `keys.json` and `list_actions` (#88).
+    pub id: String,
     pub group: &'static str,
+    /// Its first key as bound (empty: unbound), and its others.
     pub key: String,
-    pub alt: Vec<&'static str>,
+    pub alt: Vec<String>,
+    /// Whose its keys are: lazyrunner's, the preset's or the user's.
+    pub bound: Source,
     pub label: String,
     pub hint: String,
     pub run: Run,
@@ -131,9 +139,11 @@ pub struct Action {
 
 fn action(group: &'static str, key: &str, label: &str, hint: &str, run: Run) -> Action {
     Action {
+        id: keymap::id(&run),
         group,
         key: key.into(),
         alt: Vec::new(),
+        bound: Source::Default,
         label: label.into(),
         hint: hint.into(),
         run,
@@ -153,13 +163,28 @@ impl Action {
         self
     }
     fn alt(mut self, keys: &[&'static str]) -> Self {
-        self.alt = keys.to_vec();
+        self.alt = keys.iter().map(|key| (*key).to_string()).collect();
         self
     }
 }
 
-/// Every action shown now (some only when they apply).
+/// What `also` before an action's other keys says in its hint.
+const ALSO: &str = "also";
+
+/// Every action shown now (some only when they apply), with its keys as bound (#88); one with other keys says so in
+/// its hint.
 pub fn actions(ui: &Ui, controller: &Controller) -> Vec<Action> {
+    let mut list = defaults(ui, controller);
+    ui.keymap.apply(&mut list);
+    for action in list.iter_mut().filter(|action| !action.alt.is_empty()) {
+        let also = format!("{ALSO} {}", action.alt.join(" "));
+        action.hint = if action.hint.is_empty() { also } else { format!("{} · {also}", action.hint) };
+    }
+    list
+}
+
+/// Every action shown now with lazyrunner's own keys.
+pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
     let installs = controller.apps.iter().any(|app| app.traits().installs);
     let repeat = super::repeat::said(ui, controller)
         .map_or_else(|| "Repeat the last action".to_string(), |said| format!("Repeat: {said}"));
@@ -356,7 +381,7 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Vec<Action> {
         .safe(),
         action("View", "/", "Search the focused app's output", "n older match, N newer", Run::Search).safe().focused(),
         action("View", "z", "Zoom the focused column", "", Run::Zoom).safe().focused(),
-        action("View", "Ctrl+O", "Jump back", "to where you were before a jump - Alt+← too", Run::JumpBack).safe(),
+        action("View", "Ctrl+O", "Jump back", "to where you were before a jump", Run::JumpBack).safe().alt(&["Alt+←"]),
         action("View", "Alt+→", "Jump forward", "after jumping back", Run::JumpForward).safe(),
         action(
             "View",
@@ -412,7 +437,7 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "View",
             "Ctrl+R",
             "Reload window",
-            "the settings and themes read again, the terminal set up again; the apps keep running",
+            "the settings, themes and keys read again, the terminal set up again; the apps keep running",
             Run::Reload,
         )
         .safe(),
@@ -435,12 +460,12 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Vec<Action> {
         action("Help", "?", "Key reference", "", Run::Help).safe(),
         action("Help", ", A z", "Diagnostics zip to attach", "", Run::Diagnostics).safe(),
         action("Help", ", A v", "Snapshot of this run, to hand on", "a read-only page", Run::Snapshot).safe(),
-        action("Help", ":", "Command palette", "also Ctrl+P", Run::Palette).safe().alt(&["Ctrl+P"]),
+        action("Help", ":", "Command palette", "", Run::Palette).safe().alt(&["Ctrl+P"]),
     ]);
     if controller.conflicts.is_empty()
         && let Some(ports) = list.iter_mut().find(|action| action.run == Run::Ports)
     {
-        ports.alt.push("!"); // with no port in the way, ! shows who holds them
+        ports.alt.push("!".into()); // with no port in the way, ! shows who holds them
     }
     for task in controller.tasks() {
         let (key, label) = (format!("{TASK_KEY}{}", task.key), format!("Run task: {}", task.name));
@@ -565,17 +590,26 @@ pub fn settings(controller: &Controller) -> Vec<Action> {
     let file = controller.project.path.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
     list.push(action("Settings", "P", "Open the project profile in your editor", &file, Run::OpenProfile).safe());
     list.push(
+        action("Settings", KEY_EDITOR_KEY, "Keys: rebind any action", "presets, conflicts", Run::KeyEditor).safe(),
+    );
+    list.push(
         action("Settings", ALL_SETTINGS_KEY, "All settings…", "every setting and the profile", Run::AllSettings).safe(),
     );
     list
 }
+
+/// The `,` menu's key for the key editor (#88).
+pub const KEY_EDITOR_KEY: &str = "K";
 
 /// The key of the `,` menu's last row, All settings…: it grows into the settings editor (#115).
 pub const ALL_SETTINGS_KEY: &str = "Tab";
 
 /// The action a key runs.
 pub fn find(ui: &Ui, controller: &Controller, name: &str) -> Option<Action> {
-    actions(ui, controller).into_iter().find(|action| action.key == name || action.alt.contains(&name))
+    if name.is_empty() {
+        return None;
+    }
+    actions(ui, controller).into_iter().find(|action| action.key == name || action.alt.iter().any(|alt| alt == name))
 }
 
 /// The x menu: the actions for the focused app (and npm ci and npm install for an npm app).
@@ -584,7 +618,7 @@ pub fn menu(ui: &Ui, controller: &Controller) -> Vec<Action> {
     let mut items: Vec<Action> = all.iter().filter(|action| action.focused).cloned().collect();
     let focused_installs = controller.apps.get(ui.focus).is_some_and(|app| app.traits().installs);
     if focused_installs {
-        items.extend(all.iter().filter(|action| action.key == "i c" || action.key == "i n").cloned());
+        items.extend(all.iter().filter(|action| matches!(action.run, Run::NpmCi | Run::NpmInstall)).cloned());
     }
     items
 }
@@ -630,10 +664,25 @@ fn fuzzy_match(query: &str, text: &str) -> Option<(u32, Vec<usize>)> {
 /// Every action plus the settings (as ", a" and so on), best matches first. What acts on the focused app names it
 /// ("Start Orders").
 pub fn palette(ui: &Ui, controller: &Controller, query: &str) -> Vec<Action> {
+    let mut all: Vec<Action> =
+        labelled(ui, controller).into_iter().filter(|action| action.run != Run::Palette).collect();
+    let menu = ui.keymap.first(&keymap::id(&Run::Settings), ",");
+    all.extend(settings(controller).into_iter().map(|mut setting| {
+        setting.key = menu.as_ref().map_or_else(String::new, |menu| format!("{menu} {}", setting.key));
+        setting
+    }));
+    ranked(ui, all, query)
+}
+
+/// Every action as the palette lists it: what acts on the focused app names it ("Start Orders").
+pub fn labelled(ui: &Ui, controller: &Controller) -> Vec<Action> {
+    focus_named(ui, controller, actions(ui, controller))
+}
+
+/// The actions' labels with the focused app's name in them, as the palette lists them.
+pub fn focus_named(ui: &Ui, controller: &Controller, list: Vec<Action>) -> Vec<Action> {
     let focused = controller.apps.get(ui.focus).map(|app| app.name.clone());
-    let mut all: Vec<Action> = actions(ui, controller)
-        .into_iter()
-        .filter(|action| action.key != ":")
+    list.into_iter()
         .map(|mut action| {
             if let Some(name) = focused.as_deref().filter(|_| action.focused) {
                 let owner = if name.ends_with('s') { format!("{name}'") } else { format!("{name}'s") };
@@ -645,18 +694,17 @@ pub fn palette(ui: &Ui, controller: &Controller, query: &str) -> Vec<Action> {
             }
             action
         })
-        .collect();
-    all.extend(settings(controller).into_iter().map(|mut setting| {
-        setting.key = format!(", {}", setting.key);
-        setting
-    }));
+        .collect()
+}
+
+/// The palette's order: with nothing typed what ran lately first, else the best matches first.
+fn ranked(ui: &Ui, all: Vec<Action>, query: &str) -> Vec<Action> {
     if query.trim().is_empty() {
         // What . would do again comes first, then what ran lately.
         let repeat = all.iter().find(|action| action.run == Run::Repeat).filter(|_| ui.again.is_some());
-        let lately = ui
-            .recent_commands
-            .iter()
-            .filter_map(|key| all.iter().find(|action| action.key == *key && action.run != Run::Repeat));
+        let lately = ui.recent_commands.iter().filter_map(|key| {
+            all.iter().find(|action| (action.key == *key || action.id == *key) && action.run != Run::Repeat)
+        });
         let recent: Vec<Action> =
             repeat.into_iter().chain(lately).map(|action| Action { recent: true, ..action.clone() }).collect();
         return recent.into_iter().chain(all).collect();
