@@ -138,7 +138,17 @@ pub fn entries_with(ui: &Ui, controller: &Controller, keymap: &Keymap) -> Vec<En
             defaults: keys_of(&own),
             source: action.bound,
         })
+        .chain([magi_entry(ui, keymap)])
         .collect()
+}
+
+/// MAGI's row: `???` until it has been opened (or `keys.json` binds it).
+fn magi_entry(ui: &Ui, keymap: &Keymap) -> Entry {
+    use super::magi::labels;
+    let (keys, source) = keymap.keys(labels::ACTION, &[labels::KEY]);
+    let known = ui.magi.seen || source != Source::Default;
+    let (group, label) = if known { (labels::MAGI, labels::SYSTEM) } else { (labels::UNKNOWN, labels::UNKNOWN) };
+    Entry { id: labels::ACTION.into(), group, label: label.into(), keys, defaults: vec![labels::KEY.into()], source }
 }
 
 fn keys_of(action: &Action) -> Vec<String> {
