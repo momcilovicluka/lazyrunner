@@ -101,9 +101,19 @@ impl Screen {
         }
     }
 
-    /// The screen with this key.
+    /// The screen with this key (its own, as a session keeps it).
     pub fn by_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|screen| screen.key() == key)
+    }
+
+    /// Its key as bound (#88): none when it's unbound.
+    pub fn bound(self, ui: &Ui) -> Option<String> {
+        ui.keymap.first(&super::keymap::id(&self.run()), self.key())
+    }
+
+    /// The screen a key as bound goes to.
+    pub fn by_bound(ui: &Ui, key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|screen| screen.bound(ui).as_deref() == Some(key))
     }
 
     /// The screen open, if one is: the Code tab is the stack's.
@@ -136,7 +146,8 @@ pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
                 .is_some_and(|(from, ..)| from == screen);
             if leaving {
                 segs.push(
-                    super::seg::on(format!("  {} {}", screen.key(), screen.name()), C::Black, C::DarkGray).at(target),
+                    super::seg::on(format!("  {} {}", key_of(ui, screen), screen.name()), C::Black, C::DarkGray)
+                        .at(target),
                 );
                 continue;
             }
@@ -144,7 +155,7 @@ pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
                 segs.push(super::viewbar::chip(ui.nerd, screen.icon(), screen.name()).at(target));
                 continue;
             }
-            segs.push(seg(format!("  {}", screen.key()), C::Cyan).at(target));
+            segs.push(seg(format!("  {}", key_of(ui, screen)), C::Cyan).at(target));
             if names {
                 segs.push(seg(format!(" {}", screen.name()), C::DarkGray).at(target));
             }
@@ -153,6 +164,11 @@ pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
     };
     let named = row(true);
     if width(&named) <= cells { named } else { super::columns::fit(row(false), cells) }
+}
+
+/// A screen's key in the bar: `·` when it's unbound.
+fn key_of(ui: &Ui, screen: Screen) -> String {
+    screen.bound(ui).unwrap_or_else(|| "·".into())
 }
 
 /// How long a new screen slides in, and how far (a share of the width).
@@ -271,7 +287,7 @@ pub fn switch_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool 
     if matches!(ui.overlay, Some(Overlay::Pull(_) | Overlay::Confirm(_))) {
         return false;
     }
-    let Some(next) = Screen::ALL.into_iter().find(|screen| screen.key() == name) else { return false };
+    let Some(next) = Screen::by_bound(ui, name) else { return false };
     if next == open || typing(ui) || super::keys::prompt(ui) {
         return false;
     }

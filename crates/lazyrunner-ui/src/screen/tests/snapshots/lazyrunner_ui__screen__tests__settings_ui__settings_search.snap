@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/settings_ui.rs
 expression: frame
 ---
- ≡ SETTINGS   lazyrunner │ Project                                          / search · Ctrl+S save · Esc back
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                   / search · Ctrl+S save · Esc back
  type · Enter keep · Tab complete · ↑ ↓ a pick · Esc cancel
          ┌ / keep▏ ─────────────────────────────────────────────────────────────────────────────────┐
          │ Keep pulled  lazyrunner › Database  How many pulled copies of a source are kept (Databas…│

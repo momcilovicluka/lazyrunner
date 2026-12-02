@@ -336,11 +336,12 @@ at once while the palette wipes away.
 | `l` | Links in the output open on Alt+click (on by default; off: on a plain click) |
 | `c` | What's new: the changelog, with a rail of versions - the ones since you last opened it lit |
 | `A` | About lazyrunner (below) |
+| `K` | Keys: rebind any action, pick a preset (below, "Your own keys") |
 | `Tab` | **All settings…** (the last row, `Enter` on it too): the settings editor (below) |
 
 **All settings** (`,` then `Tab`): every setting and the profile, edited in lazyrunner - no JSON by hand. It grows
-out of the `,` menu into the whole screen. Two tabs (`Tab` between them): **lazyrunner** - this machine's settings,
-for every project and for this one - and **Project** - the profile. Sections on the left (`j` `k`, `l` or `Enter` into
+out of the `,` menu into the whole screen. Three tabs (`Tab` between them): **lazyrunner** - this machine's settings,
+for every project and for this one - **Project** - the profile - and **Keys** (below). Sections on the left (`j` `k`, `l` or `Enter` into
 one), the section's fields on the right, made from the same descriptions as the profile's schema and the table under
 Configuration, so every field is there, and each new one with it. A switch flips with `Enter` or `Space`, a choice
 opens as a short list, a number steps with `←` `→` (or `-` `+`) within its range or is typed, text is typed - a path
@@ -372,6 +373,51 @@ log or in the startup doctor's Profile row (`keepPulled`, `apps[0] (orders).proj
 is one), as `lazyrunner profile check` suggests for its first problem. Screen keys still go to their screens unless
 you're typing. It grows out of the `,` menu, its group titles gliding to become the sections; going back to the
 sections slides the fields out, going in slides them in. With reduced motion nothing in it moves.
+
+### Your own keys
+
+Any action's key can be yours. `keys.json`, beside `lazyrunner.config.json` in the settings folder, maps an action's id
+to a key or a list of keys, on top of a preset:
+
+```json
+{
+  "preset": "vim",
+  "start": "a",
+  "jump-back": ["Ctrl+O", "Alt+←"],
+  "open-log": [],
+  "task:seed": "Alt+1",
+  "acknowledged": ["Ctrl+P"]
+}
+```
+
+Ids are the actions' names in `list_actions` (`start`, `restart-all`, `palette`, `search`, `jump-back`...), a task's
+`task:<key>` and a `,` switch's `setting:<key>`. Keys are written as in the editor - `Ctrl+R`, `Alt+t`, `Ctrl+Shift+T`,
+`A` (Shift with a letter is its capital), `Alt+Left` or `Alt+←`, `F5`, `Space` - and case matters as it does on the
+main screen. A key you give one action is taken from the one that had it by default; `[]` leaves an action without a
+key, in the palette. A key pressed after another (`i` `c`, `,` `A`) follows its first key. `h` `j` `k` `l`, the arrows,
+`Tab`, `Esc`, `Enter`, the column numbers and the scroll keys stay as they are, and text typed into a prompt, a
+filter or a search is never a key. An action or key lazyrunner doesn't know is said once in the log and kept in the
+file. `Ctrl+R` reads the file again.
+
+| Preset | What it changes |
+|--------|-----------------|
+| `default` | Nothing: the keys in this README |
+| `vim` | `Ctrl+O` / `Alt+i` jump back and forward, `:` the palette, `Ctrl+W` the layouts, `Alt+t` the timeline |
+| `lazygit` | `e` opens the focused app in your editor (`Alt+e` the start sheet) - the rest already follow lazygit |
+| `minimal` | Only the everyday actions keep a key, all in the left hand's reach (`a` start, `A` start all, `c` copy, `f` search, `#` keys, `` ` `` settings...); the rest are in the palette |
+
+**The key editor** (`,` then `K`, the settings editor's **Keys** tab, or `:` keys): every action with its keys, `●`
+yours and `◦` the preset's, the preset on the right of the header. `j` `k` move, `/` filters, `Enter` or `Space`
+listens for the action's new key (`press a key…`, 5 s; `Esc` gives up), `a` adds a second key, `Del` unbinds it, `r`
+puts the preset's back, `R` all of them, `u` undoes and `p` previews the next preset - how many keys change, which of
+yours it keeps, which of its keys are taken here, each change `before → after` - and `Enter` takes it. A key another
+action has says `conflicts with …`: `Enter` swaps the two, `Esc` cancels. A key the terminal or the OS takes before
+lazyrunner sees it - Windows Terminal's, VS Code's, tmux's prefix, Zellij's modes, the word jumps of iTerm and Apple's
+Terminal, `Alt+Tab`, `Alt+F4`, any `Win` key - says so first (`Ctrl+P is Zellij's pane mode here - it may never reach
+lazyrunner`): `Enter` keeps it anyway and it isn't asked about again, `Esc` listens for another. One taken by a
+terminal you aren't in shows `elsewhere`. `?` marks a default key that's taken here and names the one that does the
+same. Every change saves at once. The listening keycap breathes, a conflicting row nudges, a saved row flashes green
+and a new preset's keys roll in row by row; with reduced motion nothing moves.
 
 **About lazyrunner** (`,` then `A`, or `:` about): the version and when it was released, who makes lazyrunner, and
 its links - a letter (or `j` `k` and Enter, or a double click) opens the README, the changelog, the releases, the

@@ -367,6 +367,20 @@ pub fn help_key(ui: &mut Ui, name: &str, key: &crossterm::event::KeyEvent) {
     ui.overlay = None;
 }
 
+/// Where one of an action's keys is taken in this terminal (#88): which, by what, and the key that does the same
+/// (`⚠ Alt+← is the terminal's here - Ctrl+O does the same`), or that the palette finds it.
+fn clash_said(ui: &Ui, action: &Action) -> Option<String> {
+    let keys: Vec<&String> = std::iter::once(&action.key).chain(&action.alt).filter(|key| !key.is_empty()).collect();
+    let taken = |key: &str| super::key_clash::taken_here(&ui.keymap.place, key);
+    let clash = keys.iter().find_map(|key| taken(key))?;
+    let instead = keys
+        .iter()
+        .find(|key| taken(key).is_none())
+        .map_or_else(|| "the palette finds it".to_string(), |key| format!("{key} does the same"));
+    let icon = icons::icon(ui.nerd, Icon::Clash);
+    Some(format!("{icon} {} is {}'s here - {instead}", clash.key, clash.host.name()))
+}
+
 /// The groups' colours for their keys.
 const GROUP_COLORS: [C; 6] = [C::Yellow, C::Green, C::Magenta, C::Cyan, C::Blue, C::DarkYellow];
 /// The keys used most this session, listed at most.
@@ -429,6 +443,7 @@ pub fn help(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
                     && other.key == key.to_uppercase()
                     && key.len() == 1
             });
+            let warned = clash_said(ui, action);
             if let Some(twin) = twin {
                 entries.push(entry(
                     &format!("{key} {}", twin.key),
@@ -438,6 +453,9 @@ pub fn help(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
                 entries.push(entry("+ -", "Widen / narrow the focused column"));
             } else {
                 entries.push(entry(key, &action.label));
+            }
+            if let (Some(warned), Some(last)) = (warned, entries.last_mut()) {
+                last.push(seg(format!("  {warned}"), C::Yellow));
             }
         }
     }

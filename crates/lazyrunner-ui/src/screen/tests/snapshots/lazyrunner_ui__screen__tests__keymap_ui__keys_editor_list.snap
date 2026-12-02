@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/keymap_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                                          preset vim
+ j k action · Enter rebind · a add a key · Del unbind · r default · R every default · u undo · p presets
+ / filter · Tab other tab · Esc back
+ 2 of yours on the vim preset
+ Run
+   Start / stop Orders                            Space
+   Start Orders                                   u
+   Stop Orders                                    s
+   Restart Orders                                 r
+   Build Orders                                   b
+   Start all                                      U
+   Stop all                                       S
+   Restart all                                    R
+   Repeat the last action                         .
+   Repeat one of the last few actions             Alt+.
+   Build all                                      B
+   Quit                                           q   Q
+ Tools
+   Switch database                                d
+   Install packages: npm ci or npm install        i
+   npm ci                                         i c
+   npm install                                    i n
+   Open Orders in the browser                     w
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

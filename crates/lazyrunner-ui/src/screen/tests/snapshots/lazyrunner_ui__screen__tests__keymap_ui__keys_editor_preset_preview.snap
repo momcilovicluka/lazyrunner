@@ -1,0 +1,17 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/keymap_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                                      preset default
+ Enter applies · Esc leaves things as they are · p the next preset · j k scroll
+ 1 of yours on the default preset
+ vim: 5 keys change · 1 of yours kept
+
+   Jump back                                      Ctrl+O  Alt+←  →  Ctrl+O
+   Jump forward                                   Alt+→  →  Alt+i
+   Timeline: every app's output in the order it…  ~  →  Alt+t
+   Layout: columns → next                         |  →  Ctrl+W
+   Command palette                                :  Ctrl+P  →  :
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

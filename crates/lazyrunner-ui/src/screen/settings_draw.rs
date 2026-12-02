@@ -55,12 +55,21 @@ const TREE_KEYS: &str = "j k section · l Enter its fields · Tab lazyrunner / P
 const FIELD_KEYS: &str = "j k field · Enter edit / open · ◂ ▸ - + step · r default · u undo · m team / only me · a add · Del remove · Alt+j Alt+k move · y copy · / search · c diff · Ctrl+S save · R restart · p reload · g G first / last · Tab other tab · h sections · Esc back";
 const TYPE_KEYS: &str = "type · Enter keep · Tab complete · ↑ ↓ a pick · Esc cancel";
 
+/// The Keys tab's name (#88).
+const KEYS_TAB: &str = "Keys";
+
 /// The editor's rows, `cells` wide and `rows` high.
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     super::settings_view::look_at_file(ui, controller);
     let sources = Sources::of(ui, controller);
     let Some(view) = view(ui).cloned() else { return Vec::new() };
     let mut lines = vec![header(ui, &view, &sources, cells)];
+    if view.keys.is_some() {
+        let head = lines.len();
+        lines.extend(super::key_editor_draw::rows(ui, controller, cells, rows.saturating_sub(head)));
+        let end = lines.len();
+        return grow(ui, &view, lines, (cells, head..end));
+    }
     let keys = if view.edit.is_some() || view.search.is_some() {
         TYPE_KEYS
     } else if view.in_tree {
@@ -105,14 +114,20 @@ fn header(ui: &Ui, view: &View, sources: &Sources, cells: usize) -> Vec<Seg> {
         if at > 0 {
             segs.push(seg("│", C::DarkGray));
         }
-        let tab_segs = viewbar::tab(ui.nerd, (Icon::Settings, C::Cyan), tab.name(), tab == view.tab);
+        let lit = tab == view.tab && view.keys.is_none();
+        let tab_segs = viewbar::tab(ui.nerd, (Icon::Settings, C::Cyan), tab.name(), lit);
         segs.extend(aim(tab_segs, Target::Settings(Spot::Tab(tab))));
         let errors: usize = settings_rows::errors(view, sources, tab).iter().sum();
         if errors > 0 {
             segs.push(seg(format!("{errors}✗ "), C::Red));
         }
     }
-    let right = " / search · Ctrl+S save · Esc back ";
+    segs.push(seg("│", C::DarkGray));
+    let keys_tab = viewbar::tab(ui.nerd, (Icon::Keyboard, C::Cyan), KEYS_TAB, view.keys.is_some());
+    segs.extend(aim(keys_tab, Target::Settings(Spot::Keys)));
+    let preset =
+        format!(" {} ", super::icons::titled(ui.nerd, Icon::Keyboard, &format!("preset {}", ui.keymap.preset.name())));
+    let right = if view.keys.is_some() { preset.as_str() } else { " / search · Ctrl+S save · Esc back " };
     let room = cells.saturating_sub(super::seg::width(&segs) + right.width());
     segs.push(seg(" ".repeat(room), C::Gray));
     segs.push(seg(right, C::DarkGray));

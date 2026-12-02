@@ -35,6 +35,12 @@ pub mod health_draw;
 pub mod held;
 pub mod icons;
 pub mod jumps;
+pub mod key_clash;
+pub mod key_editor;
+pub mod key_editor_draw;
+pub mod key_names;
+pub mod keymap;
+pub mod keymap_presets;
 pub mod keys;
 pub mod launch;
 pub mod link_card;
@@ -643,6 +649,8 @@ pub struct Ui {
     pub last_checks: Option<(Instant, Vec<checklist::Item>)>,
     /// The nerdIcons setting (`, i`), read at every frame: Nerd Font icons in the chrome.
     pub nerd: bool,
+    /// The keys as bound (#88): `keys.json`'s preset and the user's bindings.
+    pub keymap: keymap::Keymap,
     /// Every screen's folded groups (#113, #116), kept while lazyrunner runs.
     pub folds: fold::Folds,
     /// The short effects that answer input: flashes, boxes opening, widths and scrolling gliding.
@@ -767,6 +775,7 @@ impl Ui {
             terminal_focused: None,
             last_checks: None,
             nerd: controller.setting(Toggle::NerdIcons),
+            keymap: keymap::Keymap::default(),
             folds: fold::Folds::default(),
             motion: motion::Motion::default(),
             replay: None,
@@ -775,7 +784,20 @@ impl Ui {
         };
         let wanted = controller.config["theme"].as_str().unwrap_or("default").to_string();
         ui.set_theme(&wanted);
+        let mut warnings = warnings;
+        warnings.extend(ui.load_keymap(controller, key_clash::Place::here()));
         (ui, warnings)
+    }
+
+    /// Reads `keys.json` (again), where lazyrunner runs `place`: what it says that lazyrunner doesn't know, not
+    /// reported before.
+    pub fn load_keymap(&mut self, controller: &Controller, place: key_clash::Place) -> Vec<String> {
+        let path = keymap::path_beside(&controller.paths().config_file);
+        let (mut loaded, problems) = keymap::Keymap::load(path, place);
+        loaded.remember_said(&self.keymap);
+        let unsaid = loaded.unsaid(problems);
+        self.keymap = loaded;
+        unsaid
     }
 
     /// The PowerShell version's frame count: one every 100 ms, for what steps (spinners, sparkles, blinking).
@@ -968,6 +990,7 @@ impl Ui {
             || durations::animating(self)
             || fold::animating(self)
             || settings_view::animating(self)
+            || key_editor::animating(self)
             || problems::animating(self)
             || share::animating(self, controller)
             || crashes::animating(self, controller)

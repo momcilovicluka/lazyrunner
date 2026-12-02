@@ -1,0 +1,11 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/keymap_ui.rs
+expression: frame
+---
+ ≡ SETTINGS   lazyrunner │ Project │ Keys                                                      preset default
+ Enter swaps the two · Esc leaves both
+ /zoom
+   Zoom Orders                                    t   conflicts with Theme picker (Default)
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost
+  b  build   U  start all                                                    :  commands   x  menu   ?  keys

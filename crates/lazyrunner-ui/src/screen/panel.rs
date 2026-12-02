@@ -6,6 +6,7 @@ use lazyrunner_core::links;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::app::Status as AppStatus;
 
+use super::actions::Run;
 use super::columns::{self, hue_color};
 use super::icons::{self, Icon};
 use super::motion::Spot;
@@ -246,33 +247,51 @@ pub fn sliding(ui: &Ui) -> bool {
 
 /// The keys that matter now, as keycaps: on the left the alerts and what the focused app can do as it is, on the
 /// right what's always there (: and ? reach everything else). A key just pressed lights its keycap.
+/// A hint's key as bound (#88): none when its action is unbound, so no hint names a key that doesn't work.
+fn bound(ui: &Ui, run: &Run, default: &str) -> Option<String> {
+    ui.keymap.first(&super::keymap::id(run), default)
+}
+
+/// The hints `wanted` (an action, its key, what the hint says), with their keys as bound.
+fn with_keys<'a>(ui: &Ui, wanted: Vec<(Run, &str, &'a str, C)>) -> Vec<(String, &'a str, C)> {
+    wanted
+        .into_iter()
+        .filter_map(|(run, default, label, color)| Some((bound(ui, &run, default)?, label, color)))
+        .collect()
+}
+
 fn hints(ui: &Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
     let repeat = super::repeat::said(ui, controller);
-    let mut now: Vec<(&str, &str, C)> = Vec::new();
+    let mut wanted: Vec<(Run, &str, &str, C)> = Vec::new();
     if !controller.conflicts.is_empty() {
-        now.push(("!", "kill port user", C::Red));
+        wanted.push((Run::KillPortUser, "!", "kill port user", C::Red));
     }
     if !controller.lock_changed_keys().is_empty() {
-        now.push(("i", "install", C::Yellow));
+        wanted.push((Run::Install, "i", "install", C::Yellow));
     }
-    now.extend(focused_hints(ui, controller));
+    wanted.extend(focused_hints(ui, controller));
     if let Some(said) = &repeat {
-        now.push((".", said.as_str(), C::Gray));
+        wanted.push((Run::Repeat, ".", said.as_str(), C::Gray));
     }
-    let always: Vec<(&str, &str, C)> = vec![
-        (":", "commands", C::Gray),
-        ("x", "menu", C::Gray),
-        ("?", "keys", C::Gray),
-        (",", "settings", C::Gray),
-        ("q", "quit", C::Gray),
-    ];
+    let mut now = with_keys(ui, wanted);
+    let always = with_keys(
+        ui,
+        vec![
+            (Run::Palette, ":", "commands", C::Gray),
+            (Run::Menu, "x", "menu", C::Gray),
+            (Run::Help, "?", "keys", C::Gray),
+            (Run::Settings, ",", "settings", C::Gray),
+            (Run::Quit, "q", "quit", C::Gray),
+        ],
+    );
     // On a screen that gives a letter its own meaning, the screen's hints say what it does: the panel's don't.
     now.retain(|(key, ..)| !super::screen_keys::taken(ui, key));
-    let always: Vec<(&str, &str, C)> =
+    let always: Vec<(String, &str, C)> =
         always.into_iter().filter(|(key, ..)| !super::screen_keys::taken(ui, key)).collect();
-    let pills = |items: &[(&str, &str, C)], room: usize| {
+    let pills = |items: &[(String, &str, C)], room: usize| {
         let mut segs = Vec::new();
-        for &(key, label, color) in items {
+        for (key, label, color) in items {
+            let (key, label, color) = (key.as_str(), *label, *color);
             let lit = ui.motion.lit(&Spot::Hint(key.to_string()), ui.now).is_some();
             let (cap, text) = match (lit, color) {
                 (true, _) => (C::Cyan, C::Cyan),
@@ -307,7 +326,7 @@ fn hints(ui: &Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
 
 /// What the focused app can do as it is: cancel what it's busy with, start or build it stopped, restart or stop or
 /// open it running, look at what went wrong when it stopped with an error; then search, and start or stop all.
-fn focused_hints(ui: &Ui, controller: &Controller) -> Vec<(&'static str, &'static str, C)> {
+fn focused_hints(ui: &Ui, controller: &Controller) -> Vec<(Run, &'static str, &'static str, C)> {
     let (Some(app), Some(state)) = (controller.apps.get(ui.focus), controller.states.get(ui.focus)) else {
         return Vec::new();
     };
@@ -316,29 +335,37 @@ fn focused_hints(ui: &Ui, controller: &Controller) -> Vec<(&'static str, &'stati
         || controller.npm_ci.as_ref().is_some_and(|job| job.key == app.key);
     let mut hints = Vec::new();
     match &state.status {
-        _ if busy => hints.push(("s", "cancel", C::Gray)),
+        _ if busy => hints.push((Run::StopFocused, "s", "cancel", C::Gray)),
         AppStatus::Stopped => {
-            hints.push(("u", "start", C::Gray));
+            hints.push((Run::StartFocused, "u", "start", C::Gray));
             if app.traits().builds {
-                hints.push(("b", "build", C::Gray));
+                hints.push((Run::BuildFocused, "b", "build", C::Gray));
             }
         }
         AppStatus::Running if state.is_up() => {
-            hints.extend([("r", "restart", C::Gray), ("s", "stop", C::Gray)]);
+            hints.extend([(Run::RestartFocused, "r", "restart", C::Gray), (Run::StopFocused, "s", "stop", C::Gray)]);
             if controller.port(&app.key).is_some() {
-                hints.push(("w", "open", C::Gray));
+                hints.push((Run::OpenFocused, "w", "open", C::Gray));
             }
         }
-        AppStatus::Running => hints.push(("s", "stop", C::Gray)),
+        AppStatus::Running => hints.push((Run::StopFocused, "s", "stop", C::Gray)),
         AppStatus::Exited(_) | AppStatus::Error(_) => {
-            hints.extend([("r", "restart", C::Gray), ("y", "copy", C::Gray), ("o", "log", C::Gray)]);
+            hints.extend([
+                (Run::RestartFocused, "r", "restart", C::Gray),
+                (Run::Copy, "y", "copy", C::Gray),
+                (Run::OpenLog, "o", "log", C::Gray),
+            ]);
         }
     }
     if !state.output.is_empty() {
-        hints.push(("/", "search", C::Gray));
+        hints.push((Run::Search, "/", "search", C::Gray));
     }
     let running = controller.states.iter().any(|state| state.is_running());
-    hints.push(if running { ("S", "stop all", C::Gray) } else { ("U", "start all", C::Gray) });
+    hints.push(if running {
+        (Run::StopAll, "S", "stop all", C::Gray)
+    } else {
+        (Run::StartAll, "U", "start all", C::Gray)
+    });
     hints
 }
 

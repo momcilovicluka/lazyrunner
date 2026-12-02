@@ -3,6 +3,24 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.126.0] - 2026-12-02
+
+### Added
+- Your own keys: `keys.json` beside `lazyrunner.config.json` maps an action's id (`start`, `restart-all`, `palette`, `jump-back`, `task:<key>`, `setting:<key>` - `list_actions` names them all) to a key or a list of keys, on top of a preset. A key you give one action is taken away from the one that had it by default; an action given `[]` has no key and is found in the palette. An unknown action or key is said once in the log and kept in the file as it was (#88).
+- Presets: `"preset": "default"` (vim and lazygit as they are today), `"vim"` (`Ctrl+O` / `Alt+i` jump back and forward, `:` the palette, `Ctrl+W` the layouts, `Alt+t` the timeline), `"lazygit"` (`e` opens the focused app in the editor) and `"minimal"` (only the everyday actions keep a key, all within the left hand's reach; the rest are in the palette). Your own keys stay on top of whichever you pick (#88).
+- The key editor: `,` then `K`, the settings editor's third tab, **Keys**. Every action with its keys, `●` yours and `◦` the preset's; `Enter` listens for the new key (`press a key…`, 5 s), `a` adds a second one, `Del` unbinds, `r` puts the preset's back, `R` all of them, `u` undoes, `/` filters and `p` previews the next preset - what changes, which of yours it keeps, which of its keys are taken here - before `Enter` takes it. A key another action has says `conflicts with …` (`Enter` swaps them, `Esc` picks another); one the terminal, tmux, Zellij, VS Code or the OS takes first says so before it's kept, and once kept it isn't asked about again (`"acknowledged"` in the file). Each change saves at once (#88).
+- Clash warnings: lazyrunner tells Windows Terminal, VS Code's terminal, tmux, Zellij and the terminals that make `Alt+←` a word jump apart from the environment, and knows the OS's keys (`Alt+Tab`, `Alt+F4`, every `Win` combination). A key taken where you run it shows `⚠` in the editor; one taken in a terminal you aren't in says `elsewhere` (#88).
+- Motion in the editor: the listening keycap breathes, a conflicting row nudges, a saved row flashes green and a new preset's keys roll in row by row - every frame, and none of it with reduced motion. With Nerd Font icons the Keys tab has a keyboard icon and a clash its warning sign (#88).
+
+### Changed
+- The hints under the header, `?`, the command palette, the `x` menu and the screens' bar show your keys, and the main screen runs every key through the keymap; an action with more than one key says `also …` in `?` and the palette, and one with none drops out of the hints. Text typed into a prompt, a filter or a search stays text whatever the keys (#88).
+- `?` marks a default key that's taken where lazyrunner runs (`⚠ Alt+← is the terminal's here - Ctrl+O does the same`) and names the key that does the same, or the palette (#88).
+- `list_actions` gives each action its `id` and all its `keys`, and `run_action` takes a key or an id; `press_keys` asks first for a key whose action does, whatever it's bound to (#88).
+- `Ctrl+R` reads `keys.json` again with the settings and themes (#88).
+
+### Fixed
+- The doctor opened by hand (`,` then `r`) no longer closes on the first key: `j` `k` `↓` `↑` move through its checks while they run and after, and only `Esc` or `q` closes it - any other key shakes the hints.
+
 ## [1.125.0] - 2026-12-02
 
 ### Added
