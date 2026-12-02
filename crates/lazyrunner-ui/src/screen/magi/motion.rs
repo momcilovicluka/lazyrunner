@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::mosaic::Lives;
+use super::mosaic::Growth;
 use super::verdict::{Board, Verdict, Vote};
 
 /// The opening: scan lines and the system typing in, each panel traced, then the colour flooding from the hub.
@@ -59,7 +59,7 @@ pub struct Moves {
     /// When the verdict last turned all green.
     pub stamp: Option<Instant>,
     pub shaken: HashMap<String, Instant>,
-    pub mosaic: Lives,
+    pub mosaic: Growth,
     /// The screen being switched to, since when.
     pub switch: Option<(Face, Instant)>,
     /// The power-down, and the screen it ends.

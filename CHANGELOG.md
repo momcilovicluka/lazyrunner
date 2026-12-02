@@ -3,6 +3,19 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.127.1] - 2026-12-02
+
+### Fixed
+- The three old computers no longer paint the empty space: your terminal's own background shows round them.
+- They keep up on a big project: what they know is worked out again only when something changes, so every frame stays quick.
+- Picking one doesn't lift it any more; its edge brightens instead.
+
+### Changed
+- The three are the same size, set out mirror-wise round the hub, with one clean edge each; four to six apps follow the same rule.
+- No more block lettering: names are plain bold text, spaced out.
+- A disagreement spreads as one patch from a side or a corner, and the name on it stays readable.
+- The other side says what's running now and how far the run is, gives each row its state, counts and time, tells a running bar from a finished one, boxes the failures, and scrolls a long arm with how many more are above or below.
+
 ## [1.127.0] - 2026-12-02
 
 ### Added

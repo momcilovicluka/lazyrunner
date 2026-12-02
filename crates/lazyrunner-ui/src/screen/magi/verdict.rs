@@ -6,6 +6,9 @@
 //! (the apps up and healthy, no new errors, the database up to date). By app each panel is one app, voting on its
 //! own build, tests and health; past six apps the panels are clusters by side, voting with their worst app.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::mem::discriminant;
 use std::time::Instant;
 
 use lazyrunner_core::config::Toggle;
@@ -554,10 +557,37 @@ pub fn gather(ui: &Ui, controller: &Controller) -> Facts {
         apps,
         tests,
         database: database(controller),
-        new_errors: super::super::seen::chips(ui, controller)
-            .iter()
-            .any(|chip| chip.view == super::super::jumps::View::Problems && chip.color == super::super::theme::C::Red),
+        new_errors: super::super::seen::new_problem_errors(ui),
     }
+}
+
+/// A fingerprint of everything [`gather`] reads (and the deal): while it stays, so do the facts and the board, and a
+/// frame needn't read them again.
+pub fn fingerprint(ui: &Ui, controller: &Controller, deal: Deal) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    let h = &mut hasher;
+    (deal == Deal::Apps).hash(h);
+    (&controller.project.name, &controller.branch).hash(h);
+    controller.setting(Toggle::RestartOnCodeChange).hash(h);
+    controller.test_watch.suites.len().hash(h);
+    controller.tests_active().hash(h);
+    for suite in controller.suites.iter().flatten() {
+        (&suite.key, &suite.app, discriminant(&suite.status)).hash(h);
+        (suite.passed, suite.failed, suite.skipped, suite.tests.len(), suite.last_run.is_some()).hash(h);
+    }
+    for (app, state) in controller.apps.iter().zip(&controller.states) {
+        let code = if let AppStatus::Exited(code) = state.status { code } else { None };
+        (&app.key, discriminant(&state.status), code, state.generation, state.is_running(), state.is_up()).hash(h);
+        controller.health.of(&app.key).any(|breach| breach.alert()).hash(h);
+        controller.build_runs.get(&app.key).map(|run| run.ok.is_some()).hash(h);
+        controller.failed_build_errors.contains_key(&app.key).hash(h);
+    }
+    controller.building.as_ref().map(|job| &job.key).hash(h);
+    controller.build_queue.hash(h);
+    let db = database(controller);
+    (db.pending, db.busy, db.failed).hash(h);
+    super::super::seen::new_problem_errors(ui).hash(h);
+    hasher.finish()
 }
 
 fn database(controller: &Controller) -> Database {
