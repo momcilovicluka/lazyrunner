@@ -5,7 +5,8 @@
 //! to a `●`); `+` adds every `+`, `-` takes every `✗` out, `r` does both - secrets.json made to match the servers.
 //! Nothing on a server is touched. What changes moves: a row taken out strikes through, then folds away; a row added
 //! slides in, its `+` turning into a green `●`; the counts roll to their new numbers. The rows are read again each
-//! frame, so the card keeps a short record of what just changed - whoever changed it (a key, or an agent).
+//! frame, so the card keeps a short record of what just changed - whoever changed it (a key, or an agent). A server
+//! folds its databases away under it (#116, `fold`): `Enter` or `Space` on it, a click on it, `z` every server.
 
 use std::time::{Duration, Instant};
 
@@ -15,10 +16,12 @@ use lazyrunner_core::run::db_sync::{self as sync, Row, Server};
 use lazyrunner_core::run::secrets::Entry;
 
 use super::database::Reach;
+use super::fold;
 use super::motion::ease;
+use super::mouse::Target;
 use super::overlays::boxed_in;
 use super::pull_view::Card;
-use super::seg::{Seg, focus_row, seg};
+use super::seg::{Seg, aim, focus_row, seg};
 use super::theme::C;
 use super::{Overlay, Ui};
 
@@ -38,6 +41,9 @@ const ROLL_ADDS: &str = "sync:adds";
 const ROLL_OUTS: &str = "sync:outs";
 /// A folding row under half its height is a line.
 const SQUASHED: f64 = 0.5;
+/// The card's folds: its servers.
+const LIST: &str = "servers";
+const FOLD_HINT: &str = " Enter or Space on a server folds it · z folds every server";
 
 /// A row just taken out: where it was among the rows, what it said, and when it went.
 #[derive(Clone, Debug)]
@@ -134,29 +140,103 @@ fn go_to(ui: &mut Ui, server: &str, database: &str) {
     }
 }
 
-/// The next row a key can act on from `at`, a row at a time in `step`'s direction, going round.
-fn step_to(rows: &[Row], at: usize, step: isize) -> usize {
+/// A server's name, for its row.
+fn server_of(row: &Row) -> Option<&str> {
+    match row {
+        Row::Server { server, .. } => Some(server),
+        _ => None,
+    }
+}
+
+/// Which rows a folded server hides: with `moving`, as far as its databases have folded up or unfolded down.
+fn hidden(ui: &Ui, rows: &[Row], moving: bool) -> Vec<bool> {
+    let mut out = vec![false; rows.len()];
+    for (at, row) in rows.iter().enumerate() {
+        let Some(server) = server_of(row) else { continue };
+        let len = rows[at + 1..].iter().take_while(|row| row.is_database()).count();
+        let shown = match moving {
+            true => fold::shown(ui, LIST, server, len),
+            false if ui.folds.folded(LIST, server) => 0,
+            false => len,
+        };
+        for each in out.iter_mut().skip(at + 1 + shown).take(len - shown) {
+            *each = true;
+        }
+    }
+    out
+}
+
+/// Whether a key can pick row `at`: a server, or a database a fold doesn't hide.
+fn pickable(rows: &[Row], hidden: &[bool], at: usize) -> bool {
+    rows.get(at).is_some() && !hidden.get(at).copied().unwrap_or(false)
+}
+
+/// The next row a key can pick from `at`, a row at a time in `step`'s direction, going round.
+fn step_to(rows: &[Row], hidden: &[bool], at: usize, step: isize) -> usize {
     let count = rows.len().max(1) as isize;
     let mut next = at as isize;
     for _ in 0..count {
         next = (next + step).rem_euclid(count);
-        if rows.get(next as usize).is_some_and(Row::is_database) {
+        if pickable(rows, hidden, next as usize) {
             return next as usize;
         }
     }
     at
 }
 
+/// Folds the server at `at`, or unfolds it, or with `z` every server; the pick goes up to the server that hides it.
+fn fold_key(ui: &mut Ui, rows: &[Row], at: Option<usize>) {
+    match at.and_then(|at| rows.get(at)).and_then(server_of) {
+        Some(server) => {
+            ui.folds.toggle(LIST, server, ui.now);
+        }
+        None => {
+            let servers: Vec<String> = rows.iter().filter_map(server_of).map(str::to_string).collect();
+            ui.folds.all(LIST, &servers, ui.now);
+        }
+    }
+    let hidden = hidden(ui, rows, false);
+    if let Some(Overlay::Pull(card)) = ui.overlay.as_mut()
+        && let Card::Sync(card) = card.as_mut()
+    {
+        if let Some(at) = at {
+            card.index = at;
+        }
+        while card.index > 0 && !pickable(rows, &hidden, card.index) {
+            card.index -= 1;
+        }
+    }
+}
+
+/// A click on a row picks it; on a server it folds it, or unfolds it.
+pub fn click(ui: &mut Ui, controller: &Controller, target: Option<Target>) -> bool {
+    let Some(Overlay::Pull(card)) = ui.overlay.as_mut() else { return false };
+    let Card::Sync(card) = card.as_mut() else { return false };
+    let Some(Target::Item(at)) = target else { return false };
+    card.index = at;
+    let rows = rows_of(ui, controller);
+    if rows.get(at).and_then(server_of).is_some() {
+        fold_key(ui, &rows, Some(at));
+    }
+    true
+}
+
 /// The card's keys.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
     let rows = rows_of(ui, controller);
+    let hidden = hidden(ui, &rows, false);
     let now = ui.now;
     let Some(Overlay::Pull(card)) = ui.overlay.as_mut() else { return };
     let Card::Sync(card) = card.as_mut() else { return };
     let picked = rows.get(card.index).cloned();
     match name {
-        "j" | "DownArrow" => card.index = step_to(&rows, card.index, 1),
-        "k" | "UpArrow" => card.index = step_to(&rows, card.index, -1),
+        "Enter" | "Space" if picked.as_ref().and_then(server_of).is_some() => {
+            let at = card.index;
+            return fold_key(ui, &rows, Some(at));
+        }
+        fold::ALL_KEY => return fold_key(ui, &rows, None),
+        "j" | "DownArrow" => card.index = step_to(&rows, &hidden, card.index, 1),
+        "k" | "UpArrow" => card.index = step_to(&rows, &hidden, card.index, -1),
         "Escape" | "q" | "a" => ui.overlay = None,
         "+" => {
             card.changed = Some(now);
@@ -190,12 +270,13 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
         _ => {}
     }
     let after = rows_of(ui, controller);
+    let hidden = self::hidden(ui, &after, false);
     if let Some(Overlay::Pull(card)) = ui.overlay.as_mut()
         && let Card::Sync(card) = card.as_mut()
-        && !after.get(card.index).is_some_and(Row::is_database)
+        && !pickable(&after, &hidden, card.index)
     {
         let back = card.index.min(after.len().saturating_sub(1));
-        card.index = if after.get(back).is_some_and(Row::is_database) { back } else { step_to(&after, back, -1) };
+        card.index = if pickable(&after, &hidden, back) { back } else { step_to(&after, &hidden, back, -1) };
     }
 }
 
@@ -354,11 +435,31 @@ fn counts(card: &SyncCard) -> Vec<Seg> {
     ]
 }
 
+/// A server's row: its fold triangle, what it says, and folded, how many of its rows it hides.
+fn server_line(ui: &Ui, row: &Row, hides: usize) -> Vec<Seg> {
+    let Some(server) = server_of(row) else { return line(row, false, None) };
+    let mut segs = vec![seg(format!(" {}", fold::mark(ui, LIST, server)), C::DarkCyan)];
+    segs.extend(line(row, false, None));
+    segs.extend(fold::summary(ui, LIST, server, vec![seg(format!(" · {hides} folded"), C::DarkCyan)]));
+    segs
+}
+
 /// The card, centred over the database screen.
 pub fn rows(ui: &Ui, controller: &Controller, card: &SyncCard, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let all = rows_of(ui, controller);
     let index = card.index.min(all.len().saturating_sub(1));
-    let list = shown(card, all.len());
+    let hidden = hidden(ui, &all, true);
+    let server_of_went = |went: &Went| {
+        let server = went.row.names().map(|(server, _)| server.to_string());
+        server.is_some_and(|server| ui.folds.folded(LIST, &server))
+    };
+    let list: Vec<Shown> = shown(card, all.len())
+        .into_iter()
+        .filter(|row| match row {
+            Shown::Now(now) => !hidden[*now],
+            Shown::Went(went) => !server_of_went(went),
+        })
+        .collect();
     let at = list.iter().position(|row| matches!(row, Shown::Now(now) if *now == index)).unwrap_or(0);
     let top = (at + 1).saturating_sub(ROWS_MOST);
     let since = card.changed.filter(|_| !still(ui)).map(|at| ui.now.saturating_duration_since(at));
@@ -369,8 +470,13 @@ pub fn rows(ui: &Ui, controller: &Controller, card: &SyncCard, width: usize, row
             Shown::Went(went) => lines.extend(going(ui, card, went)),
             Shown::Now(now) => {
                 let row = &all[*now];
-                let picked = *now == index && row.is_database();
-                let drawn = arriving(ui, card, row, picked).unwrap_or_else(|| line(row, picked, None));
+                let picked = *now == index;
+                let hides = all[*now + 1..].iter().take_while(|row| row.is_database()).count();
+                let drawn = match server_of(row) {
+                    Some(_) => server_line(ui, row, hides),
+                    None => arriving(ui, card, row, picked).unwrap_or_else(|| line(row, picked, None)),
+                };
+                let drawn = aim(drawn, Target::Item(*now));
                 let mut drawn = if picked { focus_row(drawn, INNER) } else { drawn };
                 if let Some(through) = glint.filter(|_| *now == index) {
                     drawn = super::seg::sweep(drawn, through, INNER, C::Black, C::Cyan);
@@ -386,6 +492,7 @@ pub fn rows(ui: &Ui, controller: &Controller, card: &SyncCard, width: usize, row
     lines.push(Vec::new());
     lines.push(counts(card));
     lines.push(vec![seg(" Enter this row · + add all · - take all out · r both · j k pick · Esc close", C::DarkGray)]);
+    lines.push(vec![seg(FOLD_HINT, C::DarkGray)]);
     boxed_in(C::Cyan, " Servers and secrets.json", lines, "", width, rows, INNER)
 }
 

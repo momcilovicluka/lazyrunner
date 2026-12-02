@@ -78,6 +78,10 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
 
 /// The selection when the view opens: the first suite (once there is a list).
 pub(super) const FIRST_SUITE: usize = usize::MAX;
+/// The screen's folds: its sides and apps.
+const LIST: &str = "tests";
+/// What a side or an app says under the pointer.
+const DOUBLE_CLICK: &str = "▶ double click runs it";
 
 /// Which suites the list shows (`v`): all, those with failures, those with flaky tests, or all with those a change
 /// affects marked and the others dimmed (#78).
@@ -198,13 +202,88 @@ pub(super) fn shown_rows(controller: &Controller, only: Only, query: &str) -> Ve
         .collect()
 }
 
-/// The selection, in the list: the first suite at first, never past the end.
-fn chosen(index: &mut usize, rows: &[Row]) -> usize {
+/// The selection, in the list: the first suite at first, never past the end, never a row a fold hides (its side's
+/// or app's header instead).
+fn chosen(index: &mut usize, rows: &[Row], hidden: &[bool]) -> usize {
+    let open = |at: usize| !hidden.get(at).copied().unwrap_or(false);
     if *index == FIRST_SUITE && !rows.is_empty() {
-        *index = rows.iter().position(|row| matches!(row, Row::Suite(_))).unwrap_or(0);
+        *index = (0..rows.len()).find(|&at| matches!(rows[at], Row::Suite(_)) && open(at)).unwrap_or(0);
     }
     *index = (*index).min(rows.len().saturating_sub(1));
+    while *index > 0 && !open(*index) {
+        *index -= 1;
+    }
     *index
+}
+
+/// A side's or an app's key in the folds.
+fn fold_key(row: &Row) -> Option<String> {
+    let side = |backend: bool| if backend { "backend" } else { "frontend" };
+    match row {
+        Row::Side { backend } => Some(side(*backend).to_string()),
+        Row::App { backend, app } => Some(format!("{}:{}", side(*backend), app.as_deref().unwrap_or("-"))),
+        _ => None,
+    }
+}
+
+/// How many rows a side or an app holds: those down to the next of its kind (or a side).
+fn held(rows: &[Row], at: usize) -> usize {
+    let ends = |row: &Row| match rows.get(at) {
+        Some(Row::Side { .. }) => matches!(row, Row::Side { .. }),
+        Some(Row::App { .. }) => matches!(row, Row::Side { .. } | Row::App { .. }),
+        _ => true,
+    };
+    rows.get(at + 1..).map_or(0, |after| after.iter().take_while(|row| !ends(row)).count())
+}
+
+/// Which rows a folded side or app hides (#116): with `moving`, as far as they have folded up or unfolded down.
+fn hidden(ui: &Ui, rows: &[Row], moving: bool) -> Vec<bool> {
+    let mut out = vec![false; rows.len()];
+    for at in 0..rows.len() {
+        let Some(key) = fold_key(&rows[at]) else { continue };
+        let len = held(rows, at);
+        let shown = match moving {
+            true => super::fold::shown(ui, LIST, &key, len),
+            false if ui.folds.folded(LIST, &key) => 0,
+            false => len,
+        };
+        for each in out.iter_mut().skip(at + 1 + shown).take(len - shown) {
+            *each = true;
+        }
+    }
+    out
+}
+
+/// The next row `by` (1 or -1) from `at` that no fold hides, round the ends.
+fn step(at: usize, by: isize, hidden: &[bool]) -> usize {
+    let mut next = at;
+    for _ in 0..hidden.len() {
+        next = super::keys::wrapped(next, by, hidden.len());
+        if !hidden[next] {
+            return next;
+        }
+    }
+    at
+}
+
+/// Folds the side or app at `at`, or unfolds it, and picks it.
+fn toggle(ui: &mut Ui, rows: &[Row], at: usize) {
+    let Some(key) = rows.get(at).and_then(fold_key) else { return };
+    ui.folds.toggle(LIST, &key, ui.now);
+    if let Some(Overlay::Tests { index, scroll, picking }) = &mut ui.overlay {
+        (*index, *scroll, *picking) = (at, 0, None);
+    }
+}
+
+/// `z`: folds every side and app, or opens them all; the pick moves up to the header that hides it.
+fn fold_all(ui: &mut Ui, rows: &[Row]) {
+    let keys: Vec<String> = rows.iter().filter_map(fold_key).collect();
+    ui.folds.all(LIST, &keys, ui.now);
+    let hidden = hidden(ui, rows, false);
+    if let Some(Overlay::Tests { index, picking, .. }) = &mut ui.overlay {
+        chosen(index, rows, &hidden);
+        *picking = None;
+    }
 }
 
 /// The suites of a row: the suite, or every suite under a side or an app.
@@ -281,8 +360,22 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         return true;
     }
     let rows = shown_rows(controller, ui.tests_only, &ui.tests_query);
+    let hidden = hidden(ui, &rows, false);
+    let header = matches!(rows.get(chosen_of(ui, &rows, &hidden)), Some(Row::Side { .. } | Row::App { .. }));
+    match name {
+        "Enter" | "Space" if header => {
+            let at = chosen_of(ui, &rows, &hidden);
+            toggle(ui, &rows, at);
+            return true;
+        }
+        super::fold::ALL_KEY => {
+            fold_all(ui, &rows);
+            return true;
+        }
+        _ => {}
+    }
     let Some(Overlay::Tests { index, scroll, picking }) = &mut ui.overlay else { return false };
-    let at = chosen(index, &rows);
+    let at = chosen(index, &rows, &hidden);
     let all: Vec<String> = controller.suites.iter().flatten().map(|suite| suite.key.clone()).collect();
     let selected = under(controller, &rows, at);
     let a_suite = matches!(rows.get(at), Some(Row::Suite(_)));
@@ -295,11 +388,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         "/" => ui.tests_typing = true,
         "Escape" | "q" | "T" => ui.overlay = None,
         "j" | "DownArrow" => {
-            *index = super::keys::wrapped(at, 1, rows.len());
+            *index = step(at, 1, &hidden);
             (*scroll, ui.tests_run) = (0, None);
         }
         "k" | "UpArrow" => {
-            *index = super::keys::wrapped(at, -1, rows.len());
+            *index = step(at, -1, &hidden);
             (*scroll, ui.tests_run) = (0, None);
         }
         "l" | "RightArrow" | "Tab" => match selected.first().and_then(|key| controller.suite(key)) {
@@ -324,11 +417,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         "]" if a_suite => ui.tests_run = ui.tests_run.and_then(|back| back.checked_sub(1)),
         "Alt+f" => controller.run_flaky(&selected),
         "<" => (*index, *scroll) = (0, 0),
-        ">" => (*index, *scroll) = (rows.len().saturating_sub(1), 0),
+        ">" => (*index, *scroll) = (step(0, -1, &hidden), 0),
         digit if digit.len() == 1 && ('1'..='9').contains(&digit.chars().next().unwrap_or('0')) => {
             // The apps' sections, numbered in the list.
             let nth = digit.parse::<usize>().unwrap_or(1) - 1;
-            let apps = rows.iter().enumerate().filter(|(_, row)| matches!(row, Row::App { .. }));
+            let apps = rows.iter().enumerate().filter(|(at, row)| matches!(row, Row::App { .. }) && !hidden[*at]);
             if let Some((at, _)) = apps.clone().nth(nth) {
                 (*index, *scroll, *picking, ui.tests_run) = (at, 0, None, None);
             }
@@ -367,8 +460,9 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
 /// keys the suites handle (s, o, R, ...).
 fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let rows = shown_rows(controller, ui.tests_only, &ui.tests_query);
+    let hidden = hidden(ui, &rows, false);
     let Some(Overlay::Tests { index, picking, .. }) = &mut ui.overlay else { return false };
-    let Some(Row::Suite(at)) = rows.get(chosen(index, &rows)) else { return false };
+    let Some(Row::Suite(at)) = rows.get(chosen(index, &rows, &hidden)) else { return false };
     let Some(suite) = controller.suites.as_deref().and_then(|suites| suites.get(*at)) else { return false };
     let names: Vec<String> = test_list(suite).iter().map(|test| test.name.clone()).collect();
     let key = suite.key.clone();
@@ -408,8 +502,8 @@ fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     true
 }
 
-/// A click on a side or an app runs its suites; on a suite it selects it (and leaves its tests), on a test it picks
-/// it, and a double click runs it.
+/// A click on a side or an app folds it (#116), a double click runs its suites; on a suite it selects it (and leaves
+/// its tests), on a test it picks it, and a double click runs it.
 /// Typing the filter (`/`): the suites whose names hold it; Backspace, Enter keeps it, Esc drops it. False when it
 /// isn't being typed.
 pub fn typing_key(ui: &mut Ui, name: &str, key: &KeyEvent) -> bool {
@@ -435,18 +529,35 @@ pub fn typing_key(ui: &mut Ui, name: &str, key: &KeyEvent) -> bool {
 
 pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, double: bool) -> bool {
     let rows = shown_rows(controller, ui.tests_only, &ui.tests_query);
+    if !matches!(ui.overlay, Some(Overlay::Tests { .. })) {
+        return false;
+    }
+    if let Some(Target::Item(at)) = target
+        && matches!(rows.get(at), Some(Row::Side { .. } | Row::App { .. }))
+    {
+        // The second click of a double click folds it back, and runs it.
+        toggle(ui, &rows, at);
+        if double {
+            key(ui, controller, "r");
+        }
+        return true;
+    }
     let Some(Overlay::Tests { index, scroll, picking }) = &mut ui.overlay else { return false };
-    let header = matches!(target, Some(Target::Item(at)) if !matches!(rows.get(at), Some(Row::Suite(_))));
     match target {
         Some(Target::Item(at)) => (*index, *scroll, *picking) = (at, 0, None),
         Some(Target::Test(at)) => *picking = Some(at),
         _ => return false,
     }
-    // A header runs on the first click (the second of a double click would only say it already runs).
-    if header != double {
+    if double {
         key(ui, controller, "Enter");
     }
     true
+}
+
+/// The row picked, once `chosen` has kept it in the list.
+fn chosen_of(ui: &Ui, rows: &[Row], hidden: &[bool]) -> usize {
+    let Some(Overlay::Tests { index, .. }) = &ui.overlay else { return 0 };
+    chosen(&mut index.clone(), rows, hidden)
 }
 
 /// The wheel: over the list it chooses a suite, while picking a test it chooses one, else it scrolls the details
@@ -540,6 +651,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let only = ui.tests_only;
     let query = ui.tests_query.clone();
     let list_rows = shown_rows(controller, only, &query);
+    let hidden = hidden(ui, &list_rows, false);
+    let folding = self::hidden(ui, &list_rows, true);
     super::suite_impact::track(ui, controller);
     let Some(Overlay::Tests { index, picking, .. }) = &mut ui.overlay else { return Vec::new() };
     if ui.tests_impact.seek && only == Only::Affected && controller.impacts_known() {
@@ -548,11 +661,11 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
             Row::Suite(at) => suites.get(*at).is_some_and(|suite| super::suite_impact::runs(controller, &suite.key)),
             _ => false,
         };
-        if let Some(first) = list_rows.iter().position(affected) {
+        if let Some(first) = (0..list_rows.len()).find(|&at| affected(&list_rows[at]) && !hidden[at]) {
             *index = first;
         }
     }
-    let selected = chosen(index, &list_rows);
+    let selected = chosen(index, &list_rows, &hidden);
     let suite = match list_rows.get(selected) {
         Some(Row::Suite(at)) => suites.get(*at),
         _ => None,
@@ -568,13 +681,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let wiped = wiped(ui, suite.map(|suite| suite.key.as_str()), height);
     // The selection bar is on the suites, or on the picked suite's tests while one is picked (its row stays lit).
     let lit = if picking.is_none() { ui.motion.bar_of(SUITES_BAR, selected, ui.now) } else { selected };
-    let mut list = list(ui, controller, &list_rows, lit, list_width);
+    let mut list = list(ui, controller, &list_rows, &folding, lit, list_width);
     // The project's last runs under the list, when there is room.
     let spare = height.saturating_sub(list.len() + 2);
     if spare > 0 {
         list.extend(super::suite_runs::run_history(ui.nerd, controller, spare.min(HISTORY_SHOWN)));
     }
-    let list_top = selected.saturating_sub(height / 2).min(list.len().saturating_sub(height));
+    let selected_line = folding.iter().take(selected).filter(|hidden| !**hidden).count();
+    let list_top = selected_line.saturating_sub(height / 2).min(list.len().saturating_sub(height));
     let (detail, tail) = match (suite, picking) {
         (Some(suite), Some(at)) => (pick(ui, controller, suite, at, detail_width, height), false),
         (Some(suite), None) => details(ui, controller, suite, detail_width),
@@ -732,7 +846,8 @@ fn hint(width: usize, picking: bool) -> Vec<Vec<Seg>> {
     } else {
         " j k choose · 1-9 an app · < > first / last · r run it (a side or an app: all of it) · R run all · Alt+r \
          run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · w / W watch · v all / \
-         failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · Esc back"
+         failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · Enter / Space on a side \
+         or an app folds it · z folds all · Esc back"
     };
     super::viewbar::keys(text, width)
 }
@@ -812,12 +927,15 @@ fn end_of(text: &str, cells: usize) -> String {
     format!("…{rest}")
 }
 
-/// The list's rows: sides and apps (the pointer on one says a click runs it), and suites; the one at `lit` under the
-/// selection bar.
-fn list(ui: &Ui, controller: &Controller, rows: &[Row], lit: usize, width: usize) -> Vec<Vec<Seg>> {
+/// The list's rows: sides and apps with their fold triangles (the pointer on one says a double click runs it), and
+/// suites, but for those `hidden`; the one at `lit` under the selection bar.
+fn list(ui: &Ui, controller: &Controller, rows: &[Row], hidden: &[bool], lit: usize, width: usize) -> Vec<Vec<Seg>> {
     let suites = controller.suites.as_deref().unwrap_or_default();
     let mut out = Vec::new();
     for (index, row) in rows.iter().enumerate() {
+        if hidden.get(index).copied().unwrap_or(false) {
+            continue;
+        }
         let on_bar = index == lit;
         let hovered = ui.hover == Some(Target::Item(index)) && !on_bar;
         let line = match row {
@@ -890,23 +1008,39 @@ fn list(ui: &Ui, controller: &Controller, rows: &[Row], lit: usize, width: usize
             header => {
                 let keys = under(controller, rows, index);
                 let (summary, color) = group_summary(controller, &keys);
-                let summary = if hovered { "▶ click to run".to_string() } else { summary };
+                let summary = if hovered { DOUBLE_CLICK.to_string() } else { summary };
+                let key = fold_key(header).unwrap_or_default();
+                let plural = if keys.len() == 1 { "" } else { "s" };
+                let folded = super::fold::summary(
+                    ui,
+                    LIST,
+                    &key,
+                    vec![seg(format!("{} suite{plural} · ", keys.len()), C::DarkGray)],
+                );
                 // An app's number jumps to it (1-9).
                 let number = rows[..index].iter().filter(|row| matches!(row, Row::App { .. })).count() + 1;
+                let mark = super::fold::mark(ui, LIST, &key);
                 let indent = match header {
-                    Row::Side { .. } => " ".to_string(),
-                    _ if number <= 9 => format!(" {number} "),
-                    _ => "   ".to_string(),
+                    Row::Side { .. } => format!(" {mark} "),
+                    _ if number <= 9 => format!(" {mark} {number} "),
+                    _ => format!(" {mark}   "),
                 };
-                let room = width.saturating_sub(summary.chars().count() + indent.len() + 2).max(4);
+                let beside = summary.chars().count() + super::seg::width(&folded);
+                let room = width.saturating_sub(beside + indent.chars().count() + 2).max(4);
                 let name = pad(&cut(&title(controller, header), room), room);
                 if on_bar {
-                    focus_row(vec![seg(format!("{indent}{name} "), C::White), seg(summary, color)], width)
+                    let mut row = vec![seg(format!("{indent}{name} "), C::White)];
+                    row.extend(folded);
+                    row.push(seg(summary, color));
+                    focus_row(row, width)
                 } else {
                     let tone = if matches!(header, Row::Side { .. }) { C::DarkCyan } else { C::Cyan };
                     let mut name = seg(format!("{indent}{name} "), if hovered { C::White } else { tone });
                     name.underline = hovered;
-                    vec![name, seg(summary, if hovered { C::White } else { color })]
+                    let mut row = vec![name];
+                    row.extend(folded);
+                    row.push(seg(summary, if hovered { C::White } else { color }));
+                    row
                 }
             }
         };

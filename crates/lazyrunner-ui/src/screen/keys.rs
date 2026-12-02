@@ -863,7 +863,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::Mark => super::marks::toggle(ui, controller),
         Run::PrevMark => super::marks::jump(ui, controller, true),
         Run::NextMark => super::marks::jump(ui, controller, false),
-        Run::Marks => super::marks::open(ui),
+        Run::Marks => super::marks::open(ui, controller),
         Run::Sheet => super::sheet::open(ui, controller),
         Run::Launch => super::launch::open(ui, controller),
         Run::LogLevels => super::log_levels::open(ui, controller),

@@ -214,6 +214,9 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::code::click(ui, controller, target, double)
         || super::durations::click(ui, controller, target)
         || super::problems::click(ui, target)
+        || super::marks::click(ui, controller, target)
+        || super::db_sync::click(ui, controller, target)
+        || super::spec::click(ui, controller, target)
         || super::pull_view::click(ui, target, double)
     {
         return;
@@ -252,7 +255,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         Some(Target::News(view)) => super::seen::open(ui, controller, view),
         Some(Target::CoverageDrop) => super::coverage::open_drop(ui, controller),
         Some(Target::Ports) => super::ports::open_taken(ui, controller),
-        Some(Target::Marks) => super::marks::open(ui),
+        Some(Target::Marks) => super::marks::open(ui, controller),
         Some(Target::Health) => super::health::open(ui, controller),
         Some(Target::Branch) => super::branch_changes::open(ui),
         Some(Target::TaskResult(index)) => {

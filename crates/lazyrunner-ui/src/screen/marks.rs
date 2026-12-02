@@ -13,14 +13,18 @@ use lazyrunner_core::run::bookmarks::Bookmark;
 use lazyrunner_core::run::{Controller, format_age};
 
 use super::columns;
+use super::fold::{self, Entry};
 use super::icons::{self, Icon};
 use super::motion::Spot;
+use super::mouse::Target;
 use super::overlays::boxed;
-use super::seg::{Seg, on, pad, seg};
+use super::seg::{Seg, aim, on, pad, seg};
 use super::theme::C;
 use super::{Overlay, Ui};
 
 const INNER: usize = 84;
+/// What the footer says on a section's heading.
+const FOLD_FOOTER: &str = "Enter folds or unfolds it · z all of them · Esc closes";
 const NAME_CELLS: usize = 12;
 /// How much of a marked line the log repeats.
 const LOGGED_CELLS: usize = 60;
@@ -141,9 +145,79 @@ pub(crate) fn items(controller: &Controller) -> Vec<Item> {
     bookmarks.into_iter().map(|bookmark| Item::Bookmark(bookmark.id.clone())).chain(marks).collect()
 }
 
-/// ': the marks box (none yet: says how to make one).
-pub fn open(ui: &mut Ui) {
-    ui.overlay = Some(Overlay::Marks { index: 0, note: None, naming: None, kept: false });
+/// The box's folds: its bookmarks and this run's marks (#116).
+const LIST: &str = "marks";
+const BOOKMARKS: &str = "bookmarks";
+const MARKS: &str = "marks";
+
+/// The box's sections, when it has bookmarks: the bookmarks, then this run's marks (each with how many it holds).
+fn sections(items: &[Item]) -> Vec<(String, usize)> {
+    let bookmarks = items.iter().filter(|item| matches!(item, Item::Bookmark(_))).count();
+    if bookmarks == 0 {
+        return Vec::new();
+    }
+    let mut out = vec![(BOOKMARKS.to_string(), bookmarks)];
+    if items.len() > bookmarks {
+        out.push((MARKS.to_string(), items.len() - bookmarks));
+    }
+    out
+}
+
+/// What can be picked: the items, and with bookmarks each section's heading too (a folded one's items not).
+fn entries(ui: &Ui, items: &[Item]) -> Vec<Entry> {
+    match sections(items) {
+        sections if sections.is_empty() => (0..items.len()).map(Entry::Row).collect(),
+        sections => fold::entries(&ui.folds, LIST, &sections),
+    }
+}
+
+/// The picked entry, kept in the list.
+fn picked_entry(ui: &Ui, items: &[Item]) -> Option<Entry> {
+    let Some(Overlay::Marks { index, .. }) = &ui.overlay else { return None };
+    let entries = entries(ui, items);
+    entries.get((*index).min(entries.len().saturating_sub(1))).copied()
+}
+
+/// Folds the picked section, or unfolds it (`Enter` or `Space` on its heading, a click on it); `z` both.
+fn fold_key(ui: &mut Ui, items: &[Item], name: &str) {
+    let sections = sections(items);
+    let was = picked_entry(ui, items);
+    match (name, was) {
+        (fold::ALL_KEY, _) => {
+            let keys: Vec<String> = sections.iter().map(|(key, _)| key.clone()).collect();
+            ui.folds.all(LIST, &keys, ui.now);
+        }
+        (_, Some(Entry::Header(at))) => {
+            ui.folds.toggle(LIST, &sections[at].0, ui.now);
+        }
+        _ => return,
+    }
+    let at = fold::kept(&entries(ui, items), &sections, was);
+    if let Some(Overlay::Marks { index, .. }) = &mut ui.overlay {
+        *index = at;
+    }
+}
+
+/// A click on a row picks it; on a section's heading it folds it, or unfolds it.
+pub fn click(ui: &mut Ui, controller: &Controller, target: Option<Target>) -> bool {
+    if !matches!(ui.overlay, Some(Overlay::Marks { note: None, naming: None, kept: false, .. })) {
+        return false;
+    }
+    let Some(Target::Item(at)) = target else { return false };
+    let items = items(controller);
+    if let Some(Overlay::Marks { index, .. }) = &mut ui.overlay {
+        *index = at;
+    }
+    if matches!(picked_entry(ui, &items), Some(Entry::Header(_))) {
+        fold_key(ui, &items, "Enter");
+    }
+    true
+}
+
+/// ': the marks box (none yet: says how to make one), on its first mark or bookmark.
+pub fn open(ui: &mut Ui, controller: &Controller) {
+    let first = entries(ui, &items(controller)).iter().position(|entry| matches!(entry, Entry::Row(_)));
+    ui.overlay = Some(Overlay::Marks { index: first.unwrap_or(0), note: None, naming: None, kept: false });
 }
 
 /// The marks box: j k choose, Enter jumps to the mark or bookmark (one from an earlier run shows its kept lines), a
@@ -151,13 +225,38 @@ pub fn open(ui: &mut Ui) {
 /// deletes a bookmark, Esc / q / ' close. While a note or a name is typed, keys type it: Enter keeps it, Esc leaves it.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
     let items = items(controller);
-    let Some(Overlay::Marks { index, note, naming, kept }) = &ui.overlay else { return };
-    let picked = items.get((*index).min(items.len().saturating_sub(1))).cloned();
+    let entry = picked_entry(ui, &items);
+    let Some(Overlay::Marks { note, naming, kept, .. }) = &ui.overlay else { return };
+    let picked = match entry {
+        Some(Entry::Row(at)) => items.get(at).cloned(),
+        _ => None,
+    };
+    let folding = matches!(name, "Enter" | "Space") && matches!(entry, Some(Entry::Header(_)));
+    let moving = matches!(name, "j" | "DownArrow" | "k" | "UpArrow");
     match (*kept, naming.is_some(), note.is_some()) {
-        (true, ..) => kept_key(ui, controller, name, picked),
-        (_, true, _) => naming_key(ui, controller, name, key, picked),
-        (.., true) => note_key(ui, controller, name, key, picked),
-        _ => list_key(ui, controller, name, &items, picked),
+        (false, false, false) if folding || name == fold::ALL_KEY => fold_key(ui, &items, name),
+        (true, ..) => kept_key(ui, controller, name, picked.clone()),
+        (_, true, _) => naming_key(ui, controller, name, key, picked.clone()),
+        (.., true) => note_key(ui, controller, name, key, picked.clone()),
+        _ => list_key(ui, controller, name, &items, picked.clone()),
+    }
+    if let Some(picked) = picked.filter(|_| !moving) {
+        keep_picked(ui, controller, &picked);
+    }
+}
+
+/// Keeps the pick on the item it was on once the list changed - a mark kept as a bookmark is that bookmark now, and
+/// the first bookmark brings the sections' headings in.
+fn keep_picked(ui: &mut Ui, controller: &Controller, was: &Item) {
+    let items = items(controller);
+    let same = |item: &Item| match (item, was) {
+        (Item::Bookmark(id), Item::Mark(app, number)) => controller.bookmark_line(id) == Some((*app, *number)),
+        _ => item == was,
+    };
+    let Some(row) = items.iter().position(same) else { return };
+    let Some(at) = entries(ui, &items).iter().position(|entry| *entry == Entry::Row(row)) else { return };
+    if let Some(Overlay::Marks { index, .. }) = &mut ui.overlay {
+        *index = at;
     }
 }
 
@@ -182,9 +281,10 @@ fn list_key(ui: &mut Ui, controller: &mut Controller, name: &str, listed: &[Item
         }
         "Escape" | "q" | "'" => ui.overlay = None,
         "j" | "DownArrow" | "k" | "UpArrow" => {
+            let count = entries(ui, listed).len();
             if let Some(Overlay::Marks { index, .. }) = &mut ui.overlay {
                 let step = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
-                *index = super::keys::wrapped((*index).min(listed.len().saturating_sub(1)), step, listed.len());
+                *index = super::keys::wrapped((*index).min(count.saturating_sub(1)), step, count);
             }
         }
         "d" | "Delete" => {
@@ -437,11 +537,14 @@ fn around(controller: &Controller, (app, number): (usize, u64), inner: usize) ->
 /// while a bookmark is named, its input under them; `Enter` on a bookmark from an earlier run shows its kept lines.
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let items = items(controller);
-    let (index, writing, naming, kept) = match &ui.overlay {
-        Some(Overlay::Marks { index, note, naming, kept }) => {
-            ((*index).min(items.len().saturating_sub(1)), note.clone(), naming.clone(), *kept)
-        }
+    let entry = picked_entry(ui, &items);
+    let (picked_at, writing, naming, kept) = match &ui.overlay {
+        Some(Overlay::Marks { index, note, naming, kept }) => (*index, note.clone(), naming.clone(), *kept),
         _ => (0, None, None, false),
+    };
+    let index = match entry {
+        Some(Entry::Row(at)) => at,
+        _ => usize::MAX,
     };
     if kept
         && let Some(Item::Bookmark(id)) = items.get(index)
@@ -449,30 +552,55 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     {
         return super::bookmarks::kept_rows(ui, controller, bookmark, cells, rows);
     }
-    let bar = ui.motion.bar(index, ui.now);
+    let groups = self::sections(&items);
+    let sections = !groups.is_empty();
+    let drawn: Vec<fold::Drawn> = match sections {
+        true => fold::lines(ui, LIST, &groups),
+        false => (0..items.len()).map(|at| fold::Drawn { line: Entry::Row(at), entry: Some(at) }).collect(),
+    };
+    let entries = entries(ui, &items);
+    let picked_at = picked_at.min(entries.len().saturating_sub(1));
+    let bar_entry = ui.motion.bar(picked_at, ui.now);
+    let bar = match entries.get(bar_entry) {
+        Some(Entry::Row(at)) => *at,
+        _ => usize::MAX,
+    };
     let inner = cells.saturating_sub(8).clamp(20, INNER);
-    let sections = items.iter().any(|item| matches!(item, Item::Bookmark(_)));
     let mut lines: Vec<Vec<Seg>> = Vec::new();
-    for (at, item) in items.iter().enumerate() {
-        if sections && at == 0 {
-            lines.push(vec![seg(" Bookmarks", super::bookmarks::ACCENT)]);
-        }
-        let first_mark = matches!(item, Item::Mark(..)) && at > 0 && matches!(items[at - 1], Item::Bookmark(_));
-        if first_mark {
-            lines.extend([Vec::new(), vec![seg(" This run's marks", C::Magenta)]]);
-        }
+    for each in drawn {
+        let at = match each.line {
+            Entry::Header(group) => {
+                let (key, count) = &groups[group];
+                let (title, color) = match key.as_str() {
+                    BOOKMARKS => ("Bookmarks", super::bookmarks::ACCENT),
+                    _ => ("This run's marks", C::Magenta),
+                };
+                if group > 0 {
+                    lines.push(Vec::new());
+                }
+                let mut line = fold::header(ui, LIST, key, title, color, *count);
+                if each.entry == Some(picked_at) {
+                    line = super::seg::focus_row(line, inner);
+                }
+                lines.push(aim(line, Target::Item(each.entry.unwrap_or(usize::MAX))));
+                continue;
+            }
+            Entry::Row(at) => at,
+        };
+        let item = &items[at];
         let typing = writing.as_deref().filter(|_| at == index);
         match item {
             Item::Bookmark(id) => {
                 let Some(bookmark) = controller.bookmark(id) else { continue };
                 let row = super::bookmarks::row(ui, controller, bookmark, (at == index, at == bar), (inner, typing));
-                lines.push(row);
+                lines.push(aim(row, Target::Item(each.entry.unwrap_or(usize::MAX))));
                 if let Some(line) = controller.bookmark_line(id).filter(|_| at == index) {
                     lines.extend(around(controller, line, inner));
                 }
             }
             &Item::Mark(app, number) => {
-                lines.push(mark_row(ui, controller, (at, index, bar), (app, number), (inner, typing)));
+                let row = mark_row(ui, controller, (at, index, bar), (app, number), (inner, typing));
+                lines.push(aim(row, Target::Item(each.entry.unwrap_or(usize::MAX))));
                 if at == index {
                     lines.extend(around(controller, (app, number), inner));
                 }
@@ -504,6 +632,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     }
     let picked = items.get(index);
     let footer = match (picked, writing.is_some(), naming.is_some()) {
+        (None, ..) if matches!(entry, Some(Entry::Header(_))) => FOLD_FOOTER,
         (None, ..) => "Esc closes",
         (_, true, _) => "type the note · Enter keeps it (empty: none) · Esc leaves it",
         (_, _, true) => "type its name · Enter keeps it (empty: after its line) · Esc leaves it a mark",

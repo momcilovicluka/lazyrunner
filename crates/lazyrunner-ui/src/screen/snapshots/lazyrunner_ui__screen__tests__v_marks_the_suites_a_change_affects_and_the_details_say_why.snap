@@ -6,14 +6,15 @@ expression: frame
   3 suites · ✓ 2   ✗ 1   – 1    all  failed  flaky  affected 2 of 3
  j k choose · 1-9 an app · < > first / last · r run it (a side or an app: all of it) · R run all
  Alt+r run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · w / W watch
- v all / failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · Esc back
- Backend · dotnet test             1 failed │ Orders.Tests   .NET · dotnet test
- 1 Orders                          1 failed │ ✓ 1 passed   ✗ 1 failed   – 1 skipped   · last run 09:41:07 · 6s
+ v all / failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures
+ Enter / Space on a side or an app folds it · z folds all · Esc back
+ ▾ Backend · dotnet test           1 failed │ Orders.Tests   .NET · dotnet test
+ ▾ 1 Orders                        1 failed │ ✓ 1 passed   ✗ 1 failed   – 1 skipped   · last run 09:41:07 · 6s
    ▸ ✗ Orders.Tests                 ✓1 ×1  ●│
- 2 Billing                         1 passed │ AFFECTED BECAUSE
+ ▾ 2 Billing                       1 passed │ AFFECTED BECAUSE
      ✓ Billing.Tests                   ✓1   │   Orders.Tests ← Orders.Api ← Orders.Core  +1 more
- Frontend · vitest · nx test        not run │     ← src/Orders.Core/Pricing.cs
- 3 Shop                             not run │
+ ▾ Frontend · vitest · nx test      not run │     ← src/Orders.Core/Pricing.cs
+ ▾ 3 Shop                           not run │
      · Shop                       not run  ?│ FAILURES 1
      1 project without test files           │ ✗ Orders.Tests.CartTests.Totals(2, 3) (41 ms)
                                             │     Expected 5 but was 6
@@ -22,7 +23,6 @@ expression: frame
                                             │
                                             │ Skipped (1):
                                             │   – Orders.Tests.CartTests.Later
-                                            │
                                             │
                                             │
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

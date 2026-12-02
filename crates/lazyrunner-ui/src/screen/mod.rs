@@ -26,6 +26,7 @@ pub mod durations;
 pub mod editor;
 pub mod faults;
 pub mod flame;
+pub mod fold;
 pub mod follow;
 pub mod ghost;
 pub mod graph;
@@ -642,8 +643,8 @@ pub struct Ui {
     pub last_checks: Option<(Instant, Vec<checklist::Item>)>,
     /// The nerdIcons setting (`, i`), read at every frame: Nerd Font icons in the chrome.
     pub nerd: bool,
-    /// The durations view's folded groups (#113), kept while lazyrunner runs.
-    pub durations: durations::Folds,
+    /// Every screen's folded groups (#113, #116), kept while lazyrunner runs.
+    pub folds: fold::Folds,
     /// The short effects that answer input: flashes, boxes opening, widths and scrolling gliding.
     pub motion: motion::Motion,
     /// A key that ended the startup checklist: the loop runs it as soon as the checklist is gone.
@@ -766,7 +767,7 @@ impl Ui {
             terminal_focused: None,
             last_checks: None,
             nerd: controller.setting(Toggle::NerdIcons),
-            durations: durations::Folds::default(),
+            folds: fold::Folds::default(),
             motion: motion::Motion::default(),
             replay: None,
             bars: HashMap::new(),
@@ -965,6 +966,7 @@ impl Ui {
             || sources::animating(self, controller)
             || session::animating(self)
             || durations::animating(self)
+            || fold::animating(self)
             || settings_view::animating(self)
             || problems::animating(self)
             || share::animating(self, controller)

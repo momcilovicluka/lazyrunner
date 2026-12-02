@@ -1,0 +1,28 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/folds_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ requests  endpoints  spec    4 shown · 1 error · avg 400 ms
+ Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as .http · r read again
+ Enter on an app or a tag folds it · z folds all · Esc back
+ ▸ Orders · 3 endpoints · /swagger/v1/swagger.json · 4 hidden
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                             :  commands   x  menu   ?  keys   ,  settings

@@ -9,12 +9,12 @@ expression: screen.frame()
                                        ┃                                        │         │         │
                                        ┃                                        │         │         │
            ┌─ Marks ──────────────────────────────────────────────────────────────────────────────┐ │
-           │  Bookmarks                                                                           │ │    ■
+           │  ▾ Bookmarks                                                                         │ │    ■
            │  ▌ Payment timeout    Orders     5s ago  first sign · warn: Payment timed out after  │ │
            │   ┆ before info: Checkout started                                                    │ │    C
            │   ┆ after  at Shop.Billing.Charge()                                                  │ │    o
            │                                                                                      │ │    n
-           │  This run's marks                                                                    │ │    s
+           │  ▾ This run's marks                                                                  │ │    s
            │  Billing         4s ago  Billing ready on http://localhost:47202                     │ │    o
            │ Enter jumps · a note · e exports · y copies all · d deletes · Esc closes             │d│    l
            └──────────────────────────────────────────────────────────────────────────────────────┘ │    e

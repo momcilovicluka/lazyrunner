@@ -2687,7 +2687,7 @@ async fn in_the_tests_view_a_click_picks_a_suite_and_a_link_in_a_stack_opens() {
 }
 
 #[tokio::test]
-async fn the_pointer_on_an_app_or_a_side_says_a_click_runs_it_and_a_click_does() {
+async fn the_pointer_on_an_app_or_a_side_says_a_double_click_runs_it_and_a_click_folds_it() {
     let mut screen = screen("tests-groups", json!({}));
     with_suites(&mut screen);
     screen.press("T");
@@ -2704,11 +2704,16 @@ async fn the_pointer_on_an_app_or_a_side_says_a_click_runs_it_and_a_click_does()
     assert!(moved(&mut screen), "onto the Shop app: a redraw");
     assert!(!moved(&mut screen), "still there: none");
     let frame = screen.frame();
-    let row = frame.lines().find(|line| line.contains("▶ click to run")).expect("the hint");
+    let row = frame.lines().find(|line| line.contains("▶ double click runs it")).expect("the hint");
     assert!(row.contains("Shop"), "{row}");
     screen.click(Target::Item(6));
     assert!(matches!(screen.ui.overlay, Some(Overlay::Tests { index: 6, .. })));
+    let frame = screen.frame();
+    let folded = frame.lines().any(|line| line.contains("▸ 3 Shop") && line.contains("1 suite · "));
+    assert!(folded, "a click folds it, saying what it hides: {frame}");
+    screen.click(Target::Item(6));
     assert!(screen.last_log().starts_with("1 suite can't run: "), "no node_modules here: {}", screen.last_log());
+    assert!(screen.frame().contains("▾ 3 Shop"), "a double click opens it again, and runs it");
     assert!(screen.frame().contains("needs packages"), "the Shop app and its suite say so");
     screen.press("j j");
     assert!(screen.frame().contains("1 project without test files"));
@@ -6666,6 +6671,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
     }
 }
 
+mod folds_ui;
 mod keys_ui;
 mod missing_db;
 mod settings_reach_ui;
