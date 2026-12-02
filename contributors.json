@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "people": [
     {
       "login": "momcilovicluka",
@@ -15,9 +15,9 @@
       "name": "Ognjen Maričić",
       "role": "",
       "prs": 3,
-      "bugs": 11,
+      "bugs": 12,
       "ideas": 20,
-      "issues": 31
+      "issues": 32
     }
   ]
 }
