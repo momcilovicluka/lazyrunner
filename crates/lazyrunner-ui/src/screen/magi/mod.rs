@@ -7,7 +7,6 @@
 pub mod canvas;
 pub mod check;
 pub mod defense;
-pub mod font;
 pub mod labels;
 pub mod layout;
 pub mod mosaic;
@@ -26,9 +25,10 @@ use ratatui::style::{Color, Style};
 use super::actions::Run;
 use super::{Overlay, Ui};
 use canvas::{Canvas, ORANGE, WHITE};
+use check::Geometry;
 use labels::Labels;
 use motion::{Face, Moves, ease, progress, within};
-use verdict::{Board, Deal, Vote};
+use verdict::{Board, Deal, Facts, Vote};
 
 /// The least room MAGI draws in; below it, a line saying so.
 pub const SMALLEST: (u16, u16) = (60, 16);
@@ -56,6 +56,37 @@ pub struct Magi {
     auto: bool,
     testing: bool,
     raised: Option<Instant>,
+    cache: Cache,
+}
+
+/// What a frame needn't work out again: the facts and the board while their fingerprint stays, screen A's geometry
+/// while the size and the panels stay, the rings' dots, and the surface's room.
+#[derive(Clone, Debug, Default)]
+struct Cache {
+    known: Option<(u64, Facts, Board)>,
+    geometry: Option<Geometry>,
+    rings: rings::Grid,
+    canvas: Canvas,
+}
+
+impl Magi {
+    /// The fingerprint of the facts the last frame drew.
+    #[cfg(test)]
+    pub fn known(&self) -> Option<u64> {
+        self.cache.known.as_ref().map(|(key, ..)| *key)
+    }
+}
+
+/// `text` letter-spaced: a space between every two characters.
+pub(super) fn letter_spaced(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() * 2);
+    for (at, c) in text.chars().enumerate() {
+        if at > 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// `text` cut with … to `cells` (not padded).
@@ -314,19 +345,29 @@ fn note_face(ui: &mut Ui, face: Face) {
     }
 }
 
-/// This frame's motion: votes and the verdict changing, the mosaic's causes, the suites that newly failed.
-fn note_board(ui: &mut Ui, controller: &Controller, board: &Board, word: &str) {
-    let now = ui.now;
+/// This frame's motion: votes and the verdict changing, each panel's red spreading or dissolving, the suites that
+/// newly failed.
+fn note_board(ui: &mut Ui, controller: &Controller, (board, facts): (&Board, &Facts), geometry: &Geometry, word: &str) {
+    let (now, still) = (ui.now, still(ui));
+    let (cells, height) = ui.magi.size;
     let moves = &mut ui.magi.moves;
     moves.note(board, word, now);
-    for magus in &board.magi {
-        let causes: &[String] = if magus.vote == Vote::Reject { &magus.causes } else { &[] };
-        moves.mosaic.update(&magus.name, causes, magus.share, now);
+    for (magus, pixels) in check::shown(board, facts, cells, height).iter().zip(&geometry.panels) {
+        let reject = magus.vote == Vote::Reject;
+        let target = if reject { mosaic::count(magus.share, pixels.blocks.len()) } else { 0 };
+        moves.mosaic.update(&magus.name, target, pixels.blocks.len(), now, still);
     }
     for suite in controller.suites.iter().flatten() {
-        let before = moves.failures.insert(suite.key.clone(), suite.failed);
-        if before.is_some_and(|before| suite.failed > before) {
-            moves.pulses.push((suite.key.clone(), now));
+        match moves.failures.get_mut(&suite.key) {
+            Some(before) => {
+                if suite.failed > *before {
+                    moves.pulses.push((suite.key.clone(), now));
+                }
+                *before = suite.failed;
+            }
+            None => {
+                moves.failures.insert(suite.key.clone(), suite.failed);
+            }
         }
     }
     moves.settle(now);
@@ -341,23 +382,50 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
     };
     note_face(ui, face);
     ui.last_screen = super::screens::current(ui);
-    ui.magi.size = (usize::from(area.width), usize::from(area.height));
+    let (cells, height) = (usize::from(area.width), usize::from(area.height));
+    ui.magi.size = (cells, height);
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
         too_small(buf, area);
         return true;
     }
-    let (now, still) = (ui.now, still(ui));
-    let board = board(ui, controller);
+    let mut cache = std::mem::take(&mut ui.magi.cache);
+    let key = verdict::fingerprint(ui, controller, ui.magi.deal);
+    if cache.known.as_ref().is_none_or(|(known, ..)| *known != key) {
+        let facts = verdict::gather(ui, controller);
+        let board = verdict::board(&facts, ui.magi.deal);
+        cache.known = Some((key, facts, board));
+    }
+    let Cache { known: Some((_, facts, board)), geometry, rings, canvas } = &mut cache else { return false };
     ui.magi.pick = ui.magi.pick.min(board.magi.len().saturating_sub(1));
-    let facts = verdict::gather(ui, controller);
+    let shapes = check::geometry(board, cells, height, geometry.take());
+    let labels = ui.magi.labels.unwrap_or_default();
+    let clock = ui.now.saturating_duration_since(ui.started).as_secs_f64();
+    let word = check::word(&scene(ui, (board, facts), labels, clock, &shapes));
+    note_board(ui, controller, (board, facts), &shapes, &word);
+    canvas.reset(cells, height);
+    draw(canvas, ui, controller, face, (board, facts, &shapes), rings);
+    canvas.flush(buf, area, ui.theme.name == super::theme::Theme::no_color().name);
+    *geometry = Some(shapes);
+    ui.magi.cache = cache;
+    if !ui.magi.on {
+        let closing = ui.magi.moves.closing.map(|(_, at)| at);
+        power_down(buf, area, progress(closing, motion::CLOSE, ui.now, still(ui)));
+    }
+    true
+}
+
+/// Draws the screen showing - or, while they switch, the one folding away and then the one unfolding.
+fn draw(
+    canvas: &mut Canvas,
+    ui: &Ui,
+    controller: &Controller,
+    face: Face,
+    (board, facts, geometry): (&Board, &Facts, &Geometry),
+    rings: &mut rings::Grid,
+) {
+    let (now, still) = (ui.now, still(ui));
     let labels = ui.magi.labels.unwrap_or_default();
     let clock = now.saturating_duration_since(ui.started).as_secs_f64();
-    let word = {
-        let scene = scene(ui, &board, &facts, labels, clock);
-        check::word(&scene)
-    };
-    note_board(ui, controller, &board, &word);
-    let mut canvas = Canvas::new(usize::from(area.width), usize::from(area.height));
     let switch = ui.magi.moves.switch.filter(|_| !still);
     let t = progress(switch.map(|(_, at)| at), motion::SWITCH, now, still);
     let (a, b) = match (face, switch.is_some() && t < 1.0) {
@@ -369,7 +437,7 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
         (Face::Defense, false) => (None, Some(1.0)),
     };
     if let Some(fold) = a {
-        check::draw(&mut canvas, &scene(ui, &board, &facts, labels, clock), fold);
+        check::draw(canvas, &scene(ui, (board, facts), labels, clock, geometry), fold);
     }
     if let Some(reach) = b {
         let raised = ui.magi.raised.unwrap_or(now);
@@ -381,17 +449,17 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
             .iter()
             .map(|(key, at)| (key.clone(), now.saturating_duration_since(*at).as_secs_f64()))
             .collect();
-        defense::draw(&mut canvas, &stage, ease(reach), still);
+        defense::draw(canvas, &stage, ease(reach), still, rings);
     }
-    canvas.flush(buf, area, ui.theme.name == super::theme::Theme::no_color().name);
-    if !ui.magi.on {
-        let closing = ui.magi.moves.closing.map(|(_, at)| at);
-        power_down(buf, area, progress(closing, motion::CLOSE, now, still));
-    }
-    true
 }
 
-fn scene<'a>(ui: &'a Ui, board: &'a Board, facts: &'a verdict::Facts, labels: Labels, clock: f64) -> check::Scene<'a> {
+fn scene<'a>(
+    ui: &'a Ui,
+    (board, facts): (&'a Board, &'a Facts),
+    labels: Labels,
+    clock: f64,
+    geometry: &'a Geometry,
+) -> check::Scene<'a> {
     check::Scene {
         board,
         facts,
@@ -403,31 +471,33 @@ fn scene<'a>(ui: &'a Ui, board: &'a Board, facts: &'a verdict::Facts, labels: La
         now: ui.now,
         still: still(ui),
         clock,
+        geometry,
     }
 }
 
-/// Below the least room: a line saying so, on black.
+/// Below the least room: a line saying so, nothing else.
 fn too_small(buf: &mut Buffer, area: Rect) {
-    let black = Style::new().bg(Color::Rgb(0, 0, 0));
-    buf.set_style(area, black);
+    buf.set_style(area, Style::reset());
     let text = labels::TOO_SMALL;
     let cells = text.len() as u16;
     let x = area.x + area.width.saturating_sub(cells) / 2;
     let (r, g, b) = ORANGE;
-    buf.set_stringn(x, area.y + area.height / 2, text, usize::from(area.width), black.fg(Color::Rgb(r, g, b)));
+    let style = Style::reset().fg(Color::Rgb(r, g, b));
+    buf.set_stringn(x, area.y + area.height / 2, text, usize::from(area.width), style);
 }
 
-/// The power-down, `t` of the way: the picture squashes to a white line across the middle, the line to nothing.
+/// The power-down, `t` of the way: the picture squashes to a white line across the middle, the line to nothing - the
+/// terminal's own background where it's gone.
 fn power_down(buf: &mut Buffer, area: Rect, t: f64) {
     let middle = area.height / 2;
-    let black = Style::new().bg(Color::Rgb(0, 0, 0)).fg(Color::Rgb(0, 0, 0));
+    let blank = Style::reset();
     let squashed = (t / SQUASH).min(1.0);
     let half = (f64::from(area.height) / 2.0 * (1.0 - ease(squashed))).round() as u16;
     for y in 0..area.height {
         if y + half < middle || y > middle + half || squashed >= 1.0 {
             for x in 0..area.width {
                 if let Some(cell) = buf.cell_mut((area.x + x, area.y + y)) {
-                    cell.set_symbol(" ").set_style(black);
+                    cell.set_char(' ').set_style(blank);
                 }
             }
         }
@@ -438,7 +508,7 @@ fn power_down(buf: &mut Buffer, area: Rect, t: f64) {
         let (r, g, b) = WHITE;
         let line = "━".repeat(usize::from(cells));
         let x = area.x + (area.width - cells) / 2;
-        buf.set_stringn(x, area.y + middle, &line, usize::from(cells), black.fg(Color::Rgb(r, g, b)));
+        buf.set_stringn(x, area.y + middle, &line, usize::from(cells), blank.fg(Color::Rgb(r, g, b)));
     }
 }
 

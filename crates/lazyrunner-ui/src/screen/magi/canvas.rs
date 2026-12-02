@@ -1,7 +1,8 @@
 //! MAGI's drawing surface: pixels two to a cell (half blocks, so a slanted edge steps by half a cell), text over them,
-//! and faint glyphs under both (the rings' braille). It ignores the theme - the look is the point - and with NO_COLOR
-//! draws in plain glyphs instead: lit (`█` and the half blocks), struck (`▒`, the red) or pale (`░`, the blue), text
-//! on a lit cell in reverse video.
+//! and faint glyphs under both (the rings' braille). It ignores the theme - the look is the point - but never paints
+//! the empty space: what nothing is drawn on keeps the terminal's own background. With NO_COLOR it draws in plain
+//! glyphs instead: lit (`█` and the half blocks), struck (`▒`, the red) or pale (`░`, the blue), text on a lit cell in
+//! reverse video.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -59,7 +60,7 @@ fn plain(color: Rgb) -> Plain {
     PLAIN.iter().min_by_key(|(known, _)| distance(*known)).map_or(Plain::Dark, |(_, kind)| *kind)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Text {
     symbol: char,
     fg: Rgb,
@@ -70,6 +71,7 @@ struct Text {
 }
 
 /// The surface: `width` × `height` cells, so `width` × 2·`height` pixels.
+#[derive(Clone, Debug, Default)]
 pub struct Canvas {
     pub width: usize,
     pub height: usize,
@@ -87,6 +89,17 @@ impl Canvas {
             text: vec![None; width * height],
             under: vec![None; width * height],
         }
+    }
+
+    /// Cleared for a frame `width` × `height`, the room it had kept.
+    pub fn reset(&mut self, width: usize, height: usize) {
+        (self.width, self.height) = (width, height);
+        self.pixels.clear();
+        self.pixels.resize(width * height * 2, None);
+        self.text.clear();
+        self.text.resize(width * height, None);
+        self.under.clear();
+        self.under.resize(width * height, None);
     }
 
     /// The pixel rows: two to a cell.
@@ -213,31 +226,32 @@ impl Canvas {
             || self.get(x, y * 2 + 1).is_some()
     }
 
-    /// The cell as drawn: its symbol, and its colours (none: the plain version's own glyphs and reverse video).
-    fn cell(&self, x: usize, y: usize, mono: bool) -> (String, Style) {
+    /// The cell as drawn: its symbol, and its colours (none: the plain version's own glyphs and reverse video). Only
+    /// what is drawn has a background; the empty space keeps the terminal's.
+    fn cell(&self, x: usize, y: usize, mono: bool) -> (char, Style) {
         let at = y * self.width + x;
         let (top, bottom) = (self.pixels[y * 2 * self.width + x], self.pixels[(y * 2 + 1) * self.width + x]);
         if let Some(text) = self.text[at] {
-            let bg = text.bg.or(top).or(bottom).unwrap_or(BLACK);
+            let bg = text.bg.or(top).or(bottom);
             let bold = if text.bold { Modifier::BOLD } else { Modifier::empty() };
             if mono {
-                let reverse = if plain(bg) == Plain::Dark { Modifier::empty() } else { Modifier::REVERSED };
-                return (text.symbol.to_string(), Style::reset().add_modifier(bold | reverse));
+                let reverse =
+                    if bg.is_none_or(|bg| plain(bg) == Plain::Dark) { Modifier::empty() } else { Modifier::REVERSED };
+                return (text.symbol, Style::reset().add_modifier(bold | reverse));
             }
-            let style = Style::new().fg(rgb(text.fg)).bg(rgb(bg)).add_modifier(bold);
-            return (text.symbol.to_string(), style);
+            return (text.symbol, Style::reset().fg(rgb(text.fg)).bg(clear(bg)).add_modifier(bold));
         }
         if mono {
             return (plain_block(top.map(plain), bottom.map(plain)), Style::reset());
         }
         match (top, bottom) {
             (None, None) => match self.under[at] {
-                Some((symbol, color)) => (symbol.to_string(), Style::new().fg(rgb(color)).bg(rgb(BLACK))),
-                None => (" ".into(), Style::new().bg(rgb(BLACK))),
+                Some((symbol, color)) => (symbol, Style::reset().fg(rgb(color))),
+                None => (' ', Style::reset()),
             },
-            (Some(top), Some(bottom)) if top == bottom => ("█".into(), Style::new().fg(rgb(top)).bg(rgb(BLACK))),
-            (Some(top), bottom) => ("▀".into(), Style::new().fg(rgb(top)).bg(rgb(bottom.unwrap_or(BLACK)))),
-            (None, Some(bottom)) => ("▄".into(), Style::new().fg(rgb(bottom)).bg(rgb(BLACK))),
+            (Some(top), Some(bottom)) if top == bottom => ('█', Style::reset().fg(rgb(top))),
+            (Some(top), bottom) => ('▀', Style::reset().fg(rgb(top)).bg(clear(bottom))),
+            (None, Some(bottom)) => ('▄', Style::reset().fg(rgb(bottom))),
         }
     }
 
@@ -249,9 +263,9 @@ impl Canvas {
                     continue;
                 }
                 let (symbol, style) = self.cell(x, y, mono);
-                let (cx, cy) = (area.x + x as u16, area.y + y as u16);
-                let room = usize::from(area.right().saturating_sub(cx));
-                buf.set_stringn(cx, cy, &symbol, room, style);
+                if let Some(cell) = buf.cell_mut((area.x + x as u16, area.y + y as u16)) {
+                    cell.set_char(symbol).set_style(style);
+                }
             }
         }
         if mono {
@@ -270,7 +284,7 @@ impl Canvas {
                 if let Some((symbol, _)) = self.under[at]
                     && let Some(cell) = buf.cell_mut((area.x + x as u16, area.y + y as u16))
                 {
-                    cell.set_symbol(&symbol.to_string()).set_style(Style::reset());
+                    cell.set_char(symbol).set_style(Style::reset());
                 }
             }
         }
@@ -281,22 +295,26 @@ fn rgb((r, g, b): Rgb) -> Color {
     Color::Rgb(r, g, b)
 }
 
+/// A background: a colour, or none (the terminal's own).
+fn clear(color: Option<Rgb>) -> Color {
+    color.map_or(Color::Reset, rgb)
+}
+
 /// A cell's two pixels without colours.
-fn plain_block(top: Option<Plain>, bottom: Option<Plain>) -> String {
+fn plain_block(top: Option<Plain>, bottom: Option<Plain>) -> char {
     let lit = |kind: Option<Plain>| kind.filter(|kind| *kind != Plain::Dark);
     let shade = |kind: Plain| match kind {
-        Plain::Struck => "▒",
-        Plain::Pale => "░",
-        _ => "█",
+        Plain::Struck => '▒',
+        Plain::Pale => '░',
+        _ => '█',
     };
-    let symbol = match (lit(top), lit(bottom)) {
-        (None, None) => " ",
-        (Some(Plain::Lit), None) => "▀",
-        (None, Some(Plain::Lit)) => "▄",
+    match (lit(top), lit(bottom)) {
+        (None, None) => ' ',
+        (Some(Plain::Lit), None) => '▀',
+        (None, Some(Plain::Lit)) => '▄',
         (Some(kind), None) | (None, Some(kind)) => shade(kind),
         (Some(top), Some(bottom)) => shade(top.max(bottom)),
-    };
-    symbol.to_string()
+    }
 }
 
 #[cfg(test)]

@@ -196,6 +196,11 @@ pub fn chips(ui: &Ui, controller: &Controller) -> Vec<Chip> {
     chips
 }
 
+/// Whether errors came in since the Problems screen was last open.
+pub fn new_problem_errors(ui: &Ui) -> bool {
+    ui.seen.problems.as_ref().is_some_and(|seen| matches!(super::problems::news(ui, seen), (count, true) if count > 0))
+}
+
 /// What the closed views do in the background, a chip each: the audit's scans, the migrations' checks.
 pub fn busy(ui: &Ui, controller: &Controller) -> Vec<Chip> {
     let open = open_view(ui);

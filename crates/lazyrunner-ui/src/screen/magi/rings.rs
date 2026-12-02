@@ -1,6 +1,7 @@
 //! The defense screen's rings: concentric circles of green braille dots round the hub, broken into arcs, under
 //! everything else. A brightness wave travels out from the hub at a speed that follows how busy lazyrunner is; still,
-//! they're dim. A red pulse runs out along them from a suite that failed.
+//! they're dim. A red pulse runs out along them from a suite that failed. Which dots are lit is worked out once for a
+//! size and kept: a frame only colours them.
 
 use std::f64::consts::PI;
 
@@ -32,31 +33,83 @@ pub struct Ripple {
     pub reach: f64,
 }
 
-/// The rings round `centre` (cells), under what's drawn.
-pub fn draw(canvas: &mut Canvas, centre: (f64, f64), ripple: &Ripple) {
-    let (cx, cy) = (centre.0, centre.1 * 2.0);
-    let farthest = (canvas.width as f64).hypot(canvas.rows() as f64);
-    for y in 0..canvas.height {
-        for x in 0..canvas.width {
-            let mut bits = 0;
-            for (column, rows) in DOTS.iter().enumerate() {
-                for (row, bit) in rows.iter().enumerate() {
-                    let (dx, dy) = (
-                        x as f64 + (column as f64 * 2.0 + 1.0) / 4.0,
-                        (y as f64 + (row as f64 * 2.0 + 1.0) / 8.0) * 2.0,
-                    );
-                    if lit(dx - cx, dy - cy, farthest * ripple.reach) {
-                        bits |= bit;
-                    }
+/// A cell with dots lit: where, its braille bits, its centre's distance from the hub and its farthest dot's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lit {
+    x: i32,
+    y: i32,
+    bits: u32,
+    distance: f64,
+    farthest: f64,
+}
+
+/// The rings' dots for a size and a hub, worked out once.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Grid {
+    key: Option<(usize, usize, i64, i64)>,
+    cells: Vec<Lit>,
+}
+
+impl Grid {
+    /// The dots for a `width` × `height` surface round `centre` (cells): kept while those stay.
+    fn ready(&mut self, width: usize, height: usize, centre: (f64, f64)) {
+        let key = (width, height, (centre.0 * 2.0) as i64, (centre.1 * 2.0) as i64);
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        self.cells.clear();
+        let (cx, cy) = (centre.0, centre.1 * 2.0);
+        for y in 0..height {
+            for x in 0..width {
+                let (bits, farthest) = dots(x, y, (cx, cy), f64::MAX);
+                if bits > 0 {
+                    let (px, py) = (x as f64 + 0.5, (y as f64 + 0.5) * 2.0);
+                    let distance = (px - cx).hypot(py - cy);
+                    self.cells.push(Lit { x: x as i32, y: y as i32, bits, distance, farthest });
                 }
             }
-            if bits == 0 {
-                continue;
-            }
-            let (px, py) = (x as f64 + 0.5, (y as f64 + 0.5) * 2.0);
-            let color = color(ripple, (px - cx).hypot(py - cy), (px, py));
-            canvas.under(x as i32, y as i32, char::from_u32(0x2800 + bits).unwrap_or(' '), color);
         }
+    }
+}
+
+/// A cell's lit dots within `reach` of the hub at `cx`, `cy` (pixels), and the farthest one's distance.
+fn dots(x: usize, y: usize, (cx, cy): (f64, f64), reach: f64) -> (u32, f64) {
+    let (mut bits, mut farthest) = (0, 0.0_f64);
+    for (column, rows) in DOTS.iter().enumerate() {
+        for (row, bit) in rows.iter().enumerate() {
+            let (dx, dy) = (
+                x as f64 + (column as f64 * 2.0 + 1.0) / 4.0 - cx,
+                (y as f64 + (row as f64 * 2.0 + 1.0) / 8.0) * 2.0 - cy,
+            );
+            if lit(dx, dy, reach) {
+                bits |= bit;
+                farthest = farthest.max(dx.hypot(dy));
+            }
+        }
+    }
+    (bits, farthest)
+}
+
+/// The rings round `centre` (cells), under what's drawn.
+pub fn draw(canvas: &mut Canvas, grid: &mut Grid, centre: (f64, f64), ripple: &Ripple) {
+    grid.ready(canvas.width, canvas.height, centre);
+    let (cx, cy) = (centre.0, centre.1 * 2.0);
+    let reach = (canvas.width as f64).hypot(canvas.rows() as f64) * ripple.reach;
+    for cell in &grid.cells {
+        let bits = if cell.farthest <= reach {
+            cell.bits
+        } else if cell.distance - 2.0 > reach {
+            continue;
+        } else {
+            dots(cell.x as usize, cell.y as usize, (cx, cy), reach).0
+        };
+        if bits == 0 {
+            continue;
+        }
+        let at = (f64::from(cell.x) + 0.5, (f64::from(cell.y) + 0.5) * 2.0);
+        let color = color(ripple, cell.distance, at);
+        canvas.under(cell.x, cell.y, char::from_u32(0x2800 + bits).unwrap_or(' '), color);
     }
 }
 
@@ -91,9 +144,9 @@ fn color(ripple: &Ripple, distance: f64, at: (f64, f64)) -> Rgb {
 mod tests {
     use super::*;
 
-    fn rings(ripple: &Ripple) -> String {
+    fn rings(ripple: &Ripple, grid: &mut Grid) -> String {
         let mut canvas = Canvas::new(40, 12);
-        draw(&mut canvas, (20.0, 6.0), ripple);
+        draw(&mut canvas, grid, (20.0, 6.0), ripple);
         let area = ratatui::layout::Rect::new(0, 0, 40, 12);
         let mut buf = ratatui::buffer::Buffer::empty(area);
         canvas.flush(&mut buf, area, false);
@@ -102,11 +155,31 @@ mod tests {
 
     #[test]
     fn braille_rings_leave_the_hub_clear_and_reach_out() {
-        let drawn = rings(&Ripple { reach: 1.0, ..Ripple::default() });
+        let mut grid = Grid::default();
+        let drawn = rings(&Ripple { reach: 1.0, ..Ripple::default() }, &mut grid);
         let lines: Vec<&str> = drawn.lines().collect();
         assert!(lines[6].chars().skip(17).take(6).all(|c| c == ' '), "the hub: {drawn}");
         assert!(drawn.chars().filter(|c| ('\u{2801}'..='\u{28FF}').contains(c)).count() > 100, "{drawn}");
-        assert_eq!(rings(&Ripple { reach: 0.0, ..Ripple::default() }).trim(), "", "nothing before they unfold");
+        assert_eq!(
+            rings(&Ripple { reach: 0.0, ..Ripple::default() }, &mut grid).trim(),
+            "",
+            "nothing before they unfold"
+        );
+        let half = rings(&Ripple { reach: 0.3, ..Ripple::default() }, &mut grid);
+        let braille = |text: &str| text.chars().filter(|c| ('\u{2801}'..='\u{28FF}').contains(c)).count();
+        assert!(braille(&half) > 0 && braille(&half) < braille(&drawn), "part of the way out");
+    }
+
+    #[test]
+    fn the_dots_are_worked_out_once_for_a_size() {
+        let mut grid = Grid::default();
+        rings(&Ripple { reach: 1.0, ..Ripple::default() }, &mut grid);
+        let kept = grid.clone();
+        rings(&Ripple { reach: 1.0, clock: 4.0, speed: 6.0, ..Ripple::default() }, &mut grid);
+        assert_eq!(grid, kept, "the same size and hub: the same dots, not worked out again");
+        let mut canvas = Canvas::new(30, 10);
+        draw(&mut canvas, &mut grid, (15.0, 5.0), &Ripple::default());
+        assert_ne!(grid, kept, "another size: worked out again");
     }
 
     #[test]

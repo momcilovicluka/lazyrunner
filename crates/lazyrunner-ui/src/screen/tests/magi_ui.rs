@@ -9,6 +9,10 @@ use std::time::Duration;
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::run::app::Status as AppStatus;
 use lazyrunner_core::run::suites::{Outcome, Status as SuiteStatus};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::{Buffer, Cell};
+use ratatui::style::Color;
 use serde_json::json;
 
 use super::super::Overlay;
@@ -50,6 +54,11 @@ fn magi_on(label: &str) -> Screen {
     screen
 }
 
+/// A panel's name as screen A spells it: spaced out.
+fn spelled(name: &str) -> String {
+    magi::letter_spaced(name)
+}
+
 fn big(screen: &mut Screen) -> String {
     screen.render(BIG.0, BIG.1)
 }
@@ -58,10 +67,10 @@ fn big(screen: &mut Screen) -> String {
 async fn alt_3_turns_it_on_over_the_columns_and_off_again_and_3_still_focuses_the_third_column() {
     let mut screen = magi_on("magi-toggle");
     assert_eq!(magi::showing(&screen.ui), Some(Face::Check));
-    assert!(screen.frame().contains(labels::BALTHASAR), "{}", screen.frame());
+    assert!(screen.frame().contains(&spelled(labels::BALTHASAR)), "{}", screen.frame());
     screen.press("Alt+3");
     assert!(!screen.ui.magi.on && magi::showing(&screen.ui).is_none());
-    assert!(!screen.frame().contains(labels::BALTHASAR), "the columns again");
+    assert!(!screen.frame().contains(&spelled(labels::BALTHASAR)), "the columns again");
 
     screen.press("3");
     assert_eq!((screen.ui.focus, screen.ui.magi.on), (2, false), "3 alone is the third column, as before");
@@ -163,18 +172,21 @@ async fn with_reduced_motion_nothing_moves_else_it_boots_and_a_key_skips_that() 
     screen.ui.motion.enabled = true;
     screen.press("Alt+3");
     let booting = screen.frame();
-    assert!(!booting.contains(labels::BALTHASAR) && magi::animating(&screen.ui, &screen.controller), "{booting}");
+    assert!(
+        !booting.contains(&spelled(labels::BALTHASAR)) && magi::animating(&screen.ui, &screen.controller),
+        "{booting}"
+    );
     screen.press("x");
     assert!(screen.ui.magi.moves.boot.is_none() && screen.ui.magi.on, "a key skips the opening only");
     screen.ui.now += Duration::from_secs(2);
-    assert!(screen.frame().contains(labels::BALTHASAR));
+    assert!(screen.frame().contains(&spelled(labels::BALTHASAR)));
 
     screen.press("Alt+3");
     screen.controller.set_setting(Toggle::ReducedMotion.key(), json!(true));
     screen.frame();
     screen.press("Alt+3");
     let still = screen.frame();
-    assert!(still.contains(labels::BALTHASAR), "no opening: {still}");
+    assert!(still.contains(&spelled(labels::BALTHASAR)), "no opening: {still}");
     assert!(!magi::animating(&screen.ui, &screen.controller));
     screen.press("Alt+3");
     assert!(magi::showing(&screen.ui).is_none(), "no power-down either");
@@ -378,4 +390,153 @@ async fn without_colours_the_red_and_the_pale_blue_still_show() {
     let frame = big(&mut screen);
     assert!(frame.contains('▒'), "the mosaic struck through: {frame}");
     insta::assert_snapshot!("magi_no_color", frame);
+}
+
+/// The frame's cells, colours and all, at `size`.
+fn buffer(screen: &mut Screen, (width, height): (u16, u16)) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| super::super::draw(frame, &mut screen.ui, &screen.controller)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// The cells with a background that isn't part of something drawn: blank, and no drawn cell of that background
+/// beside them in their row.
+fn painted_blanks(buffer: &Buffer) -> Vec<(u16, u16, Color)> {
+    let area = buffer.area;
+    let mut found = Vec::new();
+    for y in 0..area.height {
+        let row: Vec<&Cell> = (0..area.width).map(|x| &buffer[(x, y)]).collect();
+        for (x, cell) in row.iter().enumerate() {
+            if cell.symbol() != " " || cell.bg == Color::Reset {
+                continue;
+            }
+            let drawn = |other: &&&Cell| other.symbol() != " " && other.bg == cell.bg;
+            let near = row[x.saturating_sub(40)..(x + 40).min(row.len())].iter().any(|other| drawn(&other));
+            if !near {
+                found.push((x as u16, y, cell.bg));
+            }
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn nothing_paints_the_empty_space_on_either_screen() {
+    let black = Color::Rgb(0, 0, 0);
+    let mut screen = rejected("magi-clear");
+    for size in [BIG, (100, 30), (80, 24), (59, 20)] {
+        let cells = buffer(&mut screen, size);
+        assert!(cells.content.iter().all(|cell| cell.bg != black), "{size:?}: a black background");
+        assert_eq!(painted_blanks(&cells), [], "{size:?}: screen A");
+        assert_eq!(cells[(0, size.1 - 2)].bg, Color::Reset, "{size:?}");
+    }
+    let mut screen = fixture_running();
+    for size in [BIG, (100, 30), (80, 24)] {
+        let cells = buffer(&mut screen, size);
+        assert!(cells.content.iter().all(|cell| cell.bg != black), "{size:?}: a black background");
+        assert_eq!(painted_blanks(&cells), [], "{size:?}: screen B");
+    }
+}
+
+/// Screen B mid-run: suites running on every arm, some queued, one failed, others passed.
+fn fixture_running() -> Screen {
+    use lazyrunner_core::run::suites::{Runner, Suite, TestResult};
+    let mut screen = magi_on("magi-running");
+    with_suites(&mut screen);
+    with_test_history(&mut screen);
+    up(&mut screen, &[0, 1]);
+    let now = screen.ui.now;
+    let dotnet = |name: &str| Runner::Dotnet { project: format!("/work/sample/tests/{name}/{name}.csproj").into() };
+    let npm = |name: &str| Runner::Npm { dir: format!("/work/sample/web/{name}").into(), vitest: true };
+    let suite = |name: &str, runner: Runner, app: &str, tests: usize, failed: usize| {
+        let mut suite = Suite::new(format!("sample:{}", name.to_lowercase()), name, runner);
+        suite.set_tests(
+            (0..tests)
+                .map(|at| TestResult {
+                    name: format!("{name}.Case{at}"),
+                    outcome: if at < failed { Outcome::Failed } else { Outcome::Passed },
+                    ms: 20.0,
+                    message: String::new(),
+                    stack: String::new(),
+                })
+                .collect(),
+        );
+        suite.app = Some(app.into());
+        suite
+    };
+    let running = |mut suite: Suite, done: usize, seconds: u64| {
+        (suite.status, suite.done, suite.started) =
+            (SuiteStatus::Running, done, Some(now - Duration::from_secs(seconds)));
+        suite
+    };
+    let finished = |mut suite: Suite, status, seconds: f64| {
+        (suite.status, suite.seconds, suite.finished) = (status, seconds, Some(now - Duration::from_secs(1)));
+        suite
+    };
+    let queued = |mut suite: Suite| {
+        suite.status = SuiteStatus::Queued;
+        suite
+    };
+    let added = [
+        running(suite("Catalog.Tests", dotnet("Catalog.Tests"), "orders", 40, 0), 17, 6),
+        queued(suite("Payments.Tests", dotnet("Payments.Tests"), "billing", 25, 0)),
+        finished(suite("Inventory.Tests", dotnet("Inventory.Tests"), "orders", 30, 2), SuiteStatus::Failed, 8.2),
+        finished(suite("Accounts.Tests", dotnet("Accounts.Tests"), "billing", 18, 0), SuiteStatus::Passed, 3.1),
+        running(suite("Shop.E2E", npm("shop-e2e"), "shop", 12, 0), 3, 4),
+        queued(suite("Cart.E2E", npm("cart-e2e"), "shop", 9, 0)),
+        finished(suite("Search", npm("search"), "shop", 22, 0), SuiteStatus::Passed, 1.4),
+    ];
+    let suites = screen.controller.suites.as_mut().unwrap();
+    let orders = &mut suites[0];
+    (orders.status, orders.done, orders.started) = (SuiteStatus::Running, 1, Some(now - Duration::from_secs(2)));
+    suites.extend(added);
+    screen.press("v");
+    screen
+}
+
+#[tokio::test]
+async fn screen_b_mid_run_shows_what_runs_each_rows_state_and_the_failures() {
+    let mut screen = fixture_running();
+    let frame = big(&mut screen);
+    assert!(frame.contains("NOW RUNNING") && frame.contains("SUITES 3/8"), "the run's progress: {frame}");
+    let rows = |state: &str| frame.lines().filter(|line| line.contains(state)).count();
+    assert!(rows("RUNNING") >= 3 && rows("QUEUED") == 2 && rows("PASSED") >= 2, "a state on every row: {frame}");
+    let catalog = frame.lines().find(|line| line.contains("Catalog.Tests") && line.contains("RUNNING")).unwrap_or("");
+    assert!(catalog.contains('▶') && catalog.contains("17/40") && catalog.contains('╌'), "running: {catalog}");
+    let accounts = frame.lines().find(|line| line.contains("Accounts.Tests")).unwrap_or("");
+    assert!(accounts.contains('✓') && accounts.contains("18/0/18") && !accounts.contains('╌'), "done: {accounts}");
+    assert!(frame.contains("FAILURES 2") && frame.contains("Inventory.Tests · Inventory.Tests.Case0"), "{frame}");
+    insta::assert_snapshot!("magi_defense_running", frame);
+}
+
+#[tokio::test]
+async fn screen_b_spins_and_sweeps_while_suites_run_and_stands_still_with_reduced_motion() {
+    let mut screen = fixture_running();
+    screen.ui.motion.enabled = true;
+    screen.ui.now += Duration::from_secs(1);
+    let figures = |frame: String| frame.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect::<String>();
+    let first = big(&mut screen);
+    screen.ui.now += Duration::from_millis(130);
+    assert_ne!(figures(first), figures(big(&mut screen)), "the spinners turn");
+    screen.controller.set_setting(Toggle::ReducedMotion.key(), json!(true));
+    let still = big(&mut screen);
+    screen.ui.now += Duration::from_millis(130);
+    assert_eq!(figures(still.clone()), figures(big(&mut screen)), "reduced motion: only the clocks count on");
+    assert!(still.contains('▶'), "a fixed mark for running: {still}");
+}
+
+#[tokio::test]
+async fn a_frame_reads_the_facts_again_only_when_something_changed() {
+    let mut screen = rejected("magi-cache");
+    big(&mut screen);
+    let first = screen.ui.magi.known();
+    assert!(first.is_some());
+    big(&mut screen);
+    assert_eq!(screen.ui.magi.known(), first, "nothing changed: the same facts");
+    screen.ui.now += Duration::from_secs(3);
+    big(&mut screen);
+    assert_eq!(screen.ui.magi.known(), first, "time passing alone changes nothing");
+    screen.controller.suites.as_mut().unwrap()[1].failed = 4;
+    big(&mut screen);
+    assert_ne!(screen.ui.magi.known(), first, "a suite's result changed: read again");
 }
