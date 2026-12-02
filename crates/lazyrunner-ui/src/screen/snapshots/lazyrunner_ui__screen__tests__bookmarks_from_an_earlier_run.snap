@@ -10,7 +10,7 @@ expression: frame
                      ┃                     │                     │                     │
                      ┃                     │                     │                     │
            ┌─ Marks ──────────────────────────────────────────────────────────────────────────────┐
-          ◆│  Bookmarks                                                                           │
+          ◆│  ▾ Bookmarks                                                                         │
            │  ▌ Payment timeout    Orders     from an earlier run  comes before every failed chec │
   not start│  ▌ Old tax table      Billing    not found for 40 days  info: Using the legacy tax … │
            │                                                                                      │

@@ -4,7 +4,8 @@
 //! says how often, in which apps, when last, and whether it's new since its app's last run or gone since its app
 //! restarted; the picked one's details have its message, a chart of when it happened and an occurrence's lines, its
 //! frames links. `Enter` jumps to the occurrence in its column, `n` `N` step through them, `y` copies it; `m` mutes a
-//! problem for the session (`u` shows the muted ones), `a` groups them by app.
+//! problem for the session (`u` shows the muted ones), `a` groups them by app - each app's header folds its group
+//! (#116, `fold`): `Enter` or `Space` on it or a click, `z` all of them.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -14,6 +15,7 @@ use lazyrunner_core::output::Level;
 use lazyrunner_core::run::{Controller, diff, format_age, format_duration};
 
 use super::columns::{SPARKS, chunk, contains_ignore_case, fit, linked};
+use super::fold::{self, Entry};
 use super::icons::Icon;
 use super::mouse::Target;
 use super::seg::{Seg, aim, on, pad, seg};
@@ -23,7 +25,9 @@ use super::{Overlay, Ui};
 /// What `s` orders the problems by, errors before warnings always.
 const SORTS: [&str; 3] = ["count", "latest", "first seen"];
 const KEYS: &str = " j k choose · Enter its line · n N its occurrences · s sort · a by app · / filter · v errors only \
-     · m mute · u muted · y copy · O open in editor · Esc closes";
+     · m mute · u muted · y copy · O open in editor · z folds all · Esc closes";
+/// The screen's folds, its groups by app name.
+const LIST: &str = "problems";
 /// From this wide the details go beside the list, this wide; else under it.
 const BESIDE_FROM: usize = 150;
 const DETAIL_WIDTH: usize = 52;
@@ -209,9 +213,40 @@ pub fn open_on_news(ui: &mut Ui, controller: &Controller, seen: &HashSet<u64>) {
     open(ui, controller);
     let Some(Overlay::Problems(view)) = &ui.overlay else { return };
     let at = shown(&ui.problems, view).iter().position(|problem| !seen.contains(&problem.shape));
+    let at = at.and_then(|at| entries(ui, view).iter().position(|entry| *entry == Entry::Row(at)));
     if let (Some(at), Some(Overlay::Problems(view))) = (at, &mut ui.overlay) {
         view.index = at;
     }
+}
+
+/// The groups `a` puts the problems in, in order: each app (its place, as the folds key it) and how many it has; none
+/// when they aren't grouped.
+fn groups(problems: &[&Problem], view: &View) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    if !view.by_app {
+        return out;
+    }
+    let mut last = None;
+    for problem in problems {
+        let app = problem.main_app();
+        if last != Some(app) {
+            last = Some(app);
+            out.push((app.to_string(), 0));
+        }
+        if let Some((_, count)) = out.last_mut() {
+            *count += 1;
+        }
+    }
+    out
+}
+
+/// What can be picked: the problems, and by app each app's header too (a folded app's problems not).
+fn entries(ui: &Ui, view: &View) -> Vec<Entry> {
+    let problems = shown(&ui.problems, view);
+    if !view.by_app {
+        return (0..problems.len()).map(Entry::Row).collect();
+    }
+    fold::entries(&ui.folds, LIST, &groups(&problems, view))
 }
 
 /// The problems the screen lists: filtered, the muted ones only with `u`, by app with `a`, the fixed? ones last,
@@ -243,10 +278,17 @@ fn shown<'a>(cache: &'a Cache, view: &View) -> Vec<&'a Problem> {
     shown
 }
 
+/// The picked entry: a problem, or an app's header.
+fn picked_entry(ui: &Ui) -> Option<Entry> {
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return None };
+    entries(ui, view).get(view.index).copied()
+}
+
 /// The picked problem, and the occurrence picked in it.
 fn picked(ui: &Ui) -> Option<(Problem, Occurrence)> {
+    let Some(Entry::Row(at)) = picked_entry(ui) else { return None };
     let Some(Overlay::Problems(view)) = &ui.overlay else { return None };
-    let problem = shown(&ui.problems, view).get(view.index).copied()?.clone();
+    let problem = shown(&ui.problems, view).get(at).copied()?.clone();
     let back = view.occurrence.min(problem.occurrences.len().saturating_sub(1));
     let occurrence = problem.occurrences.iter().rev().nth(back)?.clone();
     Some((problem, occurrence))
@@ -270,7 +312,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             }
         }
         "Escape" | "q" | "E" => ui.overlay = None,
-        "Enter" | "Space" => jump(ui, controller),
+        "Enter" | "Space" => match picked_entry(ui) {
+            Some(Entry::Header(group)) => toggle(ui, group),
+            _ => jump(ui, controller),
+        },
+        fold::ALL_KEY => fold_all(ui),
         "y" => copy(ui, controller),
         "m" => mute(ui, controller),
         "O" => open_in_editor(ui, controller),
@@ -313,7 +359,7 @@ fn type_filter(ui: &mut Ui, name: &str) {
 /// muted ones, / filters.
 fn pick(ui: &mut Ui, name: &str) -> bool {
     let count = match &ui.overlay {
-        Some(Overlay::Problems(view)) => shown(&ui.problems, view).len(),
+        Some(Overlay::Problems(view)) => entries(ui, view).len(),
         _ => return false,
     };
     let occurrences = picked(ui).map_or(0, |(problem, _)| problem.occurrences.len());
@@ -398,14 +444,67 @@ fn lines_of(controller: &Controller, occurrence: &Occurrence) -> Vec<String> {
     state.output.numbered(occurrence.first, last).map(|line| line.text.clone()).collect()
 }
 
-/// A click picks a problem.
+/// A click picks a problem; one on an app's header folds its group, or unfolds it.
 pub fn click(ui: &mut Ui, target: Option<Target>) -> bool {
-    let Some(Overlay::Problems(view)) = &mut ui.overlay else { return false };
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return false };
     let Some(Target::Item(at)) = target else { return false };
+    if let Some(Entry::Header(group)) = entries(ui, view).get(at) {
+        toggle(ui, *group);
+        return true;
+    }
+    let Some(Overlay::Problems(view)) = &mut ui.overlay else { return false };
     if view.index != at {
         (view.index, view.occurrence) = (at, 0);
     }
     true
+}
+
+/// The groups as the screen lists them now, by app.
+fn listed(ui: &Ui) -> Vec<(String, usize)> {
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return Vec::new() };
+    groups(&shown(&ui.problems, view), view)
+}
+
+/// A picked header's details: its app, how many problems and errors it has, and how to fold it.
+fn group_details(ui: &Ui, controller: &Controller, group: usize) -> Vec<Vec<Seg>> {
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return Vec::new() };
+    let Some((key, _)) = groups(&shown(&ui.problems, view), view).get(group).cloned() else { return Vec::new() };
+    let mine: Vec<&Problem> =
+        shown(&ui.problems, view).into_iter().filter(|each| each.main_app().to_string() == key).collect();
+    let errors = mine.iter().filter(|problem| problem.error).count();
+    let name = key.parse::<usize>().ok().and_then(|app| controller.apps.get(app)).map_or("?", |app| app.name.as_str());
+    let verb = if ui.folds.folded(LIST, &key) { "unfolds" } else { "folds" };
+    vec![
+        vec![seg(name.to_uppercase(), C::White), seg(format!(" · {}", counted(mine.len(), "problem")), C::DarkCyan)],
+        vec![seg(counted(errors, "error"), if errors > 0 { C::Red } else { C::DarkGray })],
+        vec![seg(format!("Enter, Space or a click {verb} it"), C::DarkGray)],
+        vec![seg("z folds or opens every app", C::DarkGray)],
+    ]
+}
+
+/// Folds group `group` (its place), or unfolds it, and picks its header.
+fn toggle(ui: &mut Ui, group: usize) {
+    let groups = listed(ui);
+    let Some((key, _)) = groups.get(group) else { return };
+    ui.folds.toggle(LIST, key, ui.now);
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return };
+    let at = entries(ui, view).iter().position(|entry| *entry == Entry::Header(group)).unwrap_or(0);
+    if let Some(Overlay::Problems(view)) = &mut ui.overlay {
+        view.index = at;
+    }
+}
+
+/// `z`: folds every app's group, or opens them all; the pick stays, or goes to its group's header.
+fn fold_all(ui: &mut Ui) {
+    let groups = listed(ui);
+    let was = picked_entry(ui);
+    let keys: Vec<String> = groups.iter().map(|(key, _)| key.clone()).collect();
+    ui.folds.all(LIST, &keys, ui.now);
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return };
+    let at = fold::kept(&entries(ui, view), &groups, was);
+    if let Some(Overlay::Problems(view)) = &mut ui.overlay {
+        view.index = at;
+    }
 }
 
 /// Whether a row pulses or slides in.
@@ -526,6 +625,9 @@ fn cause(controller: &Controller, problem: &Problem) -> Option<String> {
 /// The picked problem's details: its message, how often and where, a chart of when, and the picked occurrence's
 /// lines - its frames links.
 fn details(ui: &mut Ui, controller: &Controller, width: usize) -> Vec<Vec<Seg>> {
+    if let Some(Entry::Header(group)) = picked_entry(ui) {
+        return group_details(ui, controller, group);
+    }
     let Some((problem, occurrence)) = picked(ui) else { return Vec::new() };
     let color = if problem.error { C::Red } else { C::Yellow };
     let room = width.saturating_sub(1).max(10);
@@ -639,25 +741,34 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     }
     let beside = cells >= BESIDE_FROM;
     let list_width = if beside { cells.saturating_sub(DETAIL_WIDTH + 3) } else { cells };
-    let index = index.min(problems.len() - 1);
+    let groups = groups(&problems.iter().collect::<Vec<_>>(), view);
+    let drawn: Vec<fold::Drawn> = match by_app {
+        true => fold::lines(ui, LIST, &groups),
+        false => (0..problems.len()).map(|at| fold::Drawn { line: Entry::Row(at), entry: Some(at) }).collect(),
+    };
+    let index = index.min(drawn.iter().filter_map(|each| each.entry).max().unwrap_or(0));
     let mut table: Vec<Vec<Seg>> = Vec::new();
-    let (mut picked_row, mut group) = (0, None);
-    for (at, problem) in problems.iter().enumerate() {
-        let app = problem.main_app();
-        if by_app && group != Some(app) {
-            group = Some(app);
-            let name = controller.apps.get(app).map_or("?".to_string(), |app| app.name.to_uppercase());
-            let count = problems.iter().filter(|each| each.main_app() == app).count();
-            table.push(vec![seg(format!(" {name} "), C::DarkCyan), seg(format!("· {count}"), C::DarkGray)]);
-        }
-        let mut line = row(ui, controller, problem, list_width);
-        if at == index {
+    let mut picked_row = 0;
+    for each in drawn {
+        let mut line = match each.line {
+            Entry::Header(group) => {
+                let (key, count) = &groups[group];
+                let app = key.parse::<usize>().ok().and_then(|app| controller.apps.get(app));
+                let name = app.map_or("?".to_string(), |app| app.name.to_uppercase());
+                fold::header(ui, LIST, key, &name, C::DarkCyan, *count)
+            }
+            Entry::Row(at) => row(ui, controller, &problems[at], list_width),
+        };
+        if each.entry == Some(index) {
             picked_row = table.len();
             for part in line.iter_mut().filter(|part| part.bg.is_none()) {
                 (part.fg, part.bg) = (C::FocusText, Some(C::FocusBack));
             }
         }
-        table.push(aim(line, Target::Item(at)));
+        table.push(match each.entry {
+            Some(entry) => aim(line, Target::Item(entry)),
+            None => line,
+        });
     }
     let details = details(ui, controller, if beside { DETAIL_WIDTH } else { cells.saturating_sub(1) });
     let room = if beside { body } else { table.len().min(body / 2).max(3) };

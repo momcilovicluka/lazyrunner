@@ -5,6 +5,10 @@
 use super::requests::Tab;
 use super::{Overlay, Ui};
 
+/// What the fold keys do where a screen's list is split into groups (#116).
+const FOLD_HEADER: &str = super::fold::HEADER_SAID;
+const FOLD_ALL: &str = super::fold::ALL_SAID;
+
 /// A screen's keys: a key (or a few, space-separated) and what it does there.
 pub type Keys = &'static [(&'static str, &'static str)];
 
@@ -69,7 +73,8 @@ const FLAME: Keys = &[
 ];
 const PROBLEMS: Keys = &[
     ("j k", "choose"),
-    ("Enter Space", "its line"),
+    ("Enter Space", "its line (on an app's header: fold it)"),
+    ("z", FOLD_ALL),
     ("n N", "its occurrences"),
     ("s", "sort"),
     ("a", "by app"),
@@ -107,7 +112,8 @@ const REQUESTS: Keys = &[
 const SPEC: Keys = &[
     ("Tab", "requests"),
     ("j k", "choose"),
-    ("Enter", "fill it in and send"),
+    ("Enter Space", "fill it in and send (on an app or a tag: fold it)"),
+    ("z", FOLD_ALL),
     ("l", "its request"),
     ("/", "filter"),
     ("y", "copy as curl"),
@@ -148,7 +154,9 @@ const AUDIT: Keys = &[
 const TESTS: Keys = &[
     ("j k", "choose"),
     ("1-9", "an app"),
-    ("r Enter", "run it"),
+    ("r Enter", "run it (Enter on a side or an app: fold it)"),
+    ("Space", FOLD_HEADER),
+    ("z", FOLD_ALL),
     ("R", "run all"),
     ("Alt+r", "run the affected"),
     ("l", "its tests"),
@@ -178,6 +186,7 @@ const DURATIONS: Keys = &[
     ("j k", "choose"),
     ("Enter", "a build's map"),
     ("Space", "fold its group"),
+    ("z", FOLD_ALL),
     ("g G", "first / last"),
     ("/", "filter"),
     ("y", "copy the row"),
@@ -217,6 +226,7 @@ const DATABASE: Keys = &[
     ("Tab", "save points, files, pull, sources"),
     ("n", "new connection string"),
     ("a", "servers vs secrets.json"),
+    ("z", "fold every server (on that card)"),
     ("/", "filter"),
     ("y", "copy the row"),
     ("Esc q d", "back"),

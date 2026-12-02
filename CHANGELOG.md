@@ -3,6 +3,18 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.125.0] - 2026-12-02
+
+### Added
+- Foldable groups everywhere a list is split under headers: the Problems screen's apps (`a`), the Tests screen's Backend, Frontend and apps, the Requests spec tab's apps and their tags (the log's endpoints the document lacks too; an app folds its tags away with it), the marks box's bookmarks and this run's marks, and the servers card's servers (`a` on the database screen), as the Durations groups already folded. `Enter` or `Space` on a header, or a click on it, folds its group or unfolds it, and a folded header says how much it hides (`▸ ORDERS · 3`) (#116, thanks @ognjen004028).
+- `z` folds every group of the screen, or opens them all again - on Durations too (#116, thanks @ognjen004028).
+- The folds move, drawn every frame: the triangle turns, the rows fold up or unfold down and the count fades in on the folded header (none with reduced motion) (#116, thanks @ognjen004028).
+
+### Changed
+- Every header that folds shows `▾` open and `▸` folded; `j` `k` never land in a folded group but step onto its header, and the folds are kept per screen while lazyrunner runs (#116, thanks @ognjen004028).
+- On the Tests screen a click on a side or an app folds it, and a double click runs its suites (`r` still runs them too); `Enter` on one folds it (#116, thanks @ognjen004028).
+- The Durations groups fold with the same shared folds as every other screen's (#116, thanks @ognjen004028).
+
 ## [1.124.1] - 2026-12-01
 
 ### Fixed

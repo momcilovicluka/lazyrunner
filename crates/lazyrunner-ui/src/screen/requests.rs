@@ -131,7 +131,7 @@ impl Default for View {
             baseline: None,
             url_edit: None,
             bar: None,
-            spec_index: 0,
+            spec_index: super::spec::FIRST_OP,
             form: None,
         }
     }
@@ -197,7 +197,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             "Escape" if !view.filter.is_empty() => view.filter.clear(),
             _ => return super::spec::key(ui, controller, name, key),
         }
-        view.spec_index = 0;
+        view.spec_index = super::spec::FIRST_OP;
         return true;
     }
     if matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.tab == Tab::Spec && view.form.is_some()) {
@@ -216,7 +216,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             }
             _ => view.filter.extend(super::keys::typed(key)),
         }
-        (view.index, view.follow, view.spec_index) = (0, true, 0);
+        (view.index, view.follow, view.spec_index) = (0, true, super::spec::FIRST_OP);
         return true;
     }
     if let Some(path) = view.url_edit.as_mut() {
@@ -808,7 +808,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         Tab::Spec => {
             let (specs, memory) = (&mut ui.specs, &mut ui.spec_memory);
             let look = (cursor, spin.as_str(), ui.now, ui.reduced_motion);
-            out.extend(super::spec::rows(view, specs, memory, controller, (width, height + 1), look));
+            let moves = ui.motion.enabled && !ui.reduced_motion;
+            let sight = super::fold::Sight { folds: &ui.folds, moves, now: ui.now, nerd: ui.nerd };
+            out.extend(super::spec::rows((view, sight), specs, memory, controller, (width, height + 1), look));
         }
         Tab::Endpoints => {
             let summed = summed(view, controller);

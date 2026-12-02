@@ -576,7 +576,7 @@ narrow to what matches, and `Tab` fills one in.
 `a` puts every server the connection strings name next to `secrets.json`, in a box: under each server that answers,
 its databases - `●` in a connection string too, `+` in none, `✗` in one but gone from the server - and a server that
 doesn't answer (an old name of this machine) in red with its connection strings. `Enter` acts on the picked row (adds
-a `+`, takes a `✗` out, goes to a `●`), `+` adds every `+`, `-` takes every `✗` out, and `r` does both: `secrets.json`
+a `+`, takes a `✗` out, goes to a `●`; on a server it folds its databases, as `Space` and a click do, `z` every server), `+` adds every `+`, `-` takes every `✗` out, and `r` does both: `secrets.json`
 made to match the servers. The one in use is never taken out, and nothing on a server is touched. What changes moves
 (not with reduced motion): a row taken out strikes through, then folds away; a row added slides in, its `+` turning
 into a green `●`; the counts roll to their new numbers - whoever made the change, you or an agent (`database` op
@@ -1230,7 +1230,8 @@ changes the one picked, and `Enter` sends it - any method, with its body - from 
 any other, so the requests tab shows it, and its answer shows under the list - its status, how long it took, its body
 (JSON laid out) - where `l` opens its request in the requests tab. The values sent are remembered for that endpoint
 (`◆`) for the next time. `y` copies the picked endpoint as curl, `Y` as a `.http` request, `r` reads the documents
-again.
+again. Each app and each of its tags - the log's endpoints the document lacks too - fold under their headers: `Enter`
+or `Space` on an app or a tag (on an endpoint they fill it in), a click on it, `z` all of them.
 
 ## Tests (`T`)
 
@@ -1245,8 +1246,9 @@ profile's apps with their suites - the selected one on the right:
 
 A .NET test project belongs to the app whose project it references, an npm or Nx suite to the npm app whose folder
 it runs in; an app's `"tests"` in the profile (test project paths or names, Nx project names) says otherwise. Choose
-Backend, Frontend or an app and `r` (or a click on it - the pointer on one says so) runs all of its suites; `1`-`9`
-jump to the apps' sections, numbered in the list. A box opened from the tests or requests view (`,` settings, `?`,
+Backend, Frontend or an app and `r` (or a double click on it - the pointer on one says so) runs all of its suites;
+`Enter` or `Space` on one, or a click, folds it (see "Foldable groups"); `1`-`9` jump to the apps' sections, numbered
+in the list. A box opened from the tests or requests view (`,` settings, `?`,
 `d`…) goes back to the view when it closes.
 
 `r` runs the selected suite, `R` all of them, `f` / `F` only their failed tests again (the results merge into the last
@@ -1342,7 +1344,8 @@ when too, and a red or amber edge.
 `j` `k` pick one, `Enter` jumps to its occurrence in its column (a jump: `Ctrl+O` comes back), `n` `N` step through its
 occurrences, `s` sorts by count, latest or first seen, `/` filters (`Esc` drops the filter, then closes), `v` shows errors only, `y` copies it as Markdown -
 its message, count, apps and lines. `m` mutes the picked problem for the session - off the list and the chip, the
-header counting them - and `u` shows the muted ones, dim; `a` groups them by app. It counts what the columns still
+header counting them - and `u` shows the muted ones, dim; `a` groups them by app, each app's header folding its group
+(`Enter` or `Space` on it, a click, `z` all of them). It counts what the columns still
 have. A new problem while it's closed puts an `E`
 chip in the panel's header (`E 2 new problems`), which opens it on the first of them; a new one while it's open drops
 in with a flash, and a `fixed?` one sorts last and dims.
@@ -1370,8 +1373,30 @@ failed. The header names the item that slowed down most.
 
 Each group's title folds it, for a long list like **Projects built**: `▾ Projects built (96)` open, `▸` folded. `Enter`
 or `Space` on a title, a click on it, or `Space` on one of its items folds the group (or unfolds it), and its rows slide
-shut. A folded title still says how many of its items got slower and how many failed; picked, its details list its
-slowest last runs. The groups stay folded while lazyrunner runs, also when `D` opens again.
+shut; `z` folds every group, or opens them all. A folded title still says how many of its items got slower and how many
+failed; picked, its details list its slowest last runs. The groups stay folded while lazyrunner runs, also when `D`
+opens again.
+
+## Foldable groups
+
+Wherever a list is split into groups under headers, a header folds its group away - the same everywhere:
+
+| Where | Its headers |
+|---|---|
+| Problems (`E`), by app (`a`) | each app |
+| Tests (`T`) | Backend, Frontend and each app |
+| Durations (`D`) | Builds, Projects built, Starts, npm ci, Test suites, Tasks… |
+| Requests (`H`), the spec tab | each app, and its tags (with "in the log, not in the document") |
+| Marks (`'`) | Bookmarks, This run's marks |
+| Servers and secrets.json (`a` on the database screen) | each server |
+
+`Enter` or `Space` on a header, or a click on it, folds its group or unfolds it (on the tests, `r` and a double click
+still run a side's or an app's suites), and `z` folds every group of the screen, or opens them all again. A header
+shows `▾` open and `▸` folded, and folded says how much it hides (`▸ ORDERS · 3`). `j` `k` never land in a folded
+group: they step onto its header and past it. The folds are kept per screen while lazyrunner runs, also when it opens
+again. The triangle turns, the rows fold up or unfold down and the count fades in (not with reduced motion). The
+database screen's Sources section already opens and closes its servers with `Enter`. Folding is only what you see:
+an agent's tools still read the whole list (`get_screen` shows the screen as it is).
 
 ## Agents (MCP)
 

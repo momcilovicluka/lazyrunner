@@ -3,7 +3,8 @@
 //! fills it in - its path, query and header parameters, its JSON body from the schema - and `Enter` again sends it to
 //! the app: the request comes in like any other, its answer shows under the list (`l` opens its request in the
 //! requests tab), and the values are remembered for the next time. `y` copies it as curl, `Y` as a .http file's
-//! request, `r` reads the documents again.
+//! request, `r` reads the documents again. Each app and each of its tags - the log's endpoints the document lacks
+//! too - fold under their headers (#116, `fold`): `Enter` or `Space` on one, a click on it, `z` all of them.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -17,8 +18,10 @@ use lazyrunner_core::run::openapi::{self, Operation, Place, route_key};
 use lazyrunner_core::run::requests::{Endpoint, endpoints};
 
 use super::columns::fit;
+use super::fold::{self, Sight};
+use super::mouse::Target;
 use super::requests::{CopyAs, Tab, View, command_with};
-use super::seg::{Seg, on, pad, seg};
+use super::seg::{Seg, aim, on, pad, seg};
 use super::theme::C;
 use super::{Overlay, Ui};
 
@@ -27,7 +30,11 @@ const CALLED_CELLS: usize = 20;
 const JSON: &str = "application/json";
 const NOT_IN_SPEC: &str = "in the log, not in the document";
 const HINT: &str = " Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as \
-     .http · r read again · Esc back";
+     .http · r read again · Enter on an app or a tag folds it · z folds all · Esc back";
+/// The pick at the first endpoint (as the tab opens, or the filter changes).
+pub const FIRST_OP: usize = usize::MAX;
+/// The tab's folds: its apps and their tags.
+const LIST: &str = "spec";
 const FORM_HINT: &str = " ↑ ↓ (Tab) a field · type to change it · Enter sends it · Esc cancels";
 
 /// A method pill's cells, the answer's body lines shown, and the `↗` that rises from the form as it's sent: how long
@@ -91,8 +98,8 @@ struct Field {
 
 /// A row of the tab.
 enum Item<'a> {
-    App(String),
-    Tag(&'a str),
+    App { key: &'a str, said: String },
+    Tag { app: &'a str, tag: &'a str },
     Op { app: &'a str, port: u16, operation: &'a Operation, called: Option<(usize, f64)> },
     Logged(Endpoint),
 }
@@ -152,15 +159,18 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller, filter: &str) -> Vec<
         let port = controller.port(&app.key).unwrap_or(0);
         let operations = match loaded {
             Loaded::Fetching(_) => {
-                items.push(Item::App(format!("{} · reading its OpenAPI document…", app.name)));
+                items.push(Item::App {
+                    key: &app.key, said: format!("{} · reading its OpenAPI document…", app.name)
+                });
                 continue;
             }
             Loaded::Failed(why) => {
-                items.push(Item::App(format!("{} · {why}", app.name)));
+                items.push(Item::App { key: &app.key, said: format!("{} · {why}", app.name) });
                 continue;
             }
             Loaded::Ready { from, operations } => {
-                items.push(Item::App(format!("{} · {} endpoints · {from}", app.name, operations.len())));
+                let said = format!("{} · {} endpoints · {from}", app.name, operations.len());
+                items.push(Item::App { key: &app.key, said });
                 operations
             }
         };
@@ -171,7 +181,7 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller, filter: &str) -> Vec<
             }
             if tag != Some(operation.tag.as_str()) {
                 tag = Some(operation.tag.as_str());
-                items.push(Item::Tag(&operation.tag));
+                items.push(Item::Tag { app: &app.key, tag: &operation.tag });
             }
             let called = summed
                 .iter()
@@ -189,21 +199,109 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller, filter: &str) -> Vec<
         let logged: Vec<Endpoint> =
             logged.into_iter().filter(|each| passes(&format!("{} {}", each.method, each.endpoint))).collect();
         if !logged.is_empty() {
-            items.push(Item::Tag(NOT_IN_SPEC));
+            items.push(Item::Tag { app: &app.key, tag: NOT_IN_SPEC });
             items.extend(logged.into_iter().map(Item::Logged));
         }
     }
     items
 }
 
-/// The picked endpoint: its app, port and operation.
+/// The picked endpoint (`index`: its row): its app, port and operation.
 fn picked(specs: &Specs, controller: &Controller, filter: &str, index: usize) -> Option<(String, u16, Operation)> {
-    let items = items(specs, controller, filter);
-    let mut ops = items.into_iter().filter_map(|item| match item {
+    match items(specs, controller, filter).into_iter().nth(index)? {
         Item::Op { app, port, operation, .. } => Some((app.to_string(), port, operation.clone())),
         _ => None,
-    });
-    ops.nth(index)
+    }
+}
+
+/// An app's or a tag's key in the folds.
+fn fold_key(item: &Item) -> Option<String> {
+    match item {
+        Item::App { key, .. } => Some(format!("app:{key}")),
+        Item::Tag { app, tag } => Some(format!("tag:{app}:{tag}")),
+        _ => None,
+    }
+}
+
+/// How many rows an app or a tag holds: those down to the next app (a tag's, to the next tag too).
+fn held(items: &[Item], at: usize) -> usize {
+    let app = matches!(items.get(at), Some(Item::App { .. }));
+    let within = |item: &Item| match item {
+        Item::App { .. } => false,
+        Item::Tag { .. } => app,
+        _ => true,
+    };
+    items.get(at + 1..).map_or(0, |after| after.iter().take_while(|item| within(item)).count())
+}
+
+/// The endpoints under an app or a tag, documented or only logged: what it says it hides, folded.
+fn endpoints_under(items: &[Item], at: usize) -> usize {
+    let under = items.iter().skip(at + 1).take(held(items, at));
+    under.filter(|item| matches!(item, Item::Op { .. } | Item::Logged(_))).count()
+}
+
+/// Which rows a folded app or tag hides: with `moving`, as far as they have folded up or unfolded down.
+fn hidden(sight: Sight, items: &[Item], moving: bool) -> Vec<bool> {
+    let mut out = vec![false; items.len()];
+    for at in 0..items.len() {
+        let Some(key) = fold_key(&items[at]) else { continue };
+        let len = held(items, at);
+        let shown = match moving {
+            true => sight.shown(LIST, &key, len),
+            false if sight.folds.folded(LIST, &key) => 0,
+            false => len,
+        };
+        for each in out.iter_mut().skip(at + 1 + shown).take(len - shown) {
+            *each = true;
+        }
+    }
+    out
+}
+
+/// Whether a key can pick row `at`: an app, a tag or an endpoint no fold hides (not one only in the log).
+fn pickable(items: &[Item], hidden: &[bool], at: usize) -> bool {
+    matches!(items.get(at), Some(Item::App { .. } | Item::Tag { .. } | Item::Op { .. }))
+        && !hidden.get(at).copied().unwrap_or(false)
+}
+
+/// The pick kept on a row that can be picked: `FIRST_OP` the first endpoint, one a fold hides (or gone) the row above.
+fn chosen(index: usize, items: &[Item], hidden: &[bool]) -> usize {
+    if index == FIRST_OP {
+        let op = |at: &usize| matches!(items[*at], Item::Op { .. }) && pickable(items, hidden, *at);
+        return (0..items.len()).find(op).unwrap_or(0);
+    }
+    let mut at = index.min(items.len().saturating_sub(1));
+    while at > 0 && !pickable(items, hidden, at) {
+        at -= 1;
+    }
+    at
+}
+
+/// The next row a key can pick from `at`, `by` (1 or -1) a row at a time, going round.
+fn step(items: &[Item], hidden: &[bool], at: usize, by: isize) -> usize {
+    let mut next = at;
+    for _ in 0..items.len() {
+        next = super::keys::wrapped(next, by, items.len());
+        if pickable(items, hidden, next) {
+            return next;
+        }
+    }
+    at
+}
+
+/// A click on a row of the tab picks it; on an app or a tag it folds it, or unfolds it.
+pub fn click(ui: &mut Ui, controller: &Controller, target: Option<Target>) -> bool {
+    let on_tab = matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.tab == Tab::Spec && view.form.is_none());
+    let (true, Some(Target::Item(at))) = (on_tab, target) else { return false };
+    let Some(Overlay::Requests(view)) = &ui.overlay else { return false };
+    let key = items(&ui.specs, controller, &view.filter).get(at).and_then(fold_key);
+    if let Some(key) = key {
+        ui.folds.toggle(LIST, &key, ui.now);
+    }
+    if let Some(Overlay::Requests(view)) = &mut ui.overlay {
+        view.spec_index = at;
+    }
+    true
 }
 
 fn method_color(method: &str) -> C {
@@ -230,7 +328,7 @@ fn pill(method: &str) -> Vec<Seg> {
 pub type Look<'a> = (&'a str, &'a str, Instant, bool);
 
 pub fn rows(
-    view: &mut View,
+    (view, sight): (&mut View, Sight),
     specs: &mut Specs,
     memory: &mut Memory,
     controller: &Controller,
@@ -241,18 +339,27 @@ pub fn rows(
     poll(specs);
     poll_answer(memory);
     let items = items(specs, controller, &view.filter);
-    let count = items.iter().filter(|item| matches!(item, Item::Op { .. })).count();
-    view.spec_index = view.spec_index.min(count.saturating_sub(1));
+    view.spec_index = chosen(view.spec_index, &items, &hidden(sight, &items, false));
+    let drawn = hidden(sight, &items, true);
     if items.is_empty() {
         let why = "   No .NET app runs and listens yet: start one, and its OpenAPI document's endpoints show here.";
         return vec![vec![seg(why, C::DarkGray)]];
     }
     let mut lines = Vec::new();
-    let (mut at, mut picked_line) = (0, 0);
-    for item in &items {
-        match item {
-            Item::App(said) => lines.push(vec![seg(format!(" {said}"), C::White)]),
-            Item::Tag(tag) => lines.push(vec![seg(format!("   {tag}"), C::DarkCyan)]),
+    let mut picked_line = 0;
+    for (at, item) in items.iter().enumerate() {
+        if drawn[at] {
+            continue;
+        }
+        let key = fold_key(item).unwrap_or_default();
+        let header = |indent: &str, said: &str, color: C, hides: String| {
+            let mut line = vec![seg(format!("{indent}{} {said}", sight.mark(LIST, &key)), color)];
+            line.extend(sight.summary(LIST, &key, vec![seg(hides, C::DarkGray)]));
+            line
+        };
+        let mut line = match item {
+            Item::App { said, .. } => header(" ", said, C::White, format!(" · {} hidden", endpoints_under(&items, at))),
+            Item::Tag { tag, .. } => header("   ", tag, C::DarkCyan, format!(" · {}", endpoints_under(&items, at))),
             Item::Op { app, operation, called, .. } => {
                 let called_said = match called {
                     Some((count, p95)) => format!("{count}× · p95 {} ms", p95.round()),
@@ -267,21 +374,24 @@ pub fn rows(
                     seg(if remembered { "◆ " } else { "  " }, C::DarkCyan),
                     seg(operation.summary.clone(), C::Gray),
                 ]);
-                if at == view.spec_index {
-                    picked_line = lines.len();
-                    for part in line.iter_mut().filter(|part| part.bg.is_none()) {
-                        (part.fg, part.bg) = (C::FocusText, Some(C::FocusBack));
-                    }
-                }
-                lines.push(line);
-                at += 1;
+                line
             }
-            Item::Logged(endpoint) => lines.push(vec![
-                seg(format!("      {:<9}", endpoint.method), C::DarkGray),
-                seg(pad(&endpoint.endpoint, PATH_CELLS), C::Yellow),
-                seg(format!("{}× in the log", endpoint.count), C::DarkYellow),
-            ]),
+            Item::Logged(endpoint) => {
+                lines.push(vec![
+                    seg(format!("      {:<9}", endpoint.method), C::DarkGray),
+                    seg(pad(&endpoint.endpoint, PATH_CELLS), C::Yellow),
+                    seg(format!("{}× in the log", endpoint.count), C::DarkYellow),
+                ]);
+                continue;
+            }
+        };
+        if at == view.spec_index {
+            picked_line = lines.len();
+            for part in line.iter_mut().filter(|part| part.bg.is_none()) {
+                (part.fg, part.bg) = (C::FocusText, Some(C::FocusBack));
+            }
         }
+        lines.push(aim(line, Target::Item(at)));
     }
     let below = match view.form.as_ref() {
         Some(form) => form_rows(form, width, cursor),
@@ -410,16 +520,44 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         return true;
     }
     let Some(Overlay::Requests(view)) = &ui.overlay else { return false };
-    let count =
-        items(&ui.specs, controller, &view.filter).iter().filter(|item| matches!(item, Item::Op { .. })).count();
+    let (at, rows, header, keys, moved) = {
+        let items = items(&ui.specs, controller, &view.filter);
+        let hidden = hidden(fold::sight(ui), &items, false);
+        let at = chosen(view.spec_index, &items, &hidden);
+        let last = (0..items.len()).rev().find(|&row| pickable(&items, &hidden, row));
+        let keys: Vec<String> = items.iter().filter_map(fold_key).collect();
+        let moved = (step(&items, &hidden, at, 1), step(&items, &hidden, at, -1), last);
+        (at, items.len(), items.get(at).and_then(fold_key), keys, moved)
+    };
+    let (down, up, last) = moved;
+    if let Some(Overlay::Requests(view)) = &mut ui.overlay {
+        view.spec_index = at;
+    }
+    match (name, header) {
+        ("Enter" | "Space", Some(key)) => {
+            ui.folds.toggle(LIST, &key, ui.now);
+            return true;
+        }
+        (fold::ALL_KEY, _) => {
+            ui.folds.all(LIST, &keys, ui.now);
+            let Some(Overlay::Requests(view)) = &ui.overlay else { return true };
+            let items = items(&ui.specs, controller, &view.filter);
+            let kept = chosen(at, &items, &hidden(fold::sight(ui), &items, false));
+            if let Some(Overlay::Requests(view)) = &mut ui.overlay {
+                view.spec_index = kept;
+            }
+            return true;
+        }
+        _ => {}
+    }
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
     match name {
         "Escape" | "q" | "H" => ui.overlay = None,
         "Tab" => (view.tab, view.index, view.follow) = (Tab::Requests, 0, true),
-        "j" | "DownArrow" => view.spec_index = super::keys::wrapped(view.spec_index, 1, count.max(1)),
-        "k" | "UpArrow" => view.spec_index = super::keys::wrapped(view.spec_index, -1, count.max(1)),
+        "j" | "DownArrow" => view.spec_index = down,
+        "k" | "UpArrow" => view.spec_index = up,
         "g" | "Home" => view.spec_index = 0,
-        "G" | "End" => view.spec_index = count.saturating_sub(1),
+        "G" | "End" => view.spec_index = last.unwrap_or(rows.saturating_sub(1)),
         "r" => ui.specs.clear(),
         "Enter" | "Space" => {
             let picked = picked(&ui.specs, controller, &view.filter, view.spec_index);

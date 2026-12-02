@@ -3,9 +3,9 @@
 //! pick one, and its details show its runs as a taller chart - growing in as it's picked - and each run listed: when,
 //! how long, and whether it failed. The details sit beside the table on a wide terminal, under it on a narrow one.
 //!
-//! Each group's title (Builds, Projects built…) folds it (#113): `Enter` or `Space` on it, a click on it, or `Space` on
-//! one of its items. A folded title says how many it holds and how many got slower or failed; picked, its details list
-//! its slowest. The folds are kept while lazyrunner runs, and a group's rows slide open and shut.
+//! Each group's title (Builds, Projects built…) folds it (#113), as every screen's groups fold (#116, `fold`): `Enter`
+//! or `Space` on it, a click on it, or `Space` on one of its items; `z` folds them all. A folded title says how many it
+//! holds and how many got slower or failed; picked, its details list its slowest.
 
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,7 @@ use lazyrunner_core::run::history::{Item, Kind, Timed, Trend, trend};
 use unicode_width::UnicodeWidthStr;
 
 use super::columns::{SPARKS, fit};
+use super::fold;
 use super::icons::{self, Icon};
 use super::list_filter;
 use super::mouse::Target;
@@ -40,26 +41,12 @@ const DETAIL_WIDTH: usize = 44;
 const CHART_ROWS: usize = 6;
 const GROW: Duration = Duration::from_millis(200);
 const DETAIL_FIXED: usize = 7;
-/// How long a group's rows take to slide open or shut.
-const FOLD: Duration = Duration::from_millis(150);
+/// The screen's folds, and its groups' keys in them.
+const LIST: &str = "durations";
 /// A picked group's slowest, by name: at most this many cells of it.
 const GROUP_NAME: usize = 26;
-const KEYS: &str = " j k choose · Enter a build's map · Space folds its group · g G first / last · / filter · y copy the \
+const KEYS: &str = " j k choose · Enter a build's map · Space folds its group · z folds all · g G first / last · / filter · y copy the \
      row · Esc closes · usual = median of the earlier successful runs · red = failed";
-
-/// The groups' folds: the folded ones, kept while lazyrunner runs, and the one sliding open or shut now.
-#[derive(Default)]
-pub struct Folds {
-    folded: Vec<Kind>,
-    moving: Option<Fold>,
-}
-
-#[derive(Clone, Copy)]
-struct Fold {
-    kind: Kind,
-    opening: bool,
-    at: Instant,
-}
 
 /// A line of the table that can be picked: a group's title, or an item (its place in `items`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +58,7 @@ enum Entry {
 /// What a key or a click on the table does.
 enum Act {
     Fold(Kind),
+    FoldAll,
     Map,
     Move(usize),
 }
@@ -80,7 +68,7 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
         controller.add_log("No durations yet: they're recorded from the next build, start or npm ci.", Hue::DarkGray);
         return;
     }
-    let index = entries(&ui.durations, &items(ui, controller))
+    let index = entries(&ui.folds, &items(ui, controller))
         .iter()
         .position(|entry| matches!(entry, Entry::Item(_)))
         .unwrap_or(0);
@@ -134,7 +122,7 @@ fn row_text(controller: &Controller, entry: Option<Entry>, all: &[(Kind, &Item)]
 }
 
 /// What can be picked, in order: each group's title, then its items while it's open.
-fn entries(folds: &Folds, all: &[(Kind, &Item)]) -> Vec<Entry> {
+fn entries(folds: &fold::Folds, all: &[(Kind, &Item)]) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut last = None;
     for (at, &(kind, _)) in all.iter().enumerate() {
@@ -142,7 +130,7 @@ fn entries(folds: &Folds, all: &[(Kind, &Item)]) -> Vec<Entry> {
             out.push(Entry::Group(kind));
             last = Some(kind);
         }
-        if !folds.folded.contains(&kind) {
+        if !folds.folded(LIST, kind.title()) {
             out.push(Entry::Item(at));
         }
     }
@@ -150,12 +138,11 @@ fn entries(folds: &Folds, all: &[(Kind, &Item)]) -> Vec<Entry> {
 }
 
 /// j k choose a title or an item, g G (Home End) the first and the last, Enter a build's map or folds a group, Space
-/// folds the picked one's group, Esc q D close.
+/// folds the picked one's group, z folds them all, Esc q D close.
 /// The screen's keys; false for one it doesn't use (it does what it does on the columns).
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     if list_filter::key(ui, Screen::Durations, name) {
-        let first =
-            entries(&ui.durations, &items(ui, controller)).iter().position(|entry| matches!(entry, Entry::Item(_)));
+        let first = entries(&ui.folds, &items(ui, controller)).iter().position(|entry| matches!(entry, Entry::Item(_)));
         pick(ui, first.unwrap_or(0));
         return true;
     }
@@ -169,7 +156,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             _ => 0,
         };
         let all = items(ui, controller);
-        if let Some(text) = row_text(controller, entries(&ui.durations, &all).get(index).copied(), &all) {
+        if let Some(text) = row_text(controller, entries(&ui.folds, &all).get(index).copied(), &all) {
             super::copy::put(ui.clipboard, controller, &text, "the picked row");
         }
         return true;
@@ -177,9 +164,10 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return false };
     let act = {
         let all = items(ui, controller);
-        let entries = entries(&ui.durations, &all);
+        let entries = entries(&ui.folds, &all);
         let last = entries.len().saturating_sub(1);
         match (name, entries.get(*index).copied()) {
+            (fold::ALL_KEY, _) => Act::FoldAll,
             ("Enter" | "Space", Some(Entry::Group(kind))) => Act::Fold(kind),
             ("Space", Some(Entry::Item(at))) => Act::Fold(all[at].0),
             ("Enter", _) => Act::Map,
@@ -193,7 +181,8 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         }
     };
     match act {
-        Act::Fold(kind) => fold(ui, controller, kind),
+        Act::Fold(kind) => toggle(ui, controller, kind),
+        Act::FoldAll => fold_all(ui, controller),
         Act::Map => open_build(ui, controller),
         Act::Move(to) => pick(ui, to),
     }
@@ -211,18 +200,30 @@ fn pick(ui: &mut Ui, to: usize) {
 }
 
 /// Folds group `kind`, or unfolds it, and picks its title.
-fn fold(ui: &mut Ui, controller: &Controller, kind: Kind) {
-    let now = ui.now;
-    let folds = &mut ui.durations;
-    let opening = folds.folded.contains(&kind);
-    if opening {
-        folds.folded.retain(|folded| *folded != kind);
-    } else {
-        folds.folded.push(kind);
-    }
-    folds.moving = Some(Fold { kind, opening, at: now });
-    let title = entries(&ui.durations, &items(ui, controller)).iter().position(|entry| *entry == Entry::Group(kind));
+fn toggle(ui: &mut Ui, controller: &Controller, kind: Kind) {
+    ui.folds.toggle(LIST, kind.title(), ui.now);
+    let title = entries(&ui.folds, &items(ui, controller)).iter().position(|entry| *entry == Entry::Group(kind));
     pick(ui, title.unwrap_or(0));
+}
+
+/// `z`: folds every group, or opens them all; the picked item's group's title is picked once it's folded.
+fn fold_all(ui: &mut Ui, controller: &Controller) {
+    let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return };
+    let was = {
+        let all = items(ui, controller);
+        entries(&ui.folds, &all).get(*index).copied()
+    };
+    let kinds: Vec<String> = grouped(ui, controller).iter().map(|(kind, _)| kind.title().to_string()).collect();
+    ui.folds.all(LIST, &kinds, ui.now);
+    let all = items(ui, controller);
+    let entries = entries(&ui.folds, &all);
+    let at = entries.iter().position(|entry| Some(*entry) == was).or_else(|| match was {
+        Some(Entry::Item(at)) => {
+            all.get(at).and_then(|(kind, _)| entries.iter().position(|entry| *entry == Entry::Group(*kind)))
+        }
+        _ => None,
+    });
+    pick(ui, at.unwrap_or(0));
 }
 
 /// Enter on a build (or a project built): its app's build as a map, as it was kept.
@@ -230,7 +231,7 @@ fn open_build(ui: &mut Ui, controller: &mut Controller) {
     let Some(Overlay::Durations { index, .. }) = &ui.overlay else { return };
     let picked = {
         let all = items(ui, controller);
-        match entries(&ui.durations, &all).get(*index) {
+        match entries(&ui.folds, &all).get(*index) {
             Some(Entry::Item(at)) => all.get(*at).map(|(kind, item)| (*kind, (*item).clone())),
             _ => None,
         }
@@ -256,18 +257,17 @@ pub fn click(ui: &mut Ui, controller: &Controller, target: Option<Target>) -> bo
         return false;
     }
     let Some(Target::Item(at)) = target else { return false };
-    match entries(&ui.durations, &items(ui, controller)).get(at) {
-        Some(Entry::Group(kind)) => fold(ui, controller, *kind),
+    match entries(&ui.folds, &items(ui, controller)).get(at) {
+        Some(Entry::Group(kind)) => toggle(ui, controller, *kind),
         _ => pick(ui, at),
     }
     true
 }
 
-/// Whether the picked item's chart is still growing in, or a group is sliding open or shut.
+/// Whether the picked item's chart is still growing in (a group folding moves with every screen's, `fold`).
 pub fn animating(ui: &Ui) -> bool {
     let Some(Overlay::Durations { picked, .. }) = &ui.overlay else { return false };
-    let growing = ui.motion.enabled && !ui.reduced_motion && ui.now.saturating_duration_since(*picked) < GROW;
-    growing || folding(ui).is_some()
+    ui.motion.enabled && !ui.reduced_motion && ui.now.saturating_duration_since(*picked) < GROW
 }
 
 /// How far the picked item's chart has grown: 1 at rest.
@@ -276,16 +276,6 @@ fn grown(ui: &Ui, picked: Instant) -> f64 {
         return 1.0;
     }
     super::motion::ease(ui.now.saturating_duration_since(picked).as_secs_f64() / GROW.as_secs_f64())
-}
-
-/// The group sliding open or shut, whether it's opening, and how far along it is; none at rest or without motion.
-fn folding(ui: &Ui) -> Option<(Kind, bool, f64)> {
-    let fold = ui.durations.moving?;
-    if !ui.motion.enabled || ui.reduced_motion {
-        return None;
-    }
-    let done = ui.now.saturating_duration_since(fold.at).as_secs_f64() / FOLD.as_secs_f64();
-    (done < 1.0).then(|| (fold.kind, fold.opening, super::motion::ease(done)))
 }
 
 /// The trend in words: slower or faster by how much (a failed run has none; a small change is "≈").
@@ -327,24 +317,25 @@ fn line(item: &Item, label: usize, bars: usize, count: bool, nerd: bool) -> Vec<
 }
 
 /// A group's title: its fold mark, its name and how many it holds; open, the columns' names, folded, how many got
-/// slower or failed.
-fn group_line(kind: Kind, items: &[&Item], open: bool, label: usize, runs: &str, nerd: bool) -> Vec<Seg> {
-    let title = format!("{} {} ({})", icons::icon(nerd, Icon::Fold { open }), kind.title(), items.len());
+/// slower or failed (fading in as it folds).
+fn group_line(ui: &Ui, kind: Kind, items: &[&Item], label: usize, runs: &str) -> Vec<Seg> {
+    let title = format!("{} {} ({})", fold::mark(ui, LIST, kind.title()), kind.title(), items.len());
     let mut segs = vec![seg(pad(&title, label + 2), C::DarkCyan)];
-    if open {
+    if !ui.folds.folded(LIST, kind.title()) {
         segs.push(seg(format!(" {runs}  {:>7}  {:>7}", "last", "usual"), C::DarkCyan));
         return segs;
     }
     let trends: Vec<Trend> = items.iter().filter_map(|item| trend(&item.runs)).collect();
     let slower = trends.iter().filter(|trend| trend.notable().is_some_and(|change| change > 0.0)).count();
     let failed = trends.iter().filter(|trend| !trend.last_ok).count();
-    segs.push(seg(" folded", C::DarkGray));
+    let mut summary = vec![seg(" folded", C::DarkGray)];
     if slower > 0 {
-        segs.push(seg(format!(" · {} {slower} slower", icons::icon(nerd, Icon::Slower)), C::Red));
+        summary.push(seg(format!(" · {} {slower} slower", icons::icon(ui.nerd, Icon::Slower)), C::Red));
     }
     if failed > 0 {
-        segs.push(seg(format!(" · {failed} failed"), C::Red));
+        summary.push(seg(format!(" · {failed} failed"), C::Red));
     }
+    segs.extend(fold::summary(ui, LIST, kind.title(), summary));
     segs
 }
 
@@ -364,32 +355,20 @@ fn bar_segs(item: &Item, bars: usize) -> Vec<Seg> {
 }
 
 /// The table: a title row per group and a row per item of an open group (each aimed at its entry, for a click); and
-/// each entry's row in it - a group's sliding open or shut shows as many of its rows as it has got to.
-fn table(
-    groups: Vec<(Kind, Vec<&Item>)>,
-    folded: &[Kind],
-    moving: Option<(Kind, bool, f64)>,
-    width: usize,
-    nerd: bool,
-) -> (Vec<Vec<Seg>>, Vec<usize>) {
+/// each entry's row in it - a group folding up or unfolding down shows as many of its rows as it has got to.
+fn table(ui: &Ui, groups: Vec<(Kind, Vec<&Item>)>, width: usize) -> (Vec<Vec<Seg>>, Vec<usize>) {
+    let nerd = ui.nerd;
     let bars = width.saturating_sub(66).clamp(5, 20);
     let count = width >= COUNT_FROM;
     let label = width.saturating_sub(bars + ROW_FIXED + if count { COUNT_CELLS } else { 0 }).max(8);
     let runs = pad(&if bars >= 11 { format!("last {bars} runs") } else { "runs".to_string() }, bars);
     let (mut rows, mut at_entry) = (Vec::new(), Vec::new());
     for (kind, items) in groups {
-        let open = !folded.contains(&kind);
-        rows.push(aim(group_line(kind, &items, open, label, &runs, nerd), Target::Item(at_entry.len())));
+        let open = !ui.folds.folded(LIST, kind.title());
+        rows.push(aim(group_line(ui, kind, &items, label, &runs), Target::Item(at_entry.len())));
         let title = rows.len() - 1;
         at_entry.push(title);
-        let shown = match moving {
-            Some((moving, opening, done)) if moving == kind => {
-                let share = if opening { done } else { 1.0 - done };
-                (items.len() as f64 * share).ceil() as usize
-            }
-            _ if open => items.len(),
-            _ => 0,
-        };
+        let shown = fold::shown(ui, LIST, kind.title(), items.len());
         for (at, each) in items.into_iter().enumerate() {
             match (open, at < shown) {
                 (true, true) => {
@@ -516,7 +495,7 @@ fn picked_details(
         }
         Entry::Group(kind) => {
             let members: Vec<&Item> = all.iter().filter(|(of, _)| *of == kind).map(|(_, item)| *item).collect();
-            group_details(kind, &members, !ui.durations.folded.contains(&kind), ui.nerd, room)
+            group_details(kind, &members, !ui.folds.folded(LIST, kind.title()), ui.nerd, room)
         }
     }
 }
@@ -566,13 +545,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let Some(Overlay::Durations { index, picked }) = &ui.overlay else { return Vec::new() };
     let (index, picked) = (*index, *picked);
     let all = items(ui, controller);
-    let entries = entries(&ui.durations, &all);
+    let entries = entries(&ui.folds, &all);
     let index = index.min(entries.len().saturating_sub(1));
     let Some(&entry) = entries.get(index) else { return Vec::new() };
     let beside = cells >= BESIDE_FROM;
     let table_width = if beside { cells.saturating_sub(DETAIL_WIDTH + 3) } else { cells };
     let groups = grouped(ui, controller);
-    let (mut table, at_entry) = table(groups, &ui.durations.folded, folding(ui), table_width, ui.nerd);
+    let folded = ui.folds.count(LIST, groups.iter().map(|(kind, _)| kind.title()));
+    let (mut table, at_entry) = table(ui, groups, table_width);
     let row = at_entry.get(index).copied().unwrap_or(0);
     let bar = ui.motion.bar(row, ui.now);
     if let Some(line) = table.get_mut(bar) {
@@ -581,7 +561,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let mut keys = super::viewbar::keys(list_filter::hint(ui, Screen::Durations).unwrap_or(KEYS), cells);
     keys.extend(list_filter::line(ui, Screen::Durations));
     let body = rows.saturating_sub(2 + keys.len());
-    let mut out = vec![header(&all, ui.durations.folded.len(), ui.nerd)];
+    let mut out = vec![header(&all, folded, ui.nerd)];
     out.extend(keys);
     out.push(Vec::new());
     if beside {

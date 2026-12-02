@@ -4,8 +4,8 @@ expression: masked(screen.frame())
 ---
   K  E  H  M  A  T  P ⧗ DURATIONS   ~  d
   5 items · slowed down most: Api ▲ +1150%
- j k choose · Enter a build's map · Space folds its group · g G first / last · / filter · y copy the row
- Esc closes · usual = median of the earlier successful runs · red = failed
+ j k choose · Enter a build's map · Space folds its group · z folds all · g G first / last · / filter
+ y copy the row · Esc closes · usual = median of the earlier successful runs · red = failed
 
 ▾ Builds (2)                  runs      last    usual           │  API · Builds
   Api                         ▁▁▁▇     2m05s      10s  ▲ +1150% │  last 2m05s · usual 10s · ▲ +1150% · 4 runs
