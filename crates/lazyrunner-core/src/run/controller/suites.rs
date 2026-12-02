@@ -143,6 +143,11 @@ impl Controller {
         self.test_build.is_some() || self.all_suites().any(Suite::is_active)
     }
 
+    /// When the test run under way began.
+    pub fn test_run_started(&self) -> Option<Instant> {
+        self.tests_started
+    }
+
     /// How many suites run at once: `"testParallelism"`, or half the cores.
     pub fn test_parallelism(&self) -> usize {
         match self.config["testParallelism"].as_u64() {

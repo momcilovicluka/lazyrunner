@@ -47,6 +47,7 @@ pub mod link_card;
 pub mod links;
 pub mod list_filter;
 pub mod log_levels;
+pub mod magi;
 pub mod marks;
 pub mod migrations;
 pub mod migrations_rail;
@@ -657,6 +658,8 @@ pub struct Ui {
     pub motion: motion::Motion,
     /// A key that ended the startup checklist: the loop runs it as soon as the checklist is gone.
     pub replay: Option<crossterm::event::KeyEvent>,
+    /// MAGI mode (`Alt+3`), for the session.
+    pub magi: magi::Magi,
     bars: HashMap<String, (f64, Instant)>,
     /// Figures rolling to their new values: what each shows, when it last moved, and when and which way it last
     /// changed.
@@ -779,6 +782,7 @@ impl Ui {
             folds: fold::Folds::default(),
             motion: motion::Motion::default(),
             replay: None,
+            magi: magi::Magi::default(),
             bars: HashMap::new(),
             rolls: HashMap::new(),
         };
@@ -988,6 +992,7 @@ impl Ui {
             || sources::animating(self, controller)
             || session::animating(self)
             || durations::animating(self)
+            || magi::animating(self, controller)
             || fold::animating(self)
             || settings_view::animating(self)
             || key_editor::animating(self)
@@ -1076,6 +1081,9 @@ pub fn draw(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     ui.hits.clear();
     ui.links.clear();
     ui.field_links.clear();
+    if magi::paint(buf, area, ui, controller) {
+        return;
+    }
     if area.width < MIN_SIZE.0 || area.height < MIN_SIZE.1 {
         let hint = format!(" lazyrunner: make the terminal a bit bigger ({}x{} at least)", MIN_SIZE.0, MIN_SIZE.1);
         let touch = seg::Touch::default();

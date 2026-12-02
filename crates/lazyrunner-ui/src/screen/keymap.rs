@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 68] = [
+pub const IDS: [&str; 69] = [
     "toggle",
     "start",
     "stop",
@@ -146,6 +146,7 @@ pub const IDS: [&str; 68] = [
     "diagnostics",
     "snapshot",
     "palette",
+    "magi",
 ];
 
 /// An action's id, which `keys.json` and `list_actions` name it by.
@@ -225,6 +226,7 @@ pub fn id(run: &Run) -> String {
         Run::Checklist => "checklist",
         Run::Changelog => "changelog",
         Run::About => "about",
+        Run::Magi => "magi",
         Run::ReloadProfile => "reload-profile",
         Run::OpenProfile => "open-profile",
         Run::Task(key) => return format!("{TASK_KEY}{key}"),

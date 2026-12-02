@@ -104,7 +104,7 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     // A key the keymap binds is named as it binds it (Alt+t, Ctrl+Shift+K); text being typed is text (#88).
     let bound = if prompt(ui) { None } else { super::key_names::of_event(&key) };
     let name = match key_name(&key) {
-        _ if bound.as_deref().is_some_and(|bound| ui.keymap.claims(bound)) => bound.unwrap_or_default(),
+        _ if bound.as_deref().is_some_and(|bound| ui.keymap.claims(bound)) => bound.clone().unwrap_or_default(),
         // The Alt+letters that are actions of their own (a search's Alt+r and Alt+c are the search's).
         name if matches!(name.as_str(), "d" | "f" | "b" | "p" | "l" | "g" | "s" | "S" | "." | "q" | "x")
             && key.modifiers.contains(KeyModifiers::ALT)
@@ -180,6 +180,9 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         if !matches!(name.as_str(), "Escape" | "Enter" | "Space") {
             ui.replay = Some(key);
         }
+        return;
+    }
+    if super::magi::key(ui, controller, &name, bound.as_deref()) {
         return;
     }
     if let Some(back) = super::jumps::travel_key(ui, &key)
@@ -986,6 +989,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
             }
         }
         Run::About => super::about::open(ui, controller),
+        Run::Magi => super::magi::toggle(ui, controller),
         Run::OpenProfile => {
             let profile = controller.project.path.clone();
             super::links::open_file(ui, controller, &profile, None, None);

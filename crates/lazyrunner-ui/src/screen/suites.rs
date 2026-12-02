@@ -554,6 +554,15 @@ pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, d
     true
 }
 
+/// The list as it shows now - `v`, `/` and the folds applied - and the row picked (for MAGI's defense screen).
+pub(super) fn visible(ui: &Ui, controller: &Controller) -> (Vec<Row>, Option<Row>) {
+    let rows = shown_rows(controller, ui.tests_only, &ui.tests_query);
+    let hidden = hidden(ui, &rows, false);
+    let picked = rows.get(chosen_of(ui, &rows, &hidden)).cloned();
+    let shown = rows.into_iter().zip(hidden).filter(|(_, hidden)| !hidden).map(|(row, _)| row).collect();
+    (shown, picked)
+}
+
 /// The row picked, once `chosen` has kept it in the list.
 fn chosen_of(ui: &Ui, rows: &[Row], hidden: &[bool]) -> usize {
     let Some(Overlay::Tests { index, .. }) = &ui.overlay else { return 0 };

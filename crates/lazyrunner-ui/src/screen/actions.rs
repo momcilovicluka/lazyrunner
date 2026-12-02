@@ -109,6 +109,8 @@ pub enum Run {
     ReloadProfile,
     /// , then P: the project profile in the editor.
     OpenProfile,
+    /// `Alt+3`: MAGI mode on or off - in no list, the palette finds it typed whole.
+    Magi,
     /// One of the profile's tasks, by its key.
     Task(String),
 }
@@ -671,7 +673,16 @@ pub fn palette(ui: &Ui, controller: &Controller, query: &str) -> Vec<Action> {
         setting.key = menu.as_ref().map_or_else(String::new, |menu| format!("{menu} {}", setting.key));
         setting
     }));
+    if query.trim().eq_ignore_ascii_case(super::magi::labels::WORD) {
+        return vec![magi_action(ui)];
+    }
     ranked(ui, all, query)
+}
+
+/// MAGI as the palette finds it, typed whole: its only result.
+fn magi_action(ui: &Ui) -> Action {
+    let key = super::magi::keys(ui).into_iter().next().unwrap_or_default();
+    Action { key, ..action("", "", super::magi::labels::SYSTEM, "", Run::Magi) }
 }
 
 /// Every action as the palette lists it: what acts on the focused app names it ("Start Orders").
