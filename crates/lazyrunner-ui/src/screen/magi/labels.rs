@@ -9,6 +9,13 @@ pub const WORD: &str = "magi";
 pub const ACTION: &str = "magi";
 pub const KEY: &str = "Alt+3";
 pub const UNKNOWN: &str = "???";
+/// Screen B's keys for the picked arm's window: their ids in `keys.json`, their keys, and their labels.
+pub const SCROLL_KEYS: [(&str, &str, &str); 4] = [
+    ("magi-page-up", "PageUp", "MAGI arm page up"),
+    ("magi-page-down", "PageDown", "MAGI arm page down"),
+    ("magi-top", "g", "MAGI arm top"),
+    ("magi-bottom", "G", "MAGI arm bottom"),
+];
 /// The environment variable that asks for English decoration, and its value.
 const ENV: &str = "LAZYRUNNER_MAGI";
 const ENGLISH: &str = "english";

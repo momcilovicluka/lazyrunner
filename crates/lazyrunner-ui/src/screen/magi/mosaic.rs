@@ -1,31 +1,27 @@
-//! The deliberation's red mosaic: a rejecting panel eaten by red from one side or corner, one blocky region as in the
-//! deliberation scene, never scattered dots. Where it starts and the order it spreads in are seeded by the panel's
-//! name, so the same failures always cover the same place, and more of them reach further out from it (every share
-//! is one piece, and covers what a smaller one does). It spreads a block at a time and dissolves the same way.
+//! The deliberation's red: a rejecting panel eaten from its outer corner - the one farthest from the hub - inwards,
+//! one ragged piece as in the deliberation scene, never scattered dots. It takes whole cells of the fill, a wedge where
+//! the fill meets a cut, and never the outline. The order it spreads in is seeded by the panel's name, so the same
+//! failures always cover the same place, and more of them reach further in (every share is one piece, and covers what
+//! a smaller one does). It spreads a few cells at a time and recedes the same way.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::time::{Duration, Instant};
 
 use super::canvas::{Canvas, ORANGE, Rgb};
-use super::layout::Shape;
+use super::poly::{Cell, Cells, Point, Shape};
 
-/// The red spreads (or dissolves) a step this long after the one before - a block, or as many as a panel's whole
+/// The red spreads (or recedes) a step this long after the one before - a cell, or as many as a panel's whole
 /// takes [`STEPS`] steps to - and the newest flickers orange its first moment.
 pub const STEP: Duration = Duration::from_millis(25);
 pub const STEPS: usize = 60;
 pub const FLICKER: Duration = Duration::from_millis(50);
-/// A block's pixels across and down: two cells by one.
-const BLOCK: i32 = 2;
-/// How much the spreading order follows the distance from where it starts, and how much the coarse and the fine
-/// noise bend it (blocky, uneven edges).
-const COARSE: f64 = 0.55;
-const FINE: f64 = 0.2;
-/// The coarse noise's patches, in blocks.
-const PATCH: (i32, i32) = (3, 2);
-
-/// A block, by its top left pixel.
-pub type Block = (i32, i32);
+/// How much the spreading order follows the distance from the corner, and how much the coarse and the fine noise
+/// bend it (a ragged front).
+const COARSE: f64 = 0.45;
+const FINE: f64 = 0.15;
+/// The coarse noise's patches, in cells.
+const PATCH: (i32, i32) = (4, 2);
 
 /// A name's number, mixed with more numbers: the same inputs, the same output.
 fn hash(seed: u64, a: i32, b: i32) -> u64 {
@@ -43,91 +39,70 @@ fn seed_of(name: &str) -> u64 {
     name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
-/// Where `name`'s red starts in `shape`: a side's middle or a corner, picked and nudged by the name (pixels).
-fn anchor(seed: u64, shape: &Shape) -> (f64, f64) {
-    const PLACES: [(f64, f64); 8] =
-        [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0), (0.0, 1.0), (0.0, 0.5)];
-    let (ax, ay) = PLACES[(hash(seed, 1, 0) % 8) as usize];
-    let nudge = |at: f64, salt: i32| if at == 0.5 { 0.2 + 0.6 * unit(hash(seed, 2, salt)) } else { at };
-    let (w, h) = shape.size();
-    (f64::from(shape.left) + nudge(ax, 0) * f64::from(w), f64::from(shape.top) + nudge(ay, 1) * f64::from(h))
+/// How far apart two points are on screen (a cell is about twice as tall as it is wide).
+fn apart(a: Point, b: Point) -> f64 {
+    (a.0 - b.0).hypot((a.1 - b.1) * 2.0)
 }
 
-/// The blocks of `shape` (whole cells, any pixel in) in the order the red takes them for `name`: out from where it
-/// starts, the next always beside one already taken, so the first so many are always one piece.
-pub fn order(name: &str, shape: &Shape) -> Vec<Block> {
-    let seed = seed_of(name);
-    let top = shape.top.div_euclid(BLOCK) * BLOCK;
-    let (columns, rows) = ((shape.right - shape.left + BLOCK - 1) / BLOCK, (shape.bottom - top + BLOCK - 1) / BLOCK);
-    let block = |column: i32, row: i32| (shape.left + column * BLOCK, top + row * BLOCK);
-    let inside = |(x, y): Block| (0..BLOCK).any(|dy| (0..BLOCK).any(|dx| shape.contains(x + dx, y + dy)));
-    let index = |column: i32, row: i32| (row * columns + column) as usize;
-    let kept: Vec<bool> = (0..rows)
-        .flat_map(|row| (0..columns).map(move |column| (column, row)))
-        .map(|(column, row)| inside(block(column, row)))
-        .collect();
-    let (ax, ay) = anchor(seed, shape);
-    let reach = f64::from(shape.size().0).hypot(f64::from(shape.size().1)).max(1.0);
-    let cost = |column: i32, row: i32| {
-        let (x, y) = block(column, row);
-        let near = (f64::from(x + 1) - ax).hypot(f64::from(y + 1) - ay) / reach;
-        let coarse = unit(hash(seed, column.div_euclid(PATCH.0) + 1000, row.div_euclid(PATCH.1)));
-        let fine = unit(hash(seed, column, row));
+/// `shape`'s corner farthest from `hub`: the top left of two as far.
+pub fn corner(shape: &Shape, hub: Point) -> Point {
+    let (left, top, right, bottom) =
+        (f64::from(shape.left), f64::from(shape.top), f64::from(shape.right - 1), f64::from(shape.bottom - 1));
+    let corners = [(left, top), (right, top), (right, bottom), (left, bottom)];
+    corners
+        .into_iter()
+        .fold(corners[0], |best, each| if apart(each, hub) > apart(best, hub) + 0.5 { each } else { best })
+}
+
+/// The fill's cells in the order the red takes them for `name`, from the cell nearest `seed`: the next always beside
+/// one already taken, so the first so many are always one piece.
+pub fn order(name: &str, cells: &Cells, seed: Point) -> Vec<Cell> {
+    let seed_value = seed_of(name);
+    let at: HashMap<(i32, i32), char> = cells.fill.iter().map(|(x, y, glyph)| ((*x, *y), *glyph)).collect();
+    let reach = cells.fill.iter().map(|(x, y, _)| apart((f64::from(*x), f64::from(*y)), seed)).fold(1.0, f64::max);
+    let cost = |x: i32, y: i32| {
+        let near = apart((f64::from(x), f64::from(y)), seed) / reach;
+        let coarse = unit(hash(seed_value, x.div_euclid(PATCH.0) + 1000, y.div_euclid(PATCH.1)));
+        let fine = unit(hash(seed_value, x, y));
         ((near + COARSE * coarse + FINE * fine) * 1e6) as i64
     };
-    let Some(start) = (0..rows)
-        .flat_map(|row| (0..columns).map(move |column| (column, row)))
-        .filter(|(column, row)| kept[index(*column, *row)])
-        .min_by_key(|(column, row)| {
-            let (x, y) = block(*column, *row);
-            ((f64::from(x + 1) - ax).hypot(f64::from(y + 1) - ay) * 1000.0) as i64
-        })
-    else {
+    let Some(&(sx, sy, _)) = cells.fill.iter().min_by(|a, b| {
+        let far = |(x, y, _): &&Cell| apart((f64::from(*x), f64::from(*y)), seed);
+        far(a).total_cmp(&far(b))
+    }) else {
         return Vec::new();
     };
-    let mut seen = vec![false; kept.len()];
-    let mut frontier = BinaryHeap::from([Reverse((cost(start.0, start.1), start))]);
-    seen[index(start.0, start.1)] = true;
-    let mut taken = Vec::new();
-    while let Some(Reverse((_, (column, row)))) = frontier.pop() {
-        taken.push(block(column, row));
-        for (next_column, next_row) in [(column - 1, row), (column + 1, row), (column, row - 1), (column, row + 1)] {
-            if !(0..columns).contains(&next_column) || !(0..rows).contains(&next_row) {
-                continue;
-            }
-            let at = index(next_column, next_row);
-            if kept[at] && !seen[at] {
-                seen[at] = true;
-                frontier.push(Reverse((cost(next_column, next_row), (next_column, next_row))));
+    let mut seen: HashMap<(i32, i32), bool> = HashMap::from([((sx, sy), true)]);
+    let mut frontier = BinaryHeap::from([Reverse((cost(sx, sy), (sx, sy)))]);
+    let mut taken = Vec::with_capacity(cells.fill.len());
+    while let Some(Reverse((_, (x, y)))) = frontier.pop() {
+        taken.push((x, y, at[&(x, y)]));
+        for next in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+            if at.contains_key(&next) && seen.insert(next, true).is_none() {
+                frontier.push(Reverse((cost(next.0, next.1), next)));
             }
         }
     }
     taken
 }
 
-/// How many of `blocks` blocks a `share` of the panel takes (one at least for any share).
-pub fn count(share: f64, blocks: usize) -> usize {
-    if share <= 0.0 || blocks == 0 {
+/// How many of `cells` cells a `share` of the panel takes (one at least for any share).
+pub fn count(share: f64, cells: usize) -> usize {
+    if share <= 0.0 || cells == 0 {
         return 0;
     }
-    ((share.min(1.0) * blocks as f64).round() as usize).clamp(1, blocks)
+    ((share.min(1.0) * cells as f64).round() as usize).clamp(1, cells)
 }
 
-/// Paints the first `shown` of `blocks` inside `shape`, moved `dx` cells: red, the newest orange while it flickers.
-pub fn paint(canvas: &mut Canvas, shape: &Shape, blocks: &[Block], shown: (usize, bool), color: Rgb, dx: i32) {
-    for (at, (x, y)) in blocks.iter().take(shown.0).enumerate() {
+/// Paints the first `shown` of `cells`, moved `dx` cells: red, the newest orange while it flickers.
+pub fn paint(canvas: &mut Canvas, cells: &[Cell], shown: (usize, bool), color: Rgb, dx: i32) {
+    for (at, (x, y, glyph)) in cells.iter().take(shown.0).enumerate() {
         let ink = if shown.1 && at + 1 == shown.0 { ORANGE } else { color };
-        for py in *y..y + BLOCK {
-            for px in *x..x + BLOCK {
-                if shape.contains(px, py) {
-                    canvas.set(px + dx, py, ink);
-                }
-            }
-        }
+        canvas.set(x + dx, *y, *glyph, ink);
     }
 }
 
-/// A panel's red as it moves: how many blocks show, how many should, of how many, and since when.
+/// A panel's red as it moves: how many cells show, how many should, of how many, and since when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spread {
     pub shown: usize,
@@ -142,7 +117,7 @@ pub struct Spread {
 pub struct Growth(HashMap<String, Spread>);
 
 impl Growth {
-    /// This frame's red for `panel`: `target` of its `of` blocks. It spreads or dissolves a block a step towards that
+    /// This frame's red for `panel`: `target` of its `of` cells. It spreads or recedes a step at a time towards that
     /// (at once, still); a panel seen for the first time starts with none.
     pub fn update(&mut self, panel: &str, target: usize, of: usize, now: Instant, still: bool) {
         if !self.0.contains_key(panel) {
@@ -163,17 +138,17 @@ impl Growth {
         if steps == 0 {
             return;
         }
-        let blocks = steps * (of / STEPS).max(1);
+        let cells = steps * (of / STEPS).max(1);
         if spread.shown < target {
-            spread.shown = (spread.shown + blocks).min(target);
+            spread.shown = (spread.shown + cells).min(target);
             spread.newest = Some(now);
         } else {
-            spread.shown = spread.shown.saturating_sub(blocks).max(target);
+            spread.shown = spread.shown.saturating_sub(cells).max(target);
         }
         spread.at += STEP * steps as u32;
     }
 
-    /// How many of `panel`'s blocks show, and whether the newest flickers.
+    /// How many of `panel`'s cells show, and whether the newest flickers.
     pub fn shown(&self, panel: &str, now: Instant) -> (usize, bool) {
         self.0.get(panel).map_or((0, false), |spread| {
             let flicker = spread.newest.is_some_and(|at| now.saturating_duration_since(at) < FLICKER);
@@ -181,7 +156,7 @@ impl Growth {
         })
     }
 
-    /// Whether any red still spreads or dissolves.
+    /// Whether any red still spreads or recedes.
     pub fn moving(&self, now: Instant) -> bool {
         self.0.values().any(|spread| {
             spread.shown != spread.target || spread.newest.is_some_and(|at| now.saturating_duration_since(at) < FLICKER)
@@ -196,16 +171,16 @@ mod tests {
     use super::*;
 
     fn panel() -> Shape {
-        Shape { left: 3, top: 5, right: 63, bottom: 45, cut: 12, corners: [false, true, false, true] }
+        Shape { left: 3, top: 5, right: 63, bottom: 25, cut: 7, corners: [false, true, false, false] }
     }
 
-    fn one_piece(blocks: &[Block]) -> bool {
-        let all: HashSet<Block> = blocks.iter().copied().collect();
-        let Some(first) = blocks.first() else { return true };
-        let mut reached = HashSet::from([*first]);
-        let mut stack = vec![*first];
+    fn one_piece(cells: &[Cell]) -> bool {
+        let all: HashSet<(i32, i32)> = cells.iter().map(|(x, y, _)| (*x, *y)).collect();
+        let Some(&(x, y, _)) = cells.first() else { return true };
+        let mut reached = HashSet::from([(x, y)]);
+        let mut stack = vec![(x, y)];
         while let Some((x, y)) = stack.pop() {
-            for next in [(x - BLOCK, y), (x + BLOCK, y), (x, y - BLOCK), (x, y + BLOCK)] {
+            for next in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
                 if all.contains(&next) && reached.insert(next) {
                     stack.push(next);
                 }
@@ -215,60 +190,66 @@ mod tests {
     }
 
     #[test]
-    fn the_red_is_one_piece_at_every_share_and_a_bigger_share_covers_a_smaller_ones() {
+    fn the_red_is_one_piece_at_every_share_from_the_corner_and_a_bigger_share_covers_a_smaller_ones() {
+        let shape = panel();
+        let seed = corner(&shape, (70.0, 2.0));
+        assert_eq!(seed, (3.0, 24.0), "the corner farthest from the hub: bottom left");
         for name in ["BALTHASAR", "MELCHIOR", "CASPER", "ORDERS"] {
-            let order = order(name, &panel());
-            assert!(order.len() > 200, "{name}: {}", order.len());
-            let unique: HashSet<&Block> = order.iter().collect();
-            assert_eq!(unique.len(), order.len(), "{name}: every block once");
-            for share in [0.05, 0.12, 0.3, 0.5, 0.8, 1.0] {
+            let order = order(name, &shape.cells(), seed);
+            assert_eq!(order.len(), shape.cells().fill.len(), "{name}: every cell");
+            let unique: HashSet<(i32, i32)> = order.iter().map(|(x, y, _)| (*x, *y)).collect();
+            assert_eq!(unique.len(), order.len(), "{name}: every cell once");
+            assert_eq!((order[0].0, order[0].1), (4, 23), "{name}: it starts in the corner");
+            for share in [0.0005, 0.05, 0.12, 0.3, 0.5, 0.8, 1.0] {
                 let shown = &order[..count(share, order.len())];
                 assert!(one_piece(shown), "{name} at {share}");
+                assert!(shown.iter().any(|(x, y, _)| (*x, *y) == (4, 23)), "{name} at {share}: the corner is red");
             }
         }
     }
 
     #[test]
-    fn the_same_name_always_spreads_the_same_way_another_name_elsewhere() {
-        assert_eq!(order("BALTHASAR", &panel()), order("BALTHASAR", &panel()));
-        let starts: HashSet<Block> = ["BALTHASAR", "MELCHIOR", "CASPER", "ORDERS", "BILLING", "SHOP"]
-            .iter()
-            .map(|name| order(name, &panel())[0])
-            .collect();
-        assert!(starts.len() > 1, "not every panel from the same place");
-    }
-
-    #[test]
-    fn it_starts_at_the_panels_edge() {
-        for name in ["BALTHASAR", "MELCHIOR", "CASPER", "ORDERS", "BILLING", "SHOP"] {
-            let (x, y) = order(name, &panel())[0];
-            let shape = panel();
-            let near = |value: i32, low: i32, high: i32| {
-                value - low <= shape.cut + BLOCK || high - value <= shape.cut + 2 * BLOCK
-            };
-            assert!(near(x, shape.left, shape.right) || near(y, shape.top, shape.bottom), "{name}: {x},{y}");
-        }
-    }
-
-    #[test]
-    fn the_share_sets_how_much_is_red() {
+    fn the_same_name_always_spreads_the_same_way() {
         let shape = panel();
+        let seed = corner(&shape, (70.0, 2.0));
+        assert_eq!(order("BALTHASAR", &shape.cells(), seed), order("BALTHASAR", &shape.cells(), seed));
+        assert_ne!(
+            order("BALTHASAR", &shape.cells(), seed),
+            order("CASPER", &shape.cells(), seed),
+            "ragged its own way"
+        );
+    }
+
+    #[test]
+    fn the_share_sets_how_much_is_red_and_one_failure_still_bites() {
+        let shape = panel();
+        let cells = shape.cells();
         let red = |share: f64| {
-            let blocks = order("BALTHASAR", &shape);
-            let mut canvas = Canvas::new(70, 25);
-            paint(&mut canvas, &shape, &blocks, (count(share, blocks.len()), false), (255, 0, 0), 0);
-            shape.pixels().iter().filter(|(x, y)| canvas.get(*x, *y).is_some()).count() as f64
-                / shape.pixels().len() as f64
+            let order = order("BALTHASAR", &cells, corner(&shape, (70.0, 2.0)));
+            let mut canvas = Canvas::new(70, 30);
+            paint(&mut canvas, &order, (count(share, order.len()), false), (255, 0, 0), 0);
+            cells.fill.iter().filter(|(x, y, _)| canvas.get(*x, *y).is_some()).count() as f64 / cells.fill.len() as f64
         };
         let (small, large) = (red(0.12), red(0.6));
-        assert!((0.08..0.18).contains(&small), "{small}");
-        assert!((0.5..0.7).contains(&large), "{large}");
+        assert!((0.1..0.14).contains(&small), "{small}");
+        assert!((0.58..0.62).contains(&large), "{large}");
         assert_eq!(count(0.0, 100), 0);
         assert_eq!(count(0.001, 100), 1, "one failure shows");
     }
 
     #[test]
-    fn it_spreads_a_block_a_step_and_dissolves_the_same_way_at_once_when_still() {
+    fn the_red_on_a_cut_is_its_wedge_and_the_outline_is_never_red() {
+        let shape = panel();
+        let cells = shape.cells();
+        let order = order("CASPER", &cells, corner(&shape, (70.0, 2.0)));
+        let mut canvas = Canvas::new(70, 30);
+        paint(&mut canvas, &order, (order.len(), false), (255, 0, 0), 0);
+        assert!(cells.outline.iter().all(|(x, y, _)| canvas.get(*x, *y).is_none()));
+        assert!(cells.fill.iter().all(|(x, y, glyph)| canvas.glyph(*x, *y) == Some(*glyph)), "wedges stay wedges");
+    }
+
+    #[test]
+    fn it_spreads_a_step_at_a_time_and_recedes_the_same_way_at_once_when_still() {
         let start = Instant::now();
         let mut growth = Growth::default();
         growth.update("BALTHASAR", 10, 100, start, false);
@@ -279,7 +260,7 @@ mod tests {
         growth.update("BALTHASAR", 10, 100, start + STEP * 30, false);
         assert_eq!(growth.shown("BALTHASAR", start + STEP * 33), (10, false));
         growth.update("BALTHASAR", 0, 100, start + STEP * 32, false);
-        assert_eq!(growth.shown("BALTHASAR", start + STEP * 32).0, 8, "dissolving");
+        assert_eq!(growth.shown("BALTHASAR", start + STEP * 32).0, 8, "receding");
         growth.update("BALTHASAR", 0, 600, start + STEP * 33, false);
         assert_eq!(growth.shown("BALTHASAR", start + STEP * 33).0, 38, "a bigger panel: as many again, ten a step");
         growth.update("BALTHASAR", 6, 600, start + STEP * 35, true);

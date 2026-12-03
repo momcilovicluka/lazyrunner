@@ -27,6 +27,8 @@ pub const BLINK: Duration = Duration::from_millis(1200);
 pub const PASS: Duration = Duration::from_millis(400);
 /// The panels sliding into the hub and the star unfolding out of it (and back).
 pub const SWITCH: Duration = Duration::from_millis(400);
+/// Screen B's arms folding into the hub and out into their new slots.
+pub const RESLOT: Duration = Duration::from_millis(400);
 /// A red pulse running out along the rings from a suite that failed.
 pub const PULSE: Duration = Duration::from_millis(900);
 /// The power-down.

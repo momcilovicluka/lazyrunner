@@ -126,6 +126,8 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, event: MouseEvent) -> bo
     match event.kind {
         // Only a move onto something else redraws.
         MouseEventKind::Moved => return std::mem::replace(&mut ui.hover, target) != target,
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            if super::magi::wheel(ui, x, y, event.kind == MouseEventKind::ScrollUp) => {}
         MouseEventKind::ScrollUp => wheel(ui, controller, target, 1),
         MouseEventKind::ScrollDown => wheel(ui, controller, target, -1),
         MouseEventKind::Down(MouseButton::Left) => {

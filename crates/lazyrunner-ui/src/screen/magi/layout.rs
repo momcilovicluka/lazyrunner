@@ -1,104 +1,51 @@
-//! Where screen A's panels go, in pixels. Every panel is the same size, worked out from the terminal's: the same size
-//! first, as big as fits second. The classic three follow the periodic check: BALTHASAR on top with its lower corners
-//! cut, CASPER lower left and MELCHIOR lower right, each cut where it faces the hub, so the bars between them sit in
-//! the gaps; four to six apps ring the hub, every panel cut where it faces it. Both are mirror images left to right,
-//! and every panel has two corners cut, so all are alike pixel for pixel.
+//! Where screen A's panels go, in cells. The classic three follow the periodic check: BALTHASAR on top, its lower
+//! corners cut, CASPER lower left with only its top right corner cut and MELCHIOR its mirror image, the same width,
+//! their cuts facing BALTHASAR's in parallel pairs. Orange pipes join them panel to panel - two slanted ones from cut
+//! to cut, square to both and centred on them, and a level one between the lower two - round `M A G I`, which sits on
+//! the panels' centroid, clear of all three. The size is the largest that keeps all of that, no panel wider than
+//! [`WIDEST`] of the screen. Four to six apps ring the hub instead, each cut where it faces it, a line to the hub
+//! from each.
 
-use super::poly::{Point, Poly};
+use super::poly::{ACROSS, Cell, DOWN, FALLING, Point, RISING, Shape};
 
-/// The cells kept clear at the screen's sides, the least gap the hub sits in, and the gaps between panels (cells
-/// across, pixels down).
-const MARGIN: i32 = 1;
-const HUB_GAP: i32 = 13;
+/// The cells kept clear at the screen's sides.
+const MARGIN: i32 = 2;
+/// The widest a classic panel gets, of the screen's width, and the narrowest and shortest it is at all.
+pub const WIDEST: f64 = 0.36;
+const WIDE_LEAST: i32 = 16;
+const TALL_LEAST: i32 = 5;
+/// How far a slanted pipe runs from cut to cut, in rows, at least and at most.
+const PIPE_LEAST: i32 = 2;
+const PIPE_MOST: i32 = 6;
+/// How much of BALTHASAR's height its cuts take.
+const CUT_SHARE: f64 = 0.45;
+/// The level pipe: a double line.
+pub const LEVEL: char = '═';
+/// The hub's word and its cells.
+pub const HUB_WORD: &str = "M A G I";
+const HUB_WIDE: i32 = 7;
+/// The ring's gaps between panels (cells across, rows down), the least gap the hub sits in, and the rows kept for
+/// the status block and the verdict box above its panels.
 const GAP_X: i32 = 2;
-const GAP_Y: i32 = 2;
-/// The widest the classic panels get, of the screen's width.
-const WIDEST: f64 = 0.44;
-/// The ring's panels keep below the status block and the verdict box (pixels).
-const BAND: i32 = 18;
+const GAP_Y: i32 = 3;
+const HUB_GAP: i32 = 13;
+const BAND: i32 = 9;
 
-/// A panel's shape: a box in pixels (right and bottom just outside it) with some corners cut, `cut` pixels each way.
-/// A pixel is in or out by whole numbers alone, so a panel and its mirror image match pixel for pixel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Shape {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
-    pub cut: i32,
-    /// Top left, top right, bottom right, bottom left.
-    pub corners: [bool; 4],
-}
-
-impl Shape {
-    /// Whether pixel (`x`, `y`) is in.
-    pub fn contains(&self, x: i32, y: i32) -> bool {
-        if x < self.left || x >= self.right || y < self.top || y >= self.bottom {
-            return false;
-        }
-        let cut = |dx: i32, dy: i32| dx + dy + 1 < self.cut;
-        let (left, right, top, bottom) = (x - self.left, self.right - 1 - x, y - self.top, self.bottom - 1 - y);
-        let [top_left, top_right, bottom_right, bottom_left] = self.corners;
-        !(top_left && cut(left, top)
-            || top_right && cut(right, top)
-            || bottom_right && cut(right, bottom)
-            || bottom_left && cut(left, bottom))
-    }
-
-    /// Width and height in pixels.
-    pub fn size(&self) -> (i32, i32) {
-        (self.right - self.left, self.bottom - self.top)
-    }
-
-    pub fn centre(&self) -> Point {
-        (f64::from(self.left + self.right) / 2.0, f64::from(self.top + self.bottom) / 2.0)
-    }
-
-    /// Its mirror image in a screen `width` pixels across.
-    pub fn mirrored(&self, width: i32) -> Self {
-        let [a, b, c, d] = self.corners;
-        Self { left: width - self.right, right: width - self.left, corners: [b, a, d, c], ..*self }
-    }
-
-    pub fn shifted(&self, dx: i32) -> Self {
-        Self { left: self.left + dx, right: self.right + dx, ..*self }
-    }
-
-    /// Shrunk `by` towards `about` (the panels folding into the hub).
-    pub fn scaled(&self, about: Point, by: f64) -> Self {
-        let x = |value: i32| (about.0 + (f64::from(value) - about.0) * by).round() as i32;
-        let y = |value: i32| (about.1 + (f64::from(value) - about.1) * by).round() as i32;
-        let cut = (f64::from(self.cut) * by).round() as i32;
-        Self { left: x(self.left), top: y(self.top), right: x(self.right), bottom: y(self.bottom), cut, ..*self }
-    }
-
-    /// The pixels in, row by row.
-    pub fn pixels(&self) -> Vec<(i32, i32)> {
-        let rows = self.top..self.bottom;
-        rows.flat_map(|y| (self.left..self.right).map(move |x| (x, y))).filter(|(x, y)| self.contains(*x, *y)).collect()
-    }
-
-    /// The same shape as a polygon (its outline walked in order: the opening's trace, the pick's dash).
-    pub fn poly(&self) -> Poly {
-        let (left, top, right, bottom) =
-            (f64::from(self.left), f64::from(self.top), f64::from(self.right), f64::from(self.bottom));
-        Poly::chamfered(left, top, right, bottom, f64::from(self.cut), self.corners)
-    }
-}
-
-/// A panel's place.
+/// A panel's place, and the slot whose mirror image it is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub shape: Shape,
+    pub mirror_of: Option<usize>,
 }
 
-/// The panels, the hub, and the status block's and the verdict box's room (cells).
+/// The panels, the pipes between them, the hub's word, and the status block's and the verdict box's room (cells).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     pub slots: Vec<Slot>,
+    pub pipes: Vec<Vec<Cell>>,
+    /// The hub's centre, and where its word starts.
     pub hub: Point,
-    /// A bar under the hub joining the two lower panels (the classic three only).
-    pub floor: Option<(Point, Point)>,
+    pub label: (i32, i32),
     /// The status block's width; the right side's left cell, its heading's row and its verdict box's caption row.
     pub status: usize,
     pub right: usize,
@@ -106,37 +53,133 @@ pub struct Layout {
     pub caption: usize,
 }
 
-/// The classic three in `cells` × `rows` (cells): MELCHIOR, BALTHASAR, CASPER, the same size, as big as fits with the
-/// hub between the lower two and room beside the top one.
+/// The classic three's sizes and places, before they're cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Fit {
+    wide: i32,
+    tall: i32,
+    lower: i32,
+    cut: i32,
+    /// The lower panels' top row, the hub's word's row, the level pipe's row.
+    top: i32,
+    label: i32,
+    floor: i32,
+}
+
+/// The classic three in `cells` × `rows`: MELCHIOR, BALTHASAR, CASPER.
 pub fn classic(cells: usize, rows: usize) -> Layout {
-    let (w, h) = (cells as i32, rows as i32 * 2);
-    let mut wide = ((f64::from(w) * WIDEST) as i32).min((w - 2 * MARGIN - HUB_GAP) / 2);
-    wide -= (w - wide) % 2;
-    let tall = (h - GAP_Y) / 2;
-    let cut = (tall * 2 / 5).min(wide / 3);
+    let (w, h) = (cells as i32, rows as i32);
+    let best = [true, false].into_iter().find_map(|strict| search(w, h, strict));
+    let fit = best.unwrap_or(Fit {
+        wide: WIDE_LEAST,
+        tall: TALL_LEAST,
+        lower: TALL_LEAST,
+        cut: 3,
+        top: 1,
+        label: 0,
+        floor: 0,
+    });
+    place(w, h, fit)
+}
+
+/// The largest fit: the widest panels, then the tallest, that keep the pipes, the hub's word and the room.
+fn search(w: i32, h: i32, strict: bool) -> Option<Fit> {
+    let widest = (f64::from(w) * WIDEST) as i32;
+    let mut best: Option<Fit> = None;
+    for wide in (WIDE_LEAST..=widest).rev().filter(|wide| (w - wide) % 2 == 0) {
+        let found = (TALL_LEAST..=h).rev().find_map(|tall| {
+            [tall, tall + 1, tall - 1].into_iter().find_map(|lower| fit(w, h, (wide, tall, lower), strict))
+        });
+        if let Some(found) = found {
+            let area = |fit: &Fit| fit.wide * fit.tall.min(fit.lower);
+            if best.is_none_or(|best| area(&found) > area(&best)) {
+                best = Some(found);
+            }
+        }
+    }
+    best
+}
+
+/// Whether panels `wide` across, BALTHASAR `tall` and the lower two `lower` rows, fit in `w` × `h`: the lower ones
+/// placed so the slanted pipes run square between the cuts' middles, the hub's word on the centroid (`strict`) and
+/// clear of every panel, the level pipe below it in their lower third.
+fn fit(w: i32, h: i32, (wide, tall, lower): (i32, i32, i32), strict: bool) -> Option<Fit> {
+    if lower < TALL_LEAST {
+        return None;
+    }
+    let (balthasar_left, casper_right) = ((w - wide) / 2, MARGIN + wide - 1);
+    if w - 2 * (casper_right + 1) < HUB_WIDE + 4 {
+        return None;
+    }
+    let reach = casper_right - balthasar_left;
+    let bottom = tall - 1;
+    let top = bottom - reach;
+    if top < 1 || top + lower > h {
+        return None;
+    }
+    let most = (PIPE_MOST + 1 + reach).min(tall / 2).min(lower / 2).min(wide / 3);
+    let least = (PIPE_LEAST + 1 + reach).max(3);
+    let want = (f64::from(tall) * CUT_SHARE).round() as i32;
+    let cut = (least..=most).filter(|cut| cut % 2 == 1).min_by_key(|cut| (cut - want).abs())?;
+    let centroid = (f64::from(bottom) / 2.0 + 2.0 * (f64::from(top) + f64::from(lower - 1) / 2.0)) / 3.0;
+    let label = if strict { centroid.round() as i32 } else { (bottom + 2).max(top + cut) };
+    if label < bottom + 2 {
+        return None;
+    }
+    let floor = (top + lower * 2 / 3).max(label + 2).min(top + lower - 2);
+    (floor >= label + 2 && floor >= top + cut).then_some(Fit { wide, tall, lower, cut, top, label, floor })
+}
+
+/// The classic three's shapes, pipes and room from a fit.
+fn place(w: i32, h: i32, fit: Fit) -> Layout {
+    let Fit { wide, tall, lower, cut, top, label, floor } = fit;
     let left = (w - wide) / 2;
     let balthasar = Shape { left, top: 0, right: left + wide, bottom: tall, cut, corners: [false, false, true, true] };
-    let lower = tall + GAP_Y;
     let casper = Shape {
         left: MARGIN,
-        top: lower,
+        top,
         right: MARGIN + wide,
-        bottom: lower + tall,
+        bottom: top + lower,
         cut,
-        corners: [false, true, false, true],
+        corners: [false, true, false, false],
     };
-    let hub = (f64::from(w) / 2.0, f64::from(lower + 3));
-    let floor_y = hub.1 + 7.0;
-    let heading = ((rows as f64 * 0.12).round() as usize).max(1);
+    let slanted = slanted_pipe(&balthasar, &casper);
+    let mirrored: Vec<Cell> =
+        slanted.iter().map(|(x, y, glyph)| (w - 1 - x, *y, super::poly::mirror(*glyph))).collect();
+    let level: Vec<Cell> = (casper.right..w - casper.right).map(|x| (x, floor, LEVEL)).collect();
+    let heading = ((f64::from(h) * 0.12).round() as i32).max(1);
+    let caption = (heading + 4).min(top - 5).max(4);
+    let label_x = (w - HUB_WIDE) / 2;
     Layout {
-        slots: [casper.mirrored(w), balthasar, casper].map(|shape| Slot { shape }).to_vec(),
-        hub,
-        floor: Some(((f64::from(casper.right) - 4.0, floor_y), (f64::from(w - casper.right) + 4.0, floor_y))),
+        slots: vec![
+            Slot { shape: casper.mirrored(w), mirror_of: Some(2) },
+            Slot { shape: balthasar, mirror_of: None },
+            Slot { shape: casper, mirror_of: None },
+        ],
+        pipes: vec![mirrored, slanted, level],
+        hub: (f64::from(w - 1) / 2.0, f64::from(label)),
+        label: (label_x, label),
         status: (left - 2).max(0) as usize,
         right: (left + wide + 2) as usize,
-        heading,
-        caption: heading + 4,
+        heading: heading.min(caption - 3).max(1) as usize,
+        caption: caption as usize,
     }
+}
+
+/// The pipe from BALTHASAR's lower left cut down to CASPER's top right one: two parallel `╱` lines a cell apart,
+/// square to both cuts and centred on them.
+fn slanted_pipe(balthasar: &Shape, casper: &Shape) -> Vec<Cell> {
+    let cut = balthasar.cut;
+    let upper = balthasar.left - (balthasar.bottom - 1) + cut - 1;
+    let lower = (casper.right - 1) - cut + 1 - casper.top;
+    let sum = balthasar.left + balthasar.bottom - 1 - 1;
+    let mut cells = Vec::new();
+    for line in [sum, sum + 2] {
+        for apart in (lower + 1..upper).rev().filter(|apart| (apart - line).rem_euclid(2) == 0) {
+            cells.push(((line + apart) / 2, (line - apart) / 2, RISING));
+        }
+    }
+    cells
 }
 
 /// Where a ring panel sits: its column (-1 left, 0 middle, 1 right) and its level (-2 top, -1 upper, 1 lower, 2
@@ -152,13 +195,13 @@ fn ring_places(count: usize) -> &'static [(i32, i32)] {
 /// Four to six panels ringing the hub in `cells` × `rows`, the same size and as big as fit: the corners below the
 /// status block and the verdict box, a middle column between them past four.
 pub fn ring(cells: usize, rows: usize, count: usize) -> Layout {
-    let (w, h) = (cells as i32, rows as i32 * 2);
+    let (w, h) = (cells as i32, rows as i32);
     let places = ring_places(count);
     let middle = places.iter().any(|(column, _)| *column == 0);
     let mut wide = if middle { (w - 2 * MARGIN - 4 * GAP_X) / 3 } else { (w - 2 * MARGIN - HUB_GAP) / 2 };
     wide -= (w - wide) % 2;
     let bottom_middle = places.contains(&(0, 2));
-    let (tall, upper) = (4..=(h - GAP_Y) / 2)
+    let (tall, upper) = (3..=(h - GAP_Y) / 2)
         .rev()
         .find_map(|tall| {
             let half = (tall + GAP_Y) / 2;
@@ -166,7 +209,7 @@ pub fn ring(cells: usize, rows: usize, count: usize) -> Layout {
             let lowest = upper + 2 * tall + GAP_Y + if bottom_middle { half } else { 0 };
             (lowest <= h).then_some((tall, upper))
         })
-        .unwrap_or((4, BAND));
+        .unwrap_or((3, BAND));
     let half = (tall + GAP_Y) / 2;
     let centre_left = (w - wide) / 2;
     let shape = |(column, level): (i32, i32)| {
@@ -186,11 +229,23 @@ pub fn ring(cells: usize, rows: usize, count: usize) -> Layout {
         let shape = Shape { left, top, right: left + wide, bottom: top + tall, cut: (tall / 3).min(wide / 4), corners };
         if column > 0 { shape.mirrored(w) } else { shape }
     };
+    let slots: Vec<Slot> = places
+        .iter()
+        .map(|place| {
+            let source = (place.0 > 0).then(|| places.iter().position(|other| *other == (-place.0, place.1))).flatten();
+            Slot { shape: shape(*place), mirror_of: source }
+        })
+        .collect();
+    let label = (w - HUB_WIDE) / 2;
+    let row = upper + tall + GAP_Y / 2;
+    let hub = (f64::from(w - 1) / 2.0, f64::from(row));
+    let pipes = slots.iter().map(|slot| link(&slot.shape, (label, row))).collect();
     let side = if middle { centre_left - 2 } else { (f64::from(w) * 0.34) as i32 };
     Layout {
-        slots: places.iter().map(|place| Slot { shape: shape(*place) }).collect(),
-        hub: (f64::from(w) / 2.0, f64::from(upper + tall + GAP_Y / 2)),
-        floor: None,
+        slots,
+        pipes,
+        hub,
+        label: (label, row),
         status: side.max(0) as usize,
         right: (w - side) as usize,
         heading: 1,
@@ -198,26 +253,52 @@ pub fn ring(cells: usize, rows: usize, count: usize) -> Layout {
     }
 }
 
-/// The cells a row of text can take inside `shape` over `rows` cell rows from `top`: the columns all of whose pixels
-/// are in (a margin of `margin` cells left at each end).
-pub fn span(shape: &Shape, top: i32, rows: i32, margin: i32) -> Option<(i32, i32)> {
-    let inside = |x: i32| (top * 2..(top + rows) * 2).all(|y| shape.contains(x, y));
-    let first = (shape.left..shape.right).find(|x| inside(*x))?;
-    let last = (shape.left..shape.right).rev().find(|x| inside(*x))?;
-    let (first, last) = (first + margin, last - margin);
-    (first <= last).then_some((first, last))
+/// A line from `shape`'s outline cell nearest the hub's word (starting at `label`) towards it: slanting while it is
+/// off both ways, then straight, stopping a cell short of the word.
+fn link(shape: &Shape, (label, row): (i32, i32)) -> Vec<Cell> {
+    let outline = shape.cells().outline;
+    let target = (f64::from(label) + f64::from(HUB_WIDE - 1) / 2.0, f64::from(row));
+    let far = |(x, y, _): &&Cell| (f64::from(*x) - target.0).hypot((f64::from(*y) - target.1) * 2.0);
+    let Some(&(mut x, mut y, _)) = outline.iter().min_by(|a, b| far(a).total_cmp(&far(b))) else { return Vec::new() };
+    let near = |x: i32, y: i32| (label - 1..=label + HUB_WIDE).contains(&x) && (row - 1..=row + 1).contains(&y);
+    let mut cells = Vec::new();
+    for _ in 0..(shape.right - shape.left + shape.bottom - shape.top) * 2 {
+        let dx = match x {
+            _ if x < label => 1,
+            _ if x >= label + HUB_WIDE => -1,
+            _ => 0,
+        };
+        let dy = (row - y).signum();
+        if near(x + dx, y + dy) || (dx, dy) == (0, 0) {
+            break;
+        }
+        (x, y) = (x + dx, y + dy);
+        let glyph = match (dx, dy) {
+            (0, _) => DOWN,
+            (_, 0) => ACROSS,
+            _ if dx == dy => FALLING,
+            _ => RISING,
+        };
+        cells.push((x, y, glyph));
+    }
+    cells
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn overlap(a: &Shape, b: &Shape) -> bool {
-        a.pixels().iter().any(|(x, y)| b.contains(*x, *y))
-    }
-
     fn layouts(cells: usize, rows: usize) -> Vec<Layout> {
         vec![classic(cells, rows), ring(cells, rows, 4), ring(cells, rows, 5), ring(cells, rows, 6)]
+    }
+
+    fn overlap(a: &Shape, b: &Shape) -> bool {
+        let cells = |shape: &Shape| {
+            let cells = shape.cells();
+            cells.outline.iter().chain(&cells.fill).map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>()
+        };
+        let b = cells(b);
+        cells(a).iter().any(|cell| b.contains(cell))
     }
 
     #[test]
@@ -227,7 +308,7 @@ mod tests {
                 for (at, slot) in layout.slots.iter().enumerate() {
                     let shape = &slot.shape;
                     assert!(shape.left >= 0 && shape.right <= cells as i32, "{cells}x{rows}: {shape:?}");
-                    assert!(shape.top >= 0 && shape.bottom <= rows as i32 * 2, "{cells}x{rows}: {shape:?}");
+                    assert!(shape.top >= 0 && shape.bottom <= rows as i32, "{cells}x{rows}: {shape:?}");
                     for other in &layout.slots[at + 1..] {
                         assert!(!overlap(shape, &other.shape), "{cells}x{rows}: {at}");
                     }
@@ -237,33 +318,37 @@ mod tests {
     }
 
     #[test]
-    fn every_panel_is_the_same_size_and_the_layout_its_own_mirror_image() {
+    fn every_panel_is_the_same_width_and_the_layout_its_own_mirror_image() {
         for (cells, rows) in [(100, 29), (101, 30), (120, 35), (160, 45), (200, 49), (240, 60)] {
             for layout in layouts(cells, rows) {
-                let sizes: Vec<_> = layout.slots.iter().map(|slot| slot.shape.size()).collect();
-                assert!(sizes.iter().all(|size| *size == sizes[0]), "{cells}x{rows}: {sizes:?}");
-                let counts: Vec<_> = layout.slots.iter().map(|slot| slot.shape.pixels().len()).collect();
-                assert!(counts.iter().all(|count| *count == counts[0]), "{cells}x{rows}: {counts:?}");
+                let widths: Vec<_> = layout.slots.iter().map(|slot| slot.shape.size().0).collect();
+                assert!(widths.iter().all(|wide| *wide == widths[0]), "{cells}x{rows}: {widths:?}");
                 let shapes: Vec<Shape> = layout.slots.iter().map(|slot| slot.shape).collect();
                 for shape in &shapes {
                     assert!(shapes.contains(&shape.mirrored(cells as i32)), "{cells}x{rows}: {shape:?} unmatched");
                 }
-                assert_eq!(layout.hub.0, cells as f64 / 2.0);
             }
         }
     }
 
     #[test]
-    fn the_panels_grow_with_the_screen() {
-        let area = |layout: &Layout| layout.slots[0].shape.pixels().len();
-        assert!(area(&classic(200, 49)) > area(&classic(120, 35)) * 2);
-        assert!(classic(120, 35).slots[0].shape.size().0 >= 50, "{:?}", classic(120, 35).slots[0].shape);
+    fn the_classic_three_are_no_wider_than_their_share_and_grow_with_the_screen() {
+        for (cells, rows) in [(80, 23), (120, 39), (200, 59)] {
+            let layout = classic(cells, rows);
+            let [melchior, balthasar, casper] = [0, 1, 2].map(|at| layout.slots[at].shape);
+            assert!(f64::from(balthasar.size().0) <= cells as f64 * WIDEST, "{cells}x{rows}: {balthasar:?}");
+            assert_eq!(melchior.size(), casper.size());
+            assert!((balthasar.size().1 - casper.size().1).abs() <= 1, "{cells}x{rows}: one row apart at most");
+        }
+        let area = |layout: &Layout| layout.slots[0].shape.size().0 * layout.slots[0].shape.size().1;
+        assert!(area(&classic(200, 59)) > area(&classic(120, 35)) * 2);
     }
 
     #[test]
-    fn a_row_of_text_keeps_inside_a_cut_corner() {
-        let shape = Shape { left: 0, top: 0, right: 20, bottom: 20, cut: 8, corners: [false, true, false, false] };
-        assert_eq!(span(&shape, 0, 1, 0), Some((0, 12)), "the cut corner takes the top row's end");
-        assert_eq!(span(&shape, 6, 1, 1), Some((1, 18)));
+    fn only_the_faces_towards_the_hub_are_cut() {
+        let layout = classic(120, 35);
+        assert_eq!(layout.slots[2].shape.corners, [false, true, false, false], "CASPER: its top right only");
+        assert_eq!(layout.slots[0].shape.corners, [true, false, false, false], "MELCHIOR: its top left only");
+        assert_eq!(layout.slots[1].shape.corners, [false, false, true, true], "BALTHASAR: its lower two");
     }
 }
