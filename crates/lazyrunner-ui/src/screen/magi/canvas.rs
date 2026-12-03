@@ -1,8 +1,8 @@
-//! MAGI's drawing surface: pixels two to a cell (half blocks, so a slanted edge steps by half a cell), text over them,
+//! MAGI's drawing surface: a grid of cells, each a glyph (a line, a whole-cell fill `█` or a wedge), text over them,
 //! and faint glyphs under both (the rings' braille). It ignores the theme - the look is the point - but never paints
-//! the empty space: what nothing is drawn on keeps the terminal's own background. With NO_COLOR it draws in plain
-//! glyphs instead: lit (`█` and the half blocks), struck (`▒`, the red) or pale (`░`, the blue), text on a lit cell in
-//! reverse video.
+//! the empty space: what nothing is drawn on keeps the terminal's own background, and only text on a fill takes the
+//! fill's colour behind it. With NO_COLOR it draws in plain glyphs instead: a fill lit (`█`), struck (`▒`, the red) or
+//! pale (`░`, the blue), lines as they are, text on a lit fill in reverse video.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -16,12 +16,17 @@ pub const BLACK: Rgb = (0, 0, 0);
 pub const ORANGE: Rgb = (0xFF, 0x7A, 0x1A);
 pub const ORANGE_DIM: Rgb = (0x8A, 0x40, 0x0E);
 pub const MINT: Rgb = (0x86, 0xF5, 0xB8);
+pub const MINT_DIM: Rgb = (0x5E, 0xC4, 0x8E);
 pub const RED: Rgb = (0xE0, 0x26, 0x2E);
 pub const BLUE: Rgb = (0x9D, 0xC3, 0xE6);
+pub const BLUE_DIM: Rgb = (0x74, 0x9A, 0xBE);
 pub const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
 pub const GREEN: Rgb = (0x2B, 0xD9, 0x6B);
 pub const GREEN_DIM: Rgb = (0x10, 0x52, 0x28);
 pub const AMBER: Rgb = (0xFF, 0xC2, 0x3D);
+
+/// A whole cell of colour.
+pub const BLOCK: char = '█';
 
 /// `a` on the way to `b`, `t` of the way.
 pub fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
@@ -39,17 +44,19 @@ enum Plain {
     Struck,
 }
 
-const PLAIN: [(Rgb, Plain); 10] = [
+const PLAIN: [(Rgb, Plain); 12] = [
     (BLACK, Plain::Dark),
     (GREEN_DIM, Plain::Dark),
     (ORANGE_DIM, Plain::Lit),
     (ORANGE, Plain::Lit),
     (MINT, Plain::Lit),
+    (MINT_DIM, Plain::Lit),
     (WHITE, Plain::Lit),
     (GREEN, Plain::Lit),
     (AMBER, Plain::Lit),
     (RED, Plain::Struck),
     (BLUE, Plain::Pale),
+    (BLUE_DIM, Plain::Pale),
 ];
 
 fn plain(color: Rgb) -> Plain {
@@ -58,6 +65,12 @@ fn plain(color: Rgb) -> Plain {
         d(r, color.0) + d(g, color.1) + d(b, color.2)
     };
     PLAIN.iter().min_by_key(|(known, _)| distance(*known)).map_or(Plain::Dark, |(_, kind)| *kind)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Glyph {
+    symbol: char,
+    fg: Rgb,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,46 +83,32 @@ struct Text {
     tail: bool,
 }
 
-/// The surface: `width` × `height` cells, so `width` × 2·`height` pixels.
+/// The surface: `width` × `height` cells.
 #[derive(Clone, Debug, Default)]
 pub struct Canvas {
     pub width: usize,
     pub height: usize,
-    pixels: Vec<Option<Rgb>>,
+    glyphs: Vec<Option<Glyph>>,
     text: Vec<Option<Text>>,
     under: Vec<Option<(char, Rgb)>>,
 }
 
 impl Canvas {
     pub fn new(width: usize, height: usize) -> Self {
-        Self {
-            width,
-            height,
-            pixels: vec![None; width * height * 2],
-            text: vec![None; width * height],
-            under: vec![None; width * height],
-        }
+        let mut canvas = Self::default();
+        canvas.reset(width, height);
+        canvas
     }
 
     /// Cleared for a frame `width` × `height`, the room it had kept.
     pub fn reset(&mut self, width: usize, height: usize) {
         (self.width, self.height) = (width, height);
-        self.pixels.clear();
-        self.pixels.resize(width * height * 2, None);
         self.text.clear();
         self.text.resize(width * height, None);
+        self.glyphs.clear();
+        self.glyphs.resize(width * height, None);
         self.under.clear();
         self.under.resize(width * height, None);
-    }
-
-    /// The pixel rows: two to a cell.
-    pub fn rows(&self) -> usize {
-        self.height * 2
-    }
-
-    fn pixel_at(&self, x: i32, y: i32) -> Option<usize> {
-        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
-        (x < self.width && y < self.rows()).then(|| y * self.width + x)
     }
 
     fn cell_at(&self, x: i32, y: i32) -> Option<usize> {
@@ -117,42 +116,38 @@ impl Canvas {
         (x < self.width && y < self.height).then(|| y * self.width + x)
     }
 
-    /// Lights pixel (`x`, `y`); outside the surface it's nothing.
-    pub fn set(&mut self, x: i32, y: i32, color: Rgb) {
-        if let Some(at) = self.pixel_at(x, y) {
-            self.pixels[at] = Some(color);
+    /// Draws `symbol` in `color` at cell (`x`, `y`), the text there gone; outside the surface it's nothing.
+    pub fn set(&mut self, x: i32, y: i32, symbol: char, color: Rgb) {
+        if let Some(at) = self.cell_at(x, y) {
+            self.glyphs[at] = Some(Glyph { symbol, fg: color });
+            self.text[at] = None;
         }
     }
 
-    /// Darkens pixel (`x`, `y`).
-    pub fn unset(&mut self, x: i32, y: i32) {
-        if let Some(at) = self.pixel_at(x, y) {
-            self.pixels[at] = None;
-        }
-    }
-
+    /// The colour of the glyph at cell (`x`, `y`).
     pub fn get(&self, x: i32, y: i32) -> Option<Rgb> {
-        self.pixel_at(x, y).and_then(|at| self.pixels[at])
+        self.cell_at(x, y).and_then(|at| self.glyphs[at]).map(|glyph| glyph.fg)
     }
 
-    /// Fills cells (both their pixels) with `color`, the text on them gone.
+    /// The glyph at cell (`x`, `y`).
+    pub fn glyph(&self, x: i32, y: i32) -> Option<char> {
+        self.cell_at(x, y).and_then(|at| self.glyphs[at]).map(|glyph| glyph.symbol)
+    }
+
+    /// Fills cells whole with `color` (none: clears them), the text on them gone.
     pub fn fill(&mut self, x: i32, y: i32, cells: usize, rows: usize, color: Option<Rgb>) {
         for row in y..y + rows as i32 {
             for column in x..x + cells as i32 {
-                for half in 0..2 {
-                    if let Some(at) = self.pixel_at(column, row * 2 + half) {
-                        self.pixels[at] = color;
-                    }
-                }
                 if let Some(at) = self.cell_at(column, row) {
+                    self.glyphs[at] = color.map(|fg| Glyph { symbol: BLOCK, fg });
                     self.text[at] = None;
                 }
             }
         }
     }
 
-    /// Writes `text` from cell (`x`, `y`) - over the pixels, on `bg` or on what's under it - and returns the cells it
-    /// took; what doesn't fit is left out.
+    /// Writes `text` from cell (`x`, `y`) - over the glyphs, on `bg` or on the fill under it - and returns the cells
+    /// it took; what doesn't fit is left out.
     pub fn put(&mut self, x: i32, y: i32, text: &str, fg: Rgb, bg: Option<Rgb>, bold: bool) -> usize {
         let mut column = x;
         for symbol in text.chars() {
@@ -208,7 +203,7 @@ impl Canvas {
         }
     }
 
-    /// Clears the faint glyphs under cells: where big figures go, so nothing shows between their strokes.
+    /// Clears the faint glyphs under cells: where rows of text go, so nothing shows between their letters.
     pub fn hush(&mut self, x: i32, y: i32, cells: usize, rows: usize) {
         for row in y..y + rows as i32 {
             for column in x..x + cells as i32 {
@@ -219,20 +214,18 @@ impl Canvas {
         }
     }
 
-    /// Whether cell (`x`, `y`) has text or a lit pixel.
+    /// Whether cell (`x`, `y`) has text or a glyph.
     pub fn taken(&self, x: i32, y: i32) -> bool {
-        self.cell_at(x, y).is_some_and(|at| self.text[at].is_some())
-            || self.get(x, y * 2).is_some()
-            || self.get(x, y * 2 + 1).is_some()
+        self.cell_at(x, y).is_some_and(|at| self.text[at].is_some() || self.glyphs[at].is_some())
     }
 
     /// The cell as drawn: its symbol, and its colours (none: the plain version's own glyphs and reverse video). Only
-    /// what is drawn has a background; the empty space keeps the terminal's.
-    fn cell(&self, x: usize, y: usize, mono: bool) -> (char, Style) {
-        let at = y * self.width + x;
-        let (top, bottom) = (self.pixels[y * 2 * self.width + x], self.pixels[(y * 2 + 1) * self.width + x]);
+    /// text on a fill has a background; the empty space keeps the terminal's.
+    fn cell(&self, at: usize, mono: bool) -> (char, Style) {
+        let glyph = self.glyphs[at];
+        let fill = glyph.filter(|glyph| glyph.symbol == BLOCK).map(|glyph| glyph.fg);
         if let Some(text) = self.text[at] {
-            let bg = text.bg.or(top).or(bottom);
+            let bg = text.bg.or(fill);
             let bold = if text.bold { Modifier::BOLD } else { Modifier::empty() };
             if mono {
                 let reverse =
@@ -241,17 +234,15 @@ impl Canvas {
             }
             return (text.symbol, Style::reset().fg(rgb(text.fg)).bg(clear(bg)).add_modifier(bold));
         }
-        if mono {
-            return (plain_block(top.map(plain), bottom.map(plain)), Style::reset());
-        }
-        match (top, bottom) {
-            (None, None) => match self.under[at] {
-                Some((symbol, color)) => (symbol, Style::reset().fg(rgb(color))),
+        match glyph {
+            Some(Glyph { symbol, fg }) if mono && symbol == BLOCK => (plain_block(plain(fg)), Style::reset()),
+            Some(Glyph { symbol, .. }) if mono => (symbol, Style::reset()),
+            Some(Glyph { symbol, fg }) => (symbol, Style::reset().fg(rgb(fg))),
+            None => match self.under[at] {
+                Some((symbol, color)) if !mono => (symbol, Style::reset().fg(rgb(color))),
+                Some((symbol, _)) => (symbol, Style::reset()),
                 None => (' ', Style::reset()),
             },
-            (Some(top), Some(bottom)) if top == bottom => ('█', Style::reset().fg(rgb(top))),
-            (Some(top), bottom) => ('▀', Style::reset().fg(rgb(top)).bg(clear(bottom))),
-            (None, Some(bottom)) => ('▄', Style::reset().fg(rgb(bottom))),
         }
     }
 
@@ -259,32 +250,13 @@ impl Canvas {
     pub fn flush(&self, buf: &mut Buffer, area: Rect, mono: bool) {
         for y in 0..self.height.min(usize::from(area.height)) {
             for x in 0..self.width.min(usize::from(area.width)) {
-                if self.text[y * self.width + x].is_some_and(|text| text.tail) {
+                let at = y * self.width + x;
+                if self.text[at].is_some_and(|text| text.tail) {
                     continue;
                 }
-                let (symbol, style) = self.cell(x, y, mono);
+                let (symbol, style) = self.cell(at, mono);
                 if let Some(cell) = buf.cell_mut((area.x + x as u16, area.y + y as u16)) {
                     cell.set_char(symbol).set_style(style);
-                }
-            }
-        }
-        if mono {
-            self.flush_under(buf, area);
-        }
-    }
-
-    /// The faint glyphs without colours, where nothing else is.
-    fn flush_under(&self, buf: &mut Buffer, area: Rect) {
-        for y in 0..self.height.min(usize::from(area.height)) {
-            for x in 0..self.width.min(usize::from(area.width)) {
-                let at = y * self.width + x;
-                if self.taken(x as i32, y as i32) {
-                    continue;
-                }
-                if let Some((symbol, _)) = self.under[at]
-                    && let Some(cell) = buf.cell_mut((area.x + x as u16, area.y + y as u16))
-                {
-                    cell.set_char(symbol).set_style(Style::reset());
                 }
             }
         }
@@ -300,20 +272,13 @@ fn clear(color: Option<Rgb>) -> Color {
     color.map_or(Color::Reset, rgb)
 }
 
-/// A cell's two pixels without colours.
-fn plain_block(top: Option<Plain>, bottom: Option<Plain>) -> char {
-    let lit = |kind: Option<Plain>| kind.filter(|kind| *kind != Plain::Dark);
-    let shade = |kind: Plain| match kind {
+/// A whole-cell fill without colours.
+fn plain_block(kind: Plain) -> char {
+    match kind {
+        Plain::Dark => ' ',
+        Plain::Lit => BLOCK,
         Plain::Struck => '▒',
         Plain::Pale => '░',
-        _ => '█',
-    };
-    match (lit(top), lit(bottom)) {
-        (None, None) => ' ',
-        (Some(Plain::Lit), None) => '▀',
-        (None, Some(Plain::Lit)) => '▄',
-        (Some(kind), None) | (None, Some(kind)) => shade(kind),
-        (Some(top), Some(bottom)) => shade(top.max(bottom)),
     }
 }
 
@@ -329,14 +294,18 @@ mod tests {
     }
 
     #[test]
-    fn two_pixels_a_cell_as_half_blocks_and_text_over_them() {
+    fn glyphs_a_cell_each_and_text_over_them_on_the_fill() {
         let mut canvas = Canvas::new(4, 1);
-        canvas.set(0, 0, MINT);
-        canvas.set(1, 1, MINT);
-        canvas.set(2, 0, MINT);
-        canvas.set(2, 1, MINT);
+        canvas.set(0, 0, '╲', ORANGE);
+        canvas.set(1, 0, '◢', MINT);
+        canvas.fill(2, 0, 2, 1, Some(MINT));
         canvas.put(3, 0, "X", BLACK, None, true);
-        assert_eq!(drawn(&canvas, false), "▀▄█X\n");
+        assert_eq!(drawn(&canvas, false), "╲◢█X\n");
+        let area = Rect::new(0, 0, 4, 1);
+        let mut buf = Buffer::empty(area);
+        canvas.flush(&mut buf, area, false);
+        assert_eq!(buf[(3, 0)].bg, Color::Rgb(MINT.0, MINT.1, MINT.2), "text on a fill takes its colour behind it");
+        assert_eq!(buf[(0, 0)].bg, Color::Reset, "a line keeps the terminal's background");
     }
 
     #[test]
@@ -349,11 +318,11 @@ mod tests {
 
     #[test]
     fn without_colours_red_is_struck_and_blue_pale() {
-        let mut canvas = Canvas::new(3, 1);
-        for (x, color) in [(0, MINT), (1, RED), (2, BLUE)] {
-            canvas.set(x, 0, color);
-            canvas.set(x, 1, color);
+        let mut canvas = Canvas::new(4, 1);
+        for (x, color) in [(0, MINT_DIM), (1, RED), (2, BLUE_DIM)] {
+            canvas.fill(x, 0, 1, 1, Some(color));
         }
-        assert_eq!(drawn(&canvas, true), "█▒░\n");
+        canvas.set(3, 0, '╱', RED);
+        assert_eq!(drawn(&canvas, true), "█▒░╱\n");
     }
 }

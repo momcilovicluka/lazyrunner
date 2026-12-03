@@ -236,9 +236,13 @@ fn held(rows: &[Row], at: usize) -> usize {
     rows.get(at + 1..).map_or(0, |after| after.iter().take_while(|row| !ends(row)).count())
 }
 
-/// Which rows a folded side or app hides (#116): with `moving`, as far as they have folded up or unfolded down.
+/// Which rows a folded side or app hides (#116): with `moving`, as far as they have folded up or unfolded down. None
+/// while MAGI's defense screen shows: its arms hold every suite.
 fn hidden(ui: &Ui, rows: &[Row], moving: bool) -> Vec<bool> {
     let mut out = vec![false; rows.len()];
+    if super::magi::showing(ui) == Some(super::magi::motion::Face::Defense) {
+        return out;
+    }
     for at in 0..rows.len() {
         let Some(key) = fold_key(&rows[at]) else { continue };
         let len = held(rows, at);
@@ -329,7 +333,7 @@ const BAND: usize = 6;
 const WATCHED: &str = "◉";
 
 /// What a side or app row says: "Backend · dotnet test", "Orders", "Other".
-fn title(controller: &Controller, row: &Row) -> String {
+pub(super) fn title(controller: &Controller, row: &Row) -> String {
     let suites = controller.suites.as_deref().unwrap_or_default();
     match row {
         Row::Side { backend: true } => "Backend · dotnet test".into(),

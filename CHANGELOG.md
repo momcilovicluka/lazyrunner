@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.127.2] - 2026-12-03
+
+### Fixed
+- The three old computers stand as they should again: their old shapes, joined to one another, the word between them, drawn in clean lines.
+- A disagreement creeps in from a far corner.
+- The other side keeps all three arms, slanted, even an empty one; the busiest takes the most room, and each scrolls on its own (`PgUp` `PgDn` `g` `G`, or the wheel).
+- It says what `r` will run, and its rings pulse brighter as the wave goes by.
+
 ## [1.127.1] - 2026-12-02
 
 ### Fixed

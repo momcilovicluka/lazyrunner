@@ -139,6 +139,7 @@ pub fn entries_with(ui: &Ui, controller: &Controller, keymap: &Keymap) -> Vec<En
             source: action.bound,
         })
         .chain([magi_entry(ui, keymap)])
+        .chain(magi_scroll_entries(ui, keymap))
         .collect()
 }
 
@@ -149,6 +150,28 @@ fn magi_entry(ui: &Ui, keymap: &Keymap) -> Entry {
     let known = ui.magi.seen || source != Source::Default;
     let (group, label) = if known { (labels::MAGI, labels::SYSTEM) } else { (labels::UNKNOWN, labels::UNKNOWN) };
     Entry { id: labels::ACTION.into(), group, label: label.into(), keys, defaults: vec![labels::KEY.into()], source }
+}
+
+/// MAGI's keys for its defense screen's arms: none until it has been opened (or `keys.json` binds them).
+fn magi_scroll_entries(ui: &Ui, keymap: &Keymap) -> Vec<Entry> {
+    use super::magi::labels;
+    labels::SCROLL_KEYS
+        .iter()
+        .map(|(id, default, label)| {
+            let (keys, source) = keymap.keys(id, &[default]);
+            let entry = Entry {
+                id: (*id).into(),
+                group: labels::MAGI,
+                label: (*label).into(),
+                keys,
+                defaults: vec![(*default).into()],
+                source,
+            };
+            (entry, source)
+        })
+        .filter(|(_, source)| ui.magi.seen || *source != Source::Default)
+        .map(|(entry, _)| entry)
+        .collect()
 }
 
 fn keys_of(action: &Action) -> Vec<String> {

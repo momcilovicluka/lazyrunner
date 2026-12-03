@@ -1,39 +1,33 @@
-//! Screen B, the defense screen, over the Tests screen: green braille rings rippling out from the hub and a three-armed
-//! star round it with a row for each suite - a spinner while it runs, its name, its bar (a bright sweep running along
-//! it while the suite runs), its counts, its state and its time. Round the edge: the screen's name, the time left to
-//! the run's end, what runs now and how far the run has got, the failures, the tests' count and the time since the
-//! screen was raised. The Tests screen's keys all work on it.
+//! Screen B, the defense screen, over the Tests screen: green braille rings rippling out from the hub and the three
+//! slanted arms of the Y round it ([`arms`](super::arms)), every suite on one - the filter applied, the folds not -
+//! a row each ([`rows`](super::rows)), scrolling inside its frame. Round the edge: the screen's name, the time left
+//! to the run's end, what runs now and how far the run has got, the failures, the tests' count and the time since
+//! the screen was raised. The hub and the last line name the suite `r` runs. The Tests screen's keys all work on it.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::Path;
 use std::time::Instant;
 
+use lazyrunner_core::profile::{App, AppKind};
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::suites::{Outcome, Status, Suite};
+use lazyrunner_core::run::suites::{Outcome, Runner, Status, Suite};
 use unicode_width::UnicodeWidthStr;
 
 use super::super::suites::{self, Row};
 use super::super::{Overlay, Ui};
-use super::canvas::{AMBER, BLACK, Canvas, GREEN, GREEN_DIM, ORANGE, ORANGE_DIM, RED, Rgb, WHITE, mix};
+use super::arms::{self, Drawn, Layout};
+use super::canvas::{AMBER, Canvas, ORANGE, ORANGE_DIM, RED, Rgb};
 use super::labels;
+use super::motion::{self, ease};
 use super::rings::{self, Grid, Ripple};
+use super::rows::{Arm, Line, time};
+use super::scroll::{Arms, Item, Slots, Span, items};
 use super::verdict::{self, Deal, Side};
 use super::{cut, letter_spaced};
 
 /// The least room the full screen takes; below it the corners take a line each.
 pub const FULL: (usize, usize) = (100, 30);
-/// The hub box's size, and the gap between it and the arms.
-const HUB_WIDE: i32 = 20;
-const HUB_TALL: i32 = 5;
-const GAP: i32 = 2;
-/// The longest an arm's rows get; a row's name at most and at least, its bar at least, its state's and its time's
-/// cells.
-const ARM_MOST: i32 = 64;
-const NAME_MOST: usize = 24;
-const NAME_LEAST: usize = 8;
-const BAR_LEAST: usize = 6;
-const STATE_WIDE: usize = 7;
-const TIME_WIDE: usize = 6;
-/// How far out the left arms' rows slant at most, in cells.
-const SLANT_MOST: i32 = 8;
 /// The corners' rows, and the cells an entry of what runs now takes.
 const CORNER_ROWS: i32 = 4;
 const NOW_WIDE: i32 = 30;
@@ -41,55 +35,23 @@ const NOW_WIDE: i32 = 30;
 const SPEED_APP: f64 = 1.5;
 const SPEED_TESTS: f64 = 6.0;
 const SPEED_BUILD: f64 = 4.0;
-/// The spinner's frames and how many a second; the sweep's speed (cells a second) and width.
-const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const SPINNER_STILL: char = '▶';
-const SPIN: f64 = 12.0;
-const SWEEP: f64 = 24.0;
-const SWEEP_WIDE: i32 = 4;
 /// The most failures kept for the failures box.
 const FAILURES_MOST: usize = 8;
 /// The most the countdown shows.
 const MOST_SECONDS: f64 = 999.999;
 const UNKNOWN_TIME: &str = "---.---";
 const NO_TIME: &str = "000.000";
-const NO_SUITES: &str = "NO SUITES";
 const NOW_RUNNING: &str = "NOW RUNNING";
 const NOTHING_RUNNING: &str = "NOTHING RUNNING";
 const FAILURES: &str = "FAILURES";
 const NO_FAILURES: &str = "NO FAILURES";
 const PICKED_TEST: &str = "TEST";
-const KEYS: &str =
-    " j k PICK · r RUN · R ALL · f FAILED · l TESTS · w WATCH · / FILTER · z FOLD · s STOP · Esc TYPE-A · Alt+3 OFF";
-
-/// A suite's row.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Line {
-    pub key: String,
-    pub name: String,
-    pub passed: usize,
-    pub failed: usize,
-    pub total: usize,
-    /// Tests the run under way has finished.
-    pub done: usize,
-    pub status: Status,
-    pub picked: bool,
-    /// How long it has run, or its last run took.
-    pub seconds: Option<f64>,
-}
-
-impl Line {
-    fn running(&self) -> bool {
-        self.status == Status::Running
-    }
-}
-
-/// An arm of the star: its name and its suites.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Arm {
-    pub name: String,
-    pub lines: Vec<Line>,
-}
+/// The last line's keys, round what `r` runs; the least of that name it keeps.
+const KEYS_BEFORE: &str = " j k PICK · r RUN";
+const KEYS_AFTER: &str = " · R ALL · f FAILED · l TESTS · w WATCH · / FILTER · s STOP · Esc TYPE-A · Alt+3 OFF";
+const TARGET_LEAST: usize = 8;
+/// The hub's third line: what `r` runs.
+const RUNS: &str = "r ▸";
 
 /// How far the run has got: suites and tests done of all, and the failed tests.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,9 +64,13 @@ pub struct Progress {
 /// What screen B draws from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stage {
-    /// Right, upper left, lower left.
+    /// By statement MELCHIOR, BALTHASAR, CASPER; by app the apps; past three by side.
     pub arms: [Arm; 3],
+    /// The arm of the row picked, and what `r` runs: the suite's name, or the group's.
     pub picked: usize,
+    pub target: Option<String>,
+    /// The filter, the deal and which suites are on which arm: the slots change only when this does.
+    pub key: u64,
     /// Seconds left to the run's end (below zero past it), whether a run is under way.
     pub remaining: Option<f64>,
     pub running: bool,
@@ -123,6 +89,7 @@ pub struct Stage {
     pub pulses: Vec<(String, f64)>,
     /// The last line: the keys, the filter being typed, or the test picked.
     pub footer: String,
+    pub keys: bool,
 }
 
 /// The arms' names, by statement, by app (three or fewer) or by side.
@@ -138,17 +105,49 @@ fn arm_names(controller: &Controller, deal: Deal) -> [String; 3] {
     }
 }
 
-/// The arm a suite is on.
+/// The arm a suite is on: by statement what it tests; by app its app's - or the app it looks to belong to.
 fn arm_of(controller: &Controller, deal: Deal, suite: &Suite) -> usize {
     let app = suite.app.as_deref().and_then(|key| controller.apps.iter().position(|app| app.key == key));
     match deal {
         Deal::Statements => verdict::suite_arm(suite),
-        Deal::Apps if controller.apps.len() <= 3 => app.unwrap_or(controller.apps.len()).min(2),
+        Deal::Apps if controller.apps.len() <= 3 => app.or_else(|| owner(&controller.apps, suite)).unwrap_or(0).min(2),
         Deal::Apps => match app.map(|at| verdict::side(&controller.apps[at])) {
             Some(side) => Side::ALL.iter().position(|each| *each == side).unwrap_or(2),
             None if suite.runner.backend() => 0,
             None => 1,
         },
+    }
+}
+
+/// The app a suite that names none belongs to: one that lists it among its tests, the one whose project or folder
+/// it shares the most of a name or a folder with, else the first on its side.
+fn owner(apps: &[App], suite: &Suite) -> Option<usize> {
+    let listed = |app: &App| app.tests.iter().any(|test| *test == suite.key || *test == suite.name);
+    let shared = (0..apps.len()).map(|at| (shares(&apps[at], &suite.runner), at)).filter(|(score, _)| *score > 0);
+    let backend = |app: &App| verdict::side(app) == Side::Backend;
+    apps.iter()
+        .position(listed)
+        .or_else(|| shared.max_by_key(|(score, at)| (*score, std::cmp::Reverse(*at))).map(|(_, at)| at))
+        .or_else(|| apps.iter().position(|app| backend(app) == suite.runner.backend()))
+}
+
+/// A .NET project's name, split at its dots.
+fn dotted(path: &Path) -> Vec<String> {
+    let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+    stem.split('.').filter(|part| !part.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// How much a test runner shares with an app: the leading parts of a .NET project's name they have in common, or
+/// an npm folder one lies in.
+fn shares(app: &App, runner: &Runner) -> usize {
+    match (&app.kind, runner) {
+        (AppKind::Dotnet { project, .. }, Runner::Dotnet { project: tests }) => {
+            dotted(Path::new(project)).iter().zip(dotted(tests)).take_while(|(a, b)| *a == b).count()
+        }
+        (AppKind::Npm { dir, .. }, Runner::Npm { dir: tests, .. } | Runner::Nx { workspace: tests, .. }) => {
+            usize::from(!dir.is_empty() && tests.ends_with(dir))
+        }
+        _ => 0,
     }
 }
 
@@ -212,21 +211,31 @@ fn failures(all: &[Suite]) -> (Vec<String>, usize) {
     (named, failed.iter().map(|suite| suite.failed).sum())
 }
 
-/// Screen B's stage, from the Tests screen's list as it shows it.
+/// Screen B's stage: every suite the filter admits on its arm - folded or not - the running and queued first while a
+/// run is under way.
 pub fn stage(ui: &Ui, controller: &Controller, deal: Deal, now: Instant, raised: Instant) -> Stage {
     let (rows, picked_row) = suites::visible(ui, controller);
     let all = controller.suites.as_deref().unwrap_or_default();
     let mut arms: [Arm; 3] = arm_names(controller, deal).map(|name| Arm { name, lines: Vec::new() });
+    let mut hasher = DefaultHasher::new();
+    (format!("{deal:?} {:?}", ui.tests_only), &ui.tests_query).hash(&mut hasher);
     let mut picked = 0;
     for row in &rows {
         let Row::Suite(at) = row else { continue };
         let Some(suite) = all.get(*at) else { continue };
         let arm = arm_of(controller, deal, suite);
+        (arm, &suite.key).hash(&mut hasher);
         let is_picked = picked_row.as_ref() == Some(row);
         if is_picked {
             picked = arm;
         }
         arms[arm].lines.push(line(controller, suite, is_picked, now));
+    }
+    let active = controller.tests_active();
+    if active {
+        for arm in &mut arms {
+            arm.lines.sort_by_key(Line::rank);
+        }
     }
     let mut running: Vec<Line> = all
         .iter()
@@ -235,13 +244,16 @@ pub fn stage(ui: &Ui, controller: &Controller, deal: Deal, now: Instant, raised:
         .collect();
     running.sort_by(|a, b| b.seconds.unwrap_or(0.0).total_cmp(&a.seconds.unwrap_or(0.0)));
     let (failures, failures_total) = failures(all);
-    let active = controller.tests_active();
     let apps = controller.states.iter().filter(|state| state.is_running()).count() as f64;
     let building = controller.building.is_some() || !controller.build_queue.is_empty();
     let speed = apps * SPEED_APP + if active { SPEED_TESTS } else { 0.0 } + if building { SPEED_BUILD } else { 0.0 };
+    let target = picked_row.as_ref().map(|row| suites::title(controller, row)).filter(|title| !title.is_empty());
+    let (footer, keys) = footer(ui, controller, target.as_deref());
     Stage {
         arms,
         picked,
+        target,
+        key: hasher.finish(),
         remaining: verdict::remaining(&verdict::phases(controller, now)),
         running: active,
         raised: now.saturating_duration_since(raised).as_secs_f64(),
@@ -253,206 +265,107 @@ pub fn stage(ui: &Ui, controller: &Controller, deal: Deal, now: Instant, raised:
         speed,
         clock: now.saturating_duration_since(ui.started).as_secs_f64(),
         pulses: Vec::new(),
-        footer: footer(ui, controller),
+        footer,
+        keys,
     }
 }
 
-/// The last line: the filter being typed, the test picked, or the keys.
-fn footer(ui: &Ui, controller: &Controller) -> String {
+/// The last line: the filter being typed, the test picked, or the keys with what `r` runs (and whether it's those).
+fn footer(ui: &Ui, controller: &Controller, target: Option<&str>) -> (String, bool) {
     if ui.tests_typing {
-        return format!(" /{}{}", ui.tests_query, ui.cursor());
+        return (format!(" /{}{}", ui.tests_query, ui.cursor()), false);
     }
-    let Some(Overlay::Tests { picking: Some(at), .. }) = &ui.overlay else { return KEYS.to_string() };
+    let keys = || {
+        let room = ui.magi.size.0.saturating_sub(KEYS_BEFORE.width() + KEYS_AFTER.width() + 1);
+        let target = target.map(|target| format!(" {}", cut(target, room.max(TARGET_LEAST)))).unwrap_or_default();
+        (format!("{KEYS_BEFORE}{target}{KEYS_AFTER}"), true)
+    };
+    let Some(Overlay::Tests { picking: Some(at), .. }) = &ui.overlay else { return keys() };
     let (_, picked) = suites::visible(ui, controller);
     let suite = match picked {
         Some(Row::Suite(index)) => controller.suites.as_deref().and_then(|all| all.get(index)),
         _ => None,
     };
-    let Some(test) = suite.and_then(|suite| suites::test_list(suite).get(*at).copied()) else {
-        return KEYS.to_string();
-    };
+    let Some(test) = suite.and_then(|suite| suites::test_list(suite).get(*at).copied()) else { return keys() };
     let mark = match test.outcome {
         Outcome::Failed => "✗",
         Outcome::Passed => "✓",
         _ => "·",
     };
-    format!(" {PICKED_TEST} · {mark} {} · h BACK", test.name)
+    (format!(" {PICKED_TEST} · {mark} {} · h BACK", test.name), false)
 }
 
-/// Where a row is: its row on screen and its first and last cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Place {
-    y: i32,
-    left: i32,
-    right: i32,
-}
-
-/// What a row shows: a suite's line, or how many more are hidden above or below.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Item {
-    Line(usize),
-    Above(usize),
-    Below(usize),
-}
-
-/// An arm laid out: its rows (nearest the hub first), the edge glyph each row ends in, where its name goes (cell,
-/// row, ending there or starting there), and for an arm without suites where its note goes instead (cell, row,
-/// centred there or starting there).
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Plan {
-    places: Vec<Place>,
-    edges: Vec<&'static str>,
-    label: Option<(i32, i32, bool)>,
-    note: Option<(i32, i32, bool)>,
-    /// The rows read from the far end in (the upper arm, rising from the hub).
-    reversed: bool,
-}
-
-/// The arms round the hub at (`cx`, `cy`), `reach` of the way unfolded, in `width` × `rows` with `top` rows kept for
-/// the corners above and below: the right arm's rows centred beside the hub, the left arms slanting away above and
-/// below it - or, when only one of them has suites, a straight band beside it; an arm without suites only a note.
-fn plan(stage: &Stage, (cx, cy): (i32, i32), (width, rows): (i32, i32), top: i32, reach: f64) -> [Plan; 3] {
-    let (low, high) = (top, rows - top - 1);
-    let hub_right = cx + HUB_WIDE / 2 + GAP + 1;
-    let hub_left = cx - HUB_WIDE / 2 - GAP - 2;
-    let unfolded = |count: usize| ((count as f64 * reach).ceil() as usize).min(count);
-    let long = |room: i32| ((f64::from(room.min(ARM_MOST)) * reach).round() as i32).max(1);
-    let lines = |arm: usize| stage.arms[arm].lines.len();
-    let band = (high - low - 1).max(1) as usize;
-    let mut plans: [Plan; 3] = Default::default();
-
-    if lines(0) > 0 {
-        let count = unfolded(lines(0).min(band));
-        let first = cy - count as i32 / 2;
-        let right = hub_right + long(width - 2 - hub_right) - 1;
-        plans[0] = Plan {
-            places: (0..count).map(|at| Place { y: first + at as i32, left: hub_right, right }).collect(),
-            edges: vec!["│"; count],
-            label: Some((right, first - 1, true)),
-            ..Plan::default()
-        };
-    } else {
-        plans[0].note = Some((hub_right, cy, false));
-    }
-
-    let (upper, lower) = (lines(1) > 0, lines(2) > 0);
-    if upper && lower {
-        let away = HUB_TALL / 2 + 1;
-        let room = (cy - away - low).max(1) as usize;
-        for (arm, down) in [(1, false), (2, true)] {
-            let count = unfolded(lines(arm).min(room));
-            let most = SLANT_MOST.min(count as i32 - 1).max(0);
-            let shift = |at: i32| if count > 1 { at * most / (count as i32 - 1) } else { 0 };
-            let length = long(hub_left - most - 1);
-            let places: Vec<Place> = (0..count as i32)
-                .map(|at| {
-                    let right = hub_left - shift(at);
-                    Place { y: if down { cy + away + at } else { cy - away - at }, left: right - length + 1, right }
-                })
-                .collect();
-            let edges = (0..count as i32)
-                .map(|at| {
-                    let slants =
-                        shift((at + 1).min(count as i32 - 1)) != shift(at) || shift(at) != shift((at - 1).max(0));
-                    match (slants, down) {
-                        (false, _) => "│",
-                        (true, false) => "╲",
-                        (true, true) => "╱",
-                    }
-                })
-                .collect();
-            let label = places.last().map(|outer| (outer.left, if down { outer.y + 1 } else { outer.y - 1 }, false));
-            plans[arm] = Plan { places, edges, label, reversed: !down, ..Plan::default() };
-        }
-    } else if upper || lower {
-        let arm = if upper { 1 } else { 2 };
-        let count = unfolded(lines(arm).min(band));
-        let first = cy - count as i32 / 2;
-        let length = long(hub_left - 1);
-        plans[arm] = Plan {
-            places: (0..count)
-                .map(|at| Place { y: first + at as i32, left: hub_left - length + 1, right: hub_left })
-                .collect(),
-            edges: vec!["│"; count],
-            label: Some((hub_left - length + 1, first - 1, false)),
-            ..Plan::default()
-        };
-    }
-    if !upper {
-        plans[1].note = Some((cx, cy - HUB_TALL / 2 - 1, true));
-    }
-    if !lower {
-        plans[2].note = Some((cx, cy + HUB_TALL / 2 + 1, true));
-    }
-    plans
-}
-
-/// What an arm's `room` rows show of its `lines`: all of them, or a window round the picked suite (else the first
-/// running) with how many more there are above and below.
-fn items(lines: &[Line], room: usize) -> Vec<Item> {
-    let count = lines.len();
-    if count <= room {
-        return (0..count).map(Item::Line).collect();
-    }
-    let focus = lines.iter().position(|line| line.picked).or_else(|| lines.iter().position(Line::running)).unwrap_or(0);
-    let inner = room.saturating_sub(2).max(1);
-    let start = focus.saturating_sub(inner / 2).min(count - inner);
-    let (mut from, mut to) = (start, start + inner);
-    if from == 0 {
-        to += 1;
-    } else if to == count {
-        from -= 1;
-    }
-    let to = to.min(count);
-    let mut items = Vec::new();
-    if from > 0 {
-        items.push(Item::Above(from));
-    }
-    items.extend((from..to).map(Item::Line));
-    if to < count {
-        items.push(Item::Below(count - to));
-    }
-    items.truncate(room);
-    items
-}
-
-/// The items on each of an arm's places, as the places go out from the hub.
-fn placed(plan: &Plan, arm: &Arm) -> Vec<Item> {
-    let mut items = items(&arm.lines, plan.places.len());
-    if plan.reversed {
-        items.reverse();
-    }
-    items
-}
-
-/// Draws screen B, `reach` of the way unfolded out of the hub (1: in place).
-pub fn draw(canvas: &mut Canvas, stage: &Stage, reach: f64, still: bool, grid: &mut Grid) {
-    let full = canvas.width >= FULL.0 && canvas.height >= FULL.1;
-    let (width, rows) = (canvas.width as i32, canvas.height as i32 - 1);
-    let (cx, cy) = (width / 2, rows / 2);
+/// The rows the arms take in a `width` × `height` screen: whether it's the full one, the last row before the
+/// footer, and the band between the corners.
+fn band(width: usize, height: usize) -> (bool, i32, (i32, i32)) {
+    let full = width >= FULL.0 && height >= FULL.1;
+    let rows = height as i32 - 1;
     let top = if full { CORNER_ROWS } else { 1 };
-    let plans = plan(stage, (cx, cy), (width, rows), top, reach);
+    (full, rows, (top, rows - top - 1))
+}
+
+/// The Y as it stands in a `width` × `height` screen for `slots`, `reach` of the way unfolded.
+pub fn layout(width: usize, height: usize, slots: Slots, stage: &Stage, reach: f64) -> Layout {
+    let (_, rows, band) = band(width, height);
+    let counts = stage.arms.each_ref().map(|arm| arm.lines.len());
+    arms::layout(width as i32, rows, band, (slots, counts), reach)
+}
+
+/// The room each side of the hub in a `width` × `height` screen.
+pub fn sides(width: usize, height: usize) -> (i32, i32) {
+    let (_, rows, _) = band(width, height);
+    arms::sides(width as i32, rows)
+}
+
+/// The slots drawn now, and how far unfolded: while the arms swap, the old ones folding into the hub, then the new
+/// ones unfolding.
+fn slots_now(state: &Arms, now: Instant, still: bool) -> (Slots, f64) {
+    let Some((at, old)) = state.reslot else { return (state.slots, 1.0) };
+    let t = motion::progress(Some(at), motion::RESLOT, now, still);
+    match t {
+        _ if t >= 1.0 => (state.slots, 1.0),
+        _ if t < 0.5 => (old, ease(1.0 - t * 2.0)),
+        _ => (state.slots, ease(t * 2.0 - 1.0)),
+    }
+}
+
+/// Draws screen B, `reach` of the way unfolded out of the hub (1: in place), and gives where the arms went.
+pub fn draw(
+    canvas: &mut Canvas,
+    stage: &Stage,
+    state: &Arms,
+    (reach, still, now): (f64, bool, Instant),
+    grid: &mut Grid,
+) -> Vec<Span> {
+    let (full, rows, _) = band(canvas.width, canvas.height);
+    let (slots, fold) = slots_now(state, now, still);
+    let reach = reach * fold;
+    let layout = layout(canvas.width, canvas.height, slots, stage, reach);
+    let hub = layout.hub;
     let mut pulses = Vec::new();
-    for (arm, plan) in stage.arms.iter().zip(&plans) {
-        for (item, place) in placed(plan, arm).iter().zip(&plan.places) {
+    for ((arm, frame), scroll) in stage.arms.iter().zip(&layout.frames).zip(&state.scroll) {
+        for (item, place) in items(arm.lines.len(), frame.rows.len(), scroll.shown).iter().zip(&frame.rows) {
             let Item::Line(at) = item else { continue };
-            for (key, age) in &stage.pulses {
-                if *key == arm.lines[*at].key {
-                    pulses.push(((f64::from(place.left + place.right) / 2.0, f64::from(place.y)), *age));
-                }
+            for (_, age) in stage.pulses.iter().filter(|(key, _)| *key == arm.lines[*at].key) {
+                pulses.push(((f64::from(place.left + place.right) / 2.0, f64::from(place.y)), *age));
             }
         }
     }
     let ripple = Ripple {
-        speed: if still { 0.0 } else { stage.speed },
+        speed: stage.speed,
         clock: stage.clock,
         pulses: if still { Vec::new() } else { pulses },
         reach,
+        still,
     };
-    rings::draw(canvas, grid, (f64::from(cx) + 0.5, f64::from(cy) + 0.5), &ripple);
-    hub(canvas, stage, (cx, cy));
-    for (at, (arm, plan)) in stage.arms.iter().zip(&plans).enumerate() {
-        arm_rows(canvas, stage, arm, plan, (at == stage.picked, still));
+    let middle = (f64::from(hub.left + hub.right) / 2.0 + 0.5, f64::from(hub.middle()) + 0.5);
+    rings::draw(canvas, grid, middle, &ripple);
+    hub_box(canvas, stage, &layout);
+    let mut spans = Vec::new();
+    for (at, ((arm, frame), scroll)) in stage.arms.iter().zip(&layout.frames).zip(&state.scroll).enumerate() {
+        let open = reach >= 1.0;
+        let drawn = Drawn { arm, offset: scroll.shown, picked: at == stage.picked, clock: stage.clock, still, open };
+        spans.extend(arms::draw(canvas, frame, &drawn, at));
     }
     if reach >= 1.0 {
         if full {
@@ -462,8 +375,8 @@ pub fn draw(canvas: &mut Canvas, stage: &Stage, reach: f64, still: bool, grid: &
         }
     }
     let footer = cut(&stage.footer, canvas.width);
-    let color = if stage.footer == KEYS { ORANGE_DIM } else { ORANGE };
-    canvas.put(0, rows, &footer, color, None, false);
+    canvas.put(0, rows, &footer, if stage.keys { ORANGE_DIM } else { ORANGE }, None, false);
+    spans
 }
 
 /// Writes `text` centred in `wide` cells from `left`.
@@ -473,229 +386,21 @@ fn centred(canvas: &mut Canvas, left: i32, wide: i32, row: i32, text: &str, colo
     canvas.put(left + (wide - cells).max(0) / 2, row, &text, color, None, bold);
 }
 
-/// The hub's box: the picked arm, `MAGI 01`, `ORIGINAL`.
-fn hub(canvas: &mut Canvas, stage: &Stage, (cx, cy): (i32, i32)) {
-    let (left, top) = (cx - HUB_WIDE / 2, cy - HUB_TALL / 2);
-    let inner = HUB_WIDE - 2;
+/// The hub's box: the picked arm, `MAGI 01`, and what `r` runs.
+fn hub_box(canvas: &mut Canvas, stage: &Stage, layout: &Layout) {
+    let hub = layout.hub;
+    let inner = hub.right - hub.left - 1;
     let line = "─".repeat(inner as usize);
-    canvas.put(left, top, &format!("┌{line}┐"), ORANGE, None, false);
+    canvas.put(hub.left, hub.top, &format!("┌{line}┐"), ORANGE, None, false);
     let name = &stage.arms[stage.picked].name;
-    let texts = [
-        (name.clone(), AMBER, true),
-        (letter_spaced(labels::HUB), ORANGE, true),
-        (labels::ORIGINAL.into(), ORANGE, false),
-    ];
+    let runs = stage.target.as_ref().map_or_else(|| labels::ORIGINAL.to_string(), |target| format!("{RUNS} {target}"));
+    let texts = [(name.clone(), AMBER, true), (letter_spaced(labels::HUB), ORANGE, true), (runs, ORANGE, false)];
     for (at, (text, color, bold)) in texts.iter().enumerate() {
-        let row = top + 1 + at as i32;
-        canvas.put(left, row, &format!("│{}│", " ".repeat(inner as usize)), ORANGE, None, false);
-        centred(canvas, left + 1, inner, row, text, *color, *bold);
+        let row = hub.top + 1 + at as i32;
+        canvas.put(hub.left, row, &format!("│{}│", " ".repeat(inner as usize)), ORANGE, None, false);
+        centred(canvas, hub.left + 1, inner, row, text, *color, *bold);
     }
-    canvas.put(left, top + HUB_TALL - 1, &format!("└{line}┘"), ORANGE, None, false);
-}
-
-/// The columns an arm's rows take: the name's cells, the bar's, and which of the counts, the state and the time fit
-/// (the time goes first, then the counts, then the name shrinks).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Columns {
-    name: usize,
-    bar: usize,
-    counts: Option<usize>,
-    state: bool,
-    time: bool,
-}
-
-fn columns(lines: &[Line], wide: usize) -> Columns {
-    let name = lines.iter().map(|line| line.name.width()).max().unwrap_or(0).min(NAME_MOST);
-    let counts =
-        lines.iter().map(|line| counts(line).iter().map(|(text, _)| text.width()).sum::<usize>()).max().unwrap_or(0);
-    let mut columns = Columns { name, bar: 0, counts: Some(counts), state: true, time: true };
-    loop {
-        let fixed = 2
-            + columns.name
-            + 1
-            + columns.counts.map_or(0, |cells| cells + 1)
-            + if columns.state { STATE_WIDE + 1 } else { 0 }
-            + if columns.time { TIME_WIDE + 1 } else { 0 };
-        if wide >= fixed + BAR_LEAST
-            || (!columns.time && columns.counts.is_none() && columns.name <= NAME_LEAST && !columns.state)
-        {
-            columns.bar = wide.saturating_sub(fixed);
-            return columns;
-        }
-        if columns.time {
-            columns.time = false;
-        } else if columns.counts.is_some() {
-            columns.counts = None;
-        } else if columns.name > NAME_LEAST {
-            columns.name -= 1;
-        } else {
-            columns.state = false;
-        }
-    }
-}
-
-/// An arm's rows, their edges, and its name and count at its far end - or, without suites, a note by the hub.
-fn arm_rows(canvas: &mut Canvas, stage: &Stage, arm: &Arm, plan: &Plan, (picked, still): (bool, bool)) {
-    let edge_color = if picked { AMBER } else { ORANGE };
-    if let Some((x, y, centred)) = plan.note {
-        let note = cut(&format!("{} · {NO_SUITES}", arm.name), (HUB_WIDE + 2 * GAP) as usize);
-        let x = if centred { x - note.width() as i32 / 2 } else { x };
-        canvas.put(x, y, &note, ORANGE_DIM, None, false);
-        return;
-    }
-    let Some(first) = plan.places.first() else { return };
-    let wide = (first.right - first.left + 1).max(0) as usize;
-    let columns = columns(&arm.lines, wide);
-    for ((item, place), edge) in placed(plan, arm).iter().zip(&plan.places).zip(&plan.edges) {
-        canvas.hush(place.left, place.y, wide, 1);
-        canvas.put(place.left - 1, place.y, edge, edge_color, None, false);
-        canvas.put(place.right + 1, place.y, edge, edge_color, None, false);
-        match item {
-            Item::Line(at) => row(canvas, &arm.lines[*at], place, &columns, (stage.clock, still)),
-            Item::Above(more) | Item::Below(more) => {
-                let arrow = if matches!(item, Item::Above(_)) { "▲" } else { "▼" };
-                let text = format!("{arrow} {more} MORE");
-                let blank = " ".repeat((place.right - place.left + 1).max(0) as usize);
-                canvas.put(place.left, place.y, &blank, ORANGE_DIM, None, false);
-                canvas.put(place.left + 2, place.y, &text, ORANGE_DIM, None, false);
-            }
-        }
-    }
-    if let Some((x, y, ending)) = plan.label {
-        let name = format!("{} · {}", arm.name, summary(arm));
-        let cells = name.width() as i32;
-        let x = if ending { x - cells + 1 } else { x };
-        canvas.put(x, y, &name, edge_color, None, true);
-    }
-}
-
-/// An arm's count: its suites, how many run and how many failed.
-fn summary(arm: &Arm) -> String {
-    let running = arm.lines.iter().filter(|line| line.running()).count();
-    let failed = arm.lines.iter().filter(|line| matches!(line.status, Status::Failed | Status::Error)).count();
-    let count = arm.lines.len();
-    let mut parts = vec![format!("{count} SUITE{}", if count == 1 { "" } else { "S" })];
-    if running > 0 {
-        parts.push(format!("{running} RUNNING"));
-    }
-    if failed > 0 {
-        parts.push(format!("{failed} FAILED"));
-    }
-    parts.join(" · ")
-}
-
-/// A suite's state, and its colour.
-fn state(line: &Line) -> (&'static str, Rgb) {
-    match line.status {
-        Status::Running => ("RUNNING", AMBER),
-        Status::Queued => ("QUEUED", ORANGE_DIM),
-        Status::Passed => ("PASSED", GREEN),
-        Status::Failed => ("FAILED", RED),
-        Status::Error => ("ERROR", RED),
-        Status::Cancelled => ("STOPPED", ORANGE_DIM),
-        Status::Idle => ("IDLE", ORANGE_DIM),
-    }
-}
-
-/// A row's mark: the spinner while it runs (still: a fixed mark), else what it came to.
-fn mark(line: &Line, clock: f64, still: bool) -> char {
-    match line.status {
-        Status::Running if still => SPINNER_STILL,
-        Status::Running => SPINNER[(clock * SPIN) as usize % SPINNER.len()],
-        Status::Queued => '◦',
-        Status::Passed => '✓',
-        Status::Failed | Status::Error => '✗',
-        Status::Cancelled => '■',
-        Status::Idle => '·',
-    }
-}
-
-/// A row's counts: done of all while it runs, else passed, failed and all.
-fn counts(line: &Line) -> Vec<(String, Rgb)> {
-    if matches!(line.status, Status::Running | Status::Queued) {
-        return vec![(format!("{}/{}", line.done, line.total), AMBER)];
-    }
-    let failed = if line.failed > 0 { RED } else { ORANGE_DIM };
-    vec![
-        (line.passed.to_string(), GREEN),
-        ("/".into(), ORANGE_DIM),
-        (line.failed.to_string(), failed),
-        (format!("/{}", line.total), ORANGE),
-    ]
-}
-
-/// A row's time: seconds, or minutes and seconds.
-fn time(seconds: f64) -> String {
-    if seconds < 60.0 {
-        format!("{seconds:.1}s")
-    } else {
-        format!("{}m{:02}s", seconds as u64 / 60, seconds as u64 % 60)
-    }
-}
-
-/// A suite's row: its mark, its name, its bar, then its counts, its state and its time as they fit.
-fn row(canvas: &mut Canvas, line: &Line, place: &Place, columns: &Columns, (clock, still): (f64, bool)) {
-    let (state_text, color) = state(line);
-    let y = place.y;
-    let mut x = place.left;
-    let mut glyph = [0u8; 4];
-    x += canvas.put(x, y, mark(line, clock, still).encode_utf8(&mut glyph), color, None, true) as i32;
-    x += canvas.put(x, y, " ", color, None, false) as i32;
-    let name = cut(&line.name, columns.name);
-    let name = format!("{name}{}", " ".repeat(columns.name.saturating_sub(name.width())));
-    let (fg, bg) = if line.picked { (BLACK, Some(ORANGE)) } else { (color, None) };
-    canvas.put(x, y, &name, fg, bg, true);
-    x += columns.name as i32 + 1;
-    bar(canvas, (x, y), columns.bar, line, (clock, still));
-    x += columns.bar as i32 + 1;
-    if let Some(cells) = columns.counts {
-        let parts = counts(line);
-        let used: usize = parts.iter().map(|(text, _)| text.width()).sum();
-        let mut at = x + cells.saturating_sub(used) as i32;
-        for (text, color) in &parts {
-            at += canvas.put(at, y, text, *color, None, false) as i32;
-        }
-        x += cells as i32 + 1;
-    }
-    if columns.state {
-        canvas.put(x, y, &format!("{state_text:<STATE_WIDE$}"), color, None, true);
-        x += STATE_WIDE as i32 + 1;
-    }
-    if columns.time {
-        let text = line.seconds.map(time).unwrap_or_default();
-        canvas.put(x, y, &format!("{text:>TIME_WIDE$}"), ORANGE_DIM, None, false);
-    }
-}
-
-/// A suite's bar `wide` cells from (`x`, `y`): running, what's done so far solid and the rest dashed with a bright
-/// sweep running along it; queued, dashed and dim; else its passed and failed tests solid and the rest pale.
-fn bar(canvas: &mut Canvas, (x, y): (i32, i32), wide: usize, line: &Line, (clock, still): (f64, bool)) {
-    let share = |count: usize| if line.total == 0 { 0 } else { (count * wide).div_ceil(line.total).min(wide) };
-    let sweep = |at: i32| {
-        let lap = wide as i32 + SWEEP_WIDE * 2;
-        let head = (clock * SWEEP) as i32 % lap.max(1) - SWEEP_WIDE;
-        !still && (head..head + SWEEP_WIDE).contains(&at)
-    };
-    let mut glyph = [0u8; 4];
-    for at in 0..wide as i32 {
-        let (symbol, color) = match line.status {
-            Status::Running if (at as usize) < share(line.done) => {
-                ('█', if sweep(at) { mix(GREEN, WHITE, 0.5) } else { GREEN })
-            }
-            Status::Running => ('╌', if sweep(at) { AMBER } else { ORANGE_DIM }),
-            Status::Queued => ('╌', ORANGE_DIM),
-            _ => {
-                let (failed, passed) = (share(line.failed), share(line.passed));
-                let passed = passed.min(wide.saturating_sub(failed));
-                match at as usize {
-                    at if at < passed => ('█', GREEN),
-                    at if at < passed + failed => ('█', RED),
-                    _ => ('░', GREEN_DIM),
-                }
-            }
-        };
-        canvas.put(x + at, y, symbol.encode_utf8(&mut glyph), color, None, false);
-    }
+    canvas.put(hub.left, hub.bottom, &format!("└{line}┘"), ORANGE, None, false);
 }
 
 /// The countdown: the time left, red and counting up past the estimate.
@@ -766,7 +471,7 @@ fn now_running(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), st
         let room = (cell - 3).max(1) as usize;
         let name = cut(&line.name, room.saturating_sub(tail.width()).max(4));
         let mut glyph = [0u8; 4];
-        canvas.put(x, y, mark(line, stage.clock, still).encode_utf8(&mut glyph), AMBER, None, true);
+        canvas.put(x, y, super::rows::mark(line, stage.clock, still).encode_utf8(&mut glyph), AMBER, None, true);
         let used = canvas.put(x + 2, y, &name, AMBER, None, true) as i32;
         canvas.put(x + 2 + used, y, &cut(&tail, (cell - 3 - used).max(0) as usize), ORANGE, None, false);
     }
@@ -856,27 +561,12 @@ fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32) {
 mod tests {
     use super::*;
 
-    fn line(arm: usize, at: usize, status: Status) -> Line {
-        Line {
-            key: format!("{arm}.{at}"),
-            name: format!("Suite{arm}{at}"),
-            passed: 3,
-            failed: usize::from(at == 0),
-            total: 5,
-            done: 2,
-            status,
-            picked: arm == 1 && at == 0,
-            seconds: Some(1.5),
-        }
-    }
-
-    fn stage(lines: [usize; 3]) -> Stage {
+    fn stage() -> Stage {
         Stage {
-            arms: std::array::from_fn(|arm| Arm {
-                name: format!("ARM{arm}"),
-                lines: (0..lines[arm]).map(|at| line(arm, at, Status::Failed)).collect(),
-            }),
+            arms: Default::default(),
             picked: 1,
+            target: None,
+            key: 0,
             remaining: Some(-2.5),
             running: true,
             raised: 75.0,
@@ -888,126 +578,19 @@ mod tests {
             speed: 0.0,
             clock: 0.0,
             pulses: Vec::new(),
-            footer: KEYS.into(),
+            footer: String::new(),
+            keys: true,
         }
-    }
-
-    fn cells(plans: &[Plan; 3]) -> Vec<(i32, i32)> {
-        plans
-            .iter()
-            .flat_map(|plan| &plan.places)
-            .flat_map(|place| (place.left - 1..=place.right + 1).map(|x| (x, place.y)))
-            .collect()
-    }
-
-    #[test]
-    fn the_arms_keep_clear_of_the_hub_the_corners_and_each_other() {
-        for lines in [[30, 30, 30], [25, 0, 3], [0, 12, 0], [3, 0, 0], [2, 2, 2]] {
-            for (width, rows) in [(100, 29), (120, 35), (200, 49)] {
-                let stage = stage(lines);
-                let plans = plan(&stage, (width / 2, rows / 2), (width, rows), CORNER_ROWS, 1.0);
-                let all = cells(&plans);
-                let unique: std::collections::HashSet<_> = all.iter().collect();
-                assert_eq!(unique.len(), all.len(), "{lines:?} {width}x{rows}: rows overlap");
-                let (cx, cy) = (width / 2, rows / 2);
-                for (x, y) in &all {
-                    assert!(*y >= CORNER_ROWS && *y < rows - CORNER_ROWS, "{lines:?} {width}x{rows}: row {y}");
-                    assert!(*x >= 1 && *x < width - 1, "{lines:?} {width}x{rows}: cell {x}");
-                    let in_hub = (cx - HUB_WIDE / 2..cx + HUB_WIDE / 2).contains(x)
-                        && (cy - HUB_TALL / 2..=cy + HUB_TALL / 2).contains(y);
-                    assert!(!in_hub, "{lines:?} {width}x{rows}: {x},{y} under the hub");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn rows_hang_off_their_arm_and_an_arm_without_suites_is_only_a_note() {
-        let plans = plan(&stage([4, 0, 6]), (60, 17), (120, 35), CORNER_ROWS, 1.0);
-        let (right, lower) = (&plans[0], &plans[2]);
-        assert!(right.places.iter().all(|place| place.left == right.places[0].left), "the right arm's rows line up");
-        let ys: Vec<i32> = lower.places.iter().map(|place| place.y).collect();
-        assert!(ys.windows(2).all(|pair| pair[1] == pair[0] + 1), "one band: {ys:?}");
-        assert!(ys.contains(&17), "only one left arm: a band beside the hub, not slanting off: {ys:?}");
-        assert!(plans[1].places.is_empty() && plans[1].note.is_some(), "the empty arm: a note");
-        let (label_x, label_y, _) = right.label.unwrap();
-        assert_eq!((label_x, label_y), (right.places[0].right, right.places[0].y - 1), "its name at its end");
-    }
-
-    #[test]
-    fn both_left_arms_slant_a_little_and_no_further() {
-        let plans = plan(&stage([3, 12, 12]), (60, 17), (120, 35), CORNER_ROWS, 1.0);
-        for plan in &plans[1..] {
-            let rights: Vec<i32> = plan.places.iter().map(|place| place.right).collect();
-            let slant = rights.first().unwrap() - rights.last().unwrap();
-            assert!(slant > 0 && slant <= SLANT_MOST, "{rights:?}");
-        }
-    }
-
-    #[test]
-    fn a_long_arm_shows_a_window_round_the_picked_suite_with_how_many_more() {
-        let mut lines: Vec<Line> = (0..25).map(|at| line(0, at, Status::Passed)).collect();
-        lines[12].picked = true;
-        let shown = items(&lines, 9);
-        assert_eq!(shown.len(), 9);
-        assert!(shown.contains(&Item::Line(12)), "{shown:?}");
-        assert!(matches!(shown[0], Item::Above(_)) && matches!(shown[8], Item::Below(_)), "{shown:?}");
-        let hidden: usize = shown
-            .iter()
-            .map(|item| match item {
-                Item::Above(n) | Item::Below(n) => *n,
-                Item::Line(_) => 1,
-            })
-            .sum();
-        assert_eq!(hidden, 25, "every suite is a row or counted in a marker");
-        lines[12].picked = false;
-        assert_eq!(items(&lines, 9)[0], Item::Line(0), "nothing picked: from the top");
-        assert_eq!(items(&lines[..5], 9).len(), 5);
-    }
-
-    #[test]
-    fn the_columns_give_way_time_first_then_the_counts() {
-        let lines = vec![line(0, 0, Status::Passed)];
-        let wide = columns(&lines, 60);
-        assert!(wide.time && wide.counts.is_some() && wide.state && wide.bar >= BAR_LEAST);
-        let narrow = columns(&lines, 30);
-        assert!(!narrow.time && narrow.state && narrow.bar >= BAR_LEAST, "{narrow:?}");
-        let tight = columns(&lines, 22);
-        assert!(!tight.time && tight.counts.is_none(), "{tight:?}");
-    }
-
-    #[test]
-    fn a_running_suite_spins_and_its_bar_sweeps_a_finished_one_stands_still() {
-        let running = line(0, 1, Status::Running);
-        assert_ne!(mark(&running, 0.0, false), mark(&running, 0.1, false), "the spinner turns");
-        assert_eq!(mark(&running, 0.0, true), SPINNER_STILL, "still: a fixed mark");
-        assert_eq!((mark(&line(0, 1, Status::Passed), 0.0, false), state(&running).0), ('✓', "RUNNING"));
-        let drawn = |line: &Line, clock: f64, still: bool| {
-            let mut canvas = Canvas::new(20, 1);
-            bar(&mut canvas, (0, 0), 20, line, (clock, still));
-            let area = ratatui::layout::Rect::new(0, 0, 20, 1);
-            let mut buf = ratatui::buffer::Buffer::empty(area);
-            canvas.flush(&mut buf, area, false);
-            buf
-        };
-        let (early, later) = (drawn(&running, 0.3, false), drawn(&running, 0.6, false));
-        assert!(early.content.iter().any(|cell| cell.symbol() == "╌"), "the rest dashed");
-        assert_ne!(early, later, "the sweep moves");
-        assert_eq!(drawn(&running, 0.3, true), drawn(&running, 0.6, true), "still: no sweep");
-        let finished = drawn(&line(0, 1, Status::Passed), 0.3, false);
-        assert!(finished.content.iter().all(|cell| cell.symbol() != "╌"), "a finished bar has no dashes");
-        assert_eq!(finished, drawn(&line(0, 1, Status::Passed), 0.6, false));
     }
 
     #[test]
     fn past_the_estimate_the_countdown_turns_red_and_counts_up() {
-        assert_eq!(countdown(&stage([1, 1, 1])), ("002.500".into(), RED));
-        let waiting = Stage { remaining: Some(12.25), ..stage([1, 1, 1]) };
+        assert_eq!(countdown(&stage()), ("002.500".into(), RED));
+        let waiting = Stage { remaining: Some(12.25), ..stage() };
         assert_eq!(countdown(&waiting), ("012.250".into(), ORANGE));
-        let unknown = Stage { remaining: None, ..stage([1, 1, 1]) };
+        let unknown = Stage { remaining: None, ..stage() };
         assert_eq!(countdown(&unknown).0, UNKNOWN_TIME);
         assert_eq!(clock(3725.0), "01:02:05");
-        assert_eq!((time(4.25), time(125.0)), ("4.2s".into(), "2m05s".into()));
     }
 
     #[test]
@@ -1016,5 +599,20 @@ mod tests {
         assert_eq!(progress_line(&progress, 80), "SUITES 3/30 · TESTS 1204/4020 · 12 FAILED");
         assert_eq!(progress_line(&progress, 30), "SUITES 3/30 · TESTS 1204/4020");
         assert_eq!(progress_line(&progress, 5), "");
+    }
+
+    #[test]
+    fn while_the_arms_swap_the_old_fold_in_then_the_new_unfold() {
+        let now = Instant::now();
+        let old = Slots::default();
+        let new = Slots { main: 1, upper: 2, lower: 0, mirrored: false };
+        let mut state = Arms::default();
+        (state.slots, state.reslot) = (new, Some((now, old)));
+        let at = |ms: u64| slots_now(&state, now + std::time::Duration::from_millis(ms), false);
+        assert_eq!(at(0), (old, 1.0));
+        assert!(at(150).0 == old && at(150).1 < 1.0, "folding in");
+        assert!(at(300).0 == new && at(300).1 < 1.0, "unfolding");
+        assert_eq!(at(500), (new, 1.0));
+        assert_eq!(slots_now(&state, now, true), (new, 1.0), "reduced motion: at once");
     }
 }

@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 69] = [
+pub const IDS: [&str; 73] = [
     "toggle",
     "start",
     "stop",
@@ -147,6 +147,10 @@ pub const IDS: [&str; 69] = [
     "snapshot",
     "palette",
     "magi",
+    "magi-page-up",
+    "magi-page-down",
+    "magi-top",
+    "magi-bottom",
 ];
 
 /// An action's id, which `keys.json` and `list_actions` name it by.

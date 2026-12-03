@@ -4,15 +4,21 @@
 //! one to the other, and is forgotten when lazyrunner ends. It's in no list of keys or actions: typing `magi` whole
 //! in the palette finds it, and the key editor names it once it has been opened.
 
+pub mod arms;
+pub mod boxes;
 pub mod canvas;
 pub mod check;
 pub mod defense;
+#[cfg(test)]
+mod geometry_tests;
 pub mod labels;
 pub mod layout;
 pub mod mosaic;
 pub mod motion;
 pub mod poly;
 pub mod rings;
+pub mod rows;
+pub mod scroll;
 pub mod verdict;
 
 use std::time::Instant;
@@ -23,11 +29,15 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 
 use super::actions::Run;
+use super::suites::{self, Row};
 use super::{Overlay, Ui};
 use canvas::{Canvas, ORANGE, WHITE};
 use check::Geometry;
+use defense::Stage;
 use labels::Labels;
 use motion::{Face, Moves, ease, progress, within};
+use rows::Line;
+use scroll::{Arms, WHEEL_ROWS};
 use verdict::{Board, Deal, Facts, Vote};
 
 /// The least room MAGI draws in; below it, a line saying so.
@@ -56,6 +66,8 @@ pub struct Magi {
     auto: bool,
     testing: bool,
     raised: Option<Instant>,
+    /// Screen B's arms: their slots, their windows, where they were drawn.
+    pub arms: Arms,
     cache: Cache,
 }
 
@@ -181,10 +193,80 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, bound: Option<&
         }
         Some(Face::Defense) => {
             ui.magi.auto = false;
-            false
+            defense_key(ui, controller, name, bound)
         }
         None => false,
     }
+}
+
+/// Screen B's own keys - `j` `k` through the arms in Y order, the picked arm's window by a page or to an end - unless
+/// a test is being picked or the filter typed; the Tests screen's keys do the rest.
+fn defense_key(ui: &mut Ui, controller: &Controller, name: &str, bound: Option<&str>) -> bool {
+    if ui.tests_typing || matches!(ui.overlay, Some(Overlay::Tests { picking: Some(_), .. })) {
+        return false;
+    }
+    let scrolled = bound.and_then(|bound| {
+        labels::SCROLL_KEYS
+            .iter()
+            .position(|(id, default, _)| ui.keymap.keys(id, &[default]).0.iter().any(|key| key == bound))
+    });
+    let (now, arm) = (ui.now, ui.magi.arms.picked);
+    let window = &mut ui.magi.arms.scroll[arm];
+    match (scrolled, name) {
+        (Some(0), _) => window.scroll(-window.page(), now),
+        (Some(1), _) => window.scroll(window.page(), now),
+        (Some(at), _) => window.ends(at == 3, now),
+        (None, "j" | "DownArrow") => step_suite(ui, controller, 1),
+        (None, "k" | "UpArrow") => step_suite(ui, controller, -1),
+        _ => return false,
+    }
+    true
+}
+
+/// Picks the suite `by` (1 or -1) from the picked one through the arms in Y order - the upper, the main, the lower -
+/// round the ends, keeping it in its arm's window.
+fn step_suite(ui: &mut Ui, controller: &Controller, by: isize) {
+    let stage = defense::stage(ui, controller, ui.magi.deal, ui.now, ui.now);
+    let order: Vec<(usize, usize)> = ui
+        .magi
+        .arms
+        .slots
+        .order()
+        .into_iter()
+        .flat_map(|arm| (0..stage.arms[arm].lines.len()).map(move |at| (arm, at)))
+        .collect();
+    if order.is_empty() {
+        return;
+    }
+    let picked = order.iter().position(|(arm, at)| stage.arms[*arm].lines[*at].picked);
+    let next = match picked {
+        Some(at) => super::keys::wrapped(at, by, order.len()),
+        None if by > 0 => 0,
+        None => order.len() - 1,
+    };
+    let (arm, at) = order[next];
+    let key = stage.arms[arm].lines[at].key.clone();
+    let suite = controller.suites.iter().flatten().position(|suite| suite.key == key);
+    let rows = suites::shown_rows(controller, ui.tests_only, &ui.tests_query);
+    let row = suite.and_then(|suite| rows.iter().position(|row| *row == Row::Suite(suite)));
+    if let (Some(row), Some(Overlay::Tests { index, scroll, .. })) = (row, &mut ui.overlay) {
+        (*index, *scroll, ui.tests_run) = (row, 0, None);
+    }
+    let window = &mut ui.magi.arms.scroll[arm];
+    window.follow(at);
+    window.touched = Some(ui.now);
+    (ui.magi.arms.picked, ui.magi.arms.pick) = (arm, Some(key));
+}
+
+/// The wheel over one of screen B's arms scrolls that arm (`back`: up); false anywhere else.
+pub fn wheel(ui: &mut Ui, x: u16, y: u16, back: bool) -> bool {
+    if !ui.magi.on || showing(ui) != Some(Face::Defense) {
+        return false;
+    }
+    let Some(arm) = ui.magi.arms.at(i32::from(x), i32::from(y)) else { return false };
+    let rows = WHEEL_ROWS as isize;
+    ui.magi.arms.scroll[arm].scroll(if back { -rows } else { rows }, ui.now);
+    true
 }
 
 fn board(ui: &Ui, controller: &Controller) -> Board {
@@ -352,10 +434,10 @@ fn note_board(ui: &mut Ui, controller: &Controller, (board, facts): (&Board, &Fa
     let (cells, height) = ui.magi.size;
     let moves = &mut ui.magi.moves;
     moves.note(board, word, now);
-    for (magus, pixels) in check::shown(board, facts, cells, height).iter().zip(&geometry.panels) {
+    for (magus, tile) in check::shown(board, facts, cells, height).iter().zip(&geometry.panels) {
         let reject = magus.vote == Vote::Reject;
-        let target = if reject { mosaic::count(magus.share, pixels.blocks.len()) } else { 0 };
-        moves.mosaic.update(&magus.name, target, pixels.blocks.len(), now, still);
+        let target = if reject { mosaic::count(magus.share, tile.blocks.len()) } else { 0 };
+        moves.mosaic.update(&magus.name, target, tile.blocks.len(), now, still);
     }
     for suite in controller.suites.iter().flatten() {
         match moves.failures.get_mut(&suite.key) {
@@ -400,10 +482,30 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
     let shapes = check::geometry(board, cells, height, geometry.take());
     let labels = ui.magi.labels.unwrap_or_default();
     let clock = ui.now.saturating_duration_since(ui.started).as_secs_f64();
-    let word = check::word(&scene(ui, (board, facts), labels, clock, &shapes));
+    let word = boxes::word(&scene(ui, (board, facts), labels, clock, &shapes));
     note_board(ui, controller, (board, facts), &shapes, &word);
+    let (a, b) = folds(ui, face);
+    let stage = b.map(|_| defense_stage(ui, controller));
+    if let Some(stage) = &stage {
+        settle_arms(ui, stage);
+    }
     canvas.reset(cells, height);
-    draw(canvas, ui, controller, face, (board, facts, &shapes), rings);
+    if let Some(fold) = a {
+        check::draw(canvas, &scene(ui, (board, facts), labels, clock, &shapes), fold);
+    }
+    let spans = match (b, &stage) {
+        (Some(reach), Some(stage)) => {
+            defense::draw(canvas, stage, &ui.magi.arms, (ease(reach), still(ui), ui.now), rings)
+        }
+        _ => Vec::new(),
+    };
+    let at = |span: scroll::Span| scroll::Span {
+        y: span.y + i32::from(area.y),
+        left: span.left + i32::from(area.x),
+        right: span.right + i32::from(area.x),
+        ..span
+    };
+    ui.magi.arms.spans = spans.into_iter().map(at).collect();
     canvas.flush(buf, area, ui.theme.name == super::theme::Theme::no_color().name);
     *geometry = Some(shapes);
     ui.magi.cache = cache;
@@ -414,43 +516,61 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
     true
 }
 
-/// Draws the screen showing - or, while they switch, the one folding away and then the one unfolding.
-fn draw(
-    canvas: &mut Canvas,
-    ui: &Ui,
-    controller: &Controller,
-    face: Face,
-    (board, facts, geometry): (&Board, &Facts, &Geometry),
-    rings: &mut rings::Grid,
-) {
+/// How far each screen is drawn: the one showing - or, while they switch, the one folding away and then the one
+/// unfolding.
+fn folds(ui: &Ui, face: Face) -> (Option<f64>, Option<f64>) {
     let (now, still) = (ui.now, still(ui));
-    let labels = ui.magi.labels.unwrap_or_default();
-    let clock = now.saturating_duration_since(ui.started).as_secs_f64();
     let switch = ui.magi.moves.switch.filter(|_| !still);
     let t = progress(switch.map(|(_, at)| at), motion::SWITCH, now, still);
-    let (a, b) = match (face, switch.is_some() && t < 1.0) {
+    match (face, switch.is_some() && t < 1.0) {
         (Face::Check, true) if t < 0.5 => (None, Some(1.0 - t * 2.0)),
         (Face::Check, true) => (Some((t - 0.5) * 2.0), None),
         (Face::Defense, true) if t < 0.5 => (Some(1.0 - t * 2.0), None),
         (Face::Defense, true) => (None, Some((t - 0.5) * 2.0)),
         (Face::Check, false) => (Some(1.0), None),
         (Face::Defense, false) => (None, Some(1.0)),
-    };
-    if let Some(fold) = a {
-        check::draw(canvas, &scene(ui, (board, facts), labels, clock, geometry), fold);
     }
-    if let Some(reach) = b {
-        let raised = ui.magi.raised.unwrap_or(now);
-        let mut stage = defense::stage(ui, controller, ui.magi.deal, now, raised);
-        stage.pulses = ui
-            .magi
-            .moves
-            .pulses
-            .iter()
-            .map(|(key, at)| (key.clone(), now.saturating_duration_since(*at).as_secs_f64()))
-            .collect();
-        defense::draw(canvas, &stage, ease(reach), still, rings);
+}
+
+/// Screen B's stage, the red pulses on it.
+fn defense_stage(ui: &Ui, controller: &Controller) -> Stage {
+    let now = ui.now;
+    let raised = ui.magi.raised.unwrap_or(now);
+    let mut stage = defense::stage(ui, controller, ui.magi.deal, now, raised);
+    stage.pulses = ui
+        .magi
+        .moves
+        .pulses
+        .iter()
+        .map(|(key, at)| (key.clone(), now.saturating_duration_since(*at).as_secs_f64()))
+        .collect();
+    stage
+}
+
+/// Screen B's arms this frame: their slots for the suites on them, each window following the suite running unless
+/// scrolled a moment ago, and the picked arm's following a suite picked anew.
+fn settle_arms(ui: &mut Ui, stage: &Stage) {
+    let (now, still) = (ui.now, still(ui));
+    let (width, height) = ui.magi.size;
+    let names = stage.arms.each_ref().map(|arm| arm.name.clone());
+    let counts = stage.arms.each_ref().map(|arm| arm.lines.len());
+    let arms = &mut ui.magi.arms;
+    arms.reslot(stage.key, (counts, &names), defense::sides(width, height), now, still);
+    let layout = defense::layout(width, height, arms.slots, stage, 1.0);
+    for ((arm, frame), window) in stage.arms.iter().zip(&layout.frames).zip(&mut arms.scroll) {
+        let running = arm.lines.iter().position(Line::running).filter(|_| stage.running);
+        window.settle((arm.lines.len(), frame.rows.len()), running, now, still);
     }
+    let picked = &stage.arms[stage.picked];
+    let at = picked.lines.iter().position(|line| line.picked);
+    let key = at.map(|at| picked.lines[at].key.clone());
+    if key != arms.pick {
+        if let Some(at) = at {
+            arms.scroll[stage.picked].follow(at);
+        }
+        arms.pick = key;
+    }
+    arms.picked = stage.picked;
 }
 
 fn scene<'a>(
