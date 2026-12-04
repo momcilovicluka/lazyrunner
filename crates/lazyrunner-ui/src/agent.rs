@@ -2,7 +2,8 @@
 //! {...}, "client": "...", "repo": "..."}}` on the control channel. Questions are answered at once and change nothing;
 //! actions run as the keys would - while an app builds, only what the keys allow then - and the log says who did what.
 //! An action from a folder lazyrunner doesn't run is refused, since building one checkout while the agent edits
-//! another misleads it.
+//! another misleads it. A client that only watches - a dashboard polling the status every few seconds - sends
+//! `"follow": false`: the screen doesn't follow its calls, so it never takes your keys or the screen.
 
 use std::path::Path;
 
@@ -128,11 +129,13 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
     };
     let op = request["op"].as_str().unwrap_or_default();
-    if let Ok(result) = &answer {
+    let followed = request["follow"].as_bool() != Some(false);
+    if followed && let Ok(result) = &answer {
         crate::screen::follow::agent_call(ui, controller, op, args, result, &client);
     }
     // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
-    if let Err((code, why)) = &answer
+    if followed
+        && let Err((code, why)) = &answer
         && *code == "needs_confirm"
     {
         let what = why.split(" can't be undone").next().unwrap_or(why);

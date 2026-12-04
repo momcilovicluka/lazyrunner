@@ -3590,6 +3590,19 @@ async fn follow_agent_follows_an_agents_call_until_you_take_the_keys_back_while_
 }
 
 #[tokio::test]
+async fn a_client_that_only_watches_is_never_followed() {
+    let mut screen = screen("follow-watcher", json!({ "followAgent": true }));
+    for op in ["status", "timeline"] {
+        let request =
+            json!({ "v": crate::agent::PROTOCOL, "op": op, "args": {}, "client": "dashboard", "follow": false });
+        let answer = crate::agent::handle(&mut screen.ui, &mut screen.controller, &request);
+        assert_eq!(answer["ok"], true, "{answer}");
+    }
+    assert!(!screen.ui.follow.on && screen.ui.overlay.is_none(), "neither your keys nor the screen taken");
+    assert!(screen.ui.follow.ticker.is_empty(), "nor its calls in the panel");
+}
+
+#[tokio::test]
 async fn an_agent_lists_every_action_runs_one_by_its_key_and_presses_keys() {
     let mut screen = screen("agent-drive", json!({}));
     let listed = agent(&mut screen, "actions", json!({}), None);

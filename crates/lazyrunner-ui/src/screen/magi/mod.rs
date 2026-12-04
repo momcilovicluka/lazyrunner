@@ -131,7 +131,7 @@ fn still(ui: &Ui) -> bool {
 
 /// The screen MAGI would show now: A over the columns, B over the Tests screen, none over anything else.
 fn face_now(ui: &Ui) -> Option<Face> {
-    if ui.follow.on || ui.picker.is_some() || ui.search.as_ref().is_some_and(|search| search.typing) {
+    if ui.picker.is_some() || ui.search.as_ref().is_some_and(|search| search.typing) {
         return None;
     }
     match ui.overlay {
@@ -150,7 +150,7 @@ pub fn showing(ui: &Ui) -> Option<Face> {
     (within(Some(at), motion::CLOSE, ui.now) && face_now(ui).is_some()).then_some(face)
 }
 
-/// Turns it on (not while following the agent), or off with the power-down.
+/// Turns it on (also while following the agent), or off with the power-down.
 pub fn toggle(ui: &mut Ui, controller: &Controller) {
     if ui.magi.on {
         off(ui);
@@ -177,9 +177,6 @@ fn leave(ui: &mut Ui) {
 
 /// Opens it as the next episode, its title card first, NERV mode on.
 fn open(ui: &mut Ui, controller: &Controller) {
-    if ui.follow.on {
-        return;
-    }
     let (now, still) = (ui.now, still(ui));
     let magi = &mut ui.magi;
     let labels = *magi.labels.get_or_insert_with(read_labels);
