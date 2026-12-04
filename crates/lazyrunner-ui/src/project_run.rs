@@ -160,6 +160,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
     }
 
     let mut dumps: Vec<oneshot::Sender<Value>> = Vec::new();
+    let mut watchers = crate::agent::watch::Watchers::default();
     let mut next_frame = Some(started);
     // When the last frame was drawn: output, ticks and the like redraw at most once a frame.
     let mut last_frame = started;
@@ -219,7 +220,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
             },
             Some(request) = control_rx.recv() => {
                 ui.now = Instant::now();
-                if control(request, &mut ui, &mut controller, &profiles, &mut dumps) {
+                if control(request, &mut ui, &mut controller, &profiles, (&mut dumps, &mut watchers)) {
                     tokio::time::sleep(ANSWER_GRACE).await;
                 }
                 dirty = true;
@@ -324,6 +325,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
             }
         }
         notify(&mut controller, options.headless, ui.terminal_focused);
+        watchers.emit(Instant::now(), &mut controller);
         if std::mem::take(&mut ui.git_tool_wanted) && git_tool.is_none() {
             match open_git_tool(&mut controller, &mut opened_beside) {
                 Some(tool) => {
@@ -391,6 +393,10 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 ui.now = Instant::now();
                 screen::reload::farewell(&mut ui);
                 let _ = surface.render(&mut |frame| screen::draw(frame, &mut ui, &controller), false);
+            }
+            watchers.emit(Instant::now(), &mut controller);
+            if watchers.bye() {
+                tokio::time::sleep(ANSWER_GRACE).await; // the last lines get out before the channel closes
             }
             return Ok(Finished { exit, handover, notes });
         }
@@ -788,7 +794,7 @@ fn control(
     ui: &mut Ui,
     controller: &mut Controller,
     profiles: &ProfileDirs,
-    dumps: &mut Vec<oneshot::Sender<Value>>,
+    (dumps, watchers): (&mut Vec<oneshot::Sender<Value>>, &mut crate::agent::watch::Watchers),
 ) -> bool {
     let body = &request.body;
     if let Some(tool) = &ui.away
@@ -799,7 +805,11 @@ fn control(
         return false;
     }
     if let Some(agent) = body.get("agent") {
-        let answer = crate::agent::handle(ui, controller, agent);
+        let mut answer = crate::agent::handle(ui, controller, agent);
+        if answer["ok"] == true && agent["op"] == crate::agent::WATCH {
+            watchers.add(request.stream, &answer["result"], controller);
+            answer[ipc::STREAMING] = json!(true);
+        }
         let _ = request.reply.send(answer);
         return false;
     }

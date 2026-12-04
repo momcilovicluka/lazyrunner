@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.131.0] - 2026-12-04
+
+### Added
+- `watch` on the control channel keeps the connection open: first the state of what it watches, then a JSON line per change - an app's state, a build starting and ending (with its first error's file and line), a test run, the apps' output lines (`min_level` and up, no colours), each request served, the branch and its ticket number - and `bye` when lazyrunner quits. A watch never starts following, and nothing is worked out while nobody watches.
+
 ## [1.130.0] - 2026-12-04
 
 ### Added

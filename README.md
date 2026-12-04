@@ -1539,6 +1539,34 @@ allow `mcp__lazyrunner__get_status`, `mcp__lazyrunner__get_logs`, `mcp__lazyrunn
 `mcp__lazyrunner__get_stack`, `mcp__lazyrunner__get_dependencies` and `mcp__lazyrunner__wait` in its
 permissions.
 
+## Scripts
+
+The open lazyrunner listens on a local control channel - a named pipe on Windows (`\\.\pipe\lazyrunner-ctl-<id>`), a
+Unix socket elsewhere, never the network - one JSON object a line each way. `lazyrunner mcp` talks to it, and so can
+your own scripts, with the requests an agent sends: `{"agent": {"v": 1, "op": "status", "args": {}, "client":
+"my-script"}}` answers `{"ok": true, "result": {...}}`, or `{"ok": false, "code": "busy", "error": "..."}`. The ops
+are the MCP tools' (`status`, `logs`, `timeline`, `requests`, `actions`, `run_action`...), and an action is done only
+from a `"repo"` lazyrunner runs, as for an agent.
+
+**`watch`** keeps the connection open: after its answer, one line comes for each thing that happens, until you close
+it. `"args": {"events": ["app", "build", "tests", "log", "requests", "branch"], "min_level": "info"}` picks what
+(everything when left out; output lines from `min_level` up). First comes the state of what you watch, then each
+change:
+
+```json
+{"type": "app", "key": "orders", "name": "Orders", "status": "running", "up": true, "building": false, "port": 5000, "errors": 0}
+{"type": "build", "state": "failed", "app": "orders", "name": "Orders", "duration_ms": 8400, "errors": 2, "first_error": {"file": "Orders.cs", "line": 42, "text": "error CS1002: ; expected"}}
+{"type": "tests", "state": "done", "passed": 40, "failed": 2, "skipped": 0, "did_not_run": 0, "failing": ["OrderTests.Totals"]}
+{"type": "log", "app": "orders", "level": "error", "text": "fail: Order 9 was not found", "at": 1764849600000}
+{"type": "request", "app": "orders", "method": "GET", "path": "/api/orders/9", "status": 404, "ms": 12}
+{"type": "branch", "branch": "fix/1234-totals", "ticket": 1234}
+{"type": "bye"}
+```
+
+A build is `started`, `passed`, `failed` or `cancelled`; the tests `running`, `done` or `not_run`; an output line
+comes without its colours, and blank ones don't come; `ticket` is the branch name's first number of 3 to 9 digits.
+`bye` comes when lazyrunner quits. Following (`F`) doesn't start for a watch.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch

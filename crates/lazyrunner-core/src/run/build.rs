@@ -182,6 +182,27 @@ pub fn format_error(line: &str) -> String {
     PROJECT.replace(&without_path, "").trim().to_string()
 }
 
+/// A compiler message taken apart: the file (as the compiler wrote it) and line it points at, and what it says
+/// without them and its project - `{"file": "Orders.cs", "line": 12, "text": "error CS1002: ; expected"}`. A message
+/// that names no place is all text.
+pub fn located(line: &str) -> serde_json::Value {
+    static PLACE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"^\s*(?P<file>[^(:\s][^(]*?|[A-Za-z]:[^(:]+)(?:\((?P<at>\d+)(?:,\d+)*\)|:(?P<colon>\d+)(?::\d+)?)\s*:\s*(?P<text>.+)$",
+        )
+    });
+    static PROJECT: LazyLock<Regex> = LazyLock::new(|| pattern(r"\s*\[[^\]]+\]\s*$"));
+    let line = crate::output::strip_ansi(line);
+    let line = PROJECT.replace(line.trim(), "");
+    match PLACE.captures(&line) {
+        Some(found) => {
+            let at = found.name("at").or_else(|| found.name("colon")).and_then(|at| at.as_str().parse::<u64>().ok());
+            serde_json::json!({ "file": found["file"].trim(), "line": at, "text": found["text"].trim() })
+        }
+        None => serde_json::json!({ "file": null, "line": null, "text": line.trim() }),
+    }
+}
+
 /// What a line of build or npm ci output is.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ToolLine {
@@ -290,6 +311,21 @@ mod tests {
             "Orders.cs(3,1): error CS0103: x"
         );
         assert_eq!(format_error("  Restore complete"), "Restore complete");
+    }
+
+    #[test]
+    fn a_compiler_message_names_its_file_line_and_text() {
+        let line = r"C:\src\shop\Orders\Orders.cs(12,5): error CS1002: ; expected [C:\src\shop\Orders\Orders.csproj]";
+        let found = located(line);
+        assert_eq!(found["file"], r"C:\src\shop\Orders\Orders.cs");
+        assert_eq!(found["line"], 12);
+        assert_eq!(found["text"], "error CS1002: ; expected");
+        let rust = located("src/main.rs:42:5: error[E0425]: cannot find value `x`");
+        assert_eq!((rust["file"].as_str(), rust["line"].as_u64()), (Some("src/main.rs"), Some(42)));
+        let ts = located("src/app.ts(3,1): error TS2304: Cannot find name 'y'.");
+        assert_eq!((ts["file"].as_str(), ts["line"].as_u64()), (Some("src/app.ts"), Some(3)));
+        let plain = located("  Build FAILED.");
+        assert_eq!((plain["file"].clone(), plain["text"].as_str()), (serde_json::Value::Null, Some("Build FAILED.")));
     }
 
     #[test]

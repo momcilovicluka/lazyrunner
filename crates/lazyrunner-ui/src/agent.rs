@@ -28,11 +28,16 @@ pub(crate) mod query;
 pub(crate) mod replay;
 pub(crate) mod settings;
 pub(crate) mod sources;
+#[cfg(test)]
+mod testing;
 pub(crate) mod views;
 pub(crate) mod waits;
+pub(crate) mod watch;
 
 /// The agent protocol this lazyrunner speaks; `lazyrunner mcp` sends it with every request.
 pub const PROTOCOL: u64 = 1;
+/// The op that keeps the connection for what happens next ([`watch`]).
+pub const WATCH: &str = "watch";
 const LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
 /// The newest lines of lazyrunner's own log in the status.
@@ -59,6 +64,9 @@ const N_PLUS_ONE_ENDPOINTS: &str =
     "n_plus_one_requests: the endpoint's requests that ran one query over and over - an N+1; get_request has one";
 const TRUNCATED: &str = "older matching lines didn't fit: raise limit, or narrow it with since or grep";
 const MIXED: &str = "other requests ran meanwhile, so some of these lines may be theirs";
+
+/// What a dashboard asks again and again: follow mode doesn't go after it, and the log doesn't say it.
+const QUIET: [&str; 1] = [WATCH];
 
 type Refusal = (&'static str, String);
 type Answer = Result<Value, Refusal>;
@@ -100,6 +108,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
             app_index(controller, args).and_then(|index| views::profile(controller, &controller.apps[index].key))
         }
         "timeline" => views::timeline(ui, controller, args),
+        WATCH => watch::check(args),
         "sheet" => views::sheet(ui, controller, args),
         "checks" => Ok(views::checks(ui, controller, args)),
         "settings" => Ok(settings::view(ui, controller)),
@@ -130,7 +139,10 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
     };
     let op = request["op"].as_str().unwrap_or_default();
     let followed = request["follow"].as_bool() != Some(false);
-    if followed && let Ok(result) = &answer {
+    if followed
+        && let Ok(result) = &answer
+        && !QUIET.contains(&op)
+    {
         crate::screen::follow::agent_call(ui, controller, op, args, result, &client);
     }
     // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
