@@ -1,11 +1,20 @@
 //! The screens outside MAGI as NERV has them, while NERV mode is on: the requests as harmonics ([`requests`]), the
 //! problems as a contamination alert ([`problems`]), the stack map as an operation map ([`map`]), the health as life
-//! support ([`health`]). They only add - a title, a band, plates, a frame - and every figure, row and key stays.
+//! support ([`health`]), the migrations as TERMINAL DOGMA ([`migrations`]), the durations as operation time
+//! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
+//! signal ([`crashes`]) and the palette as a SOUND ONLY monolith ([`palette`]). They only add - a title, a band,
+//! plates, a frame - and every figure, row and key stays.
 
+pub mod crashes;
+pub mod durations;
 pub mod health;
 pub mod map;
+pub mod migrations;
+pub mod palette;
+pub mod ports;
 pub mod problems;
 pub mod requests;
+pub mod timeline;
 
 use lazyrunner_core::run::Controller;
 
@@ -19,6 +28,10 @@ const REQUESTS: (&str, &str) = ("通信記録", "REQUESTS");
 const PROBLEMS: (&str, &str) = ("汚染警報", "PROBLEMS");
 const MAP: (&str, &str) = ("作戦行動予想図", "OPERATION MAP");
 const HEALTH: (&str, &str) = ("生命維持", "LIFE SUPPORT");
+const DURATIONS: (&str, &str) = ("活動時間", "DURATIONS");
+const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
+/// The migrations' name, the same in either language.
+const MIGRATIONS: &str = "TERMINAL DOGMA · MIGRATIONS";
 
 /// The decoration while NERV mode is on, else none.
 pub fn labels(ui: &Ui) -> Option<Labels> {
@@ -43,12 +56,15 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
         (Screen::Problems, _) => PROBLEMS,
         (Screen::Stack, Some(Overlay::Stack { .. })) => MAP,
         (Screen::Stack, Some(Overlay::Health { .. })) => HEALTH,
+        (Screen::Durations, _) => DURATIONS,
+        (Screen::Timeline, _) => TIMELINE,
+        (Screen::Migrations, _) => return Some(MIGRATIONS.into()),
         _ => return None,
     };
     Some(pair(labels, name))
 }
 
-/// Whether a NERV screen moves this frame: the harmonics running, the BORDER LINE marching.
+/// Whether a NERV screen moves this frame: the harmonics running, the BORDER LINE marching, a lost signal's static.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
-    requests::moving(ui, controller) || problems::moving(ui)
+    requests::moving(ui, controller) || problems::moving(ui) || crashes::moving(ui)
 }

@@ -264,9 +264,10 @@ pub enum Overlay {
     ShareQr {
         app: usize,
     },
-    /// `Alt+x`: an app's crashes this session.
+    /// `Alt+x`: an app's crashes this session, and when it opened.
     Crashes {
         app: usize,
+        opened: Instant,
     },
     /// `Alt+l`: a .NET app's log levels (#101); the picked category and level.
     LogLevels {

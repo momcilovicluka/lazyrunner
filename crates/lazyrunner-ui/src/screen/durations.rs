@@ -19,6 +19,8 @@ use super::columns::{SPARKS, fit};
 use super::fold;
 use super::icons::{self, Icon};
 use super::list_filter;
+use super::magi::labels::Labels;
+use super::magi::screens::{self as nerv_screens, durations as nerv};
 use super::mouse::Target;
 use super::screens::Screen;
 use super::seg::{Seg, aim, pad, seg, take_cells};
@@ -31,6 +33,11 @@ const COUNT_FROM: usize = 64;
 const ROW_FIXED: usize = 3 + 9 + 9 + 10;
 /// The run count's cells.
 const COUNT_CELLS: usize = 10;
+/// The cells a title wider than the names takes besides theirs and the bars': up to the last run's header.
+const SPILL: usize = 8;
+/// The fewest cells a name gets, and in NERV mode, where its plate needs one more.
+const LABEL_FLOOR: usize = 8;
+const PLATED_LABEL_FLOOR: usize = 7;
 /// The tallest bar is ▇, not █: a full block touches the bars in the row below and the rows blur together.
 const TALLEST: usize = 6;
 /// From this wide the picked item's details go beside the table (this wide), else under it.
@@ -300,8 +307,9 @@ fn cut(label: &str, cells: usize) -> String {
     }
 }
 
-/// An item's row: its name, a bar per run, the last run, the usual, the trend and (with room) how many runs there are.
-fn line(item: &Item, label: usize, bars: usize, count: bool, nerd: bool) -> Vec<Seg> {
+/// An item's row: its name, a bar per run, the last run, the usual, the trend, in NERV mode its plate (`plates`), and
+/// (with room) how many runs there are.
+fn line(item: &Item, label: usize, bars: usize, (count, nerd): (bool, bool), plates: Option<Labels>) -> Vec<Seg> {
     let Some(trend) = trend(&item.runs) else { return Vec::new() };
     let mut segs = vec![seg(format!("  {} ", pad(&cut(&item.label, label), label)), C::Gray)];
     segs.extend(bar_segs(item, bars));
@@ -309,6 +317,9 @@ fn line(item: &Item, label: usize, bars: usize, count: bool, nerd: bool) -> Vec<
     segs.push(seg(format!("  {:>7}", trend.usual.map_or("–".to_string(), format_duration)), C::DarkGray));
     let (text, color) = change(Some(&trend), nerd);
     segs.push(seg(format!("  {}", pad(&text, 8)), color));
+    if let Some(labels) = plates {
+        segs.push(nerv::slowed(labels, trend.notable().filter(|change| *change > 0.0)));
+    }
     if count {
         let runs = item.runs.len();
         segs.push(seg(format!("  {runs:>3} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray));
@@ -317,12 +328,18 @@ fn line(item: &Item, label: usize, bars: usize, count: bool, nerd: bool) -> Vec<
 }
 
 /// A group's title: its fold mark, its name and how many it holds; open, the columns' names, folded, how many got
-/// slower or failed (fading in as it folds).
-fn group_line(ui: &Ui, kind: Kind, items: &[&Item], label: usize, runs: &str) -> Vec<Seg> {
-    let title = format!("{} {} ({})", fold::mark(ui, LIST, kind.title()), kind.title(), items.len());
-    let mut segs = vec![seg(pad(&title, label + 2), C::DarkCyan)];
+/// slower or failed (fading in as it folds). A title wider than the names takes the runs' header's place.
+fn group_line(ui: &Ui, kind: Kind, items: &[&Item], (label, bars): (usize, usize), runs: &str) -> Vec<Seg> {
+    let title = format!("{} {} ({})", fold::mark(ui, LIST, kind.title()), nerv::group(ui, kind), items.len());
+    let spills = title.width() > label + 2;
+    let room = if spills { label + bars + SPILL } else { label + 2 };
+    let mut segs = vec![seg(pad(&title, room), C::DarkCyan)];
     if !ui.folds.folded(LIST, kind.title()) {
-        segs.push(seg(format!(" {runs}  {:>7}  {:>7}", "last", "usual"), C::DarkCyan));
+        let header = match spills {
+            true => format!("last  {:>7}", "usual"),
+            false => format!(" {runs}  {:>7}  {:>7}", "last", "usual"),
+        };
+        segs.push(seg(header, C::DarkCyan));
         return segs;
     }
     let trends: Vec<Trend> = items.iter().filter_map(|item| trend(&item.runs)).collect();
@@ -357,26 +374,28 @@ fn bar_segs(item: &Item, bars: usize) -> Vec<Seg> {
 /// The table: a title row per group and a row per item of an open group (each aimed at its entry, for a click); and
 /// each entry's row in it - a group folding up or unfolding down shows as many of its rows as it has got to.
 fn table(ui: &Ui, groups: Vec<(Kind, Vec<&Item>)>, width: usize) -> (Vec<Vec<Seg>>, Vec<usize>) {
-    let nerd = ui.nerd;
+    let (nerd, plates) = (ui.nerd, nerv_screens::labels(ui));
     let bars = width.saturating_sub(66).clamp(5, 20);
     let count = width >= COUNT_FROM;
-    let label = width.saturating_sub(bars + ROW_FIXED + if count { COUNT_CELLS } else { 0 }).max(8);
+    let fixed = bars + ROW_FIXED + if count { COUNT_CELLS } else { 0 } + nerv::plate_cells(ui);
+    let floor = if plates.is_some() { PLATED_LABEL_FLOOR } else { LABEL_FLOOR };
+    let label = width.saturating_sub(fixed).max(floor);
     let runs = pad(&if bars >= 11 { format!("last {bars} runs") } else { "runs".to_string() }, bars);
     let (mut rows, mut at_entry) = (Vec::new(), Vec::new());
     for (kind, items) in groups {
         let open = !ui.folds.folded(LIST, kind.title());
-        rows.push(aim(group_line(ui, kind, &items, label, &runs), Target::Item(at_entry.len())));
+        rows.push(aim(group_line(ui, kind, &items, (label, bars), &runs), Target::Item(at_entry.len())));
         let title = rows.len() - 1;
         at_entry.push(title);
         let shown = fold::shown(ui, LIST, kind.title(), items.len());
         for (at, each) in items.into_iter().enumerate() {
             match (open, at < shown) {
                 (true, true) => {
-                    rows.push(aim(line(each, label, bars, count, nerd), Target::Item(at_entry.len())));
+                    rows.push(aim(line(each, label, bars, (count, nerd), plates), Target::Item(at_entry.len())));
                     at_entry.push(rows.len() - 1);
                 }
                 (true, false) => at_entry.push(title),
-                (false, true) => rows.push(line(each, label, bars, count, nerd)),
+                (false, true) => rows.push(line(each, label, bars, (count, nerd), plates)),
                 (false, false) => {}
             }
         }
@@ -428,11 +447,15 @@ fn details(ui: &Ui, kind: Kind, item: &Item, width: usize, room: usize, picked: 
         let usual = trend.usual.map_or("–".to_string(), format_duration);
         let (text, color) = change(Some(&trend), ui.nerd);
         let runs = item.runs.len();
-        out.push(vec![
-            seg(format!(" last {} · usual {usual} · ", format_duration(trend.last)), C::Gray),
-            seg(if text.is_empty() { "–".into() } else { text }, color),
-            seg(format!(" · {runs} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray),
-        ]);
+        if let Some(clock) = nerv::clock(ui, (trend.last, trend.last_ok), trend.usual, (text.clone(), color), runs) {
+            out.extend(clock);
+        } else {
+            out.push(vec![
+                seg(format!(" last {} · usual {usual} · ", format_duration(trend.last)), C::Gray),
+                seg(if text.is_empty() { "–".into() } else { text }, color),
+                seg(format!(" · {runs} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray),
+            ]);
+        }
     }
     let slowest = item.runs.iter().map(|run| run.sec).fold(0.0, f64::max);
     out.extend([Vec::new(), vec![seg(format!(" {} the slowest", format_duration(slowest)), C::DarkGray)]]);

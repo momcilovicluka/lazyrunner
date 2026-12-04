@@ -30,6 +30,8 @@ const NAMED: usize = 6;
 const TAIL: usize = 30;
 /// The y/n box's widest text.
 const CONFIRM_INNER: usize = 90;
+/// What the log says of a move back, and how the y/n box knows one.
+const REVERTED: &str = "reverted to";
 
 /// What the y/n box does on a yes: these contexts move (key, target migration, what the log says), or a save point
 /// is rewound to or dropped (#110); how much it risks.
@@ -326,7 +328,7 @@ fn migrate_to(ui: &mut Ui, controller: &mut Controller, context: &Context, at: u
     if count > NAMED {
         lines.push("…".into());
     }
-    let what = if forward { format!("applied up to {to}") } else { format!("reverted to {to}") };
+    let what = if forward { format!("applied up to {to}") } else { format!("{REVERTED} {to}") };
     let risk = match forward {
         _ if !risky.is_empty() || loses_data(context, moving.iter().copied()) => Risk::LosesData,
         true => Risk::Apply,
@@ -402,7 +404,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let spin = if ui.reduced_motion { "●".to_string() } else { spinner(ui).to_string() };
     let (now, nerd) = (ui.now, ui.nerd);
     let db_name = controller.db_label.clone().unwrap_or_default();
-    let look = Look { now, since: ui.started, still: ui.reduced_motion, db: db_name, nerd, spin: spin.clone() };
+    let shaft = super::magi::screens::migrations::shaft(ui);
+    let look = Look { now, since: ui.started, still: ui.reduced_motion, db: db_name, nerd, spin: spin.clone(), shaft };
     let Some(Overlay::Migrations { index, picking }) = &mut ui.overlay else { return Vec::new() };
     *index = (*index).min(all.len().saturating_sub(1));
     let (selected, picking) = (*index, *picking);
@@ -626,6 +629,11 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
         .iter()
         .map(|line| vec![seg(line.clone(), if line.contains("Down() runs") { C::Yellow } else { C::White })])
         .collect();
+    let forward = !confirm.jobs.iter().any(|(_, _, what)| what.starts_with(REVERTED));
+    let telegraph = super::magi::screens::migrations::telegraph(ui, forward);
+    if let Some(telegraph) = telegraph.filter(|_| !confirm.jobs.is_empty() && confirm.save_point.is_none()) {
+        lines.extend([Vec::new(), telegraph]);
+    }
     let mut keys = keycaps("y", C::Black, border);
     keys.push(seg(" / Enter yes   ", C::DarkGray));
     keys.extend(keycaps("n", C::White, C::DarkGray));

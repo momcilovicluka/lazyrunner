@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: masked(frame)
+---
+  K  E  H  M  A  T  P  D ~ 予 想 図  · TIMELINE   d
+  every app's output, in the order it came · 5 lines · following new output
+ j k scroll · G follow · / search · f level
+ Enter jumps to the picked line in its column (on a request's rule: the request in H) · y copy it · Esc closes
+ ◆ Orders     orders warming up                                                                         ◀│━━━━
+      ── 空 白  QUIET 30.0 s ──                                                                           ◀━━━━━
+╞═ POST /api/invoices · 201 · 34 ms ═══════════════════════════════════════════════════════════════════ ◀━━━━━
+│■ Billing    Request starting HTTP/1.1                                                                 ◀━━━━━
+┆◆ Orders     orders heartbeat                                                                          ◀━━━━━
+╰■ Billing    invoice 7 saved                                                                           ◀━━━━━
+ ■ Billing    fail: billing lost a row                                                                  ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀━━━━━
+                                                                                                        ◀│╳━━━
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                               MAGI
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings

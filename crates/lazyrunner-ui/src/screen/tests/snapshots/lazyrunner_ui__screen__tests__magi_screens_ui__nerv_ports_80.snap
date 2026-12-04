@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: masked(narrow)
+---
+  K  E  H  M  A  T # PORTS   D  ~  d
+  Sample  1 conflict  港 湾 封 鎖  BLOCKADE  4 tracked · who really holds each port
+ j k move · ! stops the holder · Enter its column · w opens it · r reads again
+ / filter · y copies the row (a reserved one: what frees it) · Esc closes
+
+ ports · 4 tracked · 1 conflict · 0 reserved · read from the system, never guess
+  ╱────╲  ╱────╲  ╱────╲  ╱────╲
+ ╱47202 ╲╱47201 ╲╱47301 ╲╱47303 ╲
+ ╲  ×   ╱╲  ●   ╱╲  ●   ╱╲  ●   ╱  a hex per port, in the table's order
+  ╲────╱  ╲────╱  ╲────╱  ╲────╱
+ hh:mm:ss  ▲ 47202 conflict since hh:mm:ss · node.exe holds Billing's port - ! s
+
+   port  app                 holder                     state                for
+▌ 47202  ■ Billing           node.exe (PID 4120) · nod  × held by other       9s
+  47201  ◆ Orders            —                          ● free                9s
+  47301  ■ Shop              —                          ● free                9s
+  47303  ■ Console           —                          ● free                9s
+
+ RESERVED BY WINDOWS   no app can listen in these - y on a port in one copies wh
+ ░░░░░░░░░░ 49700-49799
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample MAGI
+  u  start   b  build   U  start all           :  commands   x  menu   ?  keys

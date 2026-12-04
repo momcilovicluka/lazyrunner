@@ -103,7 +103,11 @@ fn draw(
     if found.is_empty() {
         lines.push(vec![seg("  no matching command", C::DarkGray)]);
     }
-    boxed(&icons::titled(ui.nerd, Icon::Terminal, "Commands"), lines, FOOTER, cells, rows, inner)
+    let monolith = super::magi::screens::palette::frame(ui).zip(super::magi::screens::palette::title(ui));
+    match monolith {
+        Some((frame, title)) => super::overlays::monolith(&title, lines, FOOTER, (cells, rows, inner), &frame),
+        None => boxed(&icons::titled(ui.nerd, Icon::Terminal, "Commands"), lines, FOOTER, cells, rows, inner),
+    }
 }
 
 /// The commands run from the palette lately, newest first (their keys).

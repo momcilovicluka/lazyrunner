@@ -6,7 +6,7 @@
 //! in turn, faster once several wait - breathes while it works, fills (or empties) each node it reaches with a
 //! glint, and pulses red where it fails, the rest of the way left cracked; once done, a shimmer runs along the stretch
 //! it travelled. A history the database couldn't be read for is drawn dashed, with no bead. With reduced motion the
-//! bead steps and nothing flows.
+//! bead steps and nothing flows. In NERV mode it is a shaft ([`super::magi::screens::migrations`]).
 
 use std::time::{Duration, Instant};
 
@@ -15,9 +15,10 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::migrations::{Context, Migration, Run, Status};
 
 use super::columns::fit;
+use super::magi::screens::migrations::Shaft;
 use super::motion::ease;
 use super::mouse::Target;
-use super::seg::{Seg, aim, beads, on, seg};
+use super::seg::{Seg, aim, beads, on, seg, styled};
 use super::theme::C;
 use super::{Overlay, Ui};
 
@@ -49,7 +50,7 @@ const LEFT: [u32; 4] = [0x01, 0x02, 0x04, 0x40];
 const BOTH: [u32; 4] = [0x09, 0x12, 0x24, 0xC0];
 
 /// What the rail is drawn with: the time, when the screen opened (the dashes' phase), whether nothing moves, the
-/// database's name, Nerd Font icons, the spinner's frame.
+/// database's name, Nerd Font icons, the spinner's frame; the shaft in NERV mode.
 pub struct Look {
     pub now: Instant,
     pub since: Instant,
@@ -57,6 +58,7 @@ pub struct Look {
     pub db: String,
     pub nerd: bool,
     pub spin: String,
+    pub shaft: Option<Shaft>,
 }
 
 /// Whether reverting it likely loses data: its Down() drops the table or column it added or created (a guess from
@@ -280,8 +282,11 @@ struct Scene {
 
 fn scene(context: &Context, picking: Option<usize>, look: &Look) -> Scene {
     let known = context.known();
-    let label =
-        if look.db.is_empty() { "◂ database is here".into() } else { format!("◂ database is here · {}", look.db) };
+    let label = match &look.shaft {
+        Some(shaft) => shaft.here(&look.db),
+        None if look.db.is_empty() => "◂ database is here".into(),
+        None => format!("◂ database is here · {}", look.db),
+    };
     let mut scene = Scene {
         bead: known.then(|| context.current().map_or(-1.0, |at| at as f64)),
         bead_color: C::Cyan,
@@ -371,19 +376,34 @@ fn moving(scene: &mut Scene, context: &Context, run: &Run, look: &Look) {
     }
 }
 
+/// A row of the rail in parts: the rail's cell, what's on the rail, and what's beside it.
+struct Parts {
+    mark: Seg,
+    inside: Vec<Seg>,
+    beside: Vec<Seg>,
+}
+
 /// The rail for `context`, `room` rows tall and `width` wide.
 pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize, room: usize) -> Vec<Vec<Seg>> {
     let items = &context.items;
     let scene = scene(context, picking, look);
     let all = layout(items);
+    let levels: Vec<i32> = all
+        .iter()
+        .filter_map(|row| match row {
+            Row::Tick(month, _) => Some(*month),
+            _ => None,
+        })
+        .collect();
     let focus_node = picking.or(context.current()).unwrap_or(items.len().saturating_sub(1));
     let focus = all.iter().position(|row| *row == Row::Node(focus_node)).unwrap_or(all.len().saturating_sub(1));
+    let room = if look.shaft.is_some() { room.saturating_sub(1) } else { room };
     let shown = window(&all, focus, room, items);
     let line = if context.known() { RAIL } else { DASHED };
     let track = track(&shown, &scene, look, line);
     let bead = scene.bead.and_then(|bead| row_of(&shown, bead)).map(|row| dot(row).0);
     let near = |at: usize, head: f64| (at as f64 - head).abs() < 1.0;
-    shown
+    let parts: Vec<Parts> = shown
         .iter()
         .enumerate()
         .map(|(row, kind)| {
@@ -392,13 +412,18 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
                 Row::Tick(..) if (dots, color) == (line, C::DarkGray) => '┼',
                 _ => char::from_u32(BRAILLE + dots).unwrap_or(' '),
             };
-            let mut segs = vec![seg(format!("{mark} "), color)];
+            let mut parts = Parts { mark: seg(format!("{mark} "), color), inside: Vec::new(), beside: Vec::new() };
             match *kind {
                 Row::Fold(older, applied) => {
                     let all = if applied { ", all applied" } else { "" };
-                    segs.push(seg(format!("  … {older} older{all}"), C::DarkGray));
+                    parts.inside.push(seg(format!("  … {older} older{all}"), C::DarkGray));
                 }
-                Row::Tick(month, after) => segs.push(seg(tick(month, after), C::DarkGray)),
+                Row::Tick(month, after) => parts.inside.push(match &look.shaft {
+                    Some(shaft) => {
+                        shaft.level(levels.iter().position(|each| *each == month).unwrap_or(0) + 1, &tick(month, after))
+                    }
+                    None => seg(tick(month, after), C::DarkGray),
+                }),
                 Row::Node(at) => {
                     let item = &items[at];
                     let applied = scene
@@ -422,33 +447,70 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
                     if scene.glint.contains(&at) || shimmering {
                         node_color = C::White;
                     }
-                    segs.push(seg(glyph, node_color));
+                    if let Some(shaft) = &look.shaft {
+                        parts.inside.push(shaft.door(applied));
+                    }
+                    parts.inside.push(seg(glyph, node_color));
                     let warn = if in_ghost.is_some_and(|ghost| !ghost.forward) && risky(item) { "⚠ " } else { "" };
                     let day = date(&item.id).map_or(String::new(), |date| date.day().to_string());
                     let text = format!(" {day:>2}  {warn}{}", item.name);
-                    segs.push(if picking == Some(at) {
+                    parts.inside.push(if picking == Some(at) {
                         on(text, C::FocusText, C::FocusBack)
                     } else {
                         seg(text, if applied == Some(false) { C::Yellow } else { C::Gray })
                     });
                     if let Some(ghost) = scene.ghost.as_ref().filter(|ghost| ghost.to == at) {
-                        segs.push(seg(format!("  {}", ghost.label), ghost.color()));
+                        parts.beside.push(seg(format!("  {}", ghost.label), ghost.color()));
                     }
                     if let Some((_, why)) = scene.failed.as_ref().filter(|(node, _)| *node == at) {
-                        segs.push(seg(format!("  ✗ {why}"), C::Red));
+                        parts.beside.push(seg(format!("  ✗ {why}"), C::Red));
+                    }
+                    if let Some(shaft) = look.shaft.as_ref().filter(|_| applied == Some(false)) {
+                        parts.beside.push(shaft.keep_out());
                     }
                 }
             }
             if bead == Some(row) {
-                segs.push(seg(format!("  {}", scene.label), scene.label_color));
+                let label = format!("  {}", scene.label);
+                let said = match &look.shaft {
+                    Some(shaft) if scene.label_color == C::Cyan => styled(label, shaft.lift()),
+                    _ => seg(label, scene.label_color),
+                };
+                parts.beside.insert(0, said);
             }
-            let segs = fit(segs, width);
-            match kind {
-                Row::Node(at) => aim(segs, Target::Migration(*at)),
-                _ => segs,
-            }
+            parts
         })
-        .collect()
+        .collect();
+    let aimed = |kind: &Row, segs: Vec<Seg>| match kind {
+        Row::Node(at) => aim(segs, Target::Migration(*at)),
+        _ => segs,
+    };
+    let Some(shaft) = &look.shaft else {
+        return shown
+            .iter()
+            .zip(parts)
+            .map(|(kind, parts)| {
+                let mut segs = vec![parts.mark];
+                segs.extend(parts.inside);
+                segs.extend(parts.beside);
+                aimed(kind, fit(segs, width))
+            })
+            .collect();
+    };
+    let lead = parts.first().map_or(2, |parts| super::seg::width(std::slice::from_ref(&parts.mark)));
+    let inner = parts
+        .iter()
+        .map(|parts| super::seg::width(&parts.inside))
+        .max()
+        .unwrap_or(0)
+        .min(width.saturating_sub(lead + 3));
+    let mut rows: Vec<Vec<Seg>> = shown
+        .iter()
+        .zip(parts)
+        .map(|(kind, parts)| aimed(kind, fit(shaft.row(parts.mark, parts.inside, inner, parts.beside), width)))
+        .collect();
+    rows.push(fit(shaft.bottom(lead, inner), width));
+    rows
 }
 
 /// The rail's cells: its `line`, a failed run's crack, a target's flowing path, the finish shimmer, the bead.
