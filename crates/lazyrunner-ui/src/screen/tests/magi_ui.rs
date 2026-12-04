@@ -170,6 +170,40 @@ async fn typing_never_opens_it_but_following_the_agent_does() {
 }
 
 #[tokio::test]
+async fn screen_a_leaves_the_keys_it_has_no_use_for_to_the_columns() {
+    let mut screen = screen("magi-a-keys", json!({}));
+    screen.press("Alt+3 ,");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Settings { .. })), "the settings open over it");
+    screen.press("Esc E");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Problems(_))), "and the screens' own letters work");
+    assert!(screen.ui.magi.nerv.on, "NERV mode kept");
+    screen.press("Esc");
+    assert!(screen.ui.magi.on && screen.ui.overlay.is_none(), "back on screen A");
+    screen.press("m");
+    assert!(screen.ui.overlay.is_none(), "its own keys stay its own");
+}
+
+#[tokio::test]
+async fn over_any_other_screen_its_key_turns_nerv_mode_on_and_off_right_there() {
+    let mut screen = screen("magi-elsewhere", json!({}));
+    screen.press("E Alt+3");
+    assert!(screen.ui.magi.nerv.on && !screen.ui.magi.on, "on, the screen kept");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Problems(_))));
+    screen.press("H Alt+3");
+    assert!(!screen.ui.magi.nerv.on && matches!(screen.ui.overlay, Some(Overlay::Requests(_))), "and off again");
+}
+
+#[tokio::test]
+async fn a_short_screen_leaves_the_panel_at_the_bottom() {
+    let mut screen = screen("problems-short", json!({}));
+    screen.press("E");
+    let shown = screen.render(110, 40);
+    let lines: Vec<&str> = shown.lines().collect();
+    let panel = lines.iter().position(|line| line.contains("lazyrunner ")).expect("the panel");
+    assert!(panel > 30, "the panel sits low, not under the screen's last row:\n{shown}");
+}
+
+#[tokio::test]
 async fn with_reduced_motion_nothing_moves_else_it_boots_and_a_key_skips_that() {
     let mut screen = screen("magi-motion", json!({}));
     screen.ui.motion.enabled = true;
