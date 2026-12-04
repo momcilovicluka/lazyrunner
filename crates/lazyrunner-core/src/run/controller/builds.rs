@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use serde_json::{Value, json};
+
 use super::start::clock;
 use super::{Controller, ToolJob};
 use crate::config::Toggle;
@@ -24,6 +26,8 @@ const MAX_COPIED_BUILD_ERRORS: usize = 200;
 /// What a build is called while it runs.
 const DOTNET_BUILD: &str = "dotnet build";
 const COMMAND_BUILD: &str = "build";
+/// A `watch` event's type, for a build.
+const BUILD_EVENT: &str = "build";
 
 impl Controller {
     /// b, B: a full build (never skipped) that leaves the apps stopped; u / U then start them without building
@@ -215,6 +219,7 @@ impl Controller {
                     start_after: false,
                     what,
                 });
+                self.announce(build_event(key, &app.name, "started"));
                 BuildStep::Started
             }
             Err(error) => {
@@ -317,6 +322,11 @@ impl Controller {
                 .map(|line| crate::output::strip_ansi(line).trim().to_string())
                 .take(MAX_COPIED_BUILD_ERRORS)
                 .collect();
+            let mut event = build_event(key, &app.name, "failed");
+            event["duration_ms"] = json!(millis(seconds));
+            event["errors"] = json!(errors.len());
+            event["first_error"] = full.first().map_or(Value::Null, |line| build::located(line));
+            self.announce(event);
             self.failed_build_errors.insert(key.to_string(), full);
             self.last_failed_log = Some(log);
             self.last_build_failed = true;
@@ -377,6 +387,10 @@ impl Controller {
             );
         }
         self.add_log(format!("✓ {} {summary}", app.name), Hue::Green);
+        let mut event = build_event(key, &app.name, "passed");
+        event["duration_ms"] = json!(millis(seconds));
+        event["warnings"] = json!(warnings.len());
+        self.announce(event);
         self.happened("build.passed", Some(key), format!("{} {summary}", app.name));
         self.build_queue.retain(|queued| queued != key);
         self.built.push(key.to_string());
@@ -399,6 +413,9 @@ impl Controller {
         let name = self.app(&key).map(|app| app.name.clone()).unwrap_or_default();
         let _ = std::fs::write(self.state_dir.join(format!("build-{key}.log")), job.lines.join("\n") + "\n");
         self.pane(&key, "■ build cancelled", Hue::Yellow);
+        let mut event = build_event(&key, &name, "cancelled");
+        event["duration_ms"] = json!(millis(seconds));
+        self.announce(event);
         if drop_only {
             self.add_log(format!("■ {name} build cancelled (s) - it stays stopped"), Hue::Yellow);
             self.build_queue.retain(|queued| *queued != key);
@@ -412,6 +429,15 @@ impl Controller {
             self.stop(Some(&keys), true);
         }
     }
+}
+
+/// A build's `watch` event: `{"type": "build", "state": "started", "app": "orders", "name": "Orders"}`.
+fn build_event(key: &str, name: &str, state: &str) -> Value {
+    json!({ "type": BUILD_EVENT, "state": state, "app": key, "name": name })
+}
+
+fn millis(seconds: f64) -> u64 {
+    (seconds * 1000.0).round() as u64
 }
 
 enum BuildStep {

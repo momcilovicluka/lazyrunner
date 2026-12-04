@@ -424,3 +424,45 @@ fn reloading_hands_the_running_apps_over_without_restarting_them() {
     lazyrunner.quit();
     wait_free(&ports, "quitting the next lazyrunner stops the apps it took over");
 }
+
+/// `watch` over the control channel: the apps' state first, each change as it comes - an app up within moments of
+/// the port listening - and `bye` when lazyrunner quits; the connection ends there.
+#[test]
+fn a_watcher_sees_the_apps_come_up_and_lazyrunner_quit() {
+    if skip_without(&["node", "npm"]) {
+        return;
+    }
+    let temp = TempDir::new("watch");
+    let ports = [31407, 31408];
+    let (repo, profile) = two_servers(&temp, ports);
+    let lazyrunner = Lazyrunner::start(&temp, &repo, &profile, json!({ "startupChecklist": false }), &[]);
+    let (lines, events) = std::sync::mpsc::channel::<Value>();
+    let name = lazyrunner.name.clone();
+    let watching = thread::spawn(move || {
+        let request = json!({ "agent": { "v": 1, "op": "watch", "args": { "events": ["app"] }, "client": "e2e" } });
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(lazyrunner_core::ipc::stream(&name, &request, |line| lines.send(line).is_ok())).unwrap();
+    });
+    let next = || events.recv_timeout(Duration::from_secs(60)).expect("a line from the watch");
+    let answer = next();
+    assert_eq!((answer["ok"].as_bool(), answer["streaming"].as_bool()), (Some(true), Some(true)), "{answer}");
+    let state: Vec<Value> = (0..2).map(|_| next()).collect();
+    assert!(state.iter().all(|app| app["type"] == "app" && app["status"] == "stopped"), "{state:?}");
+
+    lazyrunner.press("U");
+    let up = |key: &str| {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let event = next();
+            if event["key"] == key && event["up"] == true {
+                return event;
+            }
+            assert!(Instant::now() < deadline, "{key} never came up");
+        }
+    };
+    assert_eq!(up("one")["port"], ports[0]);
+    lazyrunner.quit();
+    let rest: Vec<Value> = std::iter::from_fn(|| events.recv_timeout(Duration::from_secs(30)).ok()).collect();
+    assert_eq!(rest.last().map(|event| event["type"].clone()), Some(json!("bye")), "{rest:?}");
+    watching.join().unwrap();
+}

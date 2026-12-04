@@ -190,6 +190,9 @@ pub struct Controller {
     pub failed_build_errors: HashMap<String, Vec<String>>,
     /// Desktop notifications to show (title, message); the UI takes them and shows them when the setting is on.
     pub notifications: Vec<(String, String)>,
+    /// What happened, as the control channel's `watch` events (a build starting and ending): the UI takes them each
+    /// turn; while nobody takes them, only the newest are kept.
+    pub announced: Vec<Value>,
     /// The test suites watched (w / W in the tests view), and what a save is about to run.
     pub test_watch: TestWatch,
     /// The launch profile or npm variant chosen for each app on this branch (x then p), when it isn't the profile's.
@@ -505,6 +508,7 @@ impl Controller {
             last_build_end: None,
             failed_build_errors: HashMap::new(),
             notifications: Vec::new(),
+            announced: Vec::new(),
             hooks_said: Value::Null,
             launch_chosen: HashMap::new(),
             env_overrides: HashMap::new(),

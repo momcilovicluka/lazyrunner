@@ -1,10 +1,15 @@
 //! Hooks (`"hooks"` in the settings) run when something happens: an app up or crashed, a build, a test run, migrations
 //! applied, an update installed.
 
+use serde_json::Value;
+
 use super::Controller;
 use crate::output::Hue;
 use crate::run::Event;
 use crate::run::hooks::{self, Happening};
+
+/// The events kept for `watch` while the UI doesn't take them (the tests, a frozen screen).
+const MAX_ANNOUNCED: usize = 256;
 
 impl Controller {
     /// `event` happened (to app `app`): each hook waiting for it runs in the background. Hooks that can't be used
@@ -28,6 +33,14 @@ impl Controller {
                 }
             });
         }
+    }
+
+    /// `event` happened: the control channel's watchers get it (a `{"type": ...}` object).
+    pub(super) fn announce(&mut self, event: Value) {
+        if self.announced.len() >= MAX_ANNOUNCED {
+            self.announced.remove(0);
+        }
+        self.announced.push(event);
     }
 
     /// A hook went wrong: the log says which, and how.
