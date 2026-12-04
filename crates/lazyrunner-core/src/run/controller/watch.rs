@@ -200,7 +200,9 @@ impl Controller {
         self.end_app_live_levels(key, "it exited");
         self.add_log(format!("✗ {name} exited unexpectedly (code {code_text}) - see its column"), Hue::Red);
         self.notifications.push((format!("{name} stopped unexpectedly"), format!("Exit code {code_text}")));
-        self.happened("app.crashed", Some(key), format!("{name} exited with code {code_text}"));
+        let more = serde_json::json!({ "exit_code": code, "last_error": self.last_error(key) });
+        let payload = self.app_payload(key, more);
+        self.happened("app.crashed", Some(key), format!("{name} exited with code {code_text}"), payload);
         self.after_crash(key, code, now);
         self.ready_pending.clear();
         self.update_metric_roots();
@@ -273,7 +275,8 @@ impl Controller {
                 }
             };
             self.add_log(format!("● {name} {what} - up in {}{note}", format_duration(up_after)), Hue::Green);
-            self.happened("app.up", Some(&key), format!("{name} {what}"));
+            let payload = self.app_payload(&key, serde_json::json!({ "up_after_ms": super::events::millis(up_after) }));
+            self.happened("app.up", Some(&key), format!("{name} {what}"), payload);
         }
         // Ready once every app this start launched is up in its current run, and nothing is still building.
         if self.building.is_some() || !self.build_queue.is_empty() || self.ready_pending.is_empty() {

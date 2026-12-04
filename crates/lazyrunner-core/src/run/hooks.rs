@@ -2,8 +2,9 @@
 //! never a project's profile, as a hook runs a command on your machine:
 //! `[{ "on": "tests.red", "run": "pwsh -File notify.ps1" }, { "on": "app.crashed", "app": "orders", "run": "..." }]`.
 //! A hook runs in the background through the shell, in the project's folder, with what happened in environment
-//! variables (`LAZYRUNNER_EVENT`, `LAZYRUNNER_PROJECT`, `LAZYRUNNER_APP`, `LAZYRUNNER_DETAILS`); one that fails or runs
-//! too long says so in the log.
+//! variables (`LAZYRUNNER_EVENT`, `LAZYRUNNER_PROJECT`, `LAZYRUNNER_APP`, `LAZYRUNNER_DETAILS` in words and
+//! `LAZYRUNNER_PAYLOAD` as JSON - the fields the control channel's `watch` sends, and `"event"`); one that fails or
+//! runs too long says so in the log.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -36,12 +37,25 @@ pub struct Hook {
     pub run: String,
 }
 
-/// What happened, for a hook: the event, its app's key, and a line about it.
+/// What happened, for a hook: the event, its app's key, a line about it, and the same as JSON.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Happening {
     pub event: &'static str,
     pub app: Option<String>,
     pub details: String,
+    pub payload: Value,
+}
+
+impl Happening {
+    /// `LAZYRUNNER_PAYLOAD`: the payload, with the event in it.
+    pub fn payload_text(&self) -> String {
+        let mut payload = match &self.payload {
+            Value::Object(fields) => fields.clone(),
+            _ => serde_json::Map::new(),
+        };
+        payload.insert("event".into(), Value::from(self.event));
+        Value::Object(payload).to_string()
+    }
 }
 
 /// The hooks in the settings, and why any of them can't be used.
@@ -94,6 +108,7 @@ pub fn run(hook: &Hook, folder: &Path, project: &str, happening: &Happening, tim
         .env("LAZYRUNNER_PROJECT", project)
         .env("LAZYRUNNER_APP", happening.app.as_deref().unwrap_or_default())
         .env("LAZYRUNNER_DETAILS", &happening.details)
+        .env("LAZYRUNNER_PAYLOAD", happening.payload_text())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -140,7 +155,8 @@ mod tests {
     use super::*;
 
     fn happening(event: &'static str, app: Option<&str>) -> Happening {
-        Happening { event, app: app.map(str::to_string), details: "2 failed, 40 passed".into() }
+        let payload = json!({ "type": "tests", "state": "done", "passed": 40, "failed": 2, "failing": ["A.b"] });
+        Happening { event, app: app.map(str::to_string), details: "2 failed, 40 passed".into(), payload }
     }
 
     #[test]
@@ -189,5 +205,22 @@ mod tests {
         let wait = if cfg!(windows) { "ping -n 5 127.0.0.1 >nul" } else { "sleep 5" };
         let late = run(&hook(wait), &folder, "shop", &red, Duration::from_millis(200));
         assert!(late.is_some_and(|late| late.starts_with("still running")));
+    }
+
+    #[test]
+    fn a_hook_gets_what_happened_as_json_too() {
+        let red = happening("tests.red", None);
+        let payload: Value = serde_json::from_str(&red.payload_text()).unwrap();
+        assert_eq!(payload["event"], "tests.red");
+        assert_eq!((payload["failed"].as_u64(), payload["failing"][0].as_str()), (Some(2), Some("A.b")));
+        let folder = std::env::temp_dir();
+        let hook = Hook { on: "tests.red".into(), app: None, run: String::new() };
+        let check = if cfg!(windows) {
+            "echo %LAZYRUNNER_PAYLOAD% | findstr /C:A.b >nul"
+        } else {
+            "echo \"$LAZYRUNNER_PAYLOAD\" | grep -q A.b"
+        };
+        let hook = Hook { run: check.into(), ..hook };
+        assert_eq!(run(&hook, &folder, "shop", &red, TIMEOUT), None, "the payload reaches the hook");
     }
 }

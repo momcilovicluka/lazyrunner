@@ -9,15 +9,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lazyrunner_core::output::{Level, OutputLine, strip_ansi};
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::suites::Outcome;
+use lazyrunner_core::run::controller::events::{APP, BUILD, TESTS};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::Refusal;
 
-const APP: &str = "app";
-const BUILD: &str = "build";
-const TESTS: &str = "tests";
 const LOG: &str = "log";
 const REQUESTS: &str = "requests";
 const BRANCH: &str = "branch";
@@ -30,8 +27,6 @@ const BYE: &str = "bye";
 const DEFAULT_LEVEL: Level = Level::Info;
 const LEVELS: [(&str, Level); 4] =
     [("debug", Level::Debug), ("info", Level::Info), ("warn", Level::Warn), ("error", Level::Error)];
-/// A test run's failed tests named at most.
-const FAILING: usize = 5;
 /// The output lines (per app) or requests one turn sends at most: a burst's older ones are counted, not sent.
 const BURST: usize = 200;
 /// The digits a branch's ticket number has (`fix/1234-login` is 1234).
@@ -74,49 +69,6 @@ pub(crate) fn level_named(name: &str) -> Option<Level> {
 
 pub(crate) fn level_name(level: Level) -> &'static str {
     LEVELS.iter().find(|(_, known)| *known == level).map_or("info", |(name, _)| name)
-}
-
-/// An app as a watcher sees it.
-pub(crate) fn app_event(controller: &Controller, index: usize) -> Value {
-    let (app, state) = (&controller.apps[index], &controller.states[index]);
-    json!({
-        "type": APP,
-        "key": app.key,
-        "name": app.name,
-        "status": state.status.name(),
-        "up": state.is_up(),
-        "building": controller.building.as_ref().is_some_and(|job| job.key == app.key),
-        "port": controller.port(&app.key),
-        "errors": state.errors,
-    })
-}
-
-/// The tests as a watcher sees them: running, done or not run, the totals and the first failed tests' names.
-pub(crate) fn tests_event(controller: &Controller) -> Value {
-    let totals = controller.test_totals();
-    let state = match () {
-        _ if controller.tests_active() => "running",
-        _ if totals.ran > 0 => "done",
-        _ => "not_run",
-    };
-    let failing: Vec<&str> = controller
-        .suites
-        .iter()
-        .flatten()
-        .flat_map(|suite| &suite.tests)
-        .filter(|test| test.outcome == Outcome::Failed)
-        .map(|test| test.name.as_str())
-        .take(FAILING)
-        .collect();
-    json!({
-        "type": TESTS,
-        "state": state,
-        "passed": totals.passed,
-        "failed": totals.failed,
-        "skipped": totals.skipped,
-        "did_not_run": totals.errors,
-        "failing": failing,
-    })
 }
 
 /// The ticket number a branch's name carries - its first run of 3 to 9 digits (`fix/1234-login` is 1234).
@@ -188,8 +140,8 @@ struct Seen {
 impl Seen {
     fn now(controller: &Controller) -> Self {
         Self {
-            apps: (0..controller.apps.len()).map(|index| app_event(controller, index)).collect(),
-            tests: tests_event(controller),
+            apps: (0..controller.apps.len()).map(|index| controller.app_json(index)).collect(),
+            tests: controller.tests_json(),
             branch: branch_event(controller),
             lines: controller.states.iter().map(|state| state.output.total()).collect(),
             requests: controller.requests.seq,
@@ -203,13 +155,13 @@ impl Seen {
         self.apps.resize(controller.apps.len(), Value::Null);
         self.lines.resize(controller.states.len(), 0);
         for (index, seen) in self.apps.iter_mut().enumerate() {
-            let app = app_event(controller, index);
+            let app = controller.app_json(index);
             if app != *seen {
                 *seen = app.clone();
                 events.push((app, None));
             }
         }
-        for (event, seen) in [(tests_event(controller), &mut self.tests), (branch_event(controller), &mut self.branch)]
+        for (event, seen) in [(controller.tests_json(), &mut self.tests), (branch_event(controller), &mut self.branch)]
         {
             if event != *seen {
                 *seen = event.clone();

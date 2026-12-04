@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.133.0] - 2026-12-04
+
+### Added
+- A hook gets what happened as one JSON object in `LAZYRUNNER_PAYLOAD`: a failed build's first error (file, line, text) and how long it took, the first failed tests, a crashed app's exit code and last error line, a task's time and why it failed, the migrations' context and database.
+
 ## [1.132.0] - 2026-12-04
 
 ### Added

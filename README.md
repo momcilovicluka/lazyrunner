@@ -1863,7 +1863,10 @@ as a hook runs a command on your machine:
 The events: `app.up`, `app.crashed`, `build.passed`, `build.failed`, `tests.green`, `tests.red`,
 `migrations.applied`, `update.installed`, `task.passed` and `task.failed`; `"app"` narrows an app or build event to one app. A hook runs in the
 background through the shell (`cmd` on Windows, `sh` elsewhere), in the project's folder, with what happened in
-`LAZYRUNNER_EVENT`, `LAZYRUNNER_PROJECT`, `LAZYRUNNER_APP` and `LAZYRUNNER_DETAILS`. One that fails, or still runs
+`LAZYRUNNER_EVENT`, `LAZYRUNNER_PROJECT`, `LAZYRUNNER_APP` and `LAZYRUNNER_DETAILS` (a line in words), and as JSON in
+`LAZYRUNNER_PAYLOAD`: the fields `watch` sends (Scripts) and `"event"` - a failed build's `first_error` with its
+`file` and `line`, a red run's `failed` and `failing` tests, a crashed app's `exit_code` and `last_error`, a task's
+`duration_ms` and `error`. One that fails, or still runs
 after 60 s (then it's stopped), says so in the log: `▸ hook tests.red (notify.ps1): exit 1`. A project's section
 can have its own `hooks`, for that project. `lazyrunner hook test tests.red` runs the hooks for an event now, to
 try them.

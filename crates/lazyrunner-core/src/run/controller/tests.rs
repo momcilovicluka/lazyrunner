@@ -55,10 +55,10 @@ async fn a_hook_runs_when_its_event_happens_and_says_when_it_fails() {
     let temp = TempDir::new("hooks");
     let hooks = json!([{ "on": "tests.red", "run": "exit 4" }, { "on": "tests.blue", "run": "x" }]);
     let (mut controller, mut rx) = controller(&temp, json!({ "hooks": hooks }));
-    controller.happened("tests.red", None, "1 failed".into());
+    controller.happened("tests.red", None, "1 failed".into(), json!({ "type": "tests" }));
     assert!(last_log(&controller).starts_with("▸ hook 2: \"on\""), "{}", last_log(&controller));
     let logged = controller.log.len();
-    controller.happened("tests.green", None, "all passed".into());
+    controller.happened("tests.green", None, "all passed".into(), json!({ "type": "tests" }));
     assert_eq!(controller.log.len(), logged, "a problem is said once");
     let failed = async {
         loop {
@@ -795,4 +795,24 @@ async fn an_app_over_its_memory_target_for_a_minute_is_an_alert_until_it_recover
     controller.tick_health(start + Duration::from_secs(400));
     assert!(controller.health.breaches.is_empty(), "a stopped app's breaches go");
     assert_eq!(last_log(&controller), "✓ Orders memory back under 2048 MB after 5m00s", "without a word");
+}
+
+#[tokio::test]
+async fn what_happened_to_an_app_carries_its_state_exit_code_and_last_error() {
+    let temp = TempDir::new("payload");
+    let (mut controller, _rx) = controller(&temp, json!({}));
+    let key = controller.apps[0].key.clone();
+    let now = std::time::Instant::now();
+    let output = &mut controller.states[0].output;
+    output.push_hued("\u{1b}[31mfail\u{1b}[0m: Order 9 was not found", Some(crate::output::Hue::Red), now);
+    output.push("info: shutting down", now);
+    output.push_hued("■ exited with code 3", Some(crate::output::Hue::Red), now);
+    let last = controller.last_error(&key);
+    let payload = controller.app_payload(&key, json!({ "exit_code": 3, "last_error": last }));
+    assert_eq!(payload["type"], "app");
+    assert_eq!(payload["key"], key.as_str());
+    assert_eq!(payload["exit_code"], 3);
+    assert_eq!(payload["last_error"], "fail: Order 9 was not found", "its own line, not lazyrunner's exit note");
+    let tests = controller.tests_json();
+    assert_eq!((tests["type"].as_str(), tests["state"].as_str()), (Some("tests"), Some("not_run")));
 }
