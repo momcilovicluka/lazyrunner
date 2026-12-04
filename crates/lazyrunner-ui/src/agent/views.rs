@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use lazyrunner_core::changelog::{self, CHANGELOG, VERSION};
-use lazyrunner_core::output::Level;
+use lazyrunner_core::output::{Level, OutputLine, strip_ansi};
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::health::{Breach, Metric};
 use lazyrunner_core::run::history;
@@ -20,6 +20,8 @@ const RUNS: usize = 10;
 /// The timeline's lines: by default, and at most.
 const TIMELINE_LINES: usize = 100;
 const MOST_TIMELINE_LINES: usize = 500;
+/// What `"format"` asks the timeline for its lines as objects.
+const JSON_FORMAT: &str = "json";
 /// The changelog's entries: by default, and at most.
 const CHANGELOG_ENTRIES: usize = 3;
 const MOST_CHANGELOG_ENTRIES: usize = 20;
@@ -65,7 +67,8 @@ pub fn durations(controller: &Controller, args: &Value) -> Value {
 }
 
 /// The timeline (`~`): every app's output in the order it came, each line after how long ago and its app; `app`,
-/// `grep` and `errors_only` narrow it, `count` lines (the newest).
+/// `grep`, `errors_only` and `min_level` narrow it, `count` lines (the newest). With `"format": "json"`, the lines
+/// as objects instead - `{"age_ms", "app", "level", "text"}`, without their colours and leaving out blank ones.
 pub fn timeline(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
     let only = match args["app"].as_str() {
         Some(_) => Some(super::app_index(controller, args)?),
@@ -73,25 +76,49 @@ pub fn timeline(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
     };
     let grep = args["grep"].as_str().map(str::to_lowercase);
     let errors_only = args["errors_only"].as_bool().unwrap_or(false);
+    let least = match args["min_level"].as_str() {
+        Some(name) => Some(
+            super::watch::level_named(name)
+                .ok_or_else(|| ("bad_args", "\"min_level\" is one of debug, info, warn, error".to_string()))?,
+        ),
+        None => None,
+    };
+    let objects = args["format"].as_str() == Some(JSON_FORMAT);
     let count = args["count"].as_u64().map_or(TIMELINE_LINES, |count| (count as usize).clamp(1, MOST_TIMELINE_LINES));
-    let mut lines: Vec<(Instant, usize, String)> = controller
+    let mut lines: Vec<(usize, &OutputLine)> = controller
         .states
         .iter()
         .enumerate()
         .filter(|(app, _)| only.is_none_or(|only| only == *app))
-        .flat_map(|(app, state)| state.output.newest_first(0).map(move |line| (app, line)))
-        .filter(|(_, line)| !errors_only || line.severity() == Level::Error)
-        .filter(|(_, line)| grep.as_ref().is_none_or(|grep| line.text.to_lowercase().contains(grep.as_str())))
-        .map(|(app, line)| (line.born, app, line.text.clone()))
-        .collect();
-    lines.sort_by_key(|(born, _, _)| *born);
-    let first = lines.len().saturating_sub(count);
-    let text: Vec<String> = lines[first..]
-        .iter()
-        .map(|(born, app, text)| {
-            let ago = ui.now.saturating_duration_since(*born).as_secs_f64();
-            format!("-{ago:.1}s {} | {text}", controller.apps[*app].key)
+        .flat_map(|(app, state)| {
+            (0..state.output.len()).filter_map(|at| state.output.at(at)).map(move |line| (app, line))
         })
+        .filter(|(_, line)| !errors_only || line.severity() == Level::Error)
+        .filter(|(_, line)| least.is_none_or(|least| line.severity() >= least))
+        .filter(|(_, line)| grep.as_ref().is_none_or(|grep| line.text.to_lowercase().contains(grep.as_str())))
+        .filter(|(_, line)| !objects || !strip_ansi(&line.text).trim().is_empty())
+        .collect();
+    lines.sort_by_key(|(_, line)| line.born);
+    let first = lines.len().saturating_sub(count);
+    let shown = &lines[first..];
+    let age = |line: &OutputLine| ui.now.saturating_duration_since(line.born);
+    if objects {
+        let objects: Vec<Value> = shown
+            .iter()
+            .map(|(app, line)| {
+                json!({
+                    "age_ms": age(line).as_millis() as u64,
+                    "app": controller.apps[*app].key,
+                    "level": super::watch::level_name(line.severity()),
+                    "text": strip_ansi(&line.text).trim_end(),
+                })
+            })
+            .collect();
+        return Ok(json!({ "matching": lines.len(), "shown": objects.len(), "lines": objects }));
+    }
+    let text: Vec<String> = shown
+        .iter()
+        .map(|(app, line)| format!("-{:.1}s {} | {}", age(line).as_secs_f64(), controller.apps[*app].key, line.text))
         .collect();
     Ok(json!({ "matching": lines.len(), "shown": text.len(), "text": text.join("\n") }))
 }
@@ -358,4 +385,36 @@ pub fn profile(controller: &Controller, key: &str) -> Answer {
         "compared_with": before.map(|before| before.at.clone()),
         "note": "Sampled with dotnet-trace: each thread's time on the CPU, merged into one call tree. self_ms is time in the frame itself, total_ms in it and all it called; change_ms is against the capture before.",
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use lazyrunner_core::output::Hue;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_timeline_as_objects_has_no_colours_no_blank_lines_and_a_least_level() {
+        let (_temp, mut controller) = super::super::testing::controller("timeline-json");
+        let (mut ui, _) = Ui::new(&controller, None, Instant::now());
+        let at = ui.now;
+        ui.now = at + std::time::Duration::from_millis(1500);
+        let output = &mut controller.states[0].output;
+        output.push("\u{1b}[32minfo\u{1b}[0m: Now listening   ", at);
+        output.push("\u{1b}[0m   ", at);
+        output.push_hued("fail: Order 9 was not found", Some(Hue::Red), at);
+        let answer = timeline(&ui, &controller, &json!({ "format": "json" })).unwrap();
+        assert_eq!(answer["matching"], 2, "the blank line left out: {answer}");
+        let lines = answer["lines"].as_array().unwrap();
+        assert_eq!(
+            lines[0],
+            json!({ "age_ms": 1500, "app": "orders", "level": "info", "text": "info: Now listening" })
+        );
+        assert_eq!(lines[1]["level"], "error");
+        let errors = timeline(&ui, &controller, &json!({ "format": "json", "min_level": "warn" })).unwrap();
+        assert_eq!(errors["shown"], 1);
+        assert!(timeline(&ui, &controller, &json!({ "min_level": "loud" })).is_err());
+        let text = timeline(&ui, &controller, &json!({ "count": 1 })).unwrap();
+        assert_eq!(text["text"], "-1.5s orders | fail: Order 9 was not found", "the text as before");
+    }
 }

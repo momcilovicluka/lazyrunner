@@ -1567,6 +1567,10 @@ A build is `started`, `passed`, `failed` or `cancelled`; the tests `running`, `d
 comes without its colours, and blank ones don't come; `ticket` is the branch name's first number of 3 to 9 digits.
 `bye` comes when lazyrunner quits. Following (`F`) doesn't start for a watch.
 
+**`timeline`** with `"format": "json"` gives its lines as objects - `{"age_ms": 1500, "app": "orders", "level":
+"error", "text": "fail: Order 9 was not found"}` - without their colours and leaving out blank ones; the level is
+lazyrunner's own, as the columns colour the line. `min_level` (`debug`, `info`, `warn`, `error`) narrows either form.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch

@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.132.0] - 2026-12-04
+
+### Added
+- `timeline` with `"format": "json"` gives its lines as objects - `age_ms`, `app`, `level`, `text` - with no colours or blank lines, and `min_level` narrows the timeline in either form.
+
 ## [1.131.0] - 2026-12-04
 
 ### Added
