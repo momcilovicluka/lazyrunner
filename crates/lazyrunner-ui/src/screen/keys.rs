@@ -126,6 +126,8 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     if ui.follow.on {
         if ui.keymap.first(&id_of(&Run::Follow), "F").is_some_and(|follow| follow == name) {
             super::follow::toggle(ui, controller);
+        } else if bound.as_deref().is_some_and(|bound| super::magi::keys(ui).iter().any(|key| key == bound)) {
+            super::magi::toggle(ui, controller);
         }
         return;
     }

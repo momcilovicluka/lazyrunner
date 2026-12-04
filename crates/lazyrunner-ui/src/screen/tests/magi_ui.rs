@@ -155,15 +155,18 @@ async fn alt_3_is_free_in_every_preset_and_the_key_editor_names_it_only_once_ope
 }
 
 #[tokio::test]
-async fn following_the_agent_or_typing_never_opens_it() {
+async fn typing_never_opens_it_but_following_the_agent_does() {
     let mut screen = screen("magi-never", json!({}));
-    screen.ui.follow.on = true;
-    screen.press("Alt+3");
-    super::super::keys::run(&mut screen.ui, &mut screen.controller, &Run::Magi);
-    assert!(!screen.ui.magi.on, "following the agent");
-    screen.ui.follow.on = false;
     screen.press("/ Alt+3");
     assert!(!screen.ui.magi.on, "a search being typed");
+    screen.press("Esc");
+    screen.ui.follow.on = true;
+    screen.press("Alt+3");
+    assert!(screen.ui.magi.on && screen.ui.magi.nerv.on, "following the agent, its key still works");
+    screen.press("Alt+3");
+    assert!(!screen.ui.magi.on && !screen.ui.magi.nerv.on, "and turns it off again");
+    super::super::keys::run(&mut screen.ui, &mut screen.controller, &Run::Magi);
+    assert!(screen.ui.magi.on && screen.ui.follow.on, "as the action, and the agent is still followed");
 }
 
 #[tokio::test]

@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.128.2] - 2026-12-04
+
+### Fixed
+- A tool that only watches lazyrunner - a dashboard polling its status every few seconds - can send `"follow": false` with its calls, and the screen no longer follows it: it never takes your keys or jumps to the timeline it reads.
+- The three old computers answer even while you follow an agent.
+
 ## [1.128.1] - 2026-12-04
 
 ### Fixed
