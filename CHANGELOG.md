@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.134.0] - 2026-12-04
+
+### Added
+- `summary` answers what a glance needs in one go: each app's state in a word, its port and errors, the tests' totals, the build under way and how the last one went, the last 5 minutes' requests (count, server errors, p95, the slowest endpoint), pending migrations and the branch. Asking it every few seconds starts no following.
+
 ## [1.133.0] - 2026-12-04
 
 ### Added

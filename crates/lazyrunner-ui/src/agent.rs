@@ -28,6 +28,7 @@ pub(crate) mod query;
 pub(crate) mod replay;
 pub(crate) mod settings;
 pub(crate) mod sources;
+pub(crate) mod summary;
 #[cfg(test)]
 mod testing;
 pub(crate) mod views;
@@ -38,6 +39,8 @@ pub(crate) mod watch;
 pub const PROTOCOL: u64 = 1;
 /// The op that keeps the connection for what happens next ([`watch`]).
 pub const WATCH: &str = "watch";
+/// The op a dashboard asks every few seconds ([`summary`]).
+pub const SUMMARY: &str = "summary";
 const LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
 /// The newest lines of lazyrunner's own log in the status.
@@ -66,7 +69,7 @@ const TRUNCATED: &str = "older matching lines didn't fit: raise limit, or narrow
 const MIXED: &str = "other requests ran meanwhile, so some of these lines may be theirs";
 
 /// What a dashboard asks again and again: follow mode doesn't go after it, and the log doesn't say it.
-const QUIET: [&str; 1] = [WATCH];
+const QUIET: [&str; 2] = [WATCH, SUMMARY];
 
 type Refusal = (&'static str, String);
 type Answer = Result<Value, Refusal>;
@@ -109,6 +112,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         }
         "timeline" => views::timeline(ui, controller, args),
         WATCH => watch::check(args),
+        SUMMARY => Ok(summary::summary(controller)),
         "sheet" => views::sheet(ui, controller, args),
         "checks" => Ok(views::checks(ui, controller, args)),
         "settings" => Ok(settings::view(ui, controller)),

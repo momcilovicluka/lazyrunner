@@ -1571,6 +1571,21 @@ comes without its colours, and blank ones don't come; `ticket` is the branch nam
 "error", "text": "fail: Order 9 was not found"}` - without their colours and leaving out blank ones; the level is
 lazyrunner's own, as the columns colour the line. `min_level` (`debug`, `info`, `warn`, `error`) narrows either form.
 
+**`summary`** is what a glance needs, for a dashboard that asks every few seconds (following doesn't start for it
+either):
+
+```json
+{"apps": [{"key": "orders", "name": "Orders", "state": "up", "port": 5000, "errors": 0}],
+ "tests": {"state": "done", "passed": 40, "failed": 2, "skipped": 0, "did_not_run": 0, "failing": ["OrderTests.Totals"], "last_run_at": "2026-12-04T10:15:00Z"},
+ "build": {"state": "idle", "app": null, "last_result": "passed", "last_at": "2026-12-04T10:12:30Z"},
+ "requests": {"count_5m": 120, "errors_5m": 1, "p95_ms": 85, "slowest": {"endpoint": "GET /api/orders/{id}", "ms": 240}},
+ "migrations": {"pending": 0},
+ "branch": "fix/1234-totals", "ticket": 1234}
+```
+
+An app is `up`, `starting`, `building`, `stopped` or `crashed`; a build `running` or `idle`; the requests are the last
+5 minutes', `errors_5m` those that answered 500 or more; `pending` is `null` until the migrations are checked.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch
