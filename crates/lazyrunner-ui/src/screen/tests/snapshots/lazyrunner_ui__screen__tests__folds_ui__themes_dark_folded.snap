@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/folds_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   26 of 26
+             ┃             │   dev server│   watch buil│   live · dev    ┃ › ▏
+             ┃             │             │             │                 ┃────────────────────────────────────
+             ┃             │             │             │                 ┃  • Default               ■■■■■■
+             ┃             │             │             │                 ┃ ▸ Dark · 21 ──────────────────────
+             ┃             │             │             │                 ┃ ▾ Light ──────────────────────────
+             ┃             │             │             │                 ┃    Catppuccin Latte      ■■■■■■
+             ┃             │             │             │                 ┃    GitHub Light          ■■■■■■
+        ◆    ┃             │             │             │                 ┃    Light                 ■■■■■■
+             ┃             │             │             │                 ┃    Solarized Light       ■■■■■■
+not started y┃        ■    │        ■    │       ■     │        ■        ┃
+             ┃             │             │             │                 ┃
+port 47201 · ┃not started y│not started y│not started y│not started yet  ┃
+             ┃             │             │             │                 ┃
+u starts it  ┃port 47202 · │port 47301 · │             │port 47303 · free┃
+b builds it  ┃             │             │             │                 ┃
+U starts all ┃             │             │             │                 ┃
+             ┃             │             │             │                 ┃
+             ┃             │             │             │                 ┃────────────────────────────────────
+             ┃             │             │             │                 ┃ Enter, Space or a click folds or
+             ┃             │             │             │                 ┃ opens it · Alt+z every group
+             ┃             │             │             │                 ┃ ↑↓ Alt+jk preview · Esc undo
+             ┃             │             │             │                 ┃ Enter keep · Tab this project
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit

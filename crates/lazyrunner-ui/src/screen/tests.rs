@@ -1016,7 +1016,7 @@ async fn the_theme_picker_previews_without_saving_and_enter_keeps_one() {
     screen.press("t");
     assert!(matches!(screen.ui.overlay, Some(Overlay::Themes { .. })));
     assert_eq!(screen.ui.theme.id, "default", "it opens on the theme in use");
-    screen.press("Down");
+    screen.press("Down Down");
     let previewed = screen.ui.theme.id.clone();
     assert_ne!(previewed, "default", "moving applies the next theme at once");
     assert_eq!(saved_theme(&screen), None, "a preview isn't saved");
@@ -1126,11 +1126,11 @@ async fn keeping_a_theme_ripples_out_from_where_it_was_picked() {
     use ratatui::style::{Color, Modifier};
     let mut screen = screen("themes-ripple", json!({}));
     screen.ui.motion.enabled = true;
-    screen.press("t Down");
+    screen.press("t Down Down");
     assert!(screen.ui.theme_ripple.is_none(), "a preview doesn't ripple");
     screen.frame();
     let picked =
-        screen.ui.hits.iter().find(|hit| hit.target == Target::Item(1)).map(|hit| (hit.x + hit.width / 2, hit.y));
+        screen.ui.hits.iter().find(|hit| hit.target == Target::Item(2)).map(|hit| (hit.x + hit.width / 2, hit.y));
     screen.press("Enter");
     let ripple = screen.ui.theme_ripple.expect("keeping one does");
     assert!(picked.is_some() && ripple.from == picked, "from the picked theme's row: {:?}", ripple.from);
@@ -1151,7 +1151,7 @@ async fn keeping_a_theme_ripples_out_from_where_it_was_picked() {
     let mut still = self::screen("themes-ripple-still", json!({ "reducedMotion": true }));
     still.ui.motion.enabled = true;
     still.frame();
-    still.press("t Down Enter");
+    still.press("t Down Down Enter");
     assert!(still.ui.theme_ripple.is_none(), "none with reduced motion");
 }
 
@@ -4170,7 +4170,7 @@ async fn the_menus_wrap_around_at_their_ends() {
 
     screen.press("Esc t Up");
     let Some(Overlay::Themes { index, .. }) = &screen.ui.overlay else { panic!("the theme picker is open") };
-    assert_eq!(*index, screen.ui.themes.len() - 1, "the theme picker too");
+    assert_eq!(*index, screen.ui.themes.len() + 1, "the theme picker too, past its Dark and Light headings");
     screen.press("Down");
     let Some(Overlay::Themes { index, .. }) = &screen.ui.overlay else { panic!("the theme picker is open") };
     assert_eq!(*index, 0);

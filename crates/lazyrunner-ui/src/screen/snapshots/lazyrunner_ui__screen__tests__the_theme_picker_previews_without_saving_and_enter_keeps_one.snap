@@ -6,7 +6,7 @@ expression: screen.frame()
              ┃             │   dev server│   watch buil│   live · dev    ┃ › ▏
              ┃             │             │             │                 ┃────────────────────────────────────
              ┃             │             │             │                 ┃  • Default               ■■■■■■
-             ┃             │             │             │                 ┃ Dark ─────────────────────────────
+             ┃             │             │             │                 ┃ ▾ Dark ───────────────────────────
              ┃             │             │             │                 ┃ ▸  Ayu Mirage            ■■■■■■
              ┃             │             │             │                 ┃    Catppuccin Mocha      ■■■■■■
              ┃             │             │             │                 ┃    Dark                  ■■■■■■
