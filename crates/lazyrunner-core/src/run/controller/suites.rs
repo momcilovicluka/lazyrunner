@@ -646,13 +646,15 @@ impl Controller {
         }
         if totals.failed == 0 && totals.errors == 0 {
             self.add_log(format!("Tests done in {took}: all {} passed", totals.passed), Hue::Green);
-            self.happened("tests.green", None, format!("all {} passed", totals.passed));
+            let payload = self.tests_json();
+            self.happened("tests.green", None, format!("all {} passed", totals.passed), payload);
             return;
         }
         let didnt = if totals.errors > 0 { format!(", {} suites didn't run", totals.errors) } else { String::new() };
         let counts = format!("{} failed, {} passed", totals.failed, totals.passed);
         self.add_log(format!("Tests done in {took}: {counts}{didnt} - T shows them"), Hue::Red);
-        self.happened("tests.red", None, format!("{counts}{didnt}"));
+        let payload = self.tests_json();
+        self.happened("tests.red", None, format!("{counts}{didnt}"), payload);
         self.notifications.push(("Tests failed".into(), counts));
     }
 

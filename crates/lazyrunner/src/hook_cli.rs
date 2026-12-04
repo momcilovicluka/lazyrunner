@@ -20,7 +20,8 @@ pub fn run(action: &str, event: &str, app: Option<&str>) -> Result<()> {
     for problem in problems {
         eprintln!("{problem}");
     }
-    let happening = Happening { event, app: app.map(str::to_string), details: "lazyrunner hook test".into() };
+    let payload = serde_json::json!({ "test": true, "app": app });
+    let happening = Happening { event, app: app.map(str::to_string), details: "lazyrunner hook test".into(), payload };
     let found: Vec<_> = hooks::matching(&all, &happening).collect();
     if found.is_empty() {
         println!("No hook waits for {event} - \"hooks\" in {}", paths.config_file.display());

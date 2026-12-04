@@ -22,6 +22,7 @@ pub use log_levels::{CATEGORIES, DEFAULT, LEVELS, LogLevel};
 pub use tunnels::Tunnel;
 pub mod database_files;
 mod database_jobs;
+pub mod events;
 mod hooks;
 mod impact;
 mod launch;

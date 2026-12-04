@@ -167,6 +167,14 @@ impl Controller {
                 .clone()
                 .unwrap_or_else(|| format!("exit code {}", code.map_or("-".into(), |code| code.to_string())))
         });
+        let payload = serde_json::json!({
+            "type": super::events::TASK,
+            "key": key,
+            "name": name,
+            "state": if ok { "passed" } else { "failed" },
+            "duration_ms": super::events::millis(seconds),
+            "error": error,
+        });
         match &error {
             None => {
                 let before = self.log.len();
@@ -177,11 +185,11 @@ impl Controller {
                     lines => format!(" · {lines} lines folded (the log file has them)"),
                 };
                 self.add_log(format!("╰─ ✓ {name} in {took}{note}{folded}"), Hue::Green);
-                self.happened("task.passed", None, format!("{name} in {took}"));
+                self.happened("task.passed", None, format!("{name} in {took}"), payload);
             }
             Some(why) => {
                 self.add_log(format!("╰─ ✗ {name} failed after {took}: {why}"), Hue::Red);
-                self.happened("task.failed", None, format!("{name} failed: {why}"));
+                self.happened("task.failed", None, format!("{name} failed: {why}"), payload);
             }
         }
         if Duration::from_secs_f64(seconds) >= NOTIFY_AFTER {

@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
+use super::events::{build_event, millis};
 use super::start::clock;
 use super::{Controller, ToolJob};
 use crate::config::Toggle;
@@ -26,8 +27,6 @@ const MAX_COPIED_BUILD_ERRORS: usize = 200;
 /// What a build is called while it runs.
 const DOTNET_BUILD: &str = "dotnet build";
 const COMMAND_BUILD: &str = "build";
-/// A `watch` event's type, for a build.
-const BUILD_EVENT: &str = "build";
 
 impl Controller {
     /// b, B: a full build (never skipped) that leaves the apps stopped; u / U then start them without building
@@ -325,14 +324,15 @@ impl Controller {
             let mut event = build_event(key, &app.name, "failed");
             event["duration_ms"] = json!(millis(seconds));
             event["errors"] = json!(errors.len());
-            event["first_error"] = full.first().map_or(Value::Null, |line| build::located(line));
-            self.announce(event);
+            event["first_error"] = full.first().map_or(serde_json::Value::Null, |line| build::located(line));
+            self.announce(event.clone());
             self.failed_build_errors.insert(key.to_string(), full);
             self.last_failed_log = Some(log);
             self.last_build_failed = true;
             self.notifications
                 .push((format!("{} build failed", app.name), format!("{} errors - see lazyrunner", errors.len())));
-            self.happened("build.failed", Some(key), format!("{} build failed: {} errors", app.name, errors.len()));
+            let said = format!("{} build failed: {} errors", app.name, errors.len());
+            self.happened("build.failed", Some(key), said, event);
             self.add_log(
                 format!("✗ {} build failed after {whole}s ({} errors) - o opens the full log", app.name, errors.len()),
                 Hue::Red,
@@ -390,8 +390,8 @@ impl Controller {
         let mut event = build_event(key, &app.name, "passed");
         event["duration_ms"] = json!(millis(seconds));
         event["warnings"] = json!(warnings.len());
-        self.announce(event);
-        self.happened("build.passed", Some(key), format!("{} {summary}", app.name));
+        self.announce(event.clone());
+        self.happened("build.passed", Some(key), format!("{} {summary}", app.name), event);
         self.build_queue.retain(|queued| queued != key);
         self.built.push(key.to_string());
         self.next_build();
@@ -429,15 +429,6 @@ impl Controller {
             self.stop(Some(&keys), true);
         }
     }
-}
-
-/// A build's `watch` event: `{"type": "build", "state": "started", "app": "orders", "name": "Orders"}`.
-fn build_event(key: &str, name: &str, state: &str) -> Value {
-    json!({ "type": BUILD_EVENT, "state": state, "app": key, "name": name })
-}
-
-fn millis(seconds: f64) -> u64 {
-    (seconds * 1000.0).round() as u64
 }
 
 enum BuildStep {
