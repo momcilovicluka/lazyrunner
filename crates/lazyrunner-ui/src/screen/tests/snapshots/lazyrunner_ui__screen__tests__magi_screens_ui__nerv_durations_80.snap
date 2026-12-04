@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: masked(narrow)
+---
+  K  E  H  M  A  T  P ⧗ 活 動 時 間  · DURATIONS   ~  d
+  4 items · slowed down most: Api ▲ +1150%
+ j k choose · Enter a build's map · Space folds its group · z folds all
+ g G first / last · / filter · y copy the row · Esc closes
+ usual = median of the earlier successful runs · red = failed
+
+▾ 起 動  · Builds (2)          last    usual
+  Api     ▁▁▁▇              2m05s      10s  ▲ +1150% 限 界 突 破  OVER LIMIT    4 ru
+  Orders  ▆▅▅▇▆▇              55s      39s  ▲ +41%   遅 延  DELAY             6 ru
+▾ 発 進  · Starts (1)          last    usual
+  Orders  ▇▆▇▇                 9s       9s  ≈                               4 ru
+▾ 補 給  · npm ci (1)          last    usual
+  Shop    ▇                 1m01s        –                                  1 ru
+────────────────────────────────────────────────────────────────────────────────
+ API · Builds
+ ┃  0 2 : 0 5  ┃  USUAL 00:10
+ ▲ +1150% · 4 runs
+
+ 2m05s the slowest
+       █
+ ▁ ▁ ▁ █
+ oldest … newest
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample MAGI
+  u  start   b  build   U  start all           :  commands   x  menu   ?  keys

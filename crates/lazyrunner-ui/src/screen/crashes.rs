@@ -27,11 +27,11 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
         controller.add_log(format!("{} hasn't crashed this session.", app.name), Hue::DarkGray);
         return;
     }
-    ui.overlay = Some(Overlay::Crashes { app: ui.focus });
+    ui.overlay = Some(Overlay::Crashes { app: ui.focus, opened: ui.now });
 }
 
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
-    let Some(Overlay::Crashes { app }) = ui.overlay else { return };
+    let Some(Overlay::Crashes { app, .. }) = ui.overlay else { return };
     let Some(key) = controller.apps.get(app).map(|app| app.key.clone()) else { return };
     match name {
         "Escape" | "q" | "Alt+x" => ui.overlay = None,
@@ -84,10 +84,11 @@ fn clock(ui: &Ui, at: Instant) -> String {
 }
 
 pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let Some(Overlay::Crashes { app }) = &ui.overlay else { return Vec::new() };
+    let Some(Overlay::Crashes { app, .. }) = &ui.overlay else { return Vec::new() };
     let Some(found) = controller.apps.get(*app) else { return Vec::new() };
     let inner = cells.saturating_sub(8).clamp(30, INNER);
     let crashes = controller.crashes_of(&found.key);
+    let held = controller.recovery(&found.key).is_some_and(|recovery| recovery.held);
     let state = match controller.recovery(&found.key) {
         Some(recovery) if recovery.held => (format!(" {} - u starts it", recovery.said(ui.now)), C::Red),
         Some(recovery) if recovery.next.is_some() => (format!(" {}", recovery.said(ui.now)), C::Yellow),
@@ -97,9 +98,13 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
     let mut lines = vec![vec![seg(state.0, state.1)], Vec::new()];
     lines.push(timeline(crashes, ui.now, inner.saturating_sub(16).max(8)));
     lines.push(Vec::new());
-    for crash in crashes.iter().rev() {
+    for (at, crash) in crashes.iter().rev().enumerate() {
         let ago = format_age(ui.now.saturating_duration_since(crash.at).as_secs_f64());
         let code = crash.code.map_or("killed".to_string(), |code| format!("exit {code}"));
+        let said = format!("{} · {code} · {}", found.name, clock(ui, crash.at));
+        if let Some(plate) = super::magi::screens::crashes::plate(ui, held, &said, inner).filter(|_| at == 0) {
+            lines.extend(plate);
+        }
         let room = inner.saturating_sub(WHEN_CELLS + CODE_CELLS + 4);
         let error = crash.error.as_deref().unwrap_or("no error printed");
         lines.push(vec![

@@ -76,6 +76,35 @@ pub fn box_inner(cells: usize, max_inner: usize) -> usize {
     cells.saturating_sub(8).min(max_inner).max(20)
 }
 
+/// A box's frame: its corners (top left, top right, bottom left, bottom right), its level and its sides, their ink,
+/// its title's, and what stands in its top right corner.
+pub struct Frame {
+    pub corners: [&'static str; 4],
+    pub level: &'static str,
+    pub side: &'static str,
+    pub ink: Seg,
+    pub title: Seg,
+    pub badge: String,
+}
+
+impl Frame {
+    /// The single-line frame every box has, in `border`.
+    fn single(border: C) -> Self {
+        Self {
+            corners: ["┌", "┐", "└", "┘"],
+            level: "─",
+            side: "│",
+            ink: seg("", border),
+            title: seg("", C::White),
+            badge: String::new(),
+        }
+    }
+
+    fn paint(&self, text: impl Into<String>) -> Seg {
+        Seg { text: text.into(), ..self.ink.clone() }
+    }
+}
+
 /// A box in a `border` colour whose bottom edge drains from the right as `drain` goes from 1 to 0: the time until it
 /// closes by itself.
 fn draining_box(
@@ -87,12 +116,46 @@ fn draining_box(
     max_inner: usize,
     (border, drain): (C, Option<f64>),
 ) -> Vec<Vec<Seg>> {
+    framed_box(title, lines, footer, (cells, rows, max_inner), &Frame::single(border), drain)
+}
+
+/// A box standing as tall as the screen lets it, in `frame`: the palette as a monolith in NERV mode.
+pub fn monolith(
+    title: &str,
+    mut lines: Vec<Vec<Seg>>,
+    footer: &str,
+    (cells, rows, max_inner): (usize, usize, usize),
+    frame: &Frame,
+) -> Vec<Vec<Seg>> {
+    let frame_rows = 2 + usize::from(!footer.is_empty());
+    let tall = rows.saturating_sub(2).saturating_sub(frame_rows);
+    if lines.len() < tall {
+        lines.resize(tall, Vec::new());
+    }
+    framed_box(title, lines, footer, (cells, rows, max_inner), frame, None)
+}
+
+/// A box in `frame`, its bottom edge draining as `drain` goes from 1 to 0.
+fn framed_box(
+    title: &str,
+    lines: Vec<Vec<Seg>>,
+    footer: &str,
+    (cells, rows, max_inner): (usize, usize, usize),
+    frame: &Frame,
+    drain: Option<f64>,
+) -> Vec<Vec<Seg>> {
     let inner = box_inner(cells, max_inner);
     let left = " ".repeat(cells.saturating_sub(inner + 4) / 2);
+    let [top_left, top_right, bottom_left, bottom_right] = frame.corners;
+    let (level, side) = (frame.level, frame.side);
+    let badge = if frame.badge.is_empty() { String::new() } else { format!(" {} {level}", frame.badge) };
     let mut boxed = vec![vec![
-        seg("┌─", border),
-        seg(format!(" {title} "), C::White),
-        seg(format!("{}┐", "─".repeat(inner.saturating_sub(title.width() + 1))), border),
+        frame.paint(format!("{top_left}{level}")),
+        Seg { text: format!(" {title} "), ..frame.title.clone() },
+        frame.paint(format!(
+            "{}{badge}{top_right}",
+            level.repeat(inner.saturating_sub(title.width() + 1 + badge.width()))
+        )),
     ]];
     for line in lines {
         let segs = limit(&line, inner); // never push the right border out
@@ -102,21 +165,28 @@ fn draining_box(
             .last()
             .and_then(|last| last.target)
             .map_or_else(|| seg(" ".repeat(room), C::Gray), |target| seg(" ".repeat(room), C::Gray).at(target));
-        let mut row = vec![seg("│ ", border)];
+        let mut row = vec![frame.paint(format!("{side} "))];
         row.extend(segs);
         row.push(padding);
-        row.push(seg(" │", border));
+        row.push(frame.paint(format!(" {side}")));
         boxed.push(row);
     }
     if !footer.is_empty() {
-        boxed.push(vec![seg("│ ", border), seg(pad(footer, inner), C::DarkGray), seg(" │", border)]);
+        boxed.push(vec![
+            frame.paint(format!("{side} ")),
+            seg(pad(footer, inner), C::DarkGray),
+            frame.paint(format!(" {side}")),
+        ]);
     }
     let edge = inner + 2;
     let lit = drain.map_or(edge, |drain| (drain.clamp(0.0, 1.0) * edge as f64).round() as usize);
     boxed.push(if lit == edge {
-        vec![seg(format!("└{}┘", "─".repeat(edge)), border)]
+        vec![frame.paint(format!("{bottom_left}{}{bottom_right}", level.repeat(edge)))]
     } else {
-        vec![seg(format!("└{}", "─".repeat(lit)), border), seg(format!("{}┘", "─".repeat(edge - lit)), C::DarkGray)]
+        vec![
+            frame.paint(format!("{bottom_left}{}", level.repeat(lit))),
+            seg(format!("{}{bottom_right}", level.repeat(edge - lit)), C::DarkGray),
+        ]
     });
     // Inside the box a click keeps it open (an item's click picks it); the margin around it is outside.
     let boxed: Vec<Vec<Seg>> = boxed

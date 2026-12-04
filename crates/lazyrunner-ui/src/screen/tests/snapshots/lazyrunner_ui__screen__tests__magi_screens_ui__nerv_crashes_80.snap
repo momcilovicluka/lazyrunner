@@ -1,0 +1,34 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: masked(narrow)
+---
+─ A P P S  機 体  ────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                         ┬         ┬         ┬
+ ▸ ◆ Orders   ✗ exited (┃ ■ Billing   ● starting …│ ■  ─────│ ■  ─────│ ■  ─────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                         │         │         │
+                        ┃                         │         │         │
+  ┌─ Orders's crashes ───────────────────────────────────────────────────────┐
+  │  not running                                                             │
+  │                                                                          │
+  │  1s ago ✗─────────────────────────────────────────────────────── now     │
+  │                                                                          │
+  │ ╔══════════════════════════════════════════════════════════════════════╗ │
+  │ ║ 信 号 途 絶  · SIGNAL LOST   Orders · exit 1 · hh:mm:ss                  ║ │
+  │ ╚══════════════════════════════════════════════════════════════════════╝ │
+  │ ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤ │
+in│  ✗ hh:mm:ss · 0s agoexit 1    warn: an error happened once               │
+Ho│ y copies the last error · u starts it again · Esc closes                 │
+  └──────────────────────────────────────────────────────────────────────────┘
+ http://localhost:47201 ┃                         │ :47301  │         │    e
+warn: an error happened ┃                         │         │         │
+once                    ┃                         │         │         │○ stopped
+info: Application       ┃Building...              │         │         │ :47303
+started.                ┃error: Billing.cs(3,1):  │         │         │
+■ exited with code 1    ┃something is off         │         │         │
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ✗ something failed - see the log   ⎇ main                    MAGI
+  r  restart   y  copy   o  log   /  search   S  stop all          :  commands
+
+ hh:mm:ss   Starting Orders + Billing
+ hh:mm:ss ✓ Orders is up (3.2 s)
+ hh:mm:ss ✗ Orders exited unexpectedly (code 1) - see its column

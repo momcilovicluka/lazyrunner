@@ -1,9 +1,11 @@
 //! The timeline's activity strip, down its right edge: one lane per app, the whole stretch of time kept from the oldest
 //! line at the top to the newest at the bottom - each cell shaded by how many lines the app logged then (against the
-//! busiest cell), red where one was an error - and an edge beside the time the rows on screen cover.
+//! busiest cell), red where one was an error - and an edge beside the time the rows on screen cover. In NERV mode it is
+//! drawn by line weight, the rows on screen a band ([`super::magi::screens::timeline`]).
 
 use std::time::Instant;
 
+use super::magi::screens::timeline::Band;
 use super::seg::{Seg, seg};
 use super::theme::C;
 
@@ -24,13 +26,14 @@ pub fn width(lanes: usize) -> usize {
 }
 
 /// The strip's `rows` rows: `lines` (when each came, its app, whether it's an error) the oldest first, a lane each
-/// coloured as `colors`; the time the rows on screen cover, and whether the view follows new output.
+/// coloured as `colors`; the time the rows on screen cover, and whether the view follows new output; NERV mode's
+/// `band`.
 pub fn strip(
     lines: &[(Instant, usize, bool)],
     colors: &[C],
     rows: usize,
-    on_screen: Option<(Instant, Instant)>,
-    live: bool,
+    (on_screen, live): (Option<(Instant, Instant)>, bool),
+    band: Option<&Band>,
 ) -> Vec<Vec<Seg>> {
     let (Some(oldest), Some(newest)) = (lines.first().map(|line| line.0), lines.last().map(|line| line.0)) else {
         return vec![vec![seg(" ".repeat(width(colors.len())), C::DarkGray)]; rows];
@@ -55,6 +58,16 @@ pub fn strip(
         .enumerate()
         .map(|(row, lanes)| {
             let on = shown.as_ref().is_some_and(|shown| shown.contains(&row));
+            if let Some(band) = band {
+                let mut segs = vec![seg(" ", C::DarkGray), band.edge(on, live)];
+                segs.extend(
+                    lanes
+                        .iter()
+                        .zip(colors)
+                        .map(|(cell, color)| band.cell((cell.lines, busiest), cell.error, on, *color)),
+                );
+                return segs;
+            }
             let mut segs = vec![seg(" ", C::DarkGray), seg(if on { "│" } else { " " }, edge)];
             segs.extend(lanes.iter().zip(colors).map(|(cell, color)| match cell.lines {
                 0 => seg(" ", C::DarkGray),
@@ -83,20 +96,20 @@ mod tests {
         let at = Instant::now();
         let s = |secs| at + Duration::from_secs(secs);
         let lines = [(s(0), 0, false), (s(0), 0, false), (s(5), 1, true), (s(9), 0, false)];
-        let rows = strip(&lines, &[C::Cyan, C::Magenta], 10, Some((s(5), s(9))), false);
+        let rows = strip(&lines, &[C::Cyan, C::Magenta], 10, (Some((s(5), s(9))), false), None);
         assert_eq!(rows.len(), 10);
         assert_eq!(text(&rows[0]), "  █ ", "the busiest cell, off screen");
         assert_eq!(text(&rows[3]), "    ", "a quiet stretch");
         assert_eq!(text(&rows[5]), " │ ▒", "half as busy, on screen");
         assert_eq!(text(&rows[9]), " │▒ ", "the newest line in the last row");
         assert_eq!((rows[0][2].fg, rows[5][3].fg, rows[5][1].fg), (C::Cyan, C::Red, C::Cyan), "lane, error, edge");
-        let live = strip(&lines, &[C::Cyan, C::Magenta], 10, Some((s(5), s(9))), true);
+        let live = strip(&lines, &[C::Cyan, C::Magenta], 10, (Some((s(5), s(9))), true), None);
         assert_eq!(live[5][1].fg, C::DarkGray, "the edge is dim while following");
     }
 
     #[test]
     fn with_no_lines_it_is_blank_and_as_wide() {
-        let rows = strip(&[], &[C::Cyan, C::Magenta, C::Yellow], 4, None, true);
+        let rows = strip(&[], &[C::Cyan, C::Magenta, C::Yellow], 4, (None, true), None);
         assert_eq!(rows.iter().map(|row| text(row)).collect::<Vec<_>>(), vec!["     "; 4]);
     }
 }

@@ -280,8 +280,13 @@ fn header(ui: &Ui, controller: &Controller, view: &View, shown: usize, cells: us
     fit(segs, cells)
 }
 
-/// A request's rule, above its first line: `╭─ POST /api/invoices · 201 · 34 ms ───`.
-fn rule(request: &Request, cells: usize) -> Vec<Seg> {
+/// A request's rule, above its first line: `╭─ POST /api/invoices · 201 · 34 ms ───` (in NERV mode a double line).
+fn rule(ui: &Ui, request: &Request, cells: usize) -> Vec<Seg> {
+    let status = seg(request.status.to_string(), super::requests::status_color(request.status));
+    let path = (request.method.as_str(), request.path.as_str());
+    if let Some(segs) = super::magi::screens::timeline::rule(ui, path, status, request.ms, cells) {
+        return fit(segs, cells);
+    }
     let segs = vec![
         seg(format!("╭─ {} {} · ", request.method, request.path), C::DarkGray),
         seg(request.status.to_string(), super::requests::status_color(request.status)),
@@ -306,8 +311,13 @@ fn hint(view: &View) -> &'static str {
 /// A row as drawn, `cells` wide; `None` when its line or request is gone.
 fn draw(ui: &Ui, controller: &Controller, row: &Row, cells: usize) -> Option<Vec<Seg>> {
     match row {
-        Row::Gap(quiet) => Some(fit(vec![seg(format!("      · {:.1} s ·", quiet.as_secs_f64()), C::DarkGray)], cells)),
-        Row::Request { request, .. } => controller.requests.items.get(*request).map(|request| rule(request, cells)),
+        Row::Gap(quiet) => {
+            let quiet = quiet.as_secs_f64();
+            let said = super::magi::screens::timeline::gap(ui, quiet)
+                .unwrap_or_else(|| seg(format!("      · {quiet:.1} s ·"), C::DarkGray));
+            Some(fit(vec![said], cells))
+        }
+        Row::Request { request, .. } => controller.requests.items.get(*request).map(|request| rule(ui, request, cells)),
         Row::Line { app, position, mark, .. } => {
             let state = &controller.states[*app];
             let line = state.output.newest_first(state.output.len() - 1 - position).next()?;
@@ -327,7 +337,13 @@ fn draw(ui: &Ui, controller: &Controller, row: &Row, cells: usize) -> Option<Vec
 }
 
 /// The activity strip beside the body's `rows` rows (`window`, those on screen).
-fn activity(controller: &Controller, lines: &[Entry], window: &[Row], rows: usize, live: bool) -> Vec<Vec<Seg>> {
+fn activity(
+    ui: &Ui,
+    controller: &Controller,
+    lines: &[Entry],
+    window: &[Row],
+    (rows, live): (usize, bool),
+) -> Vec<Vec<Seg>> {
     let lanes = controller.states.len();
     let colors: Vec<C> = (0..lanes).map(|app| TAGS[app % TAGS.len()]).collect();
     let mut borns = window.iter().filter_map(|row| match row {
@@ -337,7 +353,8 @@ fn activity(controller: &Controller, lines: &[Entry], window: &[Row], rows: usiz
     let first = borns.next();
     let on_screen = first.map(|first| (first, borns.next_back().unwrap_or(first)));
     let lines: Vec<(Instant, usize, bool)> = lines.iter().map(|line| (line.born, line.app, line.error)).collect();
-    timeline_strip::strip(&lines, &colors, rows, on_screen, live)
+    let band = super::magi::screens::timeline::band(ui);
+    timeline_strip::strip(&lines, &colors, rows, (on_screen, live), band.as_ref())
 }
 
 pub fn rows(ui: &Ui, controller: &Controller, cells: usize, height: usize) -> Vec<Vec<Seg>> {
@@ -351,7 +368,7 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, height: usize) -> Ve
     let start = end.saturating_sub(body);
     let lanes = controller.states.len();
     let strip = (lanes > 0 && cells >= timeline_strip::FROM_CELLS)
-        .then(|| activity(controller, &lines, &all[start..end], body, scroll == 0));
+        .then(|| activity(ui, controller, &lines, &all[start..end], (body, scroll == 0)));
     let inner = cells - strip.as_ref().map_or(0, |_| timeline_strip::width(lanes));
     let mut drawn = Vec::with_capacity(body);
     if all.is_empty() && view.narrowed() {

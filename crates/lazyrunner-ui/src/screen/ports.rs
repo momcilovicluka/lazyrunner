@@ -25,6 +25,7 @@ use super::checklist::WINNAT;
 use super::columns::{fit, spinner};
 use super::icons;
 use super::list_filter;
+use super::magi::screens::ports as nerv;
 use super::motion::COPY_FLASH;
 use super::mouse::Target;
 use super::screens::Screen;
@@ -497,19 +498,21 @@ fn conflicts(others: usize) -> String {
     if others == 1 { "1 conflict".into() } else { format!("{others} conflicts") }
 }
 
-/// The first row: the view, the project, its conflicts, what it does.
-fn header(controller: &Controller) -> Vec<Seg> {
+/// The first row: the view, the project, its conflicts (in NERV mode a blockade), what it does.
+fn header(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     let (wanted, others, _) = controller.port_map().summary();
-    vec![
+    let mut segs = vec![
         seg(format!("  {}", controller.project.name), C::White),
         if others > 0 { seg(format!("  {}", conflicts(others)), C::Red) } else { seg("  no conflicts", C::Green) },
-        seg(format!("  {wanted} tracked · who really holds each port"), C::DarkGray),
-    ]
+    ];
+    segs.extend(nerv::blockade(ui, others));
+    segs.push(seg(format!("  {wanted} tracked · who really holds each port"), C::DarkGray));
+    segs
 }
 
-/// The counts, and the occupancy strip: a cell per port in the table's order, filling left to right as the view
-/// opens, a cell flashing as its port changes.
-fn overview(ui: &Ui, map: &Ports, opened: Instant) -> Vec<Vec<Seg>> {
+/// The counts, and the occupancy strip: a cell per port in the table's order (in NERV mode a hex, on a screen `room`
+/// cells by rows), filling left to right as the view opens, a cell flashing as its port changes.
+fn overview(ui: &Ui, map: &Ports, opened: Instant, room: (usize, usize)) -> Vec<Vec<Seg>> {
     let (wanted, others, reserved) = map.summary();
     let counts = vec![
         seg(" ports", C::White),
@@ -520,11 +523,19 @@ fn overview(ui: &Ui, map: &Ports, opened: Instant) -> Vec<Vec<Seg>> {
         seg(" · read from the system, never guessed from the profile", C::DarkGray),
     ];
     let rows = shown(ui, map);
+    let flashing = |row: &Port| row.changed.and_then(|(_, at)| within(ui, Some(at), CHANGE_FLASH)).is_some();
+    let hexes: Vec<nerv::Cell> = rows
+        .iter()
+        .map(|row| nerv::Cell { port: row.port, mark: look(row.holding).0, holding: row.holding, flash: flashing(row) })
+        .collect();
+    if let Some(comb) = nerv::honeycomb(ui, &hexes, arrived(ui, opened, rows.len()), room) {
+        return std::iter::once(counts).chain(comb).collect();
+    }
     let mut strip = vec![seg(" occupancy ", C::DarkGray)];
     for row in rows.iter().take(arrived(ui, opened, rows.len())) {
         let color = look(row.holding).2;
         let text = if row.holding == Holding::Reserved { "░░" } else { "██" };
-        let flash = row.changed.and_then(|(_, at)| within(ui, Some(at), CHANGE_FLASH)).is_some();
+        let flash = flashing(row);
         strip.push(if flash { seg(text, C::White) } else { seg(text, color) });
         strip.push(seg(" ", C::Gray));
     }
@@ -621,14 +632,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let index = state.index.min(list.len().saturating_sub(1));
     let bar = ui.motion.bar(index, ui.now);
     let columns = columns(cells);
-    let mut lines = vec![header(controller)];
+    let mut lines = vec![header(ui, controller)];
     match list_filter::hint(ui, Screen::Ports) {
         Some(typing) => lines.extend(super::viewbar::keys(typing, cells)),
         None => lines.extend(keys(&state, list.get(index).copied(), cells)),
     }
     lines.extend(list_filter::line(ui, Screen::Ports));
     lines.push(Vec::new());
-    lines.extend(overview(ui, map, state.opened));
+    lines.extend(overview(ui, map, state.opened, (cells, rows)));
     lines.extend([status(ui, controller, &state), Vec::new(), titles(&columns)]);
     if list.is_empty() {
         lines.push(vec![seg("  no app has a port in this checkout", C::Gray)]);
