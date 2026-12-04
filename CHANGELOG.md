@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.129.1] - 2026-12-04
+
+### Fixed
+- A screen with little on it, such as Problems with nothing to show, keeps the panel at the bottom instead of pulling it up under its last row.
+- The three old computers let every other key through to where it belongs, and their own key answers on every screen.
+
 ## [1.129.0] - 2026-12-04
 
 ### Added

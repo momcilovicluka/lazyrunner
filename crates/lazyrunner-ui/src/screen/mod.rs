@@ -1240,6 +1240,7 @@ fn body(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<
     let mut lines = vec![screens::bar(ui, screen, width)];
     let body = under_bar(ui, controller, width, rows.saturating_sub(1));
     lines.extend(screens::slide(ui, body, width));
+    lines.resize(lines.len().max(rows), Vec::new());
     lines
 }
 

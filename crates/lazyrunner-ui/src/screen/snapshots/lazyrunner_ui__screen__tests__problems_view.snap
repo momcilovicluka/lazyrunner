@@ -20,6 +20,11 @@ expression: screen.frame()
  OCCURRENCE 3 OF 3 · Billing · 0s ago
  fail: Api.Orders[9]
        Order 9 was not found
+
+
+
+
+
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
   b  build   U  start all                                      :  commands   x  menu   ?  keys   ,  settings

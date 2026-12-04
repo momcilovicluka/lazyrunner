@@ -170,6 +170,17 @@ fn off(ui: &mut Ui) {
     nerv::sleep(ui);
 }
 
+/// Over any other screen its key turns NERV mode on or off right there, its own screens left shut.
+fn nerv_here(ui: &mut Ui, controller: &Controller) {
+    if ui.magi.nerv.on {
+        leave(ui);
+        nerv::sleep(ui);
+    } else {
+        ui.magi.labels.get_or_insert_with(read_labels);
+        nerv::wake(ui, controller);
+    }
+}
+
 /// Leaves its screens for the columns, NERV mode kept.
 fn leave(ui: &mut Ui) {
     ui.magi.on = false;
@@ -211,26 +222,27 @@ fn read_labels() -> Labels {
     Labels::default()
 }
 
-/// A key: its own key turns it on or off (over the columns or the Tests screen, never in a prompt); on screen A every
-/// key is MAGI's, on screen B the Tests screen's. True when MAGI took it.
+/// A key: its own key turns it on or off over the columns or the Tests screen, and NERV mode on or off over any other
+/// screen (never in a prompt); screen A takes its own keys and leaves the rest as the columns have them, screen B
+/// gives the Tests screen the ones it doesn't use. True when MAGI took it.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, bound: Option<&str>) -> bool {
     if titling(ui) {
         ui.magi.moves.title = None;
         return true;
     }
     let ours = bound.is_some_and(|bound| keys(ui).iter().any(|key| key == bound));
-    if ours && face_now(ui).is_some() && !super::keys::prompt(ui) {
-        toggle(ui, controller);
+    if ours && !super::keys::prompt(ui) {
+        match face_now(ui) {
+            Some(_) => toggle(ui, controller),
+            None => nerv_here(ui, controller),
+        }
         return true;
     }
     if !ui.magi.on {
         return false;
     }
     match face_now(ui) {
-        Some(Face::Check) => {
-            check_key(ui, controller, name);
-            true
-        }
+        Some(Face::Check) => check_key(ui, controller, name),
         Some(Face::Defense) => {
             ui.magi.auto = false;
             defense_key(ui, controller, name, bound)
@@ -313,13 +325,13 @@ fn board(ui: &Ui, controller: &Controller) -> Board {
     verdict::board(&verdict::gather(ui, controller), ui.magi.deal)
 }
 
-/// Screen A's keys: pick a magi, open what it watches, run it again, switch to B or by app, page, off. A key while
-/// the opening plays only ends it.
-fn check_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
+/// Screen A's keys: pick a magi, open what it watches, run it again, switch to B or by app, page, off; true when the
+/// key was one of them. A key while the opening plays only ends it.
+fn check_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let now = ui.now;
     if within(ui.magi.moves.boot, motion::BOOT, now) && !still(ui) {
         ui.magi.moves.boot = None;
-        return;
+        return true;
     }
     let board = board(ui, controller);
     match name {
@@ -341,8 +353,9 @@ fn check_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
         }
         "Escape" => off(ui),
         "q" => leave(ui),
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 /// Picks the magi `by` panels to the left or right, round the ends.
