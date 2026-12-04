@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: narrow
+---
+  K △ 汚 染 警 報  · PROBLEMS   H  M  A  T  P  D  ~  d
+  3 problems · 1 error · 2 warnings · by count
+ j k choose · Enter its line · n N its occurrences · s sort · a by app
+ / filter · v errors only · m mute · u muted · y copy · O open in editor
+ z folds all · Esc closes
+
+    ┃                                      汚 染 度  · CONTAMINATION
+    ┃       ┃
+╱╱╱ ╂╱╱ ╱╱╱ ╂╱╱ ╱╱╱ ╱╱╱ ╱╱ BORDER LINE  ╱╱╱ ╱╱╱ ╱╱╱ ╱╱╱ ╱╱╱ ╱╱╱ ╱
+    ┃       ┃       ┃
+    ┃       ┃       ┃
+ ORDERS  BILLING  SHOP  DOCS  CONSOLE
+
+▌危 険  DANGER      3  Orders ×2 · Billing ×1  0s ago             ▁▁▁▁▁▁▁█  fail:
+▌注 意  CAUTION     1  Shop ×1                 0s ago             ▁▁▁▁▁▁▁█  warn:
+▌注 意  CAUTION     1  Billing ×1              0s ago             ▁▁▁▁▁▁▁█  warn:
+────────────────────────────────────────────────────────────────────────────────
+ 被 害 報 告  · DAMAGE REPORT
+ fail: Api.Orders[9]
+ 3 times · first 0s ago
+ Orders ×2 · Billing ×1
+
+ WHEN, THIS SESSION
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost        MAGI
+  b  build   U  start all        :  commands   x  menu   ?  keys   ,  settings

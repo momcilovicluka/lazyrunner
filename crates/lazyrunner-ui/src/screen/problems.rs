@@ -17,6 +17,7 @@ use lazyrunner_core::run::{Controller, diff, format_age, format_duration};
 use super::columns::{SPARKS, chunk, contains_ignore_case, fit, linked};
 use super::fold::{self, Entry};
 use super::icons::Icon;
+use super::magi::screens::{self as nerv_screens, problems as nerv};
 use super::mouse::Target;
 use super::seg::{Seg, aim, on, pad, seg};
 use super::theme::C;
@@ -517,6 +518,12 @@ pub fn animating(ui: &Ui) -> bool {
             || ui.problems.fixed_at.values().any(|at| moving(at, DIM)))
 }
 
+/// When the newest problem arrived on the open screen (not as it opened).
+pub(super) fn arrived(ui: &Ui) -> Option<Instant> {
+    let Some(Overlay::Problems(view)) = &ui.overlay else { return None };
+    view.appeared.values().max().copied()
+}
+
 /// Notes each problem's count: one that rose pulses, one not seen before slides in (not as the screen opens).
 fn note_counts(ui: &mut Ui) {
     let now = ui.now;
@@ -568,6 +575,8 @@ fn row(ui: &mut Ui, controller: &Controller, problem: &Problem, width: usize) ->
         (_, true) => ("▌✗ ", C::Red),
         _ => ("▌! ", C::Yellow),
     };
+    let plate = nerv_screens::labels(ui).map(|labels| nerv::mark(labels, muted, problem.error));
+    let mark = plate.as_deref().unwrap_or(mark);
     let (rolled, _) = ui.roll(&format!("problem:{}", problem.shape), problem.occurrences.len() as f64, false, true);
     let last = problem.newest().map_or(String::new(), |occurrence| ago(ui, occurrence.at));
     let (flag, flag_color) = match (muted, problem.new, problem.fixed) {
@@ -631,7 +640,8 @@ fn details(ui: &mut Ui, controller: &Controller, width: usize) -> Vec<Vec<Seg>> 
     let Some((problem, occurrence)) = picked(ui) else { return Vec::new() };
     let color = if problem.error { C::Red } else { C::Yellow };
     let room = width.saturating_sub(1).max(10);
-    let mut out: Vec<Vec<Seg>> = chunk(&problem.text, room).into_iter().map(|piece| vec![seg(piece, color)]).collect();
+    let mut out: Vec<Vec<Seg>> = nerv::report(ui).into_iter().collect();
+    out.extend(chunk(&problem.text, room).into_iter().map(|piece| vec![seg(piece, color)]));
     let count = problem.occurrences.len();
     let first = problem.occurrences.first().map_or(String::new(), |occurrence| ago(ui, occurrence.at));
     out.push(vec![seg(format!("{count} time{} · first {first}", if count == 1 { "" } else { "s" }), C::Gray)]);
@@ -731,6 +741,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         out.push(vec![seg(format!(" / {filter}{}", if typing { cursor.as_str() } else { "" }), C::Cyan)]);
     }
     out.push(Vec::new());
+    out.extend(nerv::meter(ui, controller, (cells, rows)));
     let body = rows.saturating_sub(out.len());
     if problems.is_empty() {
         let why =

@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: frame
+---
+ ⋈ 生 命 維 持  · LIFE SUPPORT   E  H  M  A  T  P  D  ~  d
+ Map  Code  Health    ● 0 healthy · △ 0 warning · ✗ 1 failing · 4 stopped · ! 1 alert
+ h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
+ Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back
+ memory ▕┃┃┃┃┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.1 GB free
+ cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88% headroom
+         ■ Orders  ■ Billing
+
+ ╱──────────────────────────────────────╲                        目 標  · TARGETS · Orders
+ │ UNIT · ORDERS               EXTERNAL │                                          target       now
+ │ cpu 12%   mem 3000 MB ▲              │                        p95              1000 ms         -
+ │ p95 -  5xx -  0.0 req/s              │                        5xx                 5.0%         -
+ │ ⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀ │                        memory           2048 MB   3000 MB 否 決
+ │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀ │                        cpu                  90%       12% 承 認
+ │ ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │                        memory growth       +20%      +53% 否 決
+ │ cpu · last 60 s · ┄ 90% · v another  │
+ │ ! memory 3000 MB for 1m30s (a)       │                        SLOWEST ENDPOINTS · 5 min
+ ╲──────────────────────────────────────╱                        none in the last 5 minutes
+ ╱──────────────────────────────────────╲
+ │ UNIT · BILLING   主 電 源  · MAIN POWER │                        ╱╱╱ 警 告  · WARNING ╱╱╱
+ │ cpu -   mem -                        │                        ! memory > 2048 MB for 1m30s · a acknowledges
+ │ p95 -  5xx -  0.0 req/s              │
+ │                                      │                        PROFILE
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost   /work/sample                 MAGI
+  r  restart   w  open   /  search   S  stop all                             :  commands   x  menu   ?  keys
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)

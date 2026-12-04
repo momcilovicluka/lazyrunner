@@ -45,6 +45,8 @@ pub struct Edge {
 
 /// A call travelling along an edge.
 const DOT: &str = "•";
+/// Where an edge comes into its target.
+const ARROW: &str = "▶";
 
 /// How an edge is drawn this frame: how much of it is in (0 to 1), a dot of a colour that has moved this many cells
 /// along it (around and around) drawn as `glyph`, and a colour over its own.
@@ -77,6 +79,7 @@ struct Cell {
     mask: u8,
     ends: Option<(usize, usize)>,
     dashed: bool,
+    double: bool,
     color: C,
     bg: Option<C>,
     target: Option<Target>,
@@ -84,7 +87,7 @@ struct Cell {
 
 impl Default for Cell {
     fn default() -> Self {
-        Self { text: None, mask: 0, ends: None, dashed: false, color: C::Gray, bg: None, target: None }
+        Self { text: None, mask: 0, ends: None, dashed: false, double: false, color: C::Gray, bg: None, target: None }
     }
 }
 
@@ -398,7 +401,7 @@ fn route(layout: &Layout, edge: &Edge, at: usize) -> Option<Route> {
         (Some(first), None, None) => vec![start, (x(first), sy), (x(first), ty), end],
         _ => return None,
     };
-    Some((cells(&points), W, "▶"))
+    Some((cells(&points), W, ARROW))
 }
 
 /// The cells along straight stretches between the points.
@@ -436,7 +439,10 @@ fn merged((mask, ends): (u8, Option<(usize, usize)>), adding: u8, (from, to): (u
     if other && straight(mask) && straight(adding) && mask & adding == 0 { adding } else { mask | adding }
 }
 
-fn glyph(mask: u8, dashed: bool) -> &'static str {
+fn glyph(mask: u8, dashed: bool, double: bool) -> &'static str {
+    if double && !dashed {
+        return doubled(mask);
+    }
     match mask {
         0 => " ",
         N | S | 5 if dashed => "┆",
@@ -452,6 +458,24 @@ fn glyph(mask: u8, dashed: bool) -> &'static str {
         14 => "┬",
         11 => "┴",
         _ => "┼",
+    }
+}
+
+/// A line's glyph drawn double.
+fn doubled(mask: u8) -> &'static str {
+    match mask {
+        0 => " ",
+        N | S | 5 => "║",
+        E | W | 10 => "═",
+        6 => "╔",
+        12 => "╗",
+        3 => "╚",
+        9 => "╝",
+        7 => "╠",
+        13 => "╣",
+        14 => "╦",
+        11 => "╩",
+        _ => "╬",
     }
 }
 
@@ -529,7 +553,8 @@ impl Map {
 
     fn put(&mut self, x: usize, y: usize, text: &str, color: C, bg: Option<C>, target: Option<Target>) {
         if let Some(cell) = self.cell(x, y) {
-            *cell = Cell { text: Some(text.into()), mask: 0, ends: None, dashed: false, color, bg, target };
+            *cell =
+                Cell { text: Some(text.into()), mask: 0, ends: None, dashed: false, double: false, color, bg, target };
         }
     }
 
@@ -577,6 +602,61 @@ impl Map {
         }
     }
 
+    /// A mark every `across` cells and `down` rows where nothing is drawn, `glyph` in `color`.
+    pub fn grid(&mut self, (across, down): (usize, usize), glyph: &str, color: C) {
+        for row in self.cells.iter_mut().step_by(down.max(1)) {
+            for cell in row.iter_mut().step_by(across.max(1)).filter(|cell| cell.text.is_none() && cell.mask == 0) {
+                (cell.text, cell.color) = (Some(glyph.into()), color);
+            }
+        }
+    }
+
+    /// Box `at`'s corners drawn as `corners`: top left, top right, bottom left, bottom right.
+    pub fn corners(&mut self, at: usize, corners: [&str; 4]) {
+        let Some(&Rect { x, y, w, h }) = self.layout.boxes.get(at) else { return };
+        let (right, bottom) = ((x + w).saturating_sub(1), (y + h).saturating_sub(1));
+        for (corner, (cx, cy)) in corners.into_iter().zip([(x, y), (right, y), (x, bottom), (right, bottom)]) {
+            if let Some(cell) = self.cell(cx, cy) {
+                cell.text = Some(corner.into());
+            }
+        }
+    }
+
+    /// Box `at` marked with `glyph` in `color` at the middle of each of its edges.
+    pub fn crosshair(&mut self, at: usize, glyph: &str, color: C) {
+        let Some(&Rect { x, y, w, h }) = self.layout.boxes.get(at) else { return };
+        let (middle_x, middle_y) = (x + w / 2, y + h / 2);
+        let marks = [
+            (middle_x, y),
+            (middle_x, (y + h).saturating_sub(1)),
+            (x, middle_y),
+            ((x + w).saturating_sub(1), middle_y),
+        ];
+        for (mx, my) in marks {
+            if let Some(cell) = self.cell(mx, my) {
+                (cell.text, cell.color) = (Some(glyph.into()), color);
+            }
+        }
+    }
+
+    /// The edge from `from` to `to` drawn in double lines.
+    pub fn double(&mut self, ends: (usize, usize)) {
+        for cell in self.cells.iter_mut().flatten().filter(|cell| cell.ends == Some(ends) && cell.mask != 0) {
+            cell.double = true;
+        }
+    }
+
+    /// `glyph` in `color` on the edge from `from` to `to`, just before its arrow (unless its label is there).
+    pub fn before_arrow(&mut self, ends: (usize, usize), glyph: &str, color: C) {
+        let arrow = self.cells.iter().enumerate().find_map(|(y, row)| {
+            row.iter().position(|cell| cell.ends == Some(ends) && cell.text.as_deref() == Some(ARROW)).map(|x| (x, y))
+        });
+        let Some((x, y)) = arrow.filter(|(x, _)| *x > 0) else { return };
+        if let Some(cell) = self.cell(x - 1, y).filter(|cell| cell.text.is_none() && cell.mask != 0) {
+            (cell.text, cell.color) = (Some(glyph.into()), color);
+        }
+    }
+
     /// Its rows from column `from` on, `cells` wide at most.
     pub fn rows(&self, from: usize, cells: usize) -> Vec<Vec<Seg>> {
         self.cells
@@ -585,7 +665,7 @@ impl Map {
                 let mut segs: Vec<Seg> = Vec::new();
                 let mut used = 0;
                 for cell in row.iter().skip(from) {
-                    let text = cell.text.as_deref().unwrap_or_else(|| glyph(cell.mask, cell.dashed));
+                    let text = cell.text.as_deref().unwrap_or_else(|| glyph(cell.mask, cell.dashed, cell.double));
                     if text.is_empty() {
                         continue;
                     }

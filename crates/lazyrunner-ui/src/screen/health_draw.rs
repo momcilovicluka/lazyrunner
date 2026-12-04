@@ -12,6 +12,8 @@ use lazyrunner_core::run::requests::endpoints;
 
 use super::health::Rolled;
 use super::icons::Icon;
+use super::magi::labels::Labels;
+use super::magi::screens::health as nerv;
 use super::seg::{EIGHTHS, Seg, eighths, seg};
 use super::theme::C;
 
@@ -219,7 +221,7 @@ pub fn stack_minute(controller: &Controller) -> Option<String> {
 /// The side panel for app `index`: its targets against its readings, its slowest endpoints, its alerts, its last
 /// profile.
 pub fn panel(
-    nerd: bool,
+    (nerd, labels): (bool, Option<Labels>),
     controller: &Controller,
     index: usize,
     now: std::time::Instant,
@@ -227,7 +229,8 @@ pub fn panel(
     editing: Option<(usize, &str)>,
 ) -> Vec<Vec<Seg>> {
     let app = &controller.apps[index];
-    let mut lines = vec![vec![seg(format!(" {} · targets", app.name), C::White)]];
+    let title = nerv::targets(labels, &app.name).unwrap_or_else(|| format!(" {} · targets", app.name));
+    let mut lines = vec![vec![seg(title, C::White)]];
     if let Some((field, text)) = editing {
         lines[0].push(seg(" · editing", C::Cyan));
         for (at, (name, metric)) in lazyrunner_core::run::controller::TARGETS.iter().enumerate() {
@@ -248,9 +251,11 @@ pub fn panel(
     for metric in Metric::ALL {
         let target = metric.target(&app.health);
         let (now_said, mark) = match controller.reading(index, metric) {
-            Some((value, _)) if value > target => (metric.say(value), seg(" ✗", C::Red)),
+            Some((value, _)) if value > target => {
+                (metric.say(value), nerv::stamp(labels, true).unwrap_or(seg(" ✗", C::Red)))
+            }
             Some((value, _)) if value > target * NEAR => (metric.say(value), seg(" △", C::Yellow)),
-            Some((value, _)) => (metric.say(value), seg(" ✓", C::Green)),
+            Some((value, _)) => (metric.say(value), nerv::stamp(labels, false).unwrap_or(seg(" ✓", C::Green))),
             None => ("-".to_string(), seg("", C::Gray)),
         };
         let mut row = vec![seg(format!(" {:<14}{:>10}{:>10}", metric.name(), metric.say(target), now_said), C::Gray)];
@@ -275,8 +280,10 @@ pub fn panel(
         lines.push(vec![seg(format!(" {path:<room$} "), C::Gray), seg(tail, errors)]);
     }
     lines.push(Vec::new());
-    lines.push(vec![seg(" ALERTS", C::DarkCyan)]);
     let breaches: Vec<_> = controller.health.of(&app.key).collect();
+    let waiting = breaches.iter().any(|breach| breach.alert() && !breach.acknowledged);
+    let (alerts, color) = nerv::warning(labels, waiting).unwrap_or((" ALERTS".into(), C::DarkCyan));
+    lines.push(vec![seg(alerts, color)]);
     if breaches.is_empty() {
         lines.push(vec![seg(" none", C::DarkGray)]);
     }

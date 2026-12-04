@@ -14,6 +14,7 @@ use lazyrunner_core::run::requests::{Endpoint, endpoints};
 
 use super::health_draw::{self, Chart, Condition, NEAR};
 use super::icons::{self, Icon};
+use super::magi::screens::health as nerv;
 use super::mouse::Target;
 use super::seg::{Seg, aim, gauge, on, seg, width};
 use super::theme::C;
@@ -354,6 +355,7 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
     match health_draw::series(controller, index, chart).filter(|(values, _)| !values.is_empty()) {
         Some((values, target)) => {
             let rows = health_draw::area(&values, target, (inner, CHART_ROWS), C::DarkCyan);
+            let rows = nerv::lit(ui, rows, &values);
             let mut rows: Vec<Vec<Seg>> = rows
                 .into_iter()
                 .map(|row| {
@@ -379,9 +381,12 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
             rows
         }
         None => {
-            let why = if controller.states[index].is_up() { "no samples yet" } else { "not running" };
+            let up = controller.states[index].is_up();
+            let why = if up { "no samples yet" } else { "not running" };
+            let said =
+                nerv::locked(ui).filter(|_| !up).map_or_else(|| format!("{} · {why}", chart.name()), String::from);
             let mut rows: Vec<Vec<Seg>> = (0..CHART_ROWS).map(|_| Vec::new()).collect();
-            rows[CHART_ROWS / 2] = vec![seg(format!("{:^inner$}", format!("{} · {why}", chart.name())), C::DarkGray)];
+            rows[CHART_ROWS / 2] = vec![seg(format!("{said:^inner$}"), C::DarkGray)];
             rows.push(caption(String::new()));
             rows
         }
@@ -438,7 +443,7 @@ fn state_line(ui: &Ui, controller: &Controller, index: usize) -> Vec<Seg> {
     if !controller.states[index].is_up() {
         return vec![seg("not running", C::DarkGray)];
     }
-    vec![seg(format!("{} within its targets", icons::icon(ui.nerd, Icon::Ok)), C::DarkGreen)]
+    vec![seg(format!("{}{} within its targets", nerv::open(ui), icons::icon(ui.nerd, Icon::Ok)), C::DarkGreen)]
 }
 
 /// A card's border: a new alert pulsing, picked, an alert (red, acknowledged amber), a recovery's glint, or quiet.
@@ -470,8 +475,9 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
     let edge = border(ui, controller, index, picked);
     let inner = CARD - 4;
     let icon = icons::app(ui.nerd, app, controller.framework(&app.key));
-    let mut title = vec![seg(format!("{icon} {}", app.name), if picked { C::White } else { C::Gray })];
-    let state_said = probe(controller, index);
+    let name = nerv::unit(ui, &app.name).unwrap_or_else(|| format!("{icon} {}", app.name));
+    let mut title = vec![seg(name, if picked { C::White } else { C::Gray })];
+    let state_said = nerv::state(ui, controller, index).unwrap_or_else(|| probe(controller, index));
     let gap = inner.saturating_sub(width(&title) + width(&state_said));
     title.push(seg(" ".repeat(gap), C::Gray));
     title.extend(state_said);
@@ -479,14 +485,15 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
     let mut lines = vec![title, first, second];
     lines.extend(chart_rows(ui, controller, index, inner));
     lines.push(state_line(ui, controller, index));
-    let mut rows = vec![vec![seg(format!("╭{}╮", "─".repeat(CARD - 2)), edge)]];
+    let [top_left, top_right, bottom_left, bottom_right] = nerv::corners(ui);
+    let mut rows = vec![vec![seg(format!("{top_left}{}{top_right}", "─".repeat(CARD - 2)), edge)]];
     for line in lines {
         let mut row = vec![seg("│ ", edge)];
         row.extend(super::columns::fit(line, inner));
         row.push(seg(" │", edge));
         rows.push(row);
     }
-    rows.push(vec![seg(format!("╰{}╯", "─".repeat(CARD - 2)), edge)]);
+    rows.push(vec![seg(format!("{bottom_left}{}{bottom_right}", "─".repeat(CARD - 2)), edge)]);
     rows.into_iter().map(|row| aim(row, Target::Item(index))).collect()
 }
 
@@ -590,7 +597,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
             }
         }
     }
-    lines.extend(health_draw::capacity(controller, &rolled, (ui.machine_memory)(), cells));
+    lines.extend(nerv::gauges(ui, health_draw::capacity(controller, &rolled, (ui.machine_memory)(), cells)));
     lines.push(Vec::new());
     let top = lines.len();
     let side = cells > CARD + PANEL_GAP + PANEL;
@@ -622,8 +629,11 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         .as_ref()
         .filter(|editing| editing.app == picked_app)
         .map(|editing| (editing.field, editing.text.as_str()));
-    let panel =
-        if apps > 0 { health_draw::panel(ui.nerd, controller, picked_app, ui.now, PANEL, editing) } else { Vec::new() };
+    let labels = super::magi::screens::labels(ui);
+    let panel = match apps {
+        0 => Vec::new(),
+        _ => health_draw::panel((ui.nerd, labels), controller, picked_app, ui.now, PANEL, editing),
+    };
     if side {
         let height = body.len().max(panel.len());
         body.resize(height, Vec::new());

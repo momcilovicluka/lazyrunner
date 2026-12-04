@@ -9,9 +9,12 @@ use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, endpoints};
+use unicode_width::UnicodeWidthStr;
 
 use super::columns::{contains_ignore_case, fit, line_color};
 use super::icons::{self, Icon};
+use super::magi::labels::Labels;
+use super::magi::screens::{self as nerv_screens, requests as nerv};
 use super::mouse::Target;
 use super::seg::{Seg, aim, focus_row, on, pad, seg, take_cells};
 use super::theme::C;
@@ -760,6 +763,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let moving = super::stack::moving(ui);
     let Some(Overlay::Requests(view)) = &ui.overlay else { return Vec::new() };
     let keys = super::viewbar::keys(&hint(view, controller), width);
+    let (band, labels) = (nerv::band(ui, controller, (width, rows)), nerv_screens::labels(ui));
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return Vec::new() };
     let list = shown(view, controller);
     if !view.follow && view.selected != 0 {
@@ -777,11 +781,12 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         let method = list.get(view.index).map_or("GET", |request| request.method.as_str());
         vec![seg(format!(" ↻ {method} {path}{cursor}"), C::Cyan), seg("   Enter sends it · Esc cancels", C::DarkGray)]
     });
-    let height = rows.saturating_sub(3 + keys.len() + running.len() + usize::from(editing.is_some()));
+    let height = rows.saturating_sub(3 + keys.len() + running.len() + usize::from(editing.is_some()) + band.len());
     let mut out = vec![header(nerd, view, controller, &list, width, cursor)];
     out.extend(keys);
     out.extend(editing);
     out.extend(running);
+    out.extend(band);
     let least = if view.tab == Tab::Requests { REQUEST_FIXED } else { ENDPOINT_FIXED } + LIST_PATH;
     let side_width = (width * LIST_SHARE / 20).max(least);
     let side = view.details && width >= side_width + 2 + PANEL_MIN;
@@ -790,7 +795,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     match view.tab {
         Tab::Requests if side => {
             view.index = view.index.min(list.len().saturating_sub(1));
-            let left = request_rows(view, controller, &list, list_width, height + 1, ui.motion.looked_requests(ui.now));
+            let looked = ui.motion.looked_requests(ui.now);
+            let left = request_rows(view, controller, &list, (list_width, height + 1), looked, labels);
             let picked = list.get(view.index).copied();
             let baseline = view
                 .baseline
@@ -801,9 +807,19 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         }
         Tab::Requests => {
             view.index = view.index.min(list.len().saturating_sub(1));
-            out.extend(request_rows(view, controller, &list, width, height, ui.motion.looked_requests(ui.now)));
-            out.resize(rows.saturating_sub(1), Vec::new());
-            out.push(vec![seg(detail(controller, list.get(view.index).copied()), C::White)]);
+            let picked = list.get(view.index).copied();
+            let strip = nerv::detail(labels, detail(controller, picked), picked.map(|request| request.status), width);
+            let table = height.saturating_sub(strip.len() - 1);
+            out.extend(request_rows(
+                view,
+                controller,
+                &list,
+                (width, table),
+                ui.motion.looked_requests(ui.now),
+                labels,
+            ));
+            out.resize(rows.saturating_sub(strip.len()), Vec::new());
+            out.extend(strip);
         }
         Tab::Spec => {
             let (specs, memory) = (&mut ui.specs, &mut ui.spec_memory);
@@ -1207,9 +1223,9 @@ fn request_rows(
     view: &View,
     controller: &Controller,
     list: &[&Request],
-    width: usize,
-    height: usize,
+    (width, height): (usize, usize),
     looked: Option<&std::collections::HashSet<u64>>,
+    labels: Option<Labels>,
 ) -> Vec<Vec<Seg>> {
     let path_cells = width.saturating_sub(REQUEST_FIXED).max(10);
     let title = format!(" {:<8}  {:<8}  {:<6} {:>6} {:>7}  {}", "TIME", "APP", "METHOD", "STATUS", "MS", "PATH");
@@ -1231,7 +1247,9 @@ fn request_rows(
         let app = pad(&cut(&app_name(controller, &request.app), APP_CELLS), APP_CELLS);
         let n_plus_one = request.db.as_ref().is_some_and(|db| db.repeated.is_some());
         let tag = format!("{}{}", if n_plus_one { "  N+1" } else { "" }, if request.outside { "  ⇄" } else { "" });
-        let path = cut(&request.path, path_cells.saturating_sub(tag.len()));
+        let flag = nerv::flag(labels, (request.status, request.ms));
+        let flagged = flag.as_ref().map_or(0, |flag| flag.text.width());
+        let path = cut(&request.path, path_cells.saturating_sub(tag.len() + flagged));
         let (method, status, took) = (&request.method, request.status, ms(request.ms));
         let mark = if view.baseline == Some(request.seq) { "★" } else { " " };
         let text = format!("{mark}{time:<8}  {app}  {method:<6} {status:>6} {took:>7}  {path}{tag}");
@@ -1243,6 +1261,10 @@ fn request_rows(
             seg(format!("  {path}"), C::Gray),
             seg(tag, C::Yellow),
         ];
+        let row = match flag {
+            Some(flag) => [fit(row, width.saturating_sub(flagged)), vec![flag]].concat(),
+            None => row,
+        };
         let row = if index == view.index {
             focus_row(row, width)
         } else if looked.is_some_and(|read| read.contains(&request.seq)) {

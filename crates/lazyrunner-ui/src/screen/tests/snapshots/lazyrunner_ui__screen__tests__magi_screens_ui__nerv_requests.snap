@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: frame
+---
+  K  E ⇄ 通 信 記 録  · REQUESTS   M  A  T  P  D  ~  d
+ requests  endpoints  spec    4 shown · 1 error · avg 400 ms
+ Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter
+ y copy (curl…) · m baseline · p profile its app · . send again · u edit its URL and send · ] [ its bars
+ w open · o log · O open in editor · c clear · Esc back
+ ┌ 高 調 波  · HARMONICS ───────────────────────────────────────────────────────────────────────────────────────┐
+ │ ORDERS   ⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⡄⠀⠀⠀⠀⡴⠋⠉⠳⣄⠀⠀⠀⠀⡴⠋⠉⠳⡄⠀⠀           NORMAL │
+ │          ⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠙⢦⣀⣠⠞⠁⠀⠀⠀⠘⢦⣀⣠⠞⠁⠀⠀⠀⠙⢦⣀                  │
+ │ BILLING  ⣤⡤⠤⢶⢀⡀⠀⠀⣀⢠⠴⠦⣄⠀⠀⠀⠀⣀⣀⣰⠲⢶⣀⡀⠀⠀⠀⣠⠖⠛⠦⣄⡀⠀⠀⢀⣀⡤⢿⣀⡀⠀⠀⠀⢀⣤⣸⠷⢲⣀⠀⠀⠀⠀⡤⠖⠲⢶⣤⠀⠀⠀⢀⣀⡴⠦⢶⠀⣀⠀⠀⢀⣀⣸⠉⠧⣄⡀⠀  異 常  · ABNORMAL │
+ │          ⠋⠁⠀⠈⠛⠉⣿⠳⠏⠉⠀⠀⠈⠙⠒⢦⣠⠏⠉⠁⠀⠀⠛⠷⠛⠦⠖⠃⠀⠀⠀⠀⢳⡤⠿⠞⠀⠀⠀⠀⠉⠙⣆⡶⠏⠀⠀⠀⠈⠙⠚⠿⠓⠛⠃⠀⠀⠀⠘⠛⢦⣸⠿⠀⠀⠀⠈⠹⠏⠹⠤⠞⠀⠀⠀⠀⠉⠛⠓                  │
+ └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ TIME      APP       METHOD STATUS      MS  PATH
+ 09:41:07  Orders    GET       200      10  /api/orders/43
+ 09:41:07  Billing   GET       500    1530  /api/invoices/7                                        危 険  DANGER
+ 09:41:07  Orders    POST      201      48  /api/orders
+ 09:41:07  Orders    GET       200      12  /api/orders/42
+
+
+
+
+ ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+ ║ GET /api/orders/43   200 · 10 ms · 512 bytes · application/json · Orders · 09:41:07                       ║
+ ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                       MAGI
+  b  build   U  start all                                      :  commands   x  menu   ?  keys   ,  settings

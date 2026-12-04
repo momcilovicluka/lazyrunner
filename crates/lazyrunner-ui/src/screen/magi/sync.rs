@@ -10,7 +10,7 @@ pub const LABEL: &str = "SYNC RATIO";
 const UNKNOWN: &str = "--.-";
 /// The waveform's cells across and rows down, and its braille dots in each.
 pub const WAVE: (usize, usize) = (24, 2);
-const DOTS: (usize, usize) = (2, 4);
+pub const DOTS: (usize, usize) = (2, 4);
 const BRAILLE: u32 = 0x2800;
 /// Braille's dot bits, by column and row in a cell.
 const BITS: [[u32; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
@@ -48,7 +48,7 @@ pub fn wide(ratio: Option<f64>) -> usize {
 }
 
 /// A whole number's own noise, -1 to 1.
-fn noise(at: i64) -> f64 {
+pub fn noise(at: i64) -> f64 {
     let mut x = at.wrapping_mul(0x9E37_79B9_7F4A_7C15_u64 as i64) as u64;
     x ^= x >> 29;
     x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -76,18 +76,25 @@ pub fn wave(failed: Option<f64>, clock: f64) -> Vec<usize> {
 
 /// The wave as braille, a string a row, each dot joined to the next by the dots between them.
 pub fn braille(rows: &[usize]) -> Vec<String> {
-    let mut cells = vec![vec![0u32; WAVE.0]; WAVE.1];
+    traced(rows, WAVE).iter().map(|row| row.iter().collect()).collect()
+}
+
+/// A line of dot rows (one a dot column) as braille `cells` wide and `rows` high, each dot joined to the next by the
+/// dots between them.
+pub fn traced(dots: &[usize], (cells, rows): (usize, usize)) -> Vec<Vec<char>> {
+    let mut bits = vec![vec![0u32; cells]; rows];
     let mut set = |column: usize, row: usize| {
-        cells[row / DOTS.1][column / DOTS.0] |= BITS[column % DOTS.0][row % DOTS.1];
+        if let Some(cell) = bits.get_mut(row / DOTS.1).and_then(|line| line.get_mut(column / DOTS.0)) {
+            *cell |= BITS[column % DOTS.0][row % DOTS.1];
+        }
     };
-    for (column, row) in rows.iter().enumerate() {
-        let next = rows.get(column + 1).copied().unwrap_or(*row);
-        let (low, high) = ((*row).min(next), (*row).max(next));
-        for between in low..=high {
+    for (column, row) in dots.iter().enumerate() {
+        let next = dots.get(column + 1).copied().unwrap_or(*row);
+        for between in (*row).min(next)..=(*row).max(next) {
             set(column, between);
         }
     }
-    cells.iter().map(|row| row.iter().map(|bits| char::from_u32(BRAILLE + bits).unwrap_or(' ')).collect()).collect()
+    bits.iter().map(|line| line.iter().map(|bits| char::from_u32(BRAILLE + bits).unwrap_or(' ')).collect()).collect()
 }
 
 /// Draws the line from cell (`x`, `y`): the words on the first row, the wave beside them over two.

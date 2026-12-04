@@ -24,6 +24,7 @@ pub mod nerv;
 pub mod poly;
 pub mod rings;
 pub mod rows;
+pub mod screens;
 pub mod scroll;
 pub mod sync;
 pub mod title;
@@ -702,7 +703,9 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     if still(ui) {
         return false;
     }
-    let Some(face) = showing(ui) else { return nerv::is_on(ui) && eva::moving(ui, controller) };
+    let Some(face) = showing(ui) else {
+        return nerv::is_on(ui) && (eva::moving(ui, controller) || screens::animating(ui, controller));
+    };
     face == Face::Defense
         || !ui.magi.on
         || ui.magi.moves.moving(ui.now)
