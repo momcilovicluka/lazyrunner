@@ -1,0 +1,36 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_nerv_ui.rs
+expression: frame
+---
+─ A P P S  機 体  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                                                 ┬
+ ▸ ◆ Orders   ⠋ checking…  up in 3s  EXTERNAL ━━━┃ ■ Billing   ✗ exited (code 1)  INTERNAL 05:00 ──│ ■ Shop  ↻ held  ✗ exited (code 1)  暴 走  · BERSERK
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                                                 │
+                                                 ┃                                                 │   dev server · dev
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+                                                 ┃                                                 │
+info: Microsoft.Hosting.Lifetime[14]             ┃                                                 │
+      Now listening on: http://localhost:47201   ┃                                                 │■ exited with code 1
+warn: an error happened once                     ┃Building...                                      │■ exited with code 1
+info: Application started.                       ┃error: Billing.cs(3,1): something is off         │■ exited with code 1
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ✗ something failed - see the log   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                MAGI
+  r  restart   s  stop   w  open   /  search   S  stop all                                   :  commands   x  menu   ?  keys   ,  settings   q  quit
+
+ 12:00:00   ↻ Shop starts again in 1s (1 of 3 crashes)
+ 12:00:00 ✗ Shop exited unexpectedly (code 1) - see its column
+ 12:00:00   ↻ Shop starts again in 2s (2 of 3 crashes)
+ 12:00:00 ✗ Shop exited unexpectedly (code 1) - see its column
+ 12:00:00 ✗ Shop crashed 3 times in 0s - held (u starts it)

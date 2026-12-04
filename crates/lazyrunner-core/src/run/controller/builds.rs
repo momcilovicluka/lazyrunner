@@ -293,6 +293,7 @@ impl Controller {
             return; // a cancelled build
         }
         let job = self.building.take().expect("checked above");
+        self.last_build_end = Some((job.id, code == Some(0)));
         let seconds = ((self.now)() - job.started).as_secs_f64();
         self.finish_build_run(key, seconds, code == Some(0));
         let log = self.state_dir.join(format!("build-{key}.log"));

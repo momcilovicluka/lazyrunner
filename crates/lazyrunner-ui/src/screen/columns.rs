@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::Ui;
 use super::icons::{self, Icon};
+use super::magi::{self, nerv};
 use super::mouse::Target;
 use super::seg::{Seg, aim, on, pad, seg, take_cells, width};
 use super::theme::C;
@@ -35,6 +36,9 @@ const SPARK_WIDTH: usize = 10;
 const SPARK_BRAILLE: u32 = 0x2800;
 const SPARK_LEFT: [u32; 4] = [0x40, 0x04, 0x02, 0x01];
 const SPARK_RIGHT: [u32; 4] = [0x80, 0x20, 0x10, 0x08];
+/// In NERV mode: the rows a stripe takes above and below the titles, and the title's row below the first.
+const STRIPES: usize = 2;
+const TITLE_ROW: usize = 2;
 /// A stopped app's state breathes once in this many ticks.
 const IDLE_BREATH: u64 = 16;
 /// Narrower than this, `"layout": "auto"` stacks the apps top to bottom.
@@ -156,10 +160,22 @@ pub fn fit(segs: Vec<Seg>, cells: usize) -> Vec<Seg> {
     out
 }
 
-/// The body rows, `rows` high: the apps side by side, or top to bottom (`"layout"`).
+/// The body rows, `rows` high: the apps side by side, or top to bottom (`"layout"`); in NERV mode under a header.
 pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> Vec<Vec<Seg>> {
+    if !nerv::is_on(ui) || controller.apps.is_empty() {
+        return columns(ui, controller, total, rows, false);
+    }
+    let mut lines = vec![nerv::header(ui, nerv::APPS, total)];
+    lines.extend(columns(ui, controller, total, rows.saturating_sub(1), true));
+    lines
+}
+
+/// The apps in `rows`, side by side or top to bottom; side by side in NERV mode, a row above and below the titles - a
+/// hazard stripe round the focused one's.
+fn columns(ui: &mut Ui, controller: &Controller, total: usize, rows: usize, nerv: bool) -> Vec<Vec<Seg>> {
     super::session::step(ui, controller);
-    ui.body_rows = rows.saturating_sub(2);
+    let panes = if nerv { rows.saturating_sub(STRIPES) } else { rows };
+    ui.body_rows = panes.saturating_sub(2);
     let count = controller.apps.len();
     if count == 0 {
         return vec![Vec::new(); rows];
@@ -167,6 +183,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> 
     ui.focus = ui.focus.min(count - 1);
     let all: Vec<usize> = (0..count).collect();
     if count > 1 && stacks(&controller.config, total) {
+        ui.body_rows = rows.saturating_sub(2);
         return stacked(ui, controller, &all, total, rows);
     }
     // Zoomed, the others are 0 wide: the focused one glides to the whole width, and back.
@@ -191,30 +208,40 @@ pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> 
         *width += count - keys.len();
     }
     if let Some(cells) = keys.iter().position(|&index| index == ui.focus).map(|at| widths[at]) {
-        ui.focus_cells = text_cells(controller, ui.focus, cells, rows);
+        ui.focus_cells = text_cells(controller, ui.focus, cells, panes);
     }
     let base = ui.links.len();
     let mut found = Vec::new();
-    let columns: Vec<Vec<Vec<Seg>>> = keys
+    let mut columns: Vec<Vec<Vec<Seg>>> = keys
         .iter()
         .zip(&widths)
         .map(|(&index, &cells)| {
             if slim[index] {
-                super::slim::pane(ui, controller, index, cells, rows)
+                super::slim::pane(ui, controller, index, cells, panes)
             } else {
-                pane(ui, controller, index, cells, rows, &mut found, base)
+                pane(ui, controller, index, cells, panes, &mut found, base)
             }
         })
         .collect();
     ui.links.extend(found);
+    if nerv {
+        for ((column, &index), &cells) in columns.iter_mut().zip(&keys).zip(&widths) {
+            let stripe = nerv::stripe(ui, cells, index == ui.focus);
+            column.insert(0, stripe.clone());
+            column.insert(TITLE_ROW.min(column.len()), stripe);
+        }
+    }
     // Each border takes the state colour of the column on its left; both borders of the focused column are heavy
-    // lines in the theme's focus colour.
-    let separators: Vec<(C, &str, &str)> = (0..keys.len().saturating_sub(1))
+    // lines in the theme's focus colour. In NERV mode the others are dim orange.
+    let separators: Vec<(Seg, Seg)> = (0..keys.len().saturating_sub(1))
         .map(|i| {
             if ui.focus == keys[i] || ui.focus == keys[i + 1] {
-                (C::FocusBorder, "┃", "┳")
+                (seg("┃", C::FocusBorder), seg("┳", C::FocusBorder))
+            } else if nerv {
+                (nerv::border(ui, "│"), nerv::border(ui, "┬"))
             } else {
-                (super::crashes::border(ui, controller, keys[i]), "│", "┬")
+                let color = super::crashes::border(ui, controller, keys[i]);
+                (seg("│", color), seg("┬", color))
             }
         })
         .collect();
@@ -223,8 +250,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, total: usize, rows: usize) -> 
             let mut line = Vec::new();
             for (c, column) in columns.iter().enumerate() {
                 if c > 0 {
-                    let (color, side, top) = separators[c - 1];
-                    line.push(seg(if row == 0 { top } else { side }, color));
+                    let (side, top) = &separators[c - 1];
+                    line.push(if row == 0 { top.clone() } else { side.clone() });
                 }
                 line.extend(column.get(row).cloned().unwrap_or_else(|| vec![seg(" ".repeat(widths[c]), C::Gray)]));
             }
@@ -358,6 +385,7 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
         segs.extend(super::share::chip(ui, controller, &app.key, tunnel));
     }
     let status = status(ui, controller, index);
+    let status = magi::eva::dressed(ui, controller, index, status);
     segs.extend(services(ui, controller, &app.key, cells.saturating_sub(width(&segs) + width(&status) + 2)));
     let port = seg(controller.port(&app.key).map_or("  ".into(), |port| format!(" :{port}  ")), C::DarkGray);
     // A title that doesn't fit drops its port before its state is cut.

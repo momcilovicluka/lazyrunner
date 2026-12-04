@@ -246,6 +246,26 @@ impl Canvas {
         }
     }
 
+    /// The surface as rows of runs of text in one style each, for a box drawn as rows of text.
+    pub fn runs(&self, mono: bool) -> Vec<Vec<(String, Style)>> {
+        (0..self.height)
+            .map(|y| {
+                let mut row: Vec<(String, Style)> = Vec::new();
+                for at in y * self.width..(y + 1) * self.width {
+                    if self.text[at].is_some_and(|text| text.tail) {
+                        continue;
+                    }
+                    let (symbol, style) = self.cell(at, mono);
+                    match row.last_mut() {
+                        Some((text, last)) if *last == style => text.push(symbol),
+                        _ => row.push((symbol.to_string(), style)),
+                    }
+                }
+                row
+            })
+            .collect()
+    }
+
     /// Puts the surface on the frame, at `area`'s corner.
     pub fn flush(&self, buf: &mut Buffer, area: Rect, mono: bool) {
         for y in 0..self.height.min(usize::from(area.height)) {

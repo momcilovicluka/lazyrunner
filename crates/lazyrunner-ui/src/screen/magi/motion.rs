@@ -1,14 +1,19 @@
-//! What moves in MAGI mode, and since when: the opening, a magi picked, votes flipping, the verdict's split-flap and
-//! stamp, a panel's shake at its first failure, the mosaic, the switch between the screens, the red pulses on the rings
-//! and the power-down. Every one is drawn every frame while it moves; with reduced motion (or the tests' frozen
+//! What moves in MAGI mode, and since when: the title card, the opening (screen A's, or screen B's own), a magi
+//! picked, votes flipping, the verdict's split-flap and stamp, a panel's shake at its first failure, the mosaic, the
+//! switch between the screens, the red pulses on the rings, the PATTERN banners and the power-down. Every one is drawn every frame while it moves; with reduced motion (or the tests' frozen
 //! frames) none moves and each shows as it ends.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use super::alert::Alerts;
 use super::mosaic::Growth;
 use super::verdict::{Board, Verdict, Vote};
 
+/// The title card before the opening.
+pub const TITLE: Duration = Duration::from_millis(1200);
+/// Screen B opened straight onto: the rings rippling out, the arms unfolding, the corner boxes typing in.
+pub const OPENING: Duration = Duration::from_millis(600);
 /// The opening: scan lines and the system typing in, each panel traced, then the colour flooding from the hub.
 pub const BOOT: Duration = Duration::from_millis(1400);
 pub const SCAN: Duration = Duration::from_millis(500);
@@ -31,6 +36,8 @@ pub const SWITCH: Duration = Duration::from_millis(400);
 pub const RESLOT: Duration = Duration::from_millis(400);
 /// A red pulse running out along the rings from a suite that failed.
 pub const PULSE: Duration = Duration::from_millis(900);
+/// A PATTERN banner across the top.
+pub const ALERT: Duration = Duration::from_millis(2000);
 /// The power-down.
 pub const CLOSE: Duration = Duration::from_millis(500);
 
@@ -53,6 +60,9 @@ pub struct Change {
 
 #[derive(Clone, Debug, Default)]
 pub struct Moves {
+    /// The title card, and screen B's own opening.
+    pub title: Option<Instant>,
+    pub opening: Option<Instant>,
     pub boot: Option<Instant>,
     pub picked: Option<Instant>,
     pub votes: HashMap<String, Change>,
@@ -69,6 +79,8 @@ pub struct Moves {
     /// Red pulses: from which suite, since when; each suite's failures as last seen.
     pub pulses: Vec<(String, Instant)>,
     pub failures: HashMap<String, usize>,
+    /// The PATTERN banners, one after another.
+    pub alerts: Alerts,
 }
 
 /// How far a motion `length` long that began `at` has got, 0 to 1 (1 when there is none, or nothing moves).
@@ -82,6 +94,13 @@ pub fn progress(at: Option<Instant>, length: Duration, now: Instant, still: bool
 /// Whether `at` is less than `length` ago.
 pub fn within(at: Option<Instant>, length: Duration, now: Instant) -> bool {
     at.is_some_and(|at| now.saturating_duration_since(at) < length)
+}
+
+/// Screen B's own opening `t` of the way (0 to 1): how far the rings and the arms are out, and how much of the corner
+/// boxes' text is typed - one after the other, overlapping a little.
+pub fn opening(t: f64) -> (f64, f64, f64) {
+    let part = |from: f64, to: f64| ((t - from) / (to - from)).clamp(0.0, 1.0);
+    (ease(part(0.0, 0.45)), ease(part(0.25, 0.7)), part(0.6, 1.0))
 }
 
 /// Eased: slow out of the start, slow into the end.
@@ -143,7 +162,9 @@ impl Moves {
 
     /// Whether anything here still moves.
     pub fn moving(&self, now: Instant) -> bool {
-        within(self.boot, BOOT, now)
+        within(self.title, TITLE, now)
+            || within(self.opening, OPENING, now)
+            || within(self.boot, BOOT, now)
             || within(self.picked, PICK, now)
             || self.votes.values().any(|change| within(change.at, FLIP, now))
             || self.word.as_ref().is_some_and(|(_, _, at)| within(Some(*at), FLIP, now))
@@ -153,6 +174,7 @@ impl Moves {
             || self.switch.is_some_and(|(_, at)| within(Some(at), SWITCH, now))
             || self.closing.is_some_and(|(_, at)| within(Some(at), CLOSE, now))
             || self.pulses.iter().any(|(_, at)| within(Some(*at), PULSE, now))
+            || self.alerts.moving()
     }
 
     /// Forgets what's over.
@@ -162,6 +184,10 @@ impl Moves {
         if !within(self.boot, BOOT, now) {
             self.boot = None;
         }
+        if !within(self.opening, OPENING, now) {
+            self.opening = None;
+        }
+        self.alerts.settle(now);
         if self.switch.is_some_and(|(_, at)| !within(Some(at), SWITCH, now)) {
             self.switch = None;
         }

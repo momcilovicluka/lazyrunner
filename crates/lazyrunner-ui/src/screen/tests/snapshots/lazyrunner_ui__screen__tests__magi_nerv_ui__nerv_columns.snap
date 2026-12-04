@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_nerv_ui.rs
+expression: frame
+---
+─ A P P S  機 体  ──────────────────────────────────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                                        ┬         ┬         ┬
+ ▸ ◆ Orders   ⠋ checking…  up in 3s  EX┃ ■ Billing   ○ starting 5s  主 電 源  · MAI│ ■  ─────│ ■  ─────│ ■  ─────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │         │         │
+                                       ┃                                        │    ■    │    ■    │    ■
+                                       ┃                                        │         │         │
+                                       ┃                                        │    S    │    D    │    C
+                                       ┃                                        │    h    │    o    │    o
+                                       ┃                                        │    o    │    c    │    n
+                                       ┃                                        │    p    │    s    │    s
+                                       ┃                                        │         │         │    o
+                                       ┃                                        │○ stopped│○ stopped│    l
+                                       ┃                                        │ :47301  │         │    e
+info: Microsoft.Hosting.Lifetime[14]   ┃                                        │         │         │
+      Now listening on: http://        ┃                                        │         │         │○ stopped
+localhost:47201                        ┃                                        │         │         │ :47303
+warn: an error happened once           ┃Building...                             │         │         │
+info: Application started.             ┃error: Billing.cs(3,1): something is off│         │         │
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost   /work/sample                 MAGI
+  r  restart   s  stop   w  open   /  search   S  stop all     :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)

@@ -154,7 +154,7 @@ fn put_centred(canvas: &mut Canvas, left: i32, wide: usize, row: i32, text: &str
 pub fn keys(canvas: &mut Canvas, scene: &Scene) {
     let deal = if scene.deal == Deal::Apps { "BY STATEMENT" } else { "BY APP" };
     let page = if scene.board.magi.iter().any(|magus| !magus.rows.is_empty()) { " · [ ] PAGE" } else { "" };
-    let text = format!(" ← → PICK · Enter OPEN · r RUN · v TYPE-B · m {deal} · T TESTS{page} · Esc OFF");
+    let text = format!(" ← → PICK · Enter OPEN · r RUN · v TYPE-B · m {deal} · T TESTS{page} · Esc OFF · q LEAVE");
     canvas.put(0, canvas.height as i32 - 1, &text, ORANGE_DIM, None, false);
 }
 

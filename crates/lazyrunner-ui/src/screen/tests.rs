@@ -6711,6 +6711,7 @@ mod folds_ui;
 mod keymap_ui;
 mod keys_ui;
 mod magi_defense_ui;
+mod magi_nerv_ui;
 mod magi_ui;
 mod missing_db;
 mod settings_reach_ui;

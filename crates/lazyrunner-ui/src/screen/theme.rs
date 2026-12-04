@@ -104,6 +104,15 @@ impl Theme {
         Self { id: "no-color".into(), name: "no-color".into(), ..Self::default() }
     }
 
+    /// This theme with `colors` for text instead - NERV mode's look over it; its backgrounds stay.
+    pub fn recoloured(&self, colors: &[(C, (u8, u8, u8))]) -> Self {
+        let mut theme = self.clone();
+        for (color, (r, g, b)) in colors {
+            theme.fg.insert(*color, format!("38;2;{r};{g};{b}"));
+        }
+        theme
+    }
+
     /// Text in `fg`, on `bg` when given (reverse video when the theme has no colour for it, as with NO_COLOR).
     pub fn style(&self, fg: C, bg: Option<C>) -> Style {
         let mut style = self.fg.get(&fg).map_or_else(|| Style::new().fg(Color::Reset), |code| sgr(code));
