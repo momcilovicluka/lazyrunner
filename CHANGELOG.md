@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.129.2] - 2026-12-04
+
+### Fixed
+- Once the three old computers are awake, they stay awake everywhere: the tests always come up on their side, even after you stepped back to the columns.
+- Their waves follow the traffic: each app's grows taller and tighter the more requests it serves, and swells as each one passes.
+
 ## [1.129.1] - 2026-12-04
 
 ### Fixed

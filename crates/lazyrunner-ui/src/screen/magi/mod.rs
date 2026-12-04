@@ -142,9 +142,14 @@ fn face_now(ui: &Ui) -> Option<Face> {
     }
 }
 
+/// Whether one of its screens is up: screen A while it's on, screen B over the Tests screen whenever NERV mode is.
+fn live(ui: &Ui) -> bool {
+    ui.magi.on || (ui.magi.nerv.on && face_now(ui) == Some(Face::Defense))
+}
+
 /// The screen MAGI shows now, if any (also while it powers down).
 pub fn showing(ui: &Ui) -> Option<Face> {
-    if ui.magi.on {
+    if live(ui) {
         return face_now(ui);
     }
     let (face, at) = ui.magi.moves.closing?;
@@ -153,7 +158,7 @@ pub fn showing(ui: &Ui) -> Option<Face> {
 
 /// Turns it on (also while following the agent), or off with the power-down.
 pub fn toggle(ui: &mut Ui, controller: &Controller) {
-    if ui.magi.on {
+    if live(ui) {
         off(ui);
     } else {
         open(ui, controller);
@@ -238,7 +243,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, bound: Option<&
         }
         return true;
     }
-    if !ui.magi.on {
+    if !live(ui) {
         return false;
     }
     match face_now(ui) {
@@ -312,7 +317,7 @@ fn step_suite(ui: &mut Ui, controller: &Controller, by: isize) {
 
 /// The wheel over one of screen B's arms scrolls that arm (`back`: up); false anywhere else.
 pub fn wheel(ui: &mut Ui, x: u16, y: u16, back: bool) -> bool {
-    if !ui.magi.on || showing(ui) != Some(Face::Defense) {
+    if showing(ui) != Some(Face::Defense) {
         return false;
     }
     let Some(arm) = ui.magi.arms.at(i32::from(x), i32::from(y)) else { return false };
@@ -459,10 +464,10 @@ fn follow_run(ui: &mut Ui, controller: &Controller) {
 
 /// Notes the screen shown: the opening the first time A or B shows, the fold between A and B, when B was raised.
 fn note_face(ui: &mut Ui, face: Face) {
-    let now = ui.now;
+    let (now, live) = (ui.now, live(ui));
     let magi = &mut ui.magi;
     if magi.face != Some(face) {
-        if magi.face.is_some() && magi.on {
+        if magi.face.is_some() && live {
             magi.moves.switch = Some((face, now));
         }
         if face == Face::Defense {
@@ -470,13 +475,13 @@ fn note_face(ui: &mut Ui, face: Face) {
         }
         magi.face = Some(face);
     }
-    if face == Face::Check && !magi.booted && magi.on {
+    if face == Face::Check && !magi.booted && live {
         magi.booted = true;
         if magi.moves.switch.is_none() {
             magi.moves.boot = Some(now);
         }
     }
-    if face == Face::Defense && !magi.booted && magi.on {
+    if face == Face::Defense && !magi.booted && live {
         magi.booted = true;
         if magi.moves.switch.is_none() {
             magi.moves.opening = Some(now);
@@ -587,7 +592,7 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
     canvas.flush(buf, area, mono);
     *geometry = Some(shapes);
     ui.magi.cache = cache;
-    if !ui.magi.on {
+    if !live(ui) {
         let closing = ui.magi.moves.closing.map(|(_, at)| at);
         power_down(buf, area, progress(closing, motion::CLOSE, ui.now, still(ui)));
     }
@@ -720,7 +725,7 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
         return nerv::is_on(ui) && (eva::moving(ui, controller) || screens::animating(ui, controller));
     };
     face == Face::Defense
-        || !ui.magi.on
+        || !live(ui)
         || ui.magi.moves.moving(ui.now)
         || controller.tests_active()
         || controller.building.is_some()

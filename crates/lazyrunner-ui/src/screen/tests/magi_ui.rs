@@ -184,6 +184,21 @@ async fn screen_a_leaves_the_keys_it_has_no_use_for_to_the_columns() {
 }
 
 #[tokio::test]
+async fn while_it_is_on_the_tests_screen_is_always_its_own_even_after_q() {
+    let mut screen = screen("magi-global", json!({}));
+    screen.press("Alt+3 q");
+    assert_eq!(magi::showing(&screen.ui), None, "q: the columns, MAGI kept");
+    screen.press("T");
+    assert_eq!(magi::showing(&screen.ui), Some(Face::Defense), "T: its tests screen, not the plain one");
+    screen.press("Esc");
+    assert_eq!(magi::showing(&screen.ui), None, "back on the columns as they were left");
+    screen.press("T Alt+3");
+    assert!(!screen.ui.magi.nerv.on && magi::showing(&screen.ui).is_none(), "Alt+3 there turns it all off");
+    screen.press("Alt+3");
+    assert_eq!(magi::showing(&screen.ui), Some(Face::Defense), "and on again, over the Tests screen");
+}
+
+#[tokio::test]
 async fn over_any_other_screen_its_key_turns_nerv_mode_on_and_off_right_there() {
     let mut screen = screen("magi-elsewhere", json!({}));
     screen.press("E Alt+3");
