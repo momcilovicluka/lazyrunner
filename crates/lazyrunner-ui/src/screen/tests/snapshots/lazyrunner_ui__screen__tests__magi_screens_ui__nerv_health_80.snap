@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: narrow
+---
+ ⋈ 生 命 維 持  · LIFE SUPPORT   E  H  M  A  T  P  D  ~  d
+ Map  Code  Health    ● 0 healthy · △ 0 warning · ✗ 1 failing · 4 stopped · ! 1
+ h j k l choose · v another chart · s sort · , its targets
+ a acknowledge its alerts · p profile it
+ Enter its column, an endpoint's requests · O open in editor · Tab the map
+ Esc back
+ memory ▕┃┃┃┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.
+ cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88
+         ■ Orders  ■ Billing
+
+ ╱──────────────────────────────────────╲
+ │ UNIT · ORDERS               EXTERNAL │
+ │ cpu 12%   mem 3000 MB ▲              │
+ │ p95 -  5xx -  0.0 req/s              │
+ │ ⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀ │
+ │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀ │
+ │ ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+ │ cpu · last 60 s · ┄ 90% · v another  │
+ │ ! memory 3000 MB for 1m30s (a)       │
+ ╲──────────────────────────────────────╱
+ ╱──────────────────────────────────────╲
+ │ UNIT · BILLING   主 電 源  · MAIN POWER │
+ │ cpu -   mem -                        │
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost  MAGI
+  r  restart   w  open   /  search   S  stop all         :  commands   x  menu
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)

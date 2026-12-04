@@ -152,7 +152,8 @@ pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
                 continue;
             }
             if screen == open {
-                segs.push(super::viewbar::chip(ui.nerd, screen.icon(), screen.name()).at(target));
+                let name = super::magi::screens::title(ui, screen).unwrap_or_else(|| screen.name().to_string());
+                segs.push(super::viewbar::chip(ui.nerd, screen.icon(), &name).at(target));
                 continue;
             }
             segs.push(seg(format!("  {}", key_of(ui, screen)), C::Cyan).at(target));

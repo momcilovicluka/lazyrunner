@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::graph::{self, Map, Motion};
 use super::icons::{self, Icon};
+use super::magi::screens::map as nerv;
 use super::motion::Spot;
 use super::mouse::Target;
 use super::seg::{Seg, aim, pad, seg};
@@ -96,6 +97,7 @@ struct Model {
     edges: Vec<graph::Edge>,
     motion: Vec<Motion>,
     figures: Vec<calls::Edge>,
+    lines: nerv::Lines,
 }
 
 /// What an app is doing, as its column's title says it: building (how far), waiting to build, installing its
@@ -121,7 +123,10 @@ fn status(ui: &Ui, controller: &Controller, index: usize) -> (String, String, C)
         Status::Error(_) => ("✗", "couldn't start", C::Red),
         Status::Stopped => ("○", "stopped", C::DarkGray),
     };
-    (mark.into(), word.into(), color)
+    match nerv::power(ui, controller, index) {
+        Some((word, color)) => (mark.into(), word, color),
+        None => (mark.into(), word.into(), color),
+    }
 }
 
 /// How long an app has run, in a few cells: "45s", "12m", "2h 14m", "3d 2h".
@@ -196,7 +201,7 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
     let icon = icons::app(ui.nerd, app, controller.framework(&app.key));
     let (dot, word, color) = status(ui, controller, index);
     let port = controller.port(&app.key).map_or(String::new(), |port| format!(" · :{port}"));
-    let name = seg(format!("{icon} {}", app.name), if picked { C::White } else { C::Gray });
+    let name = seg(format!("{icon} {}", nerv::name(ui, &app.name)), if picked { C::White } else { C::Gray });
     let border = if picked { C::Cyan } else { super::columns::border(controller, index) };
     let target = Some(Target::Item(index));
     let services = services_line(ui, controller, &app.key);
@@ -435,6 +440,7 @@ fn model(
     let mut edges = Vec::new();
     let mut motions = Vec::new();
     let mut kept = Vec::new();
+    let mut lines = nerv::Lines::default();
     for edge in figures.iter().cloned() {
         let (Some(from), Some(to)) = (at(&edge.from), at(&edge.to)) else { continue };
         let (color, label) = look(&edge);
@@ -442,6 +448,12 @@ fn model(
         let id = format!("{}>{}", edge.from, edge.to);
         match faulted(ui.nerd, controller, &edge.from, &edge.to) {
             None => {
+                if edge.calls > 0 {
+                    lines.live.push((from, to));
+                }
+                if edge.failing() {
+                    lines.failing.push((from, to));
+                }
                 edges.push(graph::Edge { from, to, color, dashed: edge.seen == 0, label, quiet: false, top: false });
                 motions.push(motion(ui, opened, &Traffic::of(&edge), dots, &id));
             }
@@ -495,7 +507,7 @@ fn model(
             motions.push(motion(ui, opened, &traffic, dots, &format!("{key}>database")));
         }
     }
-    Model { nodes, edges, motion: motions, figures: kept }
+    Model { nodes, edges, motion: nerv::packets(ui, motions), figures: kept, lines }
 }
 
 /// h j k l choose a box, Enter goes to its app's column, Esc / q / K close; false for a key it doesn't use.
@@ -664,15 +676,19 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let edges = controller.stack_edges();
     let known = |key: &str| controller.app(key).is_some();
     let shown: Vec<calls::Edge> = edges.iter().filter(|edge| known(&edge.from) && known(&edge.to)).cloned().collect();
-    let below = figures(controller, &shown, controller.apps.get(picked).map(|app| app.key.as_str()));
+    let mut below = figures(controller, &shown, controller.apps.get(picked).map(|app| app.key.as_str()));
+    if let Some(heading) = nerv::supply(ui) {
+        below[0] = heading;
+    }
     let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A T P its screens · p \
                 profile it · f faults on its calls · F take them all away · Esc back";
     let keys = super::viewbar::keys(hint, width);
     let map_rows = rows.saturating_sub(2 + keys.len() + below.len() + 1).max(3);
     let mut dots = std::mem::take(&mut ui.stack_dots);
-    let (model, map) = fitting(ui, controller, (picked, opened), &edges, (room, map_rows), &mut dots);
+    let (model, mut map) = fitting(ui, controller, (picked, opened), &edges, (room, map_rows), &mut dots);
     ui.stack_dots = dots;
     let picked = picked.min(model.nodes.len().saturating_sub(1));
+    nerv::dress(ui, &mut map, (model.nodes.len(), picked), &model.lines);
     let from = map.layout.boxes.get(picked).map_or(0, |at| (at.x + at.w + MARGIN).saturating_sub(room));
     let mut lines = vec![header(ui.nerd, controller, &model.figures, width)];
     lines.extend(keys);

@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
+expression: narrow
+---
+ ⋈ 作 戦 行 動 予 想 図  · OPERATION MAP   E  H  M  A  T  P  D  ~  d
+ Map  Code  Health    5 apps · 2 edges · 0.1 calls/s · 1 failing
+ h j k l choose an app · Enter its column · c its code · Tab the code map
+ H M A T P its screens · p profile it · f faults on its calls
+ F take them all away · Esc back
+
+  ╱───────────────────╲   ┼   ╱──────────┼─────────╲      ┼     ╱───────────────
+  │ ■ SHOP            │       │ ◆ ORDERS           │            │ ■ BILLING
+  │ ○ stopped  :47301 │┄┄┄┄┄┄▶┼ ● EXTERNAL  :47201 ┼═══3/min══╳▶│ ◌ 主 電 源  · MAI
+  ╲───────────────────╱       ╲──────────┼─────────╱            ╲───────────────
+  ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  ╱───────────╲
+  │ ■ DOCS    │
+  │ ○ stopped │
+  ╲───────────╱   ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+
+  ╱───────────────────╲
+  │ ■ CONSOLE         │
+  │ ○ stopped  :47303 │   ┼       ┼       ┼       ┼       ┼       ┼       ┼
+
+ 補 給 線  · SUPPLY LINES · the last minute
+   Shop → Orders      dependsOn · no call seen yet
+   Orders → Billing      3/min   p95 48 ms   1 failed
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost  MAGI
+  r  restart   s  stop   w  open   /  search   S  stop all         :  commands
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)
