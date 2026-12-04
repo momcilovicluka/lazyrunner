@@ -32,6 +32,8 @@ const SPARKLE: [char; 2] = ['✦', '✧'];
 /// The startup doctor's widest text, and from how wide the picked check's details go beside the list.
 const DOCTOR_INNER: usize = 150;
 const TWO_PANES_FROM: usize = 110;
+/// The doctor's name in its box's title (NERV mode names it its own way).
+const DOCTOR_TITLE: &str = "startup doctor";
 /// A check's `FIX` tag, and the space before it.
 const FIX_CELLS: usize = 6;
 /// A check's row ends with how long it took and a bar of its share: this many cells.
@@ -578,9 +580,10 @@ pub fn checklist(ui: &mut Ui, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let links = ui.field_links.len();
     ui.field_links.extend(named);
     let Some(list) = doctor(ui) else { return Vec::new() };
+    let vote = super::magi::doctor::rows(ui, list, inner);
     let news = changelog::wrap(&list.news, left_width.saturating_sub(3));
     let news_rows = if news.is_empty() { 0 } else { news.len().min(WHATS_NEW_MAX_LINES) + 2 };
-    let fold = 7 + groups(list).len() + list.items.len() + news_rows > rows.saturating_sub(4);
+    let fold = 7 + vote.len() + groups(list).len() + list.items.len() + news_rows > rows.saturating_sub(4);
     let (mut left, picked) = checks_pane(ui, (list, links), left_width, wide, fold);
     let bar = ui.motion.bar(picked, ui.now);
     let bright = ui.motion.lit(&Spot::Wrapped, ui.now).is_some();
@@ -608,6 +611,7 @@ pub fn checklist(ui: &mut Ui, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let right = if wide { details(ui, list, list.selected, right_width, false) } else { Vec::new() };
     let mut lines = header(ui, list, inner);
     lines.push(Vec::new());
+    lines.extend(vote);
     for at in 0..left.len().max(right.len()) {
         let mut row = fit(left.get(at).cloned().unwrap_or_default(), left_width);
         if wide {
@@ -622,7 +626,12 @@ pub fn checklist(ui: &mut Ui, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     }
     lines.extend([countdown(ui, list, inner), vec![seg(keys_line(ui), C::DarkGray)]]);
     let sparkle = if animated { SPARKLE[(ui.tick() / 3) as usize % 2] } else { SPARKLE[0] };
-    let title = format!("{sparkle} lazyrunner v{VERSION} · startup doctor");
+    let what = if super::magi::nerv::is_on(ui) {
+        super::magi::doctor::title(ui.magi.labels.unwrap_or_default())
+    } else {
+        DOCTOR_TITLE
+    };
+    let title = format!("{sparkle} lazyrunner v{VERSION} · {what}");
     draining_box(&title, lines, &list.footer, cells, rows, DOCTOR_INNER, (C::Cyan, list.draining(ui.now)))
 }
 

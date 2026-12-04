@@ -1,0 +1,6 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_nerv_ui.rs
+expression: "sync.join(\"\\n\")"
+---
+⠃  ⢀⡖    ⠉   ⡼⠁  ⢀⡾⠁  ⢀     ⣠⠞⠁   ⣠⠖⠋   SYNC RATIO 50.0 %  ⡶⠟⣆  ⢀⣸⠳⢶  ⢀⣠⠶⢤   ⡤⠼⢳   ⠘⢦⡀  ⠈⢷⡀   ⢤   ⠙⣆   ⢳⡀      ⠈⢷   ⠹⡄
+  ⢀⡞       ⢀⡞⠁  ⣠⠏   ⣰⠏    ⠈⠁  ⢀⡴⠋⠁   ⣠⠴                   ⠃ ⠈⢹⣰⠋  ⠈⠧⣴⠾  ⠈⢳⣀⡏⠁ ⠈⠹⣴⠦  ⠹⣆       ⠈⢳⡀  ⠘⣆   ⠳   ⠠⡄  ⠈⣧   ⢳⡀

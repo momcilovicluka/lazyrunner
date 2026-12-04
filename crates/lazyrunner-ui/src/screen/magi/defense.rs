@@ -2,7 +2,9 @@
 //! slanted arms of the Y round it ([`arms`](super::arms)), every suite on one - the filter applied, the folds not -
 //! a row each ([`rows`](super::rows)), scrolling inside its frame. Round the edge: the screen's name, the time left
 //! to the run's end, what runs now and how far the run has got, the failures, the tests' count and the time since
-//! the screen was raised. The hub and the last line name the suite `r` runs. The Tests screen's keys all work on it.
+//! the screen was raised, with the sync ratio under what runs. The hub and the last line name the suite `r` runs. The
+//! Tests screen's keys all work on it. In the last seconds of the countdown its box blinks red; past it, it reads
+//! ACTIVITY LIMIT and counts the overrun.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -18,11 +20,12 @@ use super::super::suites::{self, Row};
 use super::super::{Overlay, Ui};
 use super::arms::{self, Drawn, Layout};
 use super::canvas::{AMBER, Canvas, ORANGE, ORANGE_DIM, RED, Rgb};
-use super::labels;
+use super::labels::{self, Labels};
 use super::motion::{self, ease};
 use super::rings::{self, Grid, Ripple};
 use super::rows::{Arm, Line, time};
 use super::scroll::{Arms, Item, Slots, Span, items};
+use super::sync;
 use super::verdict::{self, Deal, Side};
 use super::{cut, letter_spaced};
 
@@ -41,6 +44,9 @@ const FAILURES_MOST: usize = 8;
 const MOST_SECONDS: f64 = 999.999;
 const UNKNOWN_TIME: &str = "---.---";
 const NO_TIME: &str = "000.000";
+/// The countdown's last seconds, when its box blinks red, and how often a second it blinks.
+const TENSION: f64 = 10.0;
+const BLINKS: f64 = 2.0;
 const NOW_RUNNING: &str = "NOW RUNNING";
 const NOTHING_RUNNING: &str = "NOTHING RUNNING";
 const FAILURES: &str = "FAILURES";
@@ -53,12 +59,36 @@ const TARGET_LEAST: usize = 8;
 /// The hub's third line: what `r` runs.
 const RUNS: &str = "r ▸";
 
-/// How far the run has got: suites and tests done of all, and the failed tests.
+/// How far the run has got: suites and tests done of all, and the failed tests; the tests passed and failed so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
     pub suites: (usize, usize),
     pub tests: (usize, usize),
     pub failed: usize,
+    pub judged: (usize, usize),
+}
+
+impl Progress {
+    /// The share of the tests judged that passed: the sync ratio (none before any).
+    pub fn ratio(&self) -> Option<f64> {
+        let (passed, failed) = self.judged;
+        (passed + failed > 0).then(|| passed as f64 / (passed + failed) as f64)
+    }
+}
+
+/// How far screen B has come out: the rings and the arms (1: in place), and the share of the corner boxes' text typed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Unfold {
+    pub rings: f64,
+    pub arms: f64,
+    pub typed: f64,
+}
+
+impl Unfold {
+    /// All of it `reach` of the way out, the corners there once it's in place.
+    pub fn whole(reach: f64) -> Self {
+        Self { rings: reach, arms: reach, typed: if reach >= 1.0 { 1.0 } else { 0.0 } }
+    }
 }
 
 /// What screen B draws from.
@@ -90,6 +120,8 @@ pub struct Stage {
     /// The last line: the keys, the filter being typed, or the test picked.
     pub footer: String,
     pub keys: bool,
+    /// The decoration, in Japanese or in English.
+    pub labels: Labels,
 }
 
 /// The arms' names, by statement, by app (three or fewer) or by side.
@@ -192,6 +224,7 @@ fn progress(controller: &Controller, all: &[Suite]) -> Progress {
         suites: (scope.iter().filter(finished).count(), scope.len()),
         tests: (scope.iter().map(|suite| ran(suite)).sum(), scope.iter().map(|suite| total(controller, suite)).sum()),
         failed: scope.iter().filter(finished).map(|suite| suite.failed).sum(),
+        judged: (scope.iter().map(|suite| suite.passed).sum(), scope.iter().map(|suite| suite.failed).sum()),
     }
 }
 
@@ -267,6 +300,7 @@ pub fn stage(ui: &Ui, controller: &Controller, deal: Deal, now: Instant, raised:
         pulses: Vec::new(),
         footer,
         keys,
+        labels: ui.magi.labels.unwrap_or_default(),
     }
 }
 
@@ -329,17 +363,17 @@ fn slots_now(state: &Arms, now: Instant, still: bool) -> (Slots, f64) {
     }
 }
 
-/// Draws screen B, `reach` of the way unfolded out of the hub (1: in place), and gives where the arms went.
+/// Draws screen B as far as `unfold` has come out of the hub, and gives where the arms went.
 pub fn draw(
     canvas: &mut Canvas,
     stage: &Stage,
     state: &Arms,
-    (reach, still, now): (f64, bool, Instant),
+    (unfold, still, now): (Unfold, bool, Instant),
     grid: &mut Grid,
 ) -> Vec<Span> {
     let (full, rows, _) = band(canvas.width, canvas.height);
     let (slots, fold) = slots_now(state, now, still);
-    let reach = reach * fold;
+    let reach = unfold.arms * fold;
     let layout = layout(canvas.width, canvas.height, slots, stage, reach);
     let hub = layout.hub;
     let mut pulses = Vec::new();
@@ -355,7 +389,7 @@ pub fn draw(
         speed: stage.speed,
         clock: stage.clock,
         pulses: if still { Vec::new() } else { pulses },
-        reach,
+        reach: unfold.rings * fold,
         still,
     };
     let middle = (f64::from(hub.left + hub.right) / 2.0 + 0.5, f64::from(hub.middle()) + 0.5);
@@ -367,11 +401,11 @@ pub fn draw(
         let drawn = Drawn { arm, offset: scroll.shown, picked: at == stage.picked, clock: stage.clock, still, open };
         spans.extend(arms::draw(canvas, frame, &drawn, at));
     }
-    if reach >= 1.0 {
+    if reach >= 1.0 && unfold.typed > 0.0 {
         if full {
-            corners(canvas, stage, rows, still);
+            corners(canvas, stage, rows, (still, unfold.typed));
         } else {
-            corner_lines(canvas, stage, rows);
+            corner_lines(canvas, stage, rows, unfold.typed);
         }
     }
     let footer = cut(&stage.footer, canvas.width);
@@ -413,29 +447,53 @@ fn countdown(stage: &Stage) -> (String, Rgb) {
     }
 }
 
+/// The countdown box's heading and its frame's and figures' colour: red, blinking twice a second, in its last ten
+/// seconds (red without blinking with reduced motion); past zero ACTIVITY LIMIT in red.
+fn tension(stage: &Stage, still: bool) -> (&'static str, Option<Rgb>) {
+    match stage.remaining {
+        Some(left) if left < 0.0 => (activity_limit(stage.labels), Some(RED)),
+        Some(left) if left <= TENSION && (still || ((stage.clock * BLINKS * 2.0) as u64).is_multiple_of(2)) => {
+            (labels::REMAINING, Some(RED))
+        }
+        _ => (labels::REMAINING, None),
+    }
+}
+
+/// The countdown's heading past zero.
+fn activity_limit(labels: Labels) -> &'static str {
+    if labels.english { labels::ACTIVITY_LIMIT } else { labels::ACTIVITY_LIMIT_JAPANESE }
+}
+
+/// The first `share` of `text`'s characters: the corner boxes typing in.
+fn typed(text: &str, share: f64) -> String {
+    let count = text.chars().count();
+    text.chars().take((count as f64 * share).ceil() as usize).collect()
+}
+
 /// The time since the screen was raised.
 fn clock(seconds: f64) -> String {
     let seconds = seconds as u64;
     format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
-/// A box of two lines from cell (`x`, `y`): `lines` with their colours and boldness. Returns its width.
-fn framed(canvas: &mut Canvas, (x, y): (i32, i32), lines: [(&str, Rgb, bool); 2]) -> i32 {
+/// A box of two lines from cell (`x`, `y`) in `border`: `lines` with their colours and boldness, the first `share` of
+/// each typed. Returns its width.
+fn framed(canvas: &mut Canvas, (x, y): (i32, i32), lines: [(&str, Rgb, bool); 2], (border, share): (Rgb, f64)) -> i32 {
     let inner = lines.iter().map(|(text, ..)| text.width()).max().unwrap_or(0) + 2;
     let line = "─".repeat(inner);
-    canvas.put(x, y, &format!("┌{line}┐"), ORANGE, None, false);
+    canvas.put(x, y, &format!("┌{line}┐"), border, None, false);
     for (at, (text, color, bold)) in lines.iter().enumerate() {
         let row = y + 1 + at as i32;
-        canvas.put(x, row, &format!("│{}│", " ".repeat(inner)), ORANGE, None, false);
-        canvas.put(x + 2, row, text, *color, None, *bold);
+        canvas.put(x, row, &format!("│{}│", " ".repeat(inner)), border, None, false);
+        canvas.put(x + 2, row, &typed(text, share), *color, None, *bold);
     }
-    canvas.put(x, y + 3, &format!("└{line}┘"), ORANGE, None, false);
+    canvas.put(x, y + 3, &format!("└{line}┘"), border, None, false);
     inner as i32 + 2
 }
 
 /// How far the run has got, in as few words as the room needs.
 fn progress_line(progress: &Progress, room: usize) -> String {
-    let Progress { suites, tests, failed } = progress;
+    let Progress { suites, tests, failed, .. } = progress;
     let parts = [
         format!("SUITES {}/{}", suites.0, suites.1),
         format!("TESTS {}/{}", tests.0, tests.1),
@@ -512,37 +570,65 @@ fn failures_box(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), t
     canvas.put(left, top + 3, &line(&more, '└', '┘'), color, None, false);
 }
 
-/// The full screen's edge: the screen's name, the countdown, what runs now, the failures, the tests' count and the
-/// time raised - figures in bold, spaced out.
-fn corners(canvas: &mut Canvas, stage: &Stage, rows: i32, still: bool) {
+/// The full screen's edge: the screen's name, the countdown, what runs now with the sync ratio under it, the failures,
+/// the tests' count and the time raised - figures in bold, spaced out; the boxes' text `share` typed in.
+fn corners(canvas: &mut Canvas, stage: &Stage, rows: i32, (still, share): (bool, f64)) {
     let width = canvas.width as i32;
     let name = format!("{} {}", labels::TYPE_B, labels::TEST_SCREEN);
     let below = format!("{}  {}", labels::ON_MAGI, labels::ORIGINAL);
-    let left_wide = framed(canvas, (1, 0), [(&name, ORANGE, true), (&below, ORANGE, false)]);
+    let left_wide = framed(canvas, (1, 0), [(&name, ORANGE, true), (&below, ORANGE, false)], (ORANGE, share));
 
     let (time, color) = countdown(stage);
+    let (heading, tense) = tension(stage, still);
+    let heading = format!("{heading}{}", " ".repeat(labels::REMAINING.width().saturating_sub(heading.width())));
+    let heading = heading.as_str();
     let figures = format!("{}  {}", letter_spaced(&time), labels::SECONDS);
-    let right_wide = labels::REMAINING.width().max(figures.width()) as i32 + 4;
-    framed(canvas, (width - 1 - right_wide, 0), [(labels::REMAINING, ORANGE, false), (&figures, color, true)]);
-    now_running(canvas, stage, (left_wide + 3, width - right_wide - 4), still);
+    let right_wide = heading.width().max(figures.width()) as i32 + 4;
+    let (frame, heading_color, color) = tense.map_or((ORANGE, ORANGE, color), |red| (red, red, red));
+    let lines = [(heading, heading_color, tense.is_some()), (figures.as_str(), color, true)];
+    framed(canvas, (width - 1 - right_wide, 0), lines, (frame, share));
 
     let bottom = rows - CORNER_ROWS;
     let protect = format!("{}  {}", labels::PROTECT, letter_spaced(&stage.protect.to_string()));
     let below = format!("{}  {}", labels::ON_MAGI, labels::ORIGINAL);
-    let left_wide = framed(canvas, (1, bottom), [(&protect, ORANGE, true), (&below, ORANGE, false)]);
+    let low_left = framed(canvas, (1, bottom), [(&protect, ORANGE, true), (&below, ORANGE, false)], (ORANGE, share));
     let raised = letter_spaced(&clock(stage.raised));
-    let right_wide = labels::RAISED.width().max(raised.width()) as i32 + 4;
-    framed(canvas, (width - 1 - right_wide, bottom), [(labels::RAISED, ORANGE, false), (&raised, ORANGE, true)]);
-    failures_box(canvas, stage, (left_wide + 3, width - right_wide - 4), bottom);
+    let low_right = labels::RAISED.width().max(raised.width()) as i32 + 4;
+    let lines = [(labels::RAISED, ORANGE, false), (raised.as_str(), ORANGE, true)];
+    framed(canvas, (width - 1 - low_right, bottom), lines, (ORANGE, share));
+    if share < 1.0 {
+        return;
+    }
+    now_running(canvas, stage, (left_wide + 3, width - right_wide - 4), still);
+    failures_box(canvas, stage, (low_left + 3, width - low_right - 4), bottom);
+    sync_line(canvas, stage, (left_wide + 3, width - right_wide - 4), still);
 }
 
-/// The corners on a line each: the name, the progress and the countdown on top; the count, the failures and the
-/// time raised under the star.
-fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32) {
+/// The sync ratio under what runs, centred between `left` and `right` - or, with no room there, under the countdown.
+fn sync_line(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), still: bool) {
+    let ratio = stage.progress.ratio();
+    let wide = sync::wide(ratio) as i32;
+    let rows = CORNER_ROWS..CORNER_ROWS + sync::WAVE.1 as i32;
+    let free = |x: i32| {
+        x >= 0 && x + wide <= canvas.width as i32 && rows.clone().all(|y| (x..x + wide).all(|x| !canvas.taken(x, y)))
+    };
+    let centred = (right - left + 1 >= wide).then_some(left + (right - left + 1 - wide) / 2);
+    let corner = canvas.width as i32 - 2 - wide;
+    if let Some(x) = centred.into_iter().chain([corner]).find(|x| free(*x)) {
+        sync::draw(canvas, (x, CORNER_ROWS), ratio, stage.clock, still);
+    }
+}
+
+/// The corners on a line each: the name, the progress and the countdown on top - ACTIVITY LIMIT past it - with the
+/// sync ratio under the countdown where that's free; the count, the failures and the time raised under the star.
+fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32, share: f64) {
     let width = canvas.width as i32;
-    let left = canvas.put(0, 0, &format!("{} {}", labels::TYPE_B, labels::TEST_SCREEN), ORANGE, None, true) as i32;
+    let name = typed(&format!("{} {}", labels::TYPE_B, labels::TEST_SCREEN), share);
+    let left = canvas.put(0, 0, &name, ORANGE, None, true) as i32;
     let (time, color) = countdown(stage);
-    let right = format!("{time} {}", labels::SECONDS);
+    let overrun = stage.remaining.is_some_and(|left| left < 0.0);
+    let limit = if overrun { format!("{} ", activity_limit(stage.labels)) } else { String::new() };
+    let right = typed(&format!("{limit}{time} {}", labels::SECONDS), share);
     let right_cells = right.width() as i32;
     canvas.put(width - right_cells, 0, &right, color, None, true);
     let room = width - left - right_cells - 4;
@@ -554,6 +640,12 @@ fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32) {
     if let Some(failure) = stage.failures.first() {
         let room = width - left - raised.width() as i32 - 4;
         centred(canvas, left + 2, room, rows - 1, &format!("✗ {failure}"), RED, false);
+    }
+    let ratio = stage.progress.ratio();
+    let words = sync::words(ratio);
+    let x = width - words.width() as i32;
+    if share >= 1.0 && (x..width).all(|x| !canvas.taken(x, 1)) {
+        canvas.put(x, 1, &words, sync::color(ratio), None, true);
     }
 }
 
@@ -571,7 +663,7 @@ mod tests {
             running: true,
             raised: 75.0,
             protect: 214,
-            progress: Progress { suites: (1, 3), tests: (10, 20), failed: 1 },
+            progress: Progress { suites: (1, 3), tests: (10, 20), failed: 1, judged: (9, 1) },
             now: Vec::new(),
             failures: vec!["Suite10 · Case".into()],
             failures_total: 1,
@@ -580,6 +672,7 @@ mod tests {
             pulses: Vec::new(),
             footer: String::new(),
             keys: true,
+            labels: Labels::default(),
         }
     }
 
@@ -595,10 +688,28 @@ mod tests {
 
     #[test]
     fn the_progress_line_drops_words_to_fit() {
-        let progress = Progress { suites: (3, 30), tests: (1204, 4020), failed: 12 };
+        let progress = Progress { suites: (3, 30), tests: (1204, 4020), failed: 12, judged: (1192, 12) };
         assert_eq!(progress_line(&progress, 80), "SUITES 3/30 · TESTS 1204/4020 · 12 FAILED");
         assert_eq!(progress_line(&progress, 30), "SUITES 3/30 · TESTS 1204/4020");
         assert_eq!(progress_line(&progress, 5), "");
+    }
+
+    #[test]
+    fn the_last_ten_seconds_blink_red_and_past_zero_it_reads_activity_limit() {
+        let blinking = |clock: f64| tension(&Stage { remaining: Some(4.0), clock, ..stage() }, false).1;
+        assert_eq!((blinking(0.0), blinking(0.3)), (Some(RED), None), "red, then not, twice a second");
+        assert_eq!(tension(&Stage { remaining: Some(4.0), clock: 0.3, ..stage() }, true).1, Some(RED), "still: red");
+        assert_eq!(tension(&Stage { remaining: Some(40.0), ..stage() }, false), (labels::REMAINING, None));
+        assert_eq!(tension(&stage(), false), (labels::ACTIVITY_LIMIT_JAPANESE, Some(RED)));
+        let english = Stage { labels: Labels { english: true }, ..stage() };
+        assert_eq!(tension(&english, false).0, labels::ACTIVITY_LIMIT);
+        assert_eq!(typed("ABCD", 0.5), "AB");
+    }
+
+    #[test]
+    fn the_sync_ratio_is_the_share_of_the_judged_tests_that_passed() {
+        assert_eq!(stage().progress.ratio(), Some(0.9));
+        assert_eq!(Progress::default().ratio(), None);
     }
 
     #[test]

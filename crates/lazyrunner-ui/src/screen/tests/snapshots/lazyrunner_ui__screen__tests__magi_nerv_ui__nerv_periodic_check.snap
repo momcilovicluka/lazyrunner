@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_nerv_ui.rs
+expression: frame
+---
+
+
+
+
+
+  ┌─ ✧ lazyrunner v<version> · 定 期 検 診  · PERIODIC CHECK ──────────────────────────────────────────────────────────────┐
+  │  DOCTOR  startup checks                                                                                          │
+  │ ▰▰▰▰  4 / 4 checks   ✓ 3   ! 0   ✗ 1   – 0                                                                       │
+  │                                                                                                                  │
+  │ ┌──────────────────────────╲    ┌───────────────────────────┐    ╱──────────────────────────┐       決  議         │
+  │ │████ C A S P E R · 3 █████◣╲   │██ B A L T H A S A R · 2 ██│   ╱◢██ M E L C H I O R · 1 ███│  ╔═══════════════╗ │
+  │ │███████████████████████████│═══│███████████████████████████│═══│███████████████████████████│  ║     否  決      ║ │
+  │ │██████████ 否 決  ███████████│   ╲◥█████████ 承 認  ██████████◤╱   │██████████ 承 認  ███████████│  ╚═══════════════╝ │
+  │ └───────────────────────────┘    ╲─────────────────────────╱    └───────────────────────────┘                    │
+  │                                                                                                                  │
+  │  ENVIRONMENT ────────────────────────────────────────────── ✓ 0.0 s │ git                                        │
+  │   ✓ git                2.50                                         │ ✓ passed                                   │
+  │   ✓ .NET SDK           10.0.100                                     │                                            │
+  │  PROJECT ────────────────────────────────────────────────── ✗ 0.0 s │ DETAILS                                    │
+  │   ✓ Profile            Shop from this repo's lazyru                 │   2.50                                     │
+  │ ▌ ✗ Ports              47201 is taken by another ap                 │                                            │
+  │                                                                     │ ALSO TO LOOK AT                            │
+  │  ✓ passed   ! warning   ✗ blocked   – skipped                       │   ✗ Ports · 47201 is taken by another app  │
+  │                                                                                                                  │
+  │  j k move · n N problems · f fix · a fix all safe · i ignore · r retry · c ⧉ report · Enter continues            │
+  └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                         MAGI
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings   q  quit

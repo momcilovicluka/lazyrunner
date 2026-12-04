@@ -44,6 +44,9 @@ pub const REMAINING: &str = "TIME REMAINING TO COLLAPSE";
 pub const RAISED: &str = "TIME SINCE SCREEN RAISED";
 pub const PROTECT: &str = "PROTECT NO.";
 pub const SECONDS: &str = "sec.";
+/// The countdown past zero.
+pub const ACTIVITY_LIMIT: &str = "ACTIVITY LIMIT";
+pub const ACTIVITY_LIMIT_JAPANESE: &str = "活動限界 · ACTIVITY LIMIT";
 pub const HUB: &str = "MAGI 01";
 pub const BOOT_LINES: [&str; 4] =
     ["MAGI SYSTEM 3.11 ... SELF CHECK", "CONNECTING MELCHIOR-1 ...", "BALTHASAR-2 ...", "CASPER-3 ... LINK OK"];

@@ -1048,8 +1048,17 @@ impl Ui {
     }
 }
 
-/// Draws the whole screen.
+/// Draws the whole screen, in NERV's look while NERV mode is on.
 pub fn draw(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
+    let theme = magi::nerv::dress(ui);
+    if magi::nerv::is_on(ui) {
+        magi::eva::note(ui, controller);
+    }
+    draw_screen(frame, ui, controller);
+    magi::nerv::undress(ui, theme);
+}
+
+fn draw_screen(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     ui.reduced_motion = controller.setting(Toggle::ReducedMotion);
     ui.nerd = controller.setting(Toggle::NerdIcons);
     ui.motion.reduced = ui.reduced_motion;

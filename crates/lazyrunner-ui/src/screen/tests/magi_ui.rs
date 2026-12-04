@@ -177,6 +177,9 @@ async fn with_reduced_motion_nothing_moves_else_it_boots_and_a_key_skips_that() 
         "{booting}"
     );
     screen.press("x");
+    assert!(screen.ui.magi.moves.title.is_none() && screen.ui.magi.on, "a key skips the title card only");
+    assert!(!screen.frame().contains(&spelled(labels::BALTHASAR)) && screen.ui.magi.moves.boot.is_some());
+    screen.press("x");
     assert!(screen.ui.magi.moves.boot.is_none() && screen.ui.magi.on, "a key skips the opening only");
     screen.ui.now += Duration::from_secs(2);
     assert!(screen.frame().contains(&spelled(labels::BALTHASAR)));

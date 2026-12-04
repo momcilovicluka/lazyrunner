@@ -9,6 +9,7 @@ use lazyrunner_core::run::app::Status as AppStatus;
 use super::actions::Run;
 use super::columns::{self, hue_color};
 use super::icons::{self, Icon};
+use super::magi::nerv;
 use super::motion::Spot;
 use super::mouse::Target;
 use super::seg::{Seg, beads, limit, on, seg, width};
@@ -27,7 +28,11 @@ const MAX_LOG_LINES: usize = 50;
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Vec<Seg>> {
     let mut rows = Vec::new();
     let tag = if ui.theme.id != "default" || no_color() { format!(" {} ", ui.theme.name) } else { String::new() };
-    rows.push(vec![seg("─".repeat(cells.saturating_sub(tag.chars().count())), C::DarkGray), seg(tag, C::DarkGray)]);
+    let rule = cells.saturating_sub(tag.chars().count());
+    let mut rule =
+        if nerv::is_on(ui) { nerv::header(ui, nerv::LOGS, rule) } else { vec![seg("─".repeat(rule), C::DarkGray)] };
+    rule.push(seg(tag, C::DarkGray));
+    rows.push(rule);
     rows.push(header(ui, controller, cells));
     rows.push(if ui.follow.on {
         super::follow::ticker(ui, cells)
@@ -110,7 +115,12 @@ fn header(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
         database.push(seg(format!(" ○ {pending}"), C::Yellow)); // migrations pending on it
     }
     let folder = vec![seg(format!("   {}", controller.root.display()), C::DarkGray)];
-    fit_header(lead, branch, chips, [database, folder], cells)
+    let Some(mark) = nerv::mark(ui) else { return fit_header(lead, branch, chips, [database, folder], cells) };
+    let room = cells.saturating_sub(width(std::slice::from_ref(&mark)));
+    let mut segs = fit_header(lead, branch, chips, [database, folder], room);
+    segs.push(seg(" ".repeat(room.saturating_sub(width(&segs))), C::Gray));
+    segs.push(mark);
+    segs
 }
 
 /// The header's parts in `cells`, by priority: all of `lead`, the `branch` when the whole of it fits, the chips as far
@@ -163,6 +173,7 @@ fn lead(ui: &Ui, controller: &Controller) -> Vec<Seg> {
             }
         }
     }
+    segs.extend(nerv::build_label(ui, controller));
     segs
 }
 

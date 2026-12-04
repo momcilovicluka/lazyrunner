@@ -183,6 +183,8 @@ pub struct Controller {
     pub last_failed_log: Option<PathBuf>,
     /// Whether the last build of the current start failed (the tab turns red).
     pub last_build_failed: bool,
+    /// The last build that ended by itself (not cancelled): its job's id, and whether it built.
+    pub last_build_end: Option<(u64, bool)>,
     /// The errors of each app's last failed build, with their full paths (`y` copies them; the columns show them
     /// shortened). Gone once that app builds again.
     pub failed_build_errors: HashMap<String, Vec<String>>,
@@ -500,6 +502,7 @@ impl Controller {
             profile_changed: false,
             last_failed_log: None,
             last_build_failed: false,
+            last_build_end: None,
             failed_build_errors: HashMap::new(),
             notifications: Vec::new(),
             hooks_said: Value::Null,

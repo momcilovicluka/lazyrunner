@@ -37,4 +37,4 @@ expression: frame
   │██████████████████████████████████████│                                    │██████████████████████████████████████│
   │██████████████████████████████████████│                                    │██████████████████████████████████████│
   └──────────────────────────────────────┘                                    └──────────────────────────────────────┘
- ← → PICK · Enter OPEN · r RUN · v TYPE-B · m BY STATEMENT · T TESTS · [ ] PAGE · Esc OFF
+ ← → PICK · Enter OPEN · r RUN · v TYPE-B · m BY STATEMENT · T TESTS · [ ] PAGE · Esc OFF · q LEAVE

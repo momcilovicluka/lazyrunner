@@ -1,24 +1,32 @@
 //! MAGI mode: three old computers vote on whether all is well. A mode, not a screen - `Alt+3` turns it on over the
 //! columns and the Tests screen, and again off. Over the columns it shows the verdict (screen A, [`check`]), over the
 //! Tests screen the defense screen (screen B, [`defense`]) with every Tests key still working; it stays on going from
-//! one to the other, and is forgotten when lazyrunner ends. It's in no list of keys or actions: typing `magi` whole
-//! in the palette finds it, and the key editor names it once it has been opened.
+//! one to the other, and is forgotten when lazyrunner ends. Each time it opens, an episode's title card comes first
+//! ([`title`]). Turning it on turns on NERV mode ([`nerv`]), which outlives its screens when they're left by `q`. It's
+//! in no list of keys or actions: typing `magi` whole in the palette finds it, and the key editor names it once it has
+//! been opened.
 
+pub mod alert;
 pub mod arms;
 pub mod boxes;
 pub mod canvas;
 pub mod check;
 pub mod defense;
+pub mod doctor;
+pub mod eva;
 #[cfg(test)]
 mod geometry_tests;
 pub mod labels;
 pub mod layout;
 pub mod mosaic;
 pub mod motion;
+pub mod nerv;
 pub mod poly;
 pub mod rings;
 pub mod rows;
 pub mod scroll;
+pub mod sync;
+pub mod title;
 pub mod verdict;
 
 use std::time::Instant;
@@ -33,7 +41,7 @@ use super::suites::{self, Row};
 use super::{Overlay, Ui};
 use canvas::{Canvas, ORANGE, WHITE};
 use check::Geometry;
-use defense::Stage;
+use defense::{Stage, Unfold};
 use labels::Labels;
 use motion::{Face, Moves, ease, progress, within};
 use rows::Line;
@@ -58,6 +66,9 @@ pub struct Magi {
     pub page: usize,
     pub labels: Option<Labels>,
     pub moves: Moves,
+    /// NERV mode, and the episodes opened this session.
+    pub nerv: nerv::Nerv,
+    pub episode: u32,
     /// The screen last drawn, whether the opening has played since it was turned on, and the size drawn in.
     face: Option<Face>,
     booted: bool,
@@ -141,17 +152,35 @@ pub fn showing(ui: &Ui) -> Option<Face> {
 
 /// Turns it on (not while following the agent), or off with the power-down.
 pub fn toggle(ui: &mut Ui, controller: &Controller) {
-    let (now, still) = (ui.now, still(ui));
     if ui.magi.on {
-        let magi = &mut ui.magi;
-        magi.on = false;
-        magi.auto = false;
-        magi.moves.closing = magi.face.filter(|_| !still).map(|face| (face, now));
-        return;
+        off(ui);
+    } else {
+        open(ui, controller);
     }
+}
+
+/// Turns it and NERV mode off, with the power-down.
+fn off(ui: &mut Ui) {
+    let (now, still) = (ui.now, still(ui));
+    let magi = &mut ui.magi;
+    magi.on = false;
+    magi.auto = false;
+    magi.moves.closing = magi.face.filter(|_| !still).map(|face| (face, now));
+    nerv::sleep(ui);
+}
+
+/// Leaves its screens for the columns, NERV mode kept.
+fn leave(ui: &mut Ui) {
+    ui.magi.on = false;
+    ui.magi.auto = false;
+}
+
+/// Opens it as the next episode, its title card first, NERV mode on.
+fn open(ui: &mut Ui, controller: &Controller) {
     if ui.follow.on {
         return;
     }
+    let (now, still) = (ui.now, still(ui));
     let magi = &mut ui.magi;
     let labels = *magi.labels.get_or_insert_with(read_labels);
     *magi = Magi {
@@ -160,8 +189,17 @@ pub fn toggle(ui: &mut Ui, controller: &Controller) {
         deal: magi.deal,
         labels: Some(labels),
         testing: controller.tests_active(),
+        nerv: std::mem::take(&mut magi.nerv),
+        episode: magi.episode + 1,
         ..Magi::default()
     };
+    magi.moves.title = (!still).then_some(now);
+    nerv::wake(ui, controller);
+}
+
+/// Whether the title card shows now.
+fn titling(ui: &Ui) -> bool {
+    ui.magi.on && !still(ui) && within(ui.magi.moves.title, motion::TITLE, ui.now) && face_now(ui).is_some()
 }
 
 #[cfg(not(test))]
@@ -178,6 +216,10 @@ fn read_labels() -> Labels {
 /// A key: its own key turns it on or off (over the columns or the Tests screen, never in a prompt); on screen A every
 /// key is MAGI's, on screen B the Tests screen's. True when MAGI took it.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, bound: Option<&str>) -> bool {
+    if titling(ui) {
+        ui.magi.moves.title = None;
+        return true;
+    }
     let ours = bound.is_some_and(|bound| keys(ui).iter().any(|key| key == bound));
     if ours && face_now(ui).is_some() && !super::keys::prompt(ui) {
         toggle(ui, controller);
@@ -285,7 +327,7 @@ fn check_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
     match name {
         "LeftArrow" | "h" | "Shift+Tab" => step(ui, &board, -1),
         "RightArrow" | "l" | "Tab" => step(ui, &board, 1),
-        "Enter" => open(ui, controller, &board),
+        "Enter" => enter(ui, controller, &board),
         "r" => again(ui, controller, &board),
         "v" | "T" => super::suites::open(ui, controller),
         "m" => {
@@ -299,7 +341,8 @@ fn check_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
             let most = board.magi.iter().map(|magus| magus.rows.len()).max().unwrap_or(0);
             ui.magi.page = (ui.magi.page + 1).min(most);
         }
-        "Escape" | "q" => toggle(ui, controller),
+        "Escape" => off(ui),
+        "q" => leave(ui),
         _ => {}
     }
 }
@@ -333,13 +376,13 @@ fn apps_of(controller: &Controller, magus: &verdict::Magus) -> Vec<usize> {
 }
 
 /// Enter: what the picked magi watches - MELCHIOR the build map, BALTHASAR the tests (screen B), CASPER the
-/// problems; by app, MAGI goes off and the app's column is focused.
-fn open(ui: &mut Ui, controller: &mut Controller, board: &Board) {
+/// problems; by app, MAGI is left for the app's column.
+fn enter(ui: &mut Ui, controller: &mut Controller, board: &Board) {
     let Some(magus) = board.magi.get(ui.magi.pick) else { return };
     if ui.magi.deal == Deal::Apps {
         if let Some(at) = apps_of(controller, magus).first() {
             ui.focus = *at;
-            toggle(ui, controller);
+            leave(ui);
         }
         return;
     }
@@ -403,7 +446,7 @@ fn follow_run(ui: &mut Ui, controller: &Controller) {
     }
 }
 
-/// Notes the screen shown: the opening the first time A shows, the fold between A and B, when B was raised.
+/// Notes the screen shown: the opening the first time A or B shows, the fold between A and B, when B was raised.
 fn note_face(ui: &mut Ui, face: Face) {
     let now = ui.now;
     let magi = &mut ui.magi;
@@ -422,8 +465,11 @@ fn note_face(ui: &mut Ui, face: Face) {
             magi.moves.boot = Some(now);
         }
     }
-    if face == Face::Defense {
+    if face == Face::Defense && !magi.booted && magi.on {
         magi.booted = true;
+        if magi.moves.switch.is_none() {
+            magi.moves.opening = Some(now);
+        }
     }
 }
 
@@ -440,9 +486,11 @@ fn note_board(ui: &mut Ui, controller: &Controller, (board, facts): (&Board, &Fa
         moves.mosaic.update(&magus.name, target, tile.blocks.len(), now, still);
     }
     for suite in controller.suites.iter().flatten() {
+        let mut rose = false;
         match moves.failures.get_mut(&suite.key) {
             Some(before) => {
-                if suite.failed > *before {
+                rose = suite.failed > *before;
+                if rose {
                     moves.pulses.push((suite.key.clone(), now));
                 }
                 *before = suite.failed;
@@ -451,6 +499,7 @@ fn note_board(ui: &mut Ui, controller: &Controller, (board, facts): (&Board, &Fa
                 moves.failures.insert(suite.key.clone(), suite.failed);
             }
         }
+        moves.alerts.note(suite, rose, controller.test_history.suite(&suite.key));
     }
     moves.settle(now);
 }
@@ -462,9 +511,18 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
         ui.magi.face = None;
         return false;
     };
+    let mono = ui.theme.name == super::theme::Theme::no_color().name;
+    let (cells, height) = (usize::from(area.width), usize::from(area.height));
+    if titling(ui) {
+        let (episode, labels) = (ui.magi.episode, ui.magi.labels.unwrap_or_default());
+        let canvas = &mut ui.magi.cache.canvas;
+        canvas.reset(cells, height);
+        title::draw(canvas, episode, labels);
+        canvas.flush(buf, area, mono);
+        return true;
+    }
     note_face(ui, face);
     ui.last_screen = super::screens::current(ui);
-    let (cells, height) = (usize::from(area.width), usize::from(area.height));
     ui.magi.size = (cells, height);
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
         too_small(buf, area);
@@ -493,12 +551,21 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
     if let Some(fold) = a {
         check::draw(canvas, &scene(ui, (board, facts), labels, clock, &shapes), fold);
     }
-    let spans = match (b, &stage) {
-        (Some(reach), Some(stage)) => {
-            defense::draw(canvas, stage, &ui.magi.arms, (ease(reach), still(ui), ui.now), rings)
+    let unfold = match b {
+        Some(reach) if reach < 1.0 => Unfold::whole(ease(reach)),
+        _ => {
+            let (rings, arms, typed) =
+                motion::opening(progress(ui.magi.moves.opening, motion::OPENING, ui.now, still(ui)));
+            Unfold { rings, arms, typed }
         }
+    };
+    let spans = match (b, &stage) {
+        (Some(_), Some(stage)) => defense::draw(canvas, stage, &ui.magi.arms, (unfold, still(ui), ui.now), rings),
         _ => Vec::new(),
     };
+    if let Some(shown) = ui.magi.moves.alerts.shown(ui.now) {
+        alert::draw(canvas, shown, labels, still(ui));
+    }
     let at = |span: scroll::Span| scroll::Span {
         y: span.y + i32::from(area.y),
         left: span.left + i32::from(area.x),
@@ -506,7 +573,7 @@ pub fn paint(buf: &mut Buffer, area: Rect, ui: &mut Ui, controller: &Controller)
         ..span
     };
     ui.magi.arms.spans = spans.into_iter().map(at).collect();
-    canvas.flush(buf, area, ui.theme.name == super::theme::Theme::no_color().name);
+    canvas.flush(buf, area, mono);
     *geometry = Some(shapes);
     ui.magi.cache = cache;
     if !ui.magi.on {
@@ -633,12 +700,12 @@ fn power_down(buf: &mut Buffer, area: Rect, t: f64) {
 }
 
 /// Whether MAGI moves this frame: always on screen B (the clock and the rings), on screen A while something moves or
-/// is under way.
+/// is under way; outside them, an EVA's power in NERV mode.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
-    let Some(face) = showing(ui) else { return false };
     if still(ui) {
         return false;
     }
+    let Some(face) = showing(ui) else { return nerv::is_on(ui) && eva::moving(ui, controller) };
     face == Face::Defense
         || !ui.magi.on
         || ui.magi.moves.moving(ui.now)

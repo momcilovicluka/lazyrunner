@@ -282,6 +282,54 @@ fn frames() -> Vec<String> {
     }
     let mut one = one_big_arm("magi-pixels-one");
     frames.push(big(&mut one));
+    frames.extend(nerv_frames());
+    frames
+}
+
+/// NERV mode's own: the title card, a PATTERN banner and the sync ratio over screen B, the doctor's vote, and the
+/// columns' header and stripes (the doctor's and the columns' own marks aren't MAGI's drawings).
+fn nerv_frames() -> Vec<String> {
+    let mut frames = Vec::new();
+    let mut titled = screen("magi-pixels-title", json!({}));
+    titled.ui.motion.enabled = true;
+    titled.press("Alt+3");
+    for (width, height) in [BIG, (60, 16), (200, 60)] {
+        frames.push(titled.render(width, height));
+    }
+    let mut b = two_big_arms("magi-pixels-banner");
+    b.render(BIG.0, BIG.1);
+    for suite in b.controller.suites.iter_mut().flatten() {
+        suite.failed += 1;
+    }
+    for (width, height) in [BIG, (100, 30), (80, 24), (200, 60)] {
+        frames.push(b.render(width, height));
+    }
+    let mut doctor = screen("magi-pixels-doctor", json!({}));
+    doctor.press("Alt+3 q");
+    let item = |name: &str, status| super::super::checklist::Item { name: name.into(), status, detail: String::new() };
+    use lazyrunner_core::run::checks::Status;
+    let items = vec![item("git", Status::Ok), item("Ports", Status::Fail), item("Profile", Status::Running)];
+    let list = super::super::checklist::Checklist::fixed(items, Vec::new(), "");
+    for inner in [60, 96, 140] {
+        let rows = magi::doctor::rows(&doctor.ui, &list, inner);
+        frames.push(
+            rows.iter()
+                .map(|row| {
+                    row.iter().map(|part| part.text.as_str()).collect::<String>()
+                        + "
+"
+                })
+                .collect(),
+        );
+    }
+    for (width, height) in [BIG, (80, 24)] {
+        let frame = doctor.render(width, height);
+        let ours = |line: &&str| line.contains('╱') || line.contains("A P P S") || line.contains("L O G S");
+        frames.push(frame.lines().filter(ours).collect::<Vec<_>>().join(
+            "
+",
+        ));
+    }
     frames
 }
 
@@ -290,6 +338,7 @@ fn screen_moving(label: &str) -> Screen {
     screen.ui.motion.enabled = true;
     with_suites(&mut screen);
     screen.press("Alt+3");
+    screen.ui.magi.moves.title = None;
     screen
 }
 
@@ -301,7 +350,8 @@ async fn neither_screen_draws_a_half_block_pixel() {
     }
 }
 
-/// How long a frame takes at 200 × 60, on screen A with red on it and on screen B mid-run, moving.
+/// How long a frame takes at 200 × 60, on screen A with red on it and on screen B mid-run, moving; and the columns
+/// with NERV mode off and on.
 #[tokio::test]
 #[ignore = "a measurement: cargo test --release -p lazyrunner-ui frame_time -- --ignored --nocapture"]
 async fn frame_time() {
@@ -327,5 +377,13 @@ async fn frame_time() {
     (suites[0].status, suites[0].started) = (SuiteStatus::Running, Some(now));
     b.press("v");
     let b_ms = time(&mut b);
+    let mut columns = screen("magi-time-columns", json!({}));
+    columns.running();
+    let columns_ms = time(&mut columns);
+    let mut nerv = screen("magi-time-nerv", json!({}));
+    nerv.running();
+    nerv.press("Alt+3 q");
+    let nerv_ms = time(&mut nerv);
     println!("frame time at 200x60: screen A {a_ms:.3} ms, screen B {b_ms:.3} ms");
+    println!("the columns: {columns_ms:.3} ms, in NERV mode {nerv_ms:.3} ms");
 }
