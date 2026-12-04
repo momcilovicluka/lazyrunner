@@ -37,12 +37,21 @@ const NAME_CELLS: usize = 9;
 const VERDICT_CELLS: usize = 17;
 const FRAME_CELLS: usize = 5;
 const WAVE_LEAST: usize = 10;
-/// The wave: its length in dots, how many a second it runs on, its least height while busy (a share of the most), how
-/// jagged an app all 5xx makes it.
-const WAVELENGTH: f64 = 18.0;
-const SPEED: f64 = 0.6;
+/// The wave: its length in dots while calm and at the busiest, the requests a second it's busiest at, how long a
+/// request counts toward that (seconds), the waves a second that go by, its least height (a share of the most), the
+/// share of the room it takes before a crest swells it, how much a crest swells it and over how many cells, how
+/// jagged an app all 5xx makes it and how fast that runs on (dots a second).
+const CALM_WAVELENGTH: f64 = 30.0;
+const BUSY_WAVELENGTH: f64 = 8.0;
+const BUSIEST_RATE: f64 = 5.0;
+const RATE_SPAN: f64 = 5.0;
+const CYCLES: f64 = 0.6;
 const QUIETEST: f64 = 0.35;
+const SETTLED: f64 = 0.75;
+const SWELL: f64 = 0.6;
+const SWELL_CELLS: f64 = 3.0;
 const JAGGED: f64 = 1.5;
+const DRIFT: f64 = 10.8;
 /// A request's crest: how long it takes across, how wide it is and how long it trails, in cells.
 const ACROSS: Duration = Duration::from_millis(1500);
 const CREST: f64 = 1.5;
@@ -53,12 +62,13 @@ const PALE: Rgb = (0xD8, 0xFF, 0xE8);
 /// Responses this slow are a delay (as the table turns their time amber).
 const SLOW_MS: f64 = 1000.0;
 
-/// An app's lane: its name, its requests and 5xx over the last minute, and its crests - how far each request's has
-/// gone (seconds since it ended) and whether it failed.
+/// An app's lane: its name, its requests and 5xx over the last minute, its requests a second lately, and its crests -
+/// how far each request's has gone (seconds since it ended) and whether it failed.
 struct Lane {
     name: String,
     count: usize,
     failed: usize,
+    rate: f64,
     crests: Vec<(f64, bool)>,
 }
 
@@ -86,7 +96,8 @@ fn lanes(ui: &Ui, controller: &Controller) -> Vec<Lane> {
                 .map(|(request, age)| (age.as_secs_f64(), request.status >= 500))
                 .collect();
             let failed = mine.iter().filter(|(request, _)| request.status >= 500).count();
-            Lane { name: app.name.to_uppercase(), count: mine.len(), failed, crests }
+            let rate = mine.iter().map(|(_, age)| (-age.as_secs_f64() / RATE_SPAN).exp()).sum::<f64>() / RATE_SPAN;
+            Lane { name: app.name.to_uppercase(), count: mine.len(), failed, rate, crests }
         })
         .collect()
 }
@@ -102,21 +113,40 @@ pub fn moving(ui: &Ui, controller: &Controller) -> bool {
     stack::moving(ui) && shown(ui, controller, SHORT_FROM) && lanes(ui, controller).iter().any(|lane| lane.count > 0)
 }
 
-/// A lane's wave: its dot row in each of `columns` dot columns, `dots` rows high, `clock` seconds on.
-fn wave(lane: &Lane, busiest: usize, clock: f64, (columns, dots): (usize, usize)) -> Vec<usize> {
+/// How busy a lane is, from 0 (a request now and then) to 1 (the busiest rate or more), on a log scale: by its rate
+/// lately, or (`still`) by its minute's count, which changes only as requests come and go.
+fn level(lane: &Lane, still: bool) -> f64 {
+    let rate = if still { lane.count as f64 / WINDOW.as_secs_f64() } else { lane.rate };
+    ((1.0 + rate).ln() / (1.0 + BUSIEST_RATE).ln()).min(1.0)
+}
+
+/// How much the crests swell the wave at `cell` of `cells`: 1 right under one, fading either side.
+fn crested(lane: &Lane, cell: f64, cells: f64) -> f64 {
+    let at = |age: f64| age / ACROSS.as_secs_f64() * cells;
+    lane.crests.iter().map(|(age, _)| (-((cell - at(*age)) / SWELL_CELLS).powi(2)).exp()).fold(0.0, f64::max)
+}
+
+/// A lane's wave: its dot row in each of `columns` dot columns, `dots` rows high, `clock` seconds on - taller and
+/// tighter the more requests a second its app serves, swelling where a request's crest runs (unless `still`), jagged
+/// with its 5xx.
+fn wave(lane: &Lane, clock: f64, (columns, dots): (usize, usize), still: bool) -> Vec<usize> {
     let middle = (dots as f64 - 1.0) / 2.0;
     if lane.count == 0 {
         return vec![dots / 2; columns];
     }
-    let busy = lane.count as f64 / busiest.max(1) as f64;
+    let level = level(lane, still);
+    let height = (QUIETEST + (1.0 - QUIETEST) * level) * middle * SETTLED;
+    let wavelength = CALM_WAVELENGTH + (BUSY_WAVELENGTH - CALM_WAVELENGTH) * level;
     let failed = (lane.failed as f64 / lane.count as f64).sqrt();
-    let height = (QUIETEST + (1.0 - QUIETEST) * busy) * middle;
-    let shift = clock * SPEED * WAVELENGTH;
+    let (cells, centre) = (columns as f64 / DOTS.0 as f64, columns as f64 / 2.0);
     (0..columns)
         .map(|at| {
-            let x = at as f64 + shift;
-            let jag = noise(x.floor() as i64) * JAGGED * failed;
-            (middle - (x / WAVELENGTH * TAU).sin() * height - jag).round().clamp(0.0, dots as f64 - 1.0) as usize
+            let x = at as f64;
+            let swell = if still { 1.0 } else { 1.0 + SWELL * crested(lane, x / DOTS.0 as f64, cells) };
+            let jag = noise((x + clock * DRIFT).floor() as i64) * JAGGED * failed;
+            let phase = ((x - centre) / wavelength + clock * CYCLES) * TAU;
+            let y = middle - phase.sin() * (height * swell).min(middle) - jag;
+            y.round().clamp(0.0, dots as f64 - 1.0) as usize
         })
         .collect()
 }
@@ -158,10 +188,10 @@ fn painted(ui: &Ui, cells: impl Iterator<Item = (char, Rgb)>) -> Vec<Seg> {
 }
 
 /// A lane's rows: its name, its wave and its verdict on the first.
-fn lane_rows(ui: &Ui, lane: &Lane, busiest: usize, (cells, height): (usize, usize), labels: Labels) -> Vec<Vec<Seg>> {
+fn lane_rows(ui: &Ui, lane: &Lane, (cells, height): (usize, usize), labels: Labels) -> Vec<Vec<Seg>> {
     let still = !stack::moving(ui);
     let clock = if still { 0.0 } else { ui.seconds() };
-    let dots = wave(lane, busiest, clock, (cells * DOTS.0, height * DOTS.1));
+    let dots = wave(lane, clock, (cells * DOTS.0, height * DOTS.1), still);
     let frame = |text: &str| styled(text.to_string(), nerv::style(ui, ORANGE_DIM, false));
     let (verdict, color) =
         if lane.failed > 0 { (pair(labels, ABNORMAL), C::Red) } else { (NORMAL.to_string(), C::Green) };
@@ -191,7 +221,6 @@ pub fn band(ui: &Ui, controller: &Controller, (width, rows): (usize, usize)) -> 
     }
     let height = if rows >= TALL_FROM { 2 } else { 1 };
     let lanes = lanes(ui, controller);
-    let busiest = lanes.iter().map(|lane| lane.count).max().unwrap_or(0);
     let inner = width.saturating_sub(2);
     let title = format!(" {} ", pair(labels, TITLE));
     let edge = |text: String| styled(text, nerv::style(ui, ORANGE_DIM, false));
@@ -201,7 +230,7 @@ pub fn band(ui: &Ui, controller: &Controller, (width, rows): (usize, usize)) -> 
         edge(format!("{}┐", "─".repeat(inner.saturating_sub(title.width() + 1)))),
     ]];
     for lane in &lanes {
-        out.extend(lane_rows(ui, lane, busiest, (cells, height), labels));
+        out.extend(lane_rows(ui, lane, (cells, height), labels));
     }
     out.push(vec![edge(format!(" └{}┘", "─".repeat(inner.saturating_sub(1))))]);
     out
@@ -240,8 +269,8 @@ pub fn detail(labels: Option<Labels>, text: String, status: Option<u16>, width: 
 mod tests {
     use super::*;
 
-    fn lane(count: usize, failed: usize) -> Lane {
-        Lane { name: "ORDERS".into(), count, failed, crests: Vec::new() }
+    fn lane(count: usize, failed: usize, rate: f64) -> Lane {
+        Lane { name: "ORDERS".into(), count, failed, rate, crests: Vec::new() }
     }
 
     fn spread(dots: &[usize]) -> usize {
@@ -249,20 +278,37 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_is_flat_while_quiet_taller_when_busier_and_jagged_with_5xx() {
+    fn a_lane_is_flat_while_quiet_taller_and_tighter_when_busier_and_jagged_with_5xx() {
         let size = (80, 8);
-        assert_eq!(spread(&wave(&lane(0, 0), 10, 0.0, size)), 0);
-        assert!(spread(&wave(&lane(10, 0), 10, 0.0, size)) > spread(&wave(&lane(1, 0), 10, 0.0, size)));
+        assert_eq!(spread(&wave(&lane(0, 0, 0.0), 0.0, size, false)), 0);
+        let (calm, busy) = (wave(&lane(10, 0, 0.2), 0.0, size, false), wave(&lane(10, 0, 6.0), 0.0, size, false));
+        assert!(spread(&busy) > spread(&calm), "{calm:?} {busy:?}");
+        let turns = |dots: &[usize]| {
+            let moves: Vec<i64> =
+                dots.windows(2).map(|pair| pair[1] as i64 - pair[0] as i64).filter(|step| *step != 0).collect();
+            moves.windows(2).filter(|pair| pair[0].signum() != pair[1].signum()).count()
+        };
+        assert!(turns(&busy) > turns(&calm), "more waves when busier: {calm:?} {busy:?}");
         let steps = |dots: &[usize]| dots.windows(2).map(|pair| pair[0].abs_diff(pair[1])).max().unwrap_or(0);
-        let calm = wave(&lane(10, 0), 10, 0.0, size);
-        let failing = wave(&lane(10, 10), 10, 0.0, size);
+        let failing = wave(&lane(10, 10, 0.2), 0.0, size, false);
         assert!(steps(&failing) > steps(&calm), "{calm:?} {failing:?}");
-        assert_ne!(wave(&lane(10, 0), 10, 0.0, size), wave(&lane(10, 0), 10, 0.5, size), "it runs on");
+        assert_ne!(calm, wave(&lane(10, 0, 0.2), 0.5, size, false), "it runs on");
+    }
+
+    #[test]
+    fn a_crest_swells_the_wave_where_it_runs_but_not_with_reduced_motion() {
+        let (size, peak) = ((80, 16), 1.0 / (4.0 * CYCLES));
+        let mut swelling = lane(10, 0, 0.2);
+        swelling.crests = vec![(0.75, false)];
+        let calm = wave(&lane(10, 0, 0.2), peak, size, false);
+        assert!(wave(&swelling, peak, size, false)[40] < calm[40], "taller right under the crest: {calm:?}");
+        let still = wave(&lane(10, 0, 0.2), peak, size, true);
+        assert_eq!(wave(&swelling, peak, size, true), still, "not with reduced motion");
     }
 
     #[test]
     fn a_crest_lights_the_cells_it_passes_and_a_5xx_is_red() {
-        let mut lit = lane(1, 1);
+        let mut lit = lane(1, 1, 0.2);
         lit.crests = vec![(0.75, true)];
         let at = 20;
         assert_eq!(shade(&lit, at, 40, false), RED, "under the crest");
