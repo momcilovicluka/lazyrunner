@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.128.1] - 2026-12-04
+
+### Fixed
+- The theme picker's Dark, Light, Custom dark and Custom light headings can be picked and folded like the groups on every other screen: Enter, Space or a click folds or opens one, `Alt+z` folds or opens them all (plain `z` still types into the filter), a folded heading shows how many themes it holds, and the folds stay when the picker opens again (#117, thanks @ognjen004028)
+
 ## [1.128.0] - 2026-12-04
 
 ### Added

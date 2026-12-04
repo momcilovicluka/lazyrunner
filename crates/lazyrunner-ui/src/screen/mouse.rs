@@ -219,6 +219,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::marks::click(ui, controller, target)
         || super::db_sync::click(ui, controller, target)
         || super::spec::click(ui, controller, target)
+        || super::theme_picker::click(ui, target)
         || super::pull_view::click(ui, target, double)
     {
         return;

@@ -3,18 +3,23 @@
 //! typing filters by name (by description only when no name matches); Enter keeps and saves the selected theme for
 //! every project, Tab for this project alone (Tab on this project's own theme undoes it); Esc puts back the one the
 //! picker opened with. Themes are read again every time it opens.
+//!
+//! Its groups fold as every screen's do (#117, `fold`): `Enter` or `Space` on a group's heading, or a click on it,
+//! folds the group, and `Alt+z` folds them all - a plain `z` types, as `j` `k` do.
 
 use std::time::{Duration, Instant};
 
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyEvent, KeyModifiers};
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use serde_json::json;
+use unicode_width::UnicodeWidthStr;
 
 use super::actions::fuzzy_score;
+use super::fold::{self, Entry};
 use super::icons::{self, Icon};
 use super::mouse::Target;
 use super::seg::{Seg, aim, on, seg, styled};
@@ -22,6 +27,10 @@ use super::theme::{self, C, Theme};
 use super::{Overlay, Ui, keys};
 
 const PAGE: usize = 10;
+/// The picker's list in the folds.
+const LIST: &str = "themes";
+/// What a picked heading says of the fold keys.
+const FOLD_SAID: &str = "Enter, Space or a click folds or opens it · Alt+z every group";
 /// The colours each row's swatch shows, in the theme's own colours.
 const SWATCH: [C; 6] = [C::Red, C::Yellow, C::Green, C::Cyan, C::Blue, C::Magenta];
 /// Lines of the selected theme's description under the list.
@@ -53,7 +62,9 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
         controller.add_log(warning, Hue::Yellow);
     }
     ui.themes = themes;
-    let index = matches(&ui.themes, "").iter().position(|&at| ui.themes[at].id == ui.theme.id).unwrap_or(0);
+    let listed = Listed::new(&ui.themes, "");
+    let row = listed.found.iter().position(|&at| ui.themes[at].id == ui.theme.id).unwrap_or(0);
+    let index = listed.kept(&listed.entries(&ui.folds), Some(Entry::Row(row)));
     let own = controller.own_setting("theme").and_then(|id| id.as_str().map(str::to_string));
     ui.overlay = Some(Overlay::Themes { query: String::new(), index, original: ui.theme.id.clone(), own });
 }
@@ -76,6 +87,81 @@ fn group(theme: &Theme) -> usize {
         return 0;
     }
     1 + usize::from(theme.light) + 2 * usize::from(theme.custom)
+}
+
+/// What the picker lists for a query: the themes found (indexes into the themes), how many lead without a heading
+/// (Default), and the groups after them, each by its heading's name with how many themes it holds.
+struct Listed {
+    found: Vec<usize>,
+    plain: usize,
+    groups: Vec<(String, usize)>,
+}
+
+impl Listed {
+    fn new(themes: &[Theme], query: &str) -> Self {
+        let found = matches(themes, query);
+        let plain = found.iter().take_while(|&&at| group(&themes[at]) == 0).count();
+        let mut groups: Vec<(String, usize)> = Vec::new();
+        let mut last = None;
+        for &at in &found[plain..] {
+            let place = group(&themes[at]);
+            if last != Some(place) {
+                groups.push((GROUPS[place - 1].1.to_string(), 0));
+                last = Some(place);
+            }
+            if let Some((_, count)) = groups.last_mut() {
+                *count += 1;
+            }
+        }
+        Self { found, plain, groups }
+    }
+
+    /// What can be picked: Default, then each group's heading and its themes while it's open.
+    fn entries(&self, folds: &fold::Folds) -> Vec<Entry> {
+        let headed = fold::entries(folds, LIST, &self.groups).into_iter().map(|entry| self.shifted(entry));
+        (0..self.plain).map(Entry::Row).chain(headed).collect()
+    }
+
+    /// The lines drawn now: Default, then each heading and the themes of its group that show while it folds or opens.
+    fn lines(&self, ui: &Ui) -> Vec<fold::Drawn> {
+        let plain = (0..self.plain).map(|at| fold::Drawn { line: Entry::Row(at), entry: Some(at) });
+        let headed = fold::lines(ui, LIST, &self.groups).into_iter().map(|each| fold::Drawn {
+            line: self.shifted(each.line),
+            entry: each.entry.map(|entry| entry + self.plain),
+        });
+        plain.chain(headed).collect()
+    }
+
+    /// A grouped entry as the whole list counts it: its themes after Default's.
+    fn shifted(&self, entry: Entry) -> Entry {
+        match entry {
+            Entry::Row(row) => Entry::Row(row + self.plain),
+            heading => heading,
+        }
+    }
+
+    /// The entry to pick once the folds changed: the one `was` on, or its group's heading when that folded.
+    fn kept(&self, entries: &[Entry], was: Option<Entry>) -> usize {
+        let heading = match was {
+            Some(Entry::Row(row)) => {
+                row.checked_sub(self.plain).and_then(|row| fold::group_of(&self.groups, row)).map(Entry::Header)
+            }
+            _ => None,
+        };
+        [was, heading]
+            .into_iter()
+            .flatten()
+            .find_map(|want| entries.iter().position(|entry| *entry == want))
+            .unwrap_or(0)
+    }
+
+    /// The theme an entry is (an index into the themes): none for a heading.
+    fn theme(&self, entry: Option<Entry>) -> Option<usize> {
+        match entry {
+            Some(Entry::Row(row)) => self.found.get(row).copied(),
+            _ => None,
+        }
+    }
 }
 
 /// While the picker is open: whether the terminal's background should stay as it is a moment longer. A light theme
@@ -111,6 +197,16 @@ fn found(themes: &[Theme], query: &str) -> Vec<usize> {
 /// A key while the picker is open.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
     let Some(Overlay::Themes { query, index, original, own }) = &mut ui.overlay else { return };
+    let listed = Listed::new(&ui.themes, query);
+    let entry = listed.entries(&ui.folds).get(*index).copied();
+    let heading = match entry {
+        Some(Entry::Header(at)) => Some(at),
+        _ => None,
+    };
+    if let Some(at) = heading.filter(|_| matches!(name, "Enter" | "Space")) {
+        return toggle(ui, &listed, at);
+    }
+    let mut retyped = false;
     match name {
         "Escape" => {
             let original = original.clone();
@@ -118,8 +214,10 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             ui.set_theme(&original);
             return;
         }
+        "Tab" if heading.is_some() => return,
+        fold::ALL_KEY if key.modifiers == KeyModifiers::ALT => return fold_all(ui, &listed, entry),
         "Enter" | "Tab" => {
-            let picked = matches(&ui.themes, query).get(*index).map(|&at| ui.themes[at].id.clone());
+            let picked = listed.theme(entry).map(|at| ui.themes[at].id.clone());
             let row = Target::Item(*index);
             let from = ui.hits.iter().find(|hit| hit.target == row).map(|hit| (hit.x + hit.width / 2, hit.y));
             let (original, own) = (original.clone(), own.clone());
@@ -137,7 +235,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         }
         _ if keys::list_step(name, key).is_some() => {
             let by = keys::list_step(name, key).unwrap_or_default();
-            *index = keys::wrapped(*index, by, matches(&ui.themes, query).len());
+            *index = keys::wrapped(*index, by, listed.entries(&ui.folds).len());
         }
         "PageUp" => *index = index.saturating_sub(PAGE),
         "PageDown" => *index += PAGE,
@@ -145,21 +243,62 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "End" => *index = usize::MAX / 2,
         "Backspace" => {
             query.pop();
-            *index = 0;
+            retyped = true;
         }
         _ => {
             if let Some(c) = keys::typed(key) {
                 query.push(c);
-                *index = 0;
+                retyped = true;
             }
         }
     }
-    let found = matches(&ui.themes, query);
-    *index = (*index).min(found.len().saturating_sub(1));
-    let preview = found.get(*index).map(|&at| ui.themes[at].id.clone());
+    settle(ui, retyped);
+}
+
+/// After a key: the pick kept in the list (on the first theme once the query changed), and its theme previewed.
+fn settle(ui: &mut Ui, retyped: bool) {
+    let Some(Overlay::Themes { query, index, .. }) = &mut ui.overlay else { return };
+    let listed = Listed::new(&ui.themes, query);
+    let entries = listed.entries(&ui.folds);
+    if retyped {
+        *index = entries.iter().position(|entry| matches!(entry, Entry::Row(_))).unwrap_or(0);
+    }
+    *index = (*index).min(entries.len().saturating_sub(1));
+    let preview = listed.theme(entries.get(*index).copied()).map(|at| ui.themes[at].id.clone());
     if let Some(id) = preview.filter(|id| *id != ui.theme.id) {
         ui.set_theme(&id); // the live preview
     }
+}
+
+/// Folds group `at` (its place among the groups), or unfolds it, and picks its heading.
+fn toggle(ui: &mut Ui, listed: &Listed, at: usize) {
+    let Some((group, _)) = listed.groups.get(at) else { return };
+    ui.folds.toggle(LIST, group, ui.now);
+    let heading = listed.entries(&ui.folds).iter().position(|entry| *entry == Entry::Header(at)).unwrap_or(0);
+    if let Some(Overlay::Themes { index, .. }) = &mut ui.overlay {
+        *index = heading;
+    }
+}
+
+/// `Alt+z`: folds every group, or opens them all; the pick stays, or goes to its group's heading.
+fn fold_all(ui: &mut Ui, listed: &Listed, was: Option<Entry>) {
+    let groups: Vec<String> = listed.groups.iter().map(|(group, _)| group.clone()).collect();
+    ui.folds.all(LIST, &groups, ui.now);
+    let at = listed.kept(&listed.entries(&ui.folds), was);
+    if let Some(Overlay::Themes { index, .. }) = &mut ui.overlay {
+        *index = at;
+    }
+}
+
+/// A click on a group's heading folds it, or unfolds it; one on a theme isn't the picker's own (it picks it as the
+/// arrows do).
+pub fn click(ui: &mut Ui, target: Option<Target>) -> bool {
+    let Some(Overlay::Themes { query, .. }) = &ui.overlay else { return false };
+    let Some(Target::Item(at)) = target else { return false };
+    let listed = Listed::new(&ui.themes, query);
+    let Some(Entry::Header(group)) = listed.entries(&ui.folds).get(at).copied() else { return false };
+    toggle(ui, &listed, group);
+    true
 }
 
 /// Enter: the theme is kept for every project (this one's own theme, if it had one, goes); Tab: for this project
@@ -263,78 +402,42 @@ fn settings_file(controller: &Controller) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
-/// The panel: the themes found, each with a swatch of its own colours; the selected one's description below.
+/// The panel: the themes found by group, each with a swatch of its own colours; the selected one's description below
+/// (on a heading, how to fold it).
 pub fn rows(ui: &Ui, saved: &str, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let Some(Overlay::Themes { query, index, own, .. }) = &ui.overlay else { return Vec::new() };
-    let found = matches(&ui.themes, query);
-    let index = (*index).min(found.len().saturating_sub(1));
+    let listed = Listed::new(&ui.themes, query);
+    let entries = listed.entries(&ui.folds);
+    let index = (*index).min(entries.len().saturating_sub(1));
     let mut lines = vec![
         vec![
             on(format!(" {} ", icons::titled(ui.nerd, Icon::Brush, "Themes")), C::FocusText, C::FocusBack),
-            seg(format!("  {} of {}", found.len(), ui.themes.len()), C::DarkGray),
+            seg(format!("  {} of {}", listed.found.len(), ui.themes.len()), C::DarkGray),
         ],
         vec![seg(" › ", C::Cyan), seg(query.clone(), C::White), seg(ui.cursor(), C::Cyan)],
         vec![seg("─".repeat(cells), C::DarkGray)],
     ];
-    let mut footer = vec![vec![seg("─".repeat(cells), C::DarkGray)]];
-    if let Some(selected) = found.get(index).map(|&at| &ui.themes[at]) {
-        for line in wrap(&selected.description, cells.saturating_sub(2)).into_iter().take(DESCRIPTION_LINES) {
-            footer.push(vec![seg(format!(" {line}"), C::DarkGray)]);
+    let footer = footer(ui, &listed, entries.get(index).copied(), own.is_some(), cells);
+    let mut list = Vec::new();
+    let mut picked = 0;
+    for each in listed.lines(ui) {
+        let selected = each.entry == Some(index);
+        if selected {
+            picked = list.len();
         }
+        let line = match each.line {
+            Entry::Header(at) => heading(ui, &listed.groups[at], cells, selected),
+            Entry::Row(row) => theme_row(ui, listed.found[row], saved, own.as_deref(), cells, selected),
+        };
+        list.push(match each.entry {
+            Some(entry) => aim(line, Target::Item(entry)),
+            None => line,
+        });
     }
-    let pin = icons::icon(ui.nerd, Icon::Pin);
-    if own.is_some() {
-        footer.push(vec![seg(format!(" {pin} project's own · Tab undoes"), C::DarkGray)]);
-    }
-    footer.push(vec![seg(" ↑↓ Alt+jk preview · Esc undo", C::DarkGray)]);
-    footer.push(vec![seg(" Enter keep · Tab this project", C::DarkGray)]);
-    enum Entry {
-        Heading(usize),
-        Theme(usize, usize),
-    }
-    let mut entries = Vec::new();
-    let mut last_group = None;
-    for (at, &theme_at) in found.iter().enumerate() {
-        let theme = &ui.themes[theme_at];
-        if group(theme) != 0 && last_group != Some(group(theme)) {
-            entries.push(Entry::Heading(group(theme)));
-        }
-        last_group = Some(group(theme));
-        entries.push(Entry::Theme(at, theme_at));
-    }
-    let selected = entries.iter().position(|entry| matches!(entry, Entry::Theme(at, _) if *at == index)).unwrap_or(0);
     let visible = rows.saturating_sub(lines.len() + footer.len()).max(1);
-    let first = selected.saturating_sub(visible / 2).min(entries.len().saturating_sub(visible));
-    let name_cells = cells.saturating_sub(15).max(8);
-    for entry in entries.iter().skip(first).take(visible) {
-        let (at, theme_at) = match entry {
-            Entry::Heading(group) => {
-                let (icon, label) = GROUPS[group - 1];
-                lines.push(heading(&icons::titled(ui.nerd, icon, label), cells));
-                continue;
-            }
-            Entry::Theme(at, theme_at) => (*at, *theme_at),
-        };
-        let theme = &ui.themes[theme_at];
-        let mark = match own {
-            Some(own) if *own == theme.id => pin,
-            _ if theme.id == saved => "•",
-            _ => " ",
-        };
-        let twin = ui.themes.iter().filter(|other| other.name == theme.name).count() > 1;
-        let name = if twin { format!("{} · {}", theme.name, theme.id) } else { theme.name.clone() };
-        let name = fit_name(&name, name_cells);
-        let mut row = if at == index {
-            vec![on(format!(" ▸{mark} {name} "), C::FocusText, C::FocusBack)]
-        } else {
-            vec![seg(format!("  {mark} {name} "), C::Gray)]
-        };
-        if !theme::no_color() {
-            row.extend(SWATCH.iter().map(|&color| styled("■", theme.style(color, None))));
-        }
-        lines.push(aim(row, Target::Item(at)));
-    }
-    if found.is_empty() {
+    let first = picked.saturating_sub(visible / 2).min(list.len().saturating_sub(visible));
+    lines.extend(list.into_iter().skip(first).take(visible));
+    if listed.found.is_empty() {
         lines.push(vec![seg("  no matching theme", C::DarkGray)]);
     }
     while lines.len() + footer.len() < rows {
@@ -345,10 +448,60 @@ pub fn rows(ui: &Ui, saved: &str, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     lines.into_iter().map(|line| aim(line, Target::Box)).collect()
 }
 
-/// A group's heading in the list: its name on a rule.
-fn heading(label: &str, cells: usize) -> Vec<Seg> {
-    let rule = "─".repeat(cells.saturating_sub(label.chars().count() + 3));
-    vec![seg(format!(" {label} "), C::DarkCyan), seg(rule, C::DarkGray)]
+/// Under the list: the picked theme's description (on a heading, how to fold it), and the keys.
+fn footer(ui: &Ui, listed: &Listed, picked: Option<Entry>, own: bool, cells: usize) -> Vec<Vec<Seg>> {
+    let mut footer = vec![vec![seg("─".repeat(cells), C::DarkGray)]];
+    let said = match picked {
+        Some(Entry::Header(_)) => FOLD_SAID,
+        _ => listed.theme(picked).map_or("", |at| ui.themes[at].description.as_str()),
+    };
+    for line in wrap(said, cells.saturating_sub(2)).into_iter().take(DESCRIPTION_LINES) {
+        footer.push(vec![seg(format!(" {line}"), C::DarkGray)]);
+    }
+    if own {
+        footer.push(vec![seg(format!(" {} project's own · Tab undoes", icons::icon(ui.nerd, Icon::Pin)), C::DarkGray)]);
+    }
+    footer.push(vec![seg(" ↑↓ Alt+jk preview · Esc undo", C::DarkGray)]);
+    footer.push(vec![seg(" Enter keep · Tab this project", C::DarkGray)]);
+    footer
+}
+
+/// A theme's row: whether it's this project's own or the saved one, its name, and a swatch of its colours.
+fn theme_row(ui: &Ui, at: usize, saved: &str, own: Option<&str>, cells: usize, selected: bool) -> Vec<Seg> {
+    let theme = &ui.themes[at];
+    let mark = match own {
+        Some(own) if own == theme.id => icons::icon(ui.nerd, Icon::Pin),
+        _ if theme.id == saved => "•",
+        _ => " ",
+    };
+    let twin = ui.themes.iter().filter(|other| other.name == theme.name).count() > 1;
+    let name = if twin { format!("{} · {}", theme.name, theme.id) } else { theme.name.clone() };
+    let name = fit_name(&name, cells.saturating_sub(15).max(8));
+    let mut row = if selected {
+        vec![on(format!(" ▸{mark} {name} "), C::FocusText, C::FocusBack)]
+    } else {
+        vec![seg(format!("  {mark} {name} "), C::Gray)]
+    };
+    if !theme::no_color() {
+        row.extend(SWATCH.iter().map(|&color| styled("■", theme.style(color, None))));
+    }
+    row
+}
+
+/// A group's heading in the list: its triangle, its name and, folded, how many themes it hides, on a rule; picked,
+/// in the focus colours.
+fn heading(ui: &Ui, (group, count): &(String, usize), cells: usize, selected: bool) -> Vec<Seg> {
+    let (icon, label) = GROUPS.into_iter().find(|(_, label)| label == group).unwrap_or(GROUPS[0]);
+    let mut segs = fold::header(ui, LIST, group, &icons::titled(ui.nerd, icon, label), C::DarkCyan, *count);
+    segs.push(seg(" ", C::DarkCyan));
+    if selected {
+        for part in &mut segs {
+            (part.fg, part.bg) = (C::FocusText, Some(C::FocusBack));
+        }
+    }
+    let used: usize = segs.iter().map(|part| part.text.width()).sum();
+    segs.push(seg("─".repeat(cells.saturating_sub(used + 1)), C::DarkGray));
+    segs
 }
 
 /// The name in exactly `cells` characters: cut with … or padded.

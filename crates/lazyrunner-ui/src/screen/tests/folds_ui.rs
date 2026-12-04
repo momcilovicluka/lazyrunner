@@ -1,6 +1,7 @@
 //! Foldable groups everywhere (#116): a header folds its group with `Enter` or `Space` on it or a click, `z` folds
 //! every group of the screen, a folded header says how many rows it hides, `j` `k` never land in a folded group, the
-//! folds stay while lazyrunner runs, and they move - but not with reduced motion.
+//! folds stay while lazyrunner runs, and they move - but not with reduced motion. The theme picker's groups too
+//! (#117), where `Alt+z` folds them all, as a plain `z` types.
 
 use std::time::Duration;
 
@@ -242,4 +243,99 @@ async fn the_spec_tabs_apps_and_tags_fold_by_key_click_and_z_and_stay_folded() {
     assert!(frame.contains("▾ Health") && frame.contains("Alive?") && !frame.contains("▸"), "z opens all: {frame}");
     screen.press("j Enter");
     assert!(screen.render(160, 30).contains("needs a value") || screen.ui.overlay.is_some(), "Enter on a row fills");
+}
+
+fn theme_picked(ui: &Ui) -> (usize, String) {
+    match &ui.overlay {
+        Some(Overlay::Themes { index, query, .. }) => (*index, query.clone()),
+        _ => (usize::MAX, String::new()),
+    }
+}
+
+#[tokio::test]
+async fn the_theme_pickers_headings_are_picked_and_fold_with_enter_or_space_and_the_preview_follows_the_themes() {
+    let mut screen = screen("folds-themes", json!({}));
+    screen.press("t Down");
+    let frame = screen.frame();
+    assert!(frame.contains("▾ Dark ─") && !screen.ui.folds.folded("themes", "Light"), "{frame}");
+    assert_eq!(theme_picked(&screen.ui).0, 1, "Down from Default: the Dark heading");
+    assert_eq!(screen.ui.theme.id, "default", "a heading previews nothing");
+    insta::assert_snapshot!("themes_heading_picked", frame);
+
+    screen.press("Enter");
+    let frame = screen.frame();
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Themes { .. })), "Enter on a heading keeps no theme");
+    assert!(frame.contains("▸ Dark · ") && !frame.contains("Dracula"), "folded, saying how many it hides: {frame}");
+    insta::assert_snapshot!("themes_dark_folded", frame);
+    screen.press("Down");
+    assert_eq!(theme_picked(&screen.ui).0, 2, "Down steps over the folded themes onto the Light heading");
+    screen.press("Down");
+    assert!(screen.ui.theme.light, "then onto a light theme, previewed");
+    screen.press("Up Space");
+    assert!(screen.frame().contains("▸ Light · "), "Space on a heading folds it");
+    screen.press("Esc t");
+    let frame = screen.frame();
+    assert!(frame.contains("▸ Dark · ") && frame.contains("▸ Light · "), "still folded when it opens again: {frame}");
+
+    screen.press("Down Enter Down");
+    assert!(screen.frame().contains("▾ Dark ─"), "Enter on it opens it again");
+    let previewed = screen.ui.theme.id.clone();
+    assert!(previewed != "default" && !screen.ui.theme.light, "the first dark theme, previewed");
+    screen.press("Space");
+    assert_eq!(theme_picked(&screen.ui).1, " ", "Space on a theme types");
+}
+
+#[tokio::test]
+async fn alt_z_folds_every_theme_group_and_opens_them_again_while_a_plain_z_types() {
+    let mut screen = screen("folds-themes-all", json!({}));
+    screen.press("t Down Down");
+    let previewed = screen.ui.theme.id.clone();
+    screen.press("Alt+z");
+    let frame = screen.frame();
+    assert!(frame.contains("▸ Dark · ") && frame.contains("▸ Light · "), "{frame}");
+    assert_eq!(theme_picked(&screen.ui), (1, String::new()), "the pick goes to its group's heading, nothing typed");
+    assert_eq!(screen.ui.theme.id, previewed, "the preview stays");
+    insta::assert_snapshot!("themes_all_folded", frame);
+
+    screen.press("Alt+z");
+    let frame = screen.frame();
+    assert!(frame.contains("▾ Dark ─") && !screen.ui.folds.folded("themes", "Light"), "Alt+z again opens all: {frame}");
+    screen.press("z");
+    assert_eq!(theme_picked(&screen.ui).1, "z", "a plain z types, as for Zero Two");
+}
+
+#[tokio::test]
+async fn a_click_on_a_theme_heading_folds_it_one_on_a_theme_previews_it_and_a_double_click_keeps_it() {
+    let mut screen = screen("folds-themes-click", json!({}));
+    screen.press("t");
+    let dark = row_of(&mut screen, "▾ Dark ─");
+    screen.click(dark);
+    let frame = screen.frame();
+    assert!(frame.contains("▸ Dark · ") && matches!(screen.ui.overlay, Some(Overlay::Themes { .. })), "{frame}");
+    assert_eq!(screen.ui.theme.id, "default", "a heading previews nothing");
+    screen.click(dark);
+    assert!(screen.frame().contains("▾ Dark ─"), "a click again opens it");
+
+    screen.click(Target::Item(2));
+    let previewed = screen.ui.theme.id.clone();
+    assert!(previewed != "default" && screen.ui.overlay.is_some(), "a click on a theme previews it");
+    screen.click(Target::Item(2));
+    assert!(screen.ui.overlay.is_none(), "a double click keeps it");
+    assert_eq!(screen.controller.config["theme"], json!(previewed));
+}
+
+#[tokio::test]
+async fn typing_in_the_theme_picker_counts_the_matches_a_folded_group_hides() {
+    let mut screen = screen("folds-themes-filter", json!({}));
+    screen.press("t Down Enter n o r d");
+    let themes = &screen.ui.themes;
+    let dark = super::super::theme_picker::matches(themes, "nord")
+        .into_iter()
+        .filter(|&at| themes[at].id != "default" && !themes[at].light && !themes[at].custom)
+        .count();
+    let frame = screen.frame();
+    assert!(dark > 0 && frame.contains(&format!("▸ Dark · {dark}")), "{frame}");
+    assert!(!frame.contains("Nord "), "a folded group's matches stay folded: {frame}");
+    screen.press("Home Enter");
+    assert!(screen.frame().contains("Nord "), "and show once it opens: {}", screen.frame());
 }
