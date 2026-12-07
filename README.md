@@ -1803,7 +1803,7 @@ marks it; `Tab` on it again, or `Enter` on another, gives the project back the s
 `default` (your terminal's own palette), `dark`, `light`, `high-contrast`; the editors' favourites `one-dark`,
 `github-dark`, `github-light`, `dracula`, `monokai-pro`, `nord`, `gruvbox`, `kanagawa`, `rose-pine`, `everforest`,
 `ayu-mirage`, `night-owl`, `shades-of-purple`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `solarized-dark`
-and `solarized-light`; and for anime fans `evangelion` (Unit-01), `zero-two`, `rem` and `hatsune-miku`. Most also
+and `solarized-light`; and for anime fans `evangelion` (Unit-01), `asuka`, `rei` (light), `misato`, `zero-two`, `rem` and `hatsune-miku`. Most also
 recolour the terminal background while lazyrunner runs. Your own: copy one from [themes/](themes/) to `themes/<id>.json`
 in the settings folder and change it; the picker reads the themes again each time it opens, so it shows up straight
 away. [themes/README.md](themes/README.md) describes every field.

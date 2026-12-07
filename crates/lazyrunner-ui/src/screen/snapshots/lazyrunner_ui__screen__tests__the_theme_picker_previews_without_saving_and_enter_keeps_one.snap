@@ -2,29 +2,29 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
- ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   26 of 26
+ ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   30 of 30
              ┃             │   dev server│   watch buil│   live · dev    ┃ › ▏
              ┃             │             │             │                 ┃────────────────────────────────────
              ┃             │             │             │                 ┃  • Default               ■■■■■■
              ┃             │             │             │                 ┃ ▾ Dark ───────────────────────────
-             ┃             │             │             │                 ┃ ▸  Ayu Mirage            ■■■■■■
+             ┃             │             │             │                 ┃ ▸  Asuka                 ■■■■■■
+             ┃             │             │             │                 ┃    Ayu Mirage            ■■■■■■
              ┃             │             │             │                 ┃    Catppuccin Mocha      ■■■■■■
-             ┃             │             │             │                 ┃    Dark                  ■■■■■■
-        ◆    ┃             │             │             │                 ┃    Dracula               ■■■■■■
-             ┃             │             │             │                 ┃    Evangelion            ■■■■■■
-not started y┃        ■    │        ■    │       ■     │        ■        ┃    Everforest            ■■■■■■
-             ┃             │             │             │                 ┃    GitHub Dark           ■■■■■■
-port 47201 · ┃not started y│not started y│not started y│not started yet  ┃    Gruvbox               ■■■■■■
-             ┃             │             │             │                 ┃    Hatsune Miku          ■■■■■■
-u starts it  ┃port 47202 · │port 47301 · │             │port 47303 · free┃    High Contrast         ■■■■■■
-b builds it  ┃             │             │             │                 ┃    Kanagawa              ■■■■■■
-U starts all ┃             │             │             │                 ┃    Monokai Pro           ■■■■■■
-             ┃             │             │             │                 ┃    Night Owl             ■■■■■■
+        ◆    ┃             │             │             │                 ┃    Dark                  ■■■■■■
+             ┃             │             │             │                 ┃    Dracula               ■■■■■■
+not started y┃        ■    │        ■    │       ■     │        ■        ┃    Evangelion            ■■■■■■
+             ┃             │             │             │                 ┃    Everforest            ■■■■■■
+port 47201 · ┃not started y│not started y│not started y│not started yet  ┃    GitHub Dark           ■■■■■■
+             ┃             │             │             │                 ┃    Gruvbox               ■■■■■■
+u starts it  ┃port 47202 · │port 47301 · │             │port 47303 · free┃    Hatsune Miku          ■■■■■■
+b builds it  ┃             │             │             │                 ┃    High Contrast         ■■■■■■
+U starts all ┃             │             │             │                 ┃    Kanagawa              ■■■■■■
              ┃             │             │             │                 ┃────────────────────────────────────
-             ┃             │             │             │                 ┃ Ayu's medium-dark blue-grey; also
-             ┃             │             │             │                 ┃ recolours the terminal background
+             ┃             │             │             │                 ┃ Evangelion's Asuka: Unit-02 red
+             ┃             │             │             │                 ┃ with her orange hair and blue eyes
+             ┃             │             │             │                 ┃ on dark crimson; also recolours
              ┃             │             │             │                 ┃ ↑↓ Alt+jk preview · Esc undo
              ┃             │             │             │                 ┃ Enter keep · Tab this project
-────────────────────────────────────────────────────────────────────────────────────────────────── Ayu Mirage
+─────────────────────────────────────────────────────────────────────────────────────────────────────── Asuka
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
   u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit

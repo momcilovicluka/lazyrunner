@@ -1,0 +1,12 @@
+{
+  "name": "Rei",
+  "description": "Evangelion's Rei: light, in her white plugsuit, pale blue hair, red eyes and Unit-00 blue; also recolours the terminal background",
+  "colors": {
+    "Black": "#f7f9fc", "DarkRed": "#b3242f", "DarkGreen": "#2e7d52", "DarkYellow": "#a86f0c",
+    "DarkBlue": "#2f5f9e", "DarkMagenta": "#7d4a92", "DarkCyan": "#2b7a8a", "Gray": "#3d4757",
+    "DarkGray": "#8792a2", "Red": "#cc2f3b", "Green": "#2f8f5c", "Yellow": "#b98510",
+    "Blue": "#2e6bb8", "Magenta": "#9a55b5", "Cyan": "#338fa3", "White": "#1f2a37"
+  },
+  "focus": { "background": "#a9cbea", "text": "#1f2a37", "border": "#5b8fd0" },
+  "terminal": { "background": "#f7f9fc", "foreground": "#2b3340" }
+}

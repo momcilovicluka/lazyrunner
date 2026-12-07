@@ -1,0 +1,12 @@
+{
+  "name": "Misato",
+  "description": "Evangelion's Misato: her red jacket and gold cross on night-time indigo; also recolours the terminal background",
+  "colors": {
+    "Black": "#100d17", "DarkRed": "#9e1b2a", "DarkGreen": "#5fa37a", "DarkYellow": "#b8901f",
+    "DarkBlue": "#4b5aa8", "DarkMagenta": "#6b3f8f", "DarkCyan": "#4f9aa8", "Gray": "#c9c0d6",
+    "DarkGray": "#5a5068", "Red": "#e0353f", "Green": "#7fcf98", "Yellow": "#f0d070",
+    "Blue": "#7d8ff0", "Magenta": "#a86ad6", "Cyan": "#7fc8d6", "White": "#f5f0fa"
+  },
+  "focus": { "background": "#c8202e", "text": "#f5f0fa", "border": "#d9a520" },
+  "terminal": { "background": "#17131f", "foreground": "#d9d2e3" }
+}

@@ -2,17 +2,17 @@
 source: crates/lazyrunner-ui/src/screen/tests/folds_ui.rs
 expression: frame
 ---
- ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   26 of 26
+ ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   30 of 30
              ┃             │   dev server│   watch buil│   live · dev    ┃ › ▏
              ┃             │             │             │                 ┃────────────────────────────────────
              ┃             │             │             │                 ┃  • Default               ■■■■■■
-             ┃             │             │             │                 ┃ ▸ Dark · 21 ──────────────────────
+             ┃             │             │             │                 ┃ ▸ Dark · 24 ──────────────────────
              ┃             │             │             │                 ┃ ▾ Light ──────────────────────────
              ┃             │             │             │                 ┃    Catppuccin Latte      ■■■■■■
              ┃             │             │             │                 ┃    GitHub Light          ■■■■■■
         ◆    ┃             │             │             │                 ┃    Light                 ■■■■■■
-             ┃             │             │             │                 ┃    Solarized Light       ■■■■■■
-not started y┃        ■    │        ■    │       ■     │        ■        ┃
+             ┃             │             │             │                 ┃    Rei                   ■■■■■■
+not started y┃        ■    │        ■    │       ■     │        ■        ┃    Solarized Light       ■■■■■■
              ┃             │             │             │                 ┃
 port 47201 · ┃not started y│not started y│not started y│not started yet  ┃
              ┃             │             │             │                 ┃

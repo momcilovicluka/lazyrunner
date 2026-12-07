@@ -1,0 +1,12 @@
+{
+  "name": "MAGI",
+  "description": "NERV's MAGI: orange frames, terminal green and alarm red on black; also recolours the terminal background",
+  "colors": {
+    "Black": "#000000", "DarkRed": "#8a1a1f", "DarkGreen": "#1f9e52", "DarkYellow": "#ff7a1a",
+    "DarkBlue": "#749abe", "DarkMagenta": "#b0466a", "DarkCyan": "#3fa7a0", "Gray": "#c9c3b8",
+    "DarkGray": "#5c564e", "Red": "#e0262e", "Green": "#2bd96b", "Yellow": "#ffc23d",
+    "Blue": "#9dc3e6", "Magenta": "#e05f8a", "Cyan": "#86f5b8", "White": "#ffffff"
+  },
+  "focus": { "background": "#ff7a1a", "text": "#000000", "border": "#ff7a1a" },
+  "terminal": { "background": "#000000", "foreground": "#c9c3b8" }
+}
