@@ -4,7 +4,7 @@
 use super::super::super::Ui;
 use super::super::super::overlays::Frame;
 use super::super::super::seg::styled;
-use super::super::canvas::{ORANGE_DIM, RED};
+use super::super::canvas::hue;
 use super::super::{letter_spaced, nerv};
 use super::labels;
 
@@ -26,8 +26,8 @@ pub fn frame(ui: &Ui) -> Option<Frame> {
         corners: CORNERS,
         level: LEVEL,
         side: SIDE,
-        ink: styled("", nerv::style(ui, ORANGE_DIM, false)),
-        title: styled("", nerv::style(ui, RED, true)),
+        ink: styled("", nerv::style(ui, hue::accent_dim(), false)),
+        title: styled("", nerv::style(ui, hue::bad(), true)),
         badge: BADGE.into(),
     })
 }

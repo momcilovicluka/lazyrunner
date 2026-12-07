@@ -1,29 +1,173 @@
 //! MAGI's drawing surface: a grid of cells, each a glyph (a line, a whole-cell fill `█` or a wedge), text over them,
-//! and faint glyphs under both (the rings' braille). It ignores the theme - the look is the point - but never paints
+//! and faint glyphs under both (the rings' braille). It draws in the theme's colours ([`Palette`]) and never paints
 //! the empty space: what nothing is drawn on keeps the terminal's own background, and only text on a fill takes the
 //! fill's colour behind it. With NO_COLOR it draws in plain glyphs instead: a fill lit (`█`), struck (`▒`, the red) or
 //! pale (`░`, the blue), lines as they are, text on a lit fill in reverse video.
 
+#![allow(
+    clippy::missing_const_for_thread_local,
+    reason = "clippy 1.99 flags `thread_local!` blocks whose statics are already `const { .. }`"
+)]
+
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use std::cell::Cell;
+
 use ratatui::style::{Color, Modifier, Style};
 use unicode_width::UnicodeWidthChar;
+
+use super::super::theme::{C, Theme};
 
 /// A colour, as the terminal gets it (the 256-colour palette's nearest where truecolor isn't there).
 pub type Rgb = (u8, u8, u8);
 
-pub const BLACK: Rgb = (0, 0, 0);
-pub const ORANGE: Rgb = (0xFF, 0x7A, 0x1A);
-pub const ORANGE_DIM: Rgb = (0x8A, 0x40, 0x0E);
-pub const MINT: Rgb = (0x86, 0xF5, 0xB8);
-pub const MINT_DIM: Rgb = (0x5E, 0xC4, 0x8E);
-pub const RED: Rgb = (0xE0, 0x26, 0x2E);
-pub const BLUE: Rgb = (0x9D, 0xC3, 0xE6);
-pub const BLUE_DIM: Rgb = (0x74, 0x9A, 0xBE);
-pub const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
-pub const GREEN: Rgb = (0x2B, 0xD9, 0x6B);
-pub const GREEN_DIM: Rgb = (0x10, 0x52, 0x28);
-pub const AMBER: Rgb = (0xFF, 0xC2, 0x3D);
+/// MAGI's colours by what each is for: text on a fill, text over red, the accent (frames, the focus), good, the pale
+/// good of a vote's panel, bad, busy and calm, each with a dimmer one for what's in the background.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub ink: Rgb,
+    pub bright: Rgb,
+    pub accent: Rgb,
+    pub accent_dim: Rgb,
+    pub good: Rgb,
+    pub good_dim: Rgb,
+    pub pale: Rgb,
+    pub pale_dim: Rgb,
+    pub bad: Rgb,
+    pub bad_dim: Rgb,
+    pub busy: Rgb,
+    pub calm: Rgb,
+    pub calm_dim: Rgb,
+}
+
+/// How much of a colour its dim one keeps (the rest the background): the accent's, good's, the pale panel's, calm's.
+/// The pale good is good this far to white.
+const DIM_ACCENT: f64 = 0.54;
+const DIM_GOOD: f64 = 0.38;
+const DIM_PALE: f64 = 0.8;
+const DIM_CALM: f64 = 0.77;
+const PALER: f64 = 0.4;
+
+impl Palette {
+    /// MAGI's own - NERV orange, terminal green, alarm red - for what a theme leaves to the terminal.
+    pub const MAGI: Self = Self {
+        ink: (0, 0, 0),
+        bright: (0xFF, 0xFF, 0xFF),
+        accent: (0xFF, 0x7A, 0x1A),
+        accent_dim: (0x8A, 0x40, 0x0E),
+        good: (0x2B, 0xD9, 0x6B),
+        good_dim: (0x10, 0x52, 0x28),
+        pale: (0x86, 0xF5, 0xB8),
+        pale_dim: (0x5E, 0xC4, 0x8E),
+        bad: (0xE0, 0x26, 0x2E),
+        bad_dim: (0x8A, 0x1A, 0x1F),
+        busy: (0xFF, 0xC2, 0x3D),
+        calm: (0x9D, 0xC3, 0xE6),
+        calm_dim: (0x74, 0x9A, 0xBE),
+    };
+
+    /// The theme's: its focus border the accent, Green good, Red bad, Yellow busy, Blue calm, Black and White the
+    /// text, the dim ones towards its background. What it leaves to the terminal stays MAGI's.
+    pub fn of(theme: &Theme) -> Self {
+        let own = Self::MAGI;
+        let ground = theme.background().unwrap_or(if theme.light { own.bright } else { own.ink });
+        let dim = |color: Rgb, keep: f64| mix(ground, color, keep);
+        let slot = |color: C, or: Rgb| theme.rgb(color).unwrap_or(or);
+        let bright = slot(C::White, own.bright);
+        let (accent, accent_dim) =
+            theme.rgb(C::FocusBorder).map_or((own.accent, own.accent_dim), |accent| (accent, dim(accent, DIM_ACCENT)));
+        let (good, good_dim, pale, pale_dim) =
+            theme.rgb(C::Green).map_or((own.good, own.good_dim, own.pale, own.pale_dim), |good| {
+                let pale = mix(good, bright, PALER);
+                (good, dim(good, DIM_GOOD), pale, dim(pale, DIM_PALE))
+            });
+        let (calm, calm_dim) = theme.rgb(C::Blue).map_or((own.calm, own.calm_dim), |calm| (calm, dim(calm, DIM_CALM)));
+        Self {
+            ink: slot(C::Black, own.ink),
+            bright,
+            accent,
+            accent_dim,
+            good,
+            good_dim,
+            pale,
+            pale_dim,
+            bad: slot(C::Red, own.bad),
+            bad_dim: slot(C::DarkRed, own.bad_dim),
+            busy: slot(C::Yellow, own.busy),
+            calm,
+            calm_dim,
+        }
+    }
+}
+
+thread_local! {
+    /// The palette the frame being drawn wears.
+    static WORN: Cell<Palette> = const { Cell::new(Palette::MAGI) };
+}
+
+/// Wears `palette` until the guard goes, the one before back then.
+pub fn wear(palette: Palette) -> Worn {
+    Worn(WORN.with(|worn| worn.replace(palette)))
+}
+
+/// The palette to put back.
+pub struct Worn(Palette);
+
+impl Drop for Worn {
+    fn drop(&mut self) {
+        WORN.with(|worn| worn.set(self.0));
+    }
+}
+
+/// The palette worn now.
+pub fn worn() -> Palette {
+    WORN.with(Cell::get)
+}
+
+/// The colours of the palette worn now, one by one.
+pub mod hue {
+    use super::{Rgb, worn};
+
+    pub fn ink() -> Rgb {
+        worn().ink
+    }
+    pub fn bright() -> Rgb {
+        worn().bright
+    }
+    pub fn accent() -> Rgb {
+        worn().accent
+    }
+    pub fn accent_dim() -> Rgb {
+        worn().accent_dim
+    }
+    pub fn good() -> Rgb {
+        worn().good
+    }
+    pub fn good_dim() -> Rgb {
+        worn().good_dim
+    }
+    pub fn pale() -> Rgb {
+        worn().pale
+    }
+    pub fn pale_dim() -> Rgb {
+        worn().pale_dim
+    }
+    pub fn bad() -> Rgb {
+        worn().bad
+    }
+    pub fn bad_dim() -> Rgb {
+        worn().bad_dim
+    }
+    pub fn busy() -> Rgb {
+        worn().busy
+    }
+    pub fn calm() -> Rgb {
+        worn().calm
+    }
+    pub fn calm_dim() -> Rgb {
+        worn().calm_dim
+    }
+}
 
 /// A whole cell of colour.
 pub const BLOCK: char = '█';
@@ -44,27 +188,27 @@ enum Plain {
     Struck,
 }
 
-const PLAIN: [(Rgb, Plain); 12] = [
-    (BLACK, Plain::Dark),
-    (GREEN_DIM, Plain::Dark),
-    (ORANGE_DIM, Plain::Lit),
-    (ORANGE, Plain::Lit),
-    (MINT, Plain::Lit),
-    (MINT_DIM, Plain::Lit),
-    (WHITE, Plain::Lit),
-    (GREEN, Plain::Lit),
-    (AMBER, Plain::Lit),
-    (RED, Plain::Struck),
-    (BLUE, Plain::Pale),
-    (BLUE_DIM, Plain::Pale),
-];
-
 fn plain(color: Rgb) -> Plain {
+    let worn = worn();
+    let kinds = [
+        (worn.ink, Plain::Dark),
+        (worn.good_dim, Plain::Dark),
+        (worn.accent_dim, Plain::Lit),
+        (worn.accent, Plain::Lit),
+        (worn.pale, Plain::Lit),
+        (worn.pale_dim, Plain::Lit),
+        (worn.bright, Plain::Lit),
+        (worn.good, Plain::Lit),
+        (worn.busy, Plain::Lit),
+        (worn.bad, Plain::Struck),
+        (worn.calm, Plain::Pale),
+        (worn.calm_dim, Plain::Pale),
+    ];
     let distance = |(r, g, b): Rgb| {
         let d = |x: u8, y: u8| (i32::from(x) - i32::from(y)).pow(2);
         d(r, color.0) + d(g, color.1) + d(b, color.2)
     };
-    PLAIN.iter().min_by_key(|(known, _)| distance(*known)).map_or(Plain::Dark, |(_, kind)| *kind)
+    kinds.iter().min_by_key(|(known, _)| distance(*known)).map_or(Plain::Dark, |(_, kind)| *kind)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -306,6 +450,26 @@ fn plain_block(kind: Plain) -> char {
 mod tests {
     use super::*;
 
+    #[test]
+    fn its_colours_are_the_theme_s_and_magi_s_own_where_the_theme_has_none() {
+        let (themes, _) = crate::screen::theme::load(None);
+        let evangelion = themes.iter().find(|theme| theme.id == "evangelion").unwrap();
+        let palette = Palette::of(evangelion);
+        assert_eq!(palette.accent, (0x87, 0xFF, 0x5F), "its focus border");
+        assert_eq!(
+            (palette.good, palette.bad, palette.busy),
+            ((0x87, 0xFF, 0x5F), (0xDB, 0x60, 0x88), (0xE6, 0xBB, 0x85))
+        );
+        assert_eq!(
+            palette.accent_dim,
+            mix((0x20, 0x14, 0x30), palette.accent, DIM_ACCENT),
+            "dim towards its background"
+        );
+        assert_eq!(Palette::of(&Theme::no_color()), Palette::MAGI);
+        let _worn = wear(palette);
+        assert_eq!(hue::accent(), palette.accent);
+    }
+
     fn drawn(canvas: &Canvas, mono: bool) -> String {
         let area = Rect::new(0, 0, canvas.width as u16, canvas.height as u16);
         let mut buf = Buffer::empty(area);
@@ -316,33 +480,37 @@ mod tests {
     #[test]
     fn glyphs_a_cell_each_and_text_over_them_on_the_fill() {
         let mut canvas = Canvas::new(4, 1);
-        canvas.set(0, 0, '╲', ORANGE);
-        canvas.set(1, 0, '◢', MINT);
-        canvas.fill(2, 0, 2, 1, Some(MINT));
-        canvas.put(3, 0, "X", BLACK, None, true);
+        canvas.set(0, 0, '╲', hue::accent());
+        canvas.set(1, 0, '◢', hue::pale());
+        canvas.fill(2, 0, 2, 1, Some(hue::pale()));
+        canvas.put(3, 0, "X", hue::ink(), None, true);
         assert_eq!(drawn(&canvas, false), "╲◢█X\n");
         let area = Rect::new(0, 0, 4, 1);
         let mut buf = Buffer::empty(area);
         canvas.flush(&mut buf, area, false);
-        assert_eq!(buf[(3, 0)].bg, Color::Rgb(MINT.0, MINT.1, MINT.2), "text on a fill takes its colour behind it");
+        assert_eq!(
+            buf[(3, 0)].bg,
+            Color::Rgb(hue::pale().0, hue::pale().1, hue::pale().2),
+            "text on a fill takes its colour behind it"
+        );
         assert_eq!(buf[(0, 0)].bg, Color::Reset, "a line keeps the terminal's background");
     }
 
     #[test]
     fn a_wide_character_takes_two_cells_and_one_written_over_goes_whole() {
         let mut canvas = Canvas::new(4, 1);
-        assert_eq!(canvas.put(0, 0, "終了", ORANGE, None, false), 4);
-        canvas.put(1, 0, "x", ORANGE, None, false);
+        assert_eq!(canvas.put(0, 0, "終了", hue::accent(), None, false), 4);
+        canvas.put(1, 0, "x", hue::accent(), None, false);
         assert_eq!(drawn(&canvas, false), " x了\n");
     }
 
     #[test]
     fn without_colours_red_is_struck_and_blue_pale() {
         let mut canvas = Canvas::new(4, 1);
-        for (x, color) in [(0, MINT_DIM), (1, RED), (2, BLUE_DIM)] {
+        for (x, color) in [(0, hue::pale_dim()), (1, hue::bad()), (2, hue::calm_dim())] {
             canvas.fill(x, 0, 1, 1, Some(color));
         }
-        canvas.set(3, 0, '╱', RED);
+        canvas.set(3, 0, '╱', hue::bad());
         assert_eq!(drawn(&canvas, true), "█▒░╱\n");
     }
 }

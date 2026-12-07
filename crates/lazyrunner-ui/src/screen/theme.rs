@@ -104,13 +104,17 @@ impl Theme {
         Self { id: "no-color".into(), name: "no-color".into(), ..Self::default() }
     }
 
-    /// This theme with `colors` for text instead - NERV mode's look over it; its backgrounds stay.
-    pub fn recoloured(&self, colors: &[(C, (u8, u8, u8))]) -> Self {
-        let mut theme = self.clone();
-        for (color, (r, g, b)) in colors {
-            theme.fg.insert(*color, format!("38;2;{r};{g};{b}"));
-        }
-        theme
+    /// The colour `color`'s text is drawn in, as red, green and blue (a named or 256-colour code as xterm shows it);
+    /// none when the theme leaves it to the terminal.
+    pub fn rgb(&self, color: C) -> Option<(u8, u8, u8)> {
+        self.fg.get(&color).and_then(|code| sgr(code).fg).and_then(color_rgb)
+    }
+
+    /// The background the theme gives the terminal, if it gives one.
+    pub fn background(&self) -> Option<(u8, u8, u8)> {
+        let hex = self.terminal.as_ref()?.1.as_deref()?.strip_prefix('#')?;
+        let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+        Some((channel(0)?, channel(2)?, channel(4)?))
     }
 
     /// Text in `fg`, on `bg` when given (reverse video when the theme has no colour for it, as with NO_COLOR).
@@ -170,6 +174,62 @@ pub fn sgr(code: &str) -> Style {
         index += 1;
     }
     style
+}
+
+/// The 16 console colours as xterm shows them, black to bright white.
+const CONSOLE: [(u8, u8, u8); 16] = [
+    (0x00, 0x00, 0x00),
+    (0xCD, 0x00, 0x00),
+    (0x00, 0xCD, 0x00),
+    (0xCD, 0xCD, 0x00),
+    (0x00, 0x00, 0xEE),
+    (0xCD, 0x00, 0xCD),
+    (0x00, 0xCD, 0xCD),
+    (0xE5, 0xE5, 0xE5),
+    (0x7F, 0x7F, 0x7F),
+    (0xFF, 0x00, 0x00),
+    (0x00, 0xFF, 0x00),
+    (0xFF, 0xFF, 0x00),
+    (0x5C, 0x5C, 0xFF),
+    (0xFF, 0x00, 0xFF),
+    (0x00, 0xFF, 0xFF),
+    (0xFF, 0xFF, 0xFF),
+];
+
+/// A terminal colour as red, green and blue - a 256-colour index by xterm's cube and greys; none for the terminal's
+/// own.
+fn color_rgb(color: Color) -> Option<(u8, u8, u8)> {
+    let console = |at: usize| Some(CONSOLE[at]);
+    match color {
+        Color::Rgb(r, g, b) => Some((r, g, b)),
+        Color::Indexed(index @ 0..=15) => console(usize::from(index)),
+        Color::Indexed(index @ 16..=231) => {
+            let level = |step: u8| if step == 0 { 0 } else { 55 + step * 40 };
+            let at = index - 16;
+            Some((level(at / 36), level(at / 6 % 6), level(at % 6)))
+        }
+        Color::Indexed(index) => {
+            let grey = 8 + (index - 232) * 10;
+            Some((grey, grey, grey))
+        }
+        Color::Black => console(0),
+        Color::Red => console(1),
+        Color::Green => console(2),
+        Color::Yellow => console(3),
+        Color::Blue => console(4),
+        Color::Magenta => console(5),
+        Color::Cyan => console(6),
+        Color::Gray => console(7),
+        Color::DarkGray => console(8),
+        Color::LightRed => console(9),
+        Color::LightGreen => console(10),
+        Color::LightYellow => console(11),
+        Color::LightBlue => console(12),
+        Color::LightMagenta => console(13),
+        Color::LightCyan => console(14),
+        Color::White => console(15),
+        Color::Reset => None,
+    }
 }
 
 fn named(code: u16) -> Color {
@@ -388,6 +448,21 @@ pub fn no_color() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_theme_gives_its_colours_as_red_green_and_blue() {
+        let (themes, _) = load(None);
+        let evangelion = themes.iter().find(|theme| theme.id == "evangelion").unwrap();
+        assert_eq!(evangelion.rgb(C::FocusBorder), Some((0x87, 0xFF, 0x5F)), "#rrggbb as it is");
+        assert_eq!(evangelion.background(), Some((0x20, 0x14, 0x30)));
+        let default = &themes[0];
+        assert_eq!(default.rgb(C::Green), Some((0x00, 0xFF, 0x00)), "92, bright green, as xterm shows it");
+        assert_eq!(default.background(), None, "the terminal's own");
+        assert_eq!(color_rgb(Color::Indexed(208)), Some((0xFF, 0x87, 0x00)), "the 256-colour cube");
+        assert_eq!(color_rgb(Color::Indexed(244)), Some((0x80, 0x80, 0x80)), "the greys");
+        assert_eq!(color_rgb(Color::Reset), None);
+        assert_eq!(Theme::no_color().rgb(C::Red), None);
+    }
 
     #[test]
     fn sgr_codes_become_styles() {

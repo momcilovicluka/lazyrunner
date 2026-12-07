@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.138.0] - 2026-12-04
+
+### Changed
+- The three old computers, and what they leave on the rest of the screen, wear your theme's colours instead of their own.
+
 ## [1.137.1] - 2026-12-04
 
 ### Fixed

@@ -12,7 +12,7 @@ use super::super::super::problems;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
 use super::super::super::{Ui, stack};
-use super::super::canvas::{ORANGE, ORANGE_DIM};
+use super::super::canvas::hue;
 use super::super::labels::Labels;
 use super::super::nerv;
 use super::super::poly::RISING;
@@ -87,17 +87,17 @@ fn border_line(ui: &Ui, cells: usize, step: usize, crossing: &[usize]) -> Vec<Se
         let mut run = String::new();
         for at in cells {
             if crossing.contains(&at) {
-                out.push(styled(std::mem::take(&mut run), nerv::style(ui, ORANGE_DIM, false)));
+                out.push(styled(std::mem::take(&mut run), nerv::style(ui, hue::accent_dim(), false)));
                 out.push(seg(CROSSING, C::Red));
                 continue;
             }
             run.push(if (at + step) % (STRIPE_RUN + 1) < STRIPE_RUN { RISING } else { ' ' });
         }
-        out.push(styled(run, nerv::style(ui, ORANGE_DIM, false)));
+        out.push(styled(run, nerv::style(ui, hue::accent_dim(), false)));
         out
     };
     let mut out = stripes(0..start);
-    out.push(styled(BORDER_LINE, nerv::style(ui, ORANGE, true)));
+    out.push(styled(BORDER_LINE, nerv::style(ui, hue::accent(), true)));
     out.extend(stripes(start + BORDER_LINE.width()..cells));
     out
 }
@@ -143,7 +143,7 @@ pub fn meter(ui: &Ui, controller: &Controller, (cells, rows): (usize, usize)) ->
         }
         if level == LEVELS {
             line.push(seg(" ".repeat((x + TITLE_GAP).saturating_sub(used)), C::Gray));
-            line.push(styled(title.clone(), nerv::style(ui, ORANGE, true)));
+            line.push(styled(title.clone(), nerv::style(ui, hue::accent(), true)));
         }
         out.push(line);
         if level == UNDER + 1 {
@@ -154,7 +154,10 @@ pub fn meter(ui: &Ui, controller: &Controller, (cells, rows): (usize, usize)) ->
     for (start, _, name, height, _) in &columns {
         let used = names.iter().map(|part| part.text.width()).sum::<usize>();
         names.push(seg(" ".repeat(start - used), C::Gray));
-        names.push(styled(name.clone(), nerv::style(ui, if *height > 0 { ORANGE } else { ORANGE_DIM }, false)));
+        names.push(styled(
+            name.clone(),
+            nerv::style(ui, if *height > 0 { hue::accent() } else { hue::accent_dim() }, false),
+        ));
     }
     out.push(names);
     out.push(Vec::new());
@@ -174,7 +177,7 @@ pub fn mark(labels: Labels, muted: bool, error: bool) -> String {
 
 /// The details' heading in NERV mode.
 pub fn report(ui: &Ui) -> Option<Vec<Seg>> {
-    Some(vec![styled(pair(labels(ui)?, REPORT), nerv::style(ui, ORANGE, true))])
+    Some(vec![styled(pair(labels(ui)?, REPORT), nerv::style(ui, hue::accent(), true))])
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use lazyrunner_core::run::suites::{Outcome, Status, Suite};
 use lazyrunner_core::run::test_history::SuiteHistory;
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{AMBER, Canvas, ORANGE, RED, Rgb};
+use super::canvas::{Canvas, Rgb, hue};
 use super::labels::Labels;
 use super::motion::{ALERT, within};
 use super::{cut, poly::RISING};
@@ -142,8 +142,8 @@ pub fn draw(canvas: &mut Canvas, (alert, age): (&Alert, f64), labels: Labels, st
     let x = (width - shown - 2) / 2;
     let line = "─".repeat(shown as usize);
     let (frame, heading): (Rgb, Rgb) = match alert.pattern {
-        Pattern::Blue => (ORANGE, RED),
-        Pattern::Orange => (ORANGE, AMBER),
+        Pattern::Blue => (hue::accent(), hue::bad()),
+        Pattern::Orange => (hue::accent(), hue::busy()),
     };
     canvas.hush(x, 0, shown as usize + 2, ROWS as usize);
     canvas.put(x, 0, &format!("┌{line}┐"), frame, None, false);
@@ -159,11 +159,11 @@ pub fn draw(canvas: &mut Canvas, (alert, age): (&Alert, f64), labels: Labels, st
     let heading_left = x + 1 + (inner - title.width() as i32) / 2;
     let stripe = stripes(side, step);
     let back: String = stripes(side, step).chars().rev().collect();
-    canvas.put(heading_left - 2 - side as i32, 1, &back, ORANGE, None, false);
+    canvas.put(heading_left - 2 - side as i32, 1, &back, hue::accent(), None, false);
     canvas.put(heading_left, 1, &cut(&title, inner as usize), heading, None, true);
-    canvas.put(heading_left + title.width() as i32 + 2, 1, &stripe, ORANGE, None, false);
+    canvas.put(heading_left + title.width() as i32 + 2, 1, &stripe, hue::accent(), None, false);
     let name = cut(&name, inner.saturating_sub(2) as usize);
-    canvas.put(x + 1 + (inner - name.width() as i32) / 2, 2, &name, ORANGE, None, false);
+    canvas.put(x + 1 + (inner - name.width() as i32) / 2, 2, &name, hue::accent(), None, false);
 }
 
 #[cfg(test)]

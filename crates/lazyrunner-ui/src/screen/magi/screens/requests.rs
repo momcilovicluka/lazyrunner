@@ -14,7 +14,7 @@ use super::super::super::requests::Tab;
 use super::super::super::seg::{Seg, pad, seg, styled};
 use super::super::super::theme::C;
 use super::super::super::{Overlay, Ui, stack};
-use super::super::canvas::{GREEN_DIM, ORANGE, ORANGE_DIM, RED, Rgb, mix};
+use super::super::canvas::{Rgb, hue, mix};
 use super::super::labels::Labels;
 use super::super::nerv;
 use super::super::sync::{DOTS, noise, traced};
@@ -56,9 +56,9 @@ const DRIFT: f64 = 10.8;
 const ACROSS: Duration = Duration::from_millis(1500);
 const CREST: f64 = 1.5;
 const TRAIL: f64 = 8.0;
-/// The wave between crests, and at a crest.
-const BASE: Rgb = (0x2C, 0x8A, 0x55);
-const PALE: Rgb = (0xD8, 0xFF, 0xE8);
+/// The wave between crests (this far from dim good to good), and at a crest (the pale good this far to white).
+const BASE: f64 = 0.45;
+const PALEST: f64 = 0.6;
 /// Responses this slow are a delay (as the table turns their time amber).
 const SLOW_MS: f64 = 1000.0;
 
@@ -161,9 +161,14 @@ fn bright(behind: f64) -> f64 {
     }
 }
 
+/// The wave between crests.
+fn base() -> Rgb {
+    mix(hue::good_dim(), hue::good(), BASE)
+}
+
 /// A cell's colour: the wave's dark green, lit toward pale (or red, for a 5xx) by the crests that passed it.
 fn shade(lane: &Lane, cell: usize, cells: usize, still: bool) -> Rgb {
-    let base = if lane.count == 0 { GREEN_DIM } else { BASE };
+    let base = if lane.count == 0 { hue::good_dim() } else { base() };
     if still {
         return base;
     }
@@ -172,7 +177,7 @@ fn shade(lane: &Lane, cell: usize, cells: usize, still: bool) -> Rgb {
         (bright(at - cell as f64), *failed)
     });
     let (most, failed) = lit.fold((0.0, false), |best, each| if each.0 > best.0 { each } else { best });
-    mix(base, if failed { RED } else { PALE }, most)
+    mix(base, if failed { hue::bad() } else { mix(hue::pale(), hue::bright(), PALEST) }, most)
 }
 
 /// A row of braille cells, each in its colour, joined where the colours meet.
@@ -192,7 +197,7 @@ fn lane_rows(ui: &Ui, lane: &Lane, (cells, height): (usize, usize), labels: Labe
     let still = !stack::moving(ui);
     let clock = if still { 0.0 } else { ui.seconds() };
     let dots = wave(lane, clock, (cells * DOTS.0, height * DOTS.1), still);
-    let frame = |text: &str| styled(text.to_string(), nerv::style(ui, ORANGE_DIM, false));
+    let frame = |text: &str| styled(text.to_string(), nerv::style(ui, hue::accent_dim(), false));
     let (verdict, color) =
         if lane.failed > 0 { (pair(labels, ABNORMAL), C::Red) } else { (NORMAL.to_string(), C::Green) };
     traced(&dots, (cells, height))
@@ -201,7 +206,7 @@ fn lane_rows(ui: &Ui, lane: &Lane, (cells, height): (usize, usize), labels: Labe
         .map(|(row, glyphs)| {
             let name = if row == 0 { lane.name.as_str() } else { "" };
             let said = if row == 0 { verdict.as_str() } else { "" };
-            let mut line = vec![frame(" │ "), styled(pad(name, NAME_CELLS), nerv::style(ui, ORANGE, row == 0))];
+            let mut line = vec![frame(" │ "), styled(pad(name, NAME_CELLS), nerv::style(ui, hue::accent(), row == 0))];
             let shades = glyphs.into_iter().enumerate().map(|(cell, glyph)| (glyph, shade(lane, cell, cells, still)));
             line.extend(painted(ui, shades));
             line.push(seg(format!("{}{said}", " ".repeat(VERDICT_CELLS.saturating_sub(said.width()))), color));
@@ -223,10 +228,10 @@ pub fn band(ui: &Ui, controller: &Controller, (width, rows): (usize, usize)) -> 
     let lanes = lanes(ui, controller);
     let inner = width.saturating_sub(2);
     let title = format!(" {} ", pair(labels, TITLE));
-    let edge = |text: String| styled(text, nerv::style(ui, ORANGE_DIM, false));
+    let edge = |text: String| styled(text, nerv::style(ui, hue::accent_dim(), false));
     let mut out = vec![vec![
         edge(" ┌".into()),
-        styled(title.clone(), nerv::style(ui, ORANGE, true)),
+        styled(title.clone(), nerv::style(ui, hue::accent(), true)),
         edge(format!("{}┐", "─".repeat(inner.saturating_sub(title.width() + 1)))),
     ]];
     for lane in &lanes {
@@ -311,9 +316,9 @@ mod tests {
         let mut lit = lane(1, 1, 0.2);
         lit.crests = vec![(0.75, true)];
         let at = 20;
-        assert_eq!(shade(&lit, at, 40, false), RED, "under the crest");
-        assert_eq!(shade(&lit, 39, 40, false), BASE, "ahead of it, dark");
-        assert_eq!(shade(&lit, at, 40, true), BASE, "never with reduced motion");
+        assert_eq!(shade(&lit, at, 40, false), hue::bad(), "under the crest");
+        assert_eq!(shade(&lit, 39, 40, false), base(), "ahead of it, dark");
+        assert_eq!(shade(&lit, at, 40, true), base(), "never with reduced motion");
         assert!(bright(CREST + 1.0) < 1.0 && bright(CREST + TRAIL) == 0.0, "the trail fades");
     }
 

@@ -8,7 +8,7 @@ use ratatui::style::Style;
 use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::canvas::{MINT, ORANGE, ORANGE_DIM};
+use super::super::canvas::hue;
 use super::super::labels::Labels;
 use super::super::nerv;
 use super::{labels, pair, plate};
@@ -43,10 +43,10 @@ pub struct Shaft {
 pub fn shaft(ui: &Ui) -> Option<Shaft> {
     Some(Shaft {
         labels: labels(ui)?,
-        wall: nerv::style(ui, ORANGE, false),
-        door: nerv::style(ui, MINT, false),
-        closed: nerv::style(ui, ORANGE_DIM, false),
-        lift: nerv::style(ui, ORANGE, true),
+        wall: nerv::style(ui, hue::accent(), false),
+        door: nerv::style(ui, hue::pale(), false),
+        closed: nerv::style(ui, hue::accent_dim(), false),
+        lift: nerv::style(ui, hue::accent(), true),
     })
 }
 
@@ -102,7 +102,10 @@ impl Shaft {
 /// The engine telegraph for the question before the migrations move: its pointer on ahead (`forward`) or astern.
 pub fn telegraph(ui: &Ui, forward: bool) -> Option<Vec<Seg>> {
     let labels = labels(ui)?;
-    let (dim, lit) = (nerv::style(ui, ORANGE_DIM, false), nerv::style(ui, if forward { MINT } else { ORANGE }, true));
+    let (dim, lit) = (
+        nerv::style(ui, hue::accent_dim(), false),
+        nerv::style(ui, if forward { hue::pale() } else { hue::accent() }, true),
+    );
     let order = |which: (&str, &str), on: bool| match on {
         true => styled(format!("{}{}{}", POINTER.0, plate(labels, which), POINTER.1), lit),
         false => styled(plate(labels, which), dim),

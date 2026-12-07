@@ -4,7 +4,7 @@
 
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{AMBER, Canvas, GREEN, ORANGE, ORANGE_DIM, RED, Rgb};
+use super::canvas::{Canvas, Rgb, hue};
 
 pub const LABEL: &str = "SYNC RATIO";
 const UNKNOWN: &str = "--.-";
@@ -29,10 +29,10 @@ const GAP: usize = 2;
 /// The ratio's colour.
 pub fn color(ratio: Option<f64>) -> Rgb {
     match ratio {
-        None => ORANGE_DIM,
-        Some(ratio) if ratio > GREEN_ABOVE => GREEN,
-        Some(ratio) if ratio > AMBER_ABOVE => AMBER,
-        Some(_) => RED,
+        None => hue::accent_dim(),
+        Some(ratio) if ratio > GREEN_ABOVE => hue::good(),
+        Some(ratio) if ratio > AMBER_ABOVE => hue::busy(),
+        Some(_) => hue::bad(),
     }
 }
 
@@ -102,7 +102,7 @@ pub fn draw(canvas: &mut Canvas, (x, y): (i32, i32), ratio: Option<f64>, clock: 
     let words = words(ratio);
     let color = color(ratio);
     canvas.hush(x, y, wide(ratio), WAVE.1);
-    let used = canvas.put(x, y, LABEL, ORANGE, None, false) as i32;
+    let used = canvas.put(x, y, LABEL, hue::accent(), None, false) as i32;
     canvas.put(x + used, y, &words[LABEL.len()..], color, None, true);
     let rows = wave(ratio.map(|ratio| 1.0 - ratio), if still { 0.0 } else { clock });
     let left = x + (words.width() + GAP) as i32;
@@ -125,7 +125,10 @@ mod tests {
 
     #[test]
     fn green_above_ninety_amber_above_sixty_red_below() {
-        assert_eq!([Some(0.987), Some(0.75), Some(0.5), None].map(color), [GREEN, AMBER, RED, ORANGE_DIM]);
+        assert_eq!(
+            [Some(0.987), Some(0.75), Some(0.5), None].map(color),
+            [hue::good(), hue::busy(), hue::bad(), hue::accent_dim()]
+        );
         assert_eq!(words(Some(0.987)), "SYNC RATIO 98.7 %");
         assert_eq!(words(None), "SYNC RATIO --.- %");
     }
