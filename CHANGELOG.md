@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.141.0] - 2026-12-04
+
+### Changed
+- In that mode, the scan reads blood types, and experiments are marked.
+
 ## [1.140.0] - 2026-12-04
 
 ### Changed

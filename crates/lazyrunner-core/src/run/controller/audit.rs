@@ -46,6 +46,12 @@ impl Controller {
         &self.auditing
     }
 
+    /// For tests: app `key` as if being scanned, nothing run.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pretend_auditing(&mut self, key: &str) {
+        self.auditing.push(key.to_string());
+    }
+
     /// How many apps are scanned at once: `"auditParallelism"`, 2 when it's missing (1 to 8) - a .NET app's scan
     /// keeps every core busy for a while.
     pub fn audit_parallelism(&self) -> usize {

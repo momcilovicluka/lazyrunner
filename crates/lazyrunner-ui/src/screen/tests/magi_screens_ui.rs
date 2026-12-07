@@ -43,7 +43,7 @@ fn pixels(frame: &str) -> Vec<char> {
 }
 
 /// NERV mode draws no pixel the screen didn't have: its block cells are some of the plain frame's, never more.
-fn no_new_pixels(plain: &str, dressed: &str) {
+pub(super) fn no_new_pixels(plain: &str, dressed: &str) {
     let (mut had, drawn) = (pixels(plain), pixels(dressed));
     for pixel in &drawn {
         let Some(at) = had.iter().position(|each| each == pixel) else {
