@@ -934,6 +934,31 @@ async fn durations_view() {
 }
 
 #[tokio::test]
+async fn what_is_under_way_counts_up_against_its_usual() {
+    let mut screen = screen("durations-running", json!({}));
+    for seconds in [9.0, 8.0, 10.0, 9.0] {
+        screen.controller.durations.add(Kind::Start, "orders", "Orders", seconds, true);
+    }
+    let started = screen.ui.now - Duration::from_secs(12);
+    let state = &mut screen.controller.states[0];
+    (state.status, state.generation, state.started_at) = (AppStatus::Running, 1, Some(started));
+    assert!(screen.controller.anything_under_way());
+    assert_eq!(screen.controller.under_way(Kind::Start, "orders"), Some(started));
+    assert_eq!(screen.controller.under_way(Kind::Build, "orders"), None, "only what runs");
+    screen.press("D");
+    for _ in 0..6 {
+        if screen.frame().contains("ORDERS · Starts") {
+            break;
+        }
+        screen.press("j");
+    }
+    let frame = screen.frame();
+    assert!(frame.contains("◉ running 12s · usual 9s"), "{frame}");
+    screen.controller.states[0].up_generation = Some(1);
+    assert!(!screen.controller.anything_under_way() && !screen.frame().contains("◉ running"), "gone once it's up");
+}
+
+#[tokio::test]
 async fn durations_groups_fold_with_space_enter_or_a_click_on_their_title_and_stay_folded() {
     let mut screen = screen("durations-folds", json!({}));
     let durations = &mut screen.controller.durations;

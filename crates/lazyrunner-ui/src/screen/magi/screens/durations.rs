@@ -1,7 +1,7 @@
 //! The durations (`D`) in NERV mode, as 活動時間 · OPERATION TIME: each group headed in both languages (起動 · Builds,
 //! 発進 · Starts, 補給 · npm ci …), a row that slowed down plated 遅延 DELAY past a quarter and 限界突破 OVER LIMIT
 //! past double, and the picked one's last time read off an INTERNAL clock - its digits spaced out in a `┃ ┃` frame,
-//! its usual, trend and runs beside it; a build or start under way counting up live on 経過時間 · ELAPSED against its
+//! its usual, trend and runs beside it; whatever is under way counting up live on 経過時間 · ELAPSED against its
 //! usual, red once past it.
 
 use std::time::Instant;
@@ -110,20 +110,7 @@ pub fn clock(
     ])
 }
 
-/// When the build or start `kind` of `key` began, while it's under way.
-pub fn under_way(controller: &Controller, kind: Kind, key: &str) -> Option<Instant> {
-    match kind {
-        Kind::Build => controller.building.as_ref().filter(|job| job.key == key).map(|job| job.started),
-        Kind::Start => {
-            let at = controller.apps.iter().position(|app| app.key == key)?;
-            let state = &controller.states[at];
-            state.started_at.filter(|_| state.is_running() && !state.is_up())
-        }
-        _ => None,
-    }
-}
-
-/// A build or start under way since `since`, live: ELAPSED over its time so far in the clock's frame - to the
+/// What's under way since `since`, live: ELAPSED over its time so far in the clock's frame - to the
 /// hundredth while motion is on - against its usual, red once past it; none outside NERV mode.
 pub fn elapsed(ui: &Ui, since: Instant, usual: Option<f64>) -> Option<Vec<Vec<Seg>>> {
     let labels = labels(ui)?;
@@ -147,14 +134,12 @@ pub fn elapsed(ui: &Ui, since: Instant, usual: Option<f64>) -> Option<Vec<Vec<Se
     ])
 }
 
-/// Whether a live readout counts this frame: the durations open while a build or start is under way.
+/// Whether a live readout counts this frame: the durations open while something they time is under way.
 pub fn moving(ui: &Ui, controller: &Controller) -> bool {
-    let starting =
-        controller.states.iter().any(|state| state.started_at.is_some() && state.is_running() && !state.is_up());
     labels(ui).is_some()
         && stack::moving(ui)
         && matches!(ui.overlay, Some(Overlay::Durations { .. }))
-        && (controller.building.is_some() || starting)
+        && controller.anything_under_way()
 }
 
 #[cfg(test)]
