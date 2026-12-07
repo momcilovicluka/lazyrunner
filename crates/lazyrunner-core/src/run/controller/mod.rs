@@ -296,6 +296,8 @@ pub struct Controller {
     probes: HashMap<String, Probe>,
     listening_due: Option<Instant>,
     listening_in_flight: bool,
+    /// A snapshot stalled and none came back since: the log said so once.
+    listening_stalled: bool,
     /// When the snapshot in `listening` was asked for (an app started after that isn't in it yet).
     listening_at: Option<Instant>,
     listening_asked_at: Option<Instant>,
@@ -539,6 +541,7 @@ impl Controller {
             probes: HashMap::new(),
             listening_due: None,
             listening_in_flight: false,
+            listening_stalled: false,
             listening_at: None,
             listening_asked_at: None,
             listening_warned: false,
@@ -833,6 +836,7 @@ impl Controller {
                     .collect();
                 self.port_map.update(&wanted, &self.listening, now);
                 self.listening_in_flight = false;
+                self.listening_stalled = false;
                 self.listening_at = self.listening_asked_at;
                 self.watch_states();
             }

@@ -19,6 +19,8 @@ use crate::run::{Event, format_duration, secrets, tools};
 const LISTENING_EVERY: Duration = Duration::from_secs(1);
 /// A port snapshot that hasn't come back by then never will (its task died): ask again.
 const LISTENING_STALL: Duration = Duration::from_secs(10);
+/// Said once a snapshot stalls, not again until one comes back.
+pub(super) const SNAPSHOT_STALLED: &str = "The port snapshot didn't come back - asking again";
 const SLOW_TICK_EVERY: Duration = Duration::from_secs(1);
 const DB_LABEL_EVERY: Duration = Duration::from_secs(5);
 const PROBE_EVERY: Duration = Duration::from_secs(5);
@@ -113,7 +115,10 @@ impl Controller {
             && self.listening_asked_at.is_some_and(|asked| at.saturating_duration_since(asked) >= LISTENING_STALL);
         if stalled {
             self.listening_in_flight = false;
-            self.add_log("The port snapshot didn't come back - asking again", Hue::DarkGray);
+            if !self.listening_stalled {
+                self.listening_stalled = true;
+                self.add_log(SNAPSHOT_STALLED, Hue::DarkGray);
+            }
         }
         if self.listening_in_flight || (!now && self.listening_due.is_some_and(|due| at < due)) {
             return;
