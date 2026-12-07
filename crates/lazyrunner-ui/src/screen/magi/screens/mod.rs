@@ -3,14 +3,17 @@
 //! support ([`health`]), the migrations as TERMINAL DOGMA ([`migrations`]), the durations as operation time
 //! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
 //! signal ([`crashes`]), the database as the data banks ([`database`]), the audit as an Angel scan ([`audit`]), the
-//! faults as an experiment ([`faults`]) and the palette as a SOUND ONLY monolith ([`palette`]). They only add - a title, a band,
+//! faults as an experiment ([`faults`]), the code map as a schematic ([`code`]), the flame chart as a heat analysis
+//! ([`flame`]) and the palette as a SOUND ONLY monolith ([`palette`]). They only add - a title, a band,
 //! plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
+pub mod code;
 pub mod crashes;
 pub mod database;
 pub mod durations;
 pub mod faults;
+pub mod flame;
 pub mod health;
 pub mod map;
 pub mod migrations;
@@ -37,6 +40,8 @@ const MAP: (&str, &str) = ("作戦行動予想図", "OPERATION MAP");
 const HEALTH: (&str, &str) = ("生命維持", "LIFE SUPPORT");
 const DATABASE: (&str, &str) = ("記憶装置", "DATABASE");
 const AUDIT: (&str, &str) = ("使徒識別", "AUDIT");
+const CODE: (&str, &str) = ("系統図", "CODE MAP");
+const FLAME: (&str, &str) = ("熱源分析", "FLAME");
 const DURATIONS: (&str, &str) = ("活動時間", "DURATIONS");
 const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
 /// The migrations' name, the same in either language.
@@ -84,6 +89,8 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
         (Screen::Problems, _) => PROBLEMS,
         (Screen::Stack, Some(Overlay::Stack { .. })) => MAP,
         (Screen::Stack, Some(Overlay::Health { .. })) => HEALTH,
+        (Screen::Stack, Some(Overlay::Code(_))) => CODE,
+        (Screen::Stack, Some(Overlay::Flame(_))) => FLAME,
         (Screen::Durations, _) => DURATIONS,
         (Screen::Timeline, _) => TIMELINE,
         (Screen::Database, _) => DATABASE,
@@ -96,5 +103,9 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
 
 /// Whether a NERV screen moves this frame: the harmonics running, the BORDER LINE marching, a lost signal's static.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
-    requests::moving(ui, controller) || problems::moving(ui) || crashes::moving(ui) || audit::moving(ui, controller)
+    requests::moving(ui, controller)
+        || problems::moving(ui)
+        || crashes::moving(ui)
+        || audit::moving(ui, controller)
+        || flame::moving(ui, controller)
 }

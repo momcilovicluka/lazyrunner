@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_code_ui.rs
+expression: compared
+---
+ ⋈ 熱 源 分 析  · FLAME   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Map  Code  Health   › Profile Orders · capture 2 of 2 · 12:05:00 · 10 s · 1000 ms on the CPU · against the one before: ▲ warmer, ▼ cooler
+ h j k l move · Enter zoom in · Backspace out · g the root · / find · [ ] captures · c compare · o its source · y copy the top · p profile again
+ + - its length · Esc back
+Shop.Pricing 100%
+ all
+ + 1000 ms ⠒⠒⠉⠉⠉⠉⠉⠉⠒⠒⠤⣀⣀⣀⣀⣀⣀⣀⠤⠒⠒⠉⠉⠉⠉⠉⠉⠒⠒⠤⣀⣀⣀⣀⣀⣀⣀⠤⠒⠒⠉⠉⠉⠉⠉⠉⠒⠒⠤⣀⣀⣀⣀⣀⣀⠤⠤⠒⠒⠉⠉⠉⠉⠉⠉⠒⠤⠤⣀⣀⣀⣀⣀⣀⠤⠤⠒⠉⠉⠉⠉⠉⠉⠉⠒⠤⠤⣀⣀⣀⣀⣀⣀⠤⠤⠒⠉⠉⠉⠉⠉⠉⠉⠒⠤⠤⣀⣀⣀⣀⣀⣀⠤⠤⠒⠉⠉⠉⠉⠉⠉⠒⠒⠤⠤⣀⣀⣀⣀⣀ − 800 ms
+
+                                                                                                       │ TOP FRAMES BY SELF TIME
+                                                                                                       │ ▲  90%     900 ms  ▲ +300 ms  Quote.Total
+                                                                                                       │ ▲  10%     100 ms  ▼ −100 ms  Rules.Tax
+                                                                                                       │
+                                                                                                       │  ┃
+                                                                                                       │  ┃
+▲ Quote.Total  ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊     過 熱  OVERHEAT  ▲ +300 ms  ▲ Rules.T  │  ┃
+Program.Main   ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊  │ ╌┃╌╌╌ SAFETY LINE
+all 1000 ms    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊    ┊  │  ┃ ┃
+ all  1000 ms on the CPU, every thread's - k goes up into it
+
+
+
+
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                       MAGI
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings

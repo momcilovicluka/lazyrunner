@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_code_ui.rs
+expression: wide
+---
+ ⋈ 系 統 図  · CODE MAP   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Map  Code  Health    4 .NET · 3 TypeScript projects · 1 cycle · 1 rule break
+ h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z zoom · r implied edges · t tests · a all projects · c cycles · b the build (w follow it
+ B it alone) · o open · O open in editor · y copy path · Tab health · Esc back
+ 2 implied edges hidden (r)
+L ╱─────────────────────────╲
+A │  ■ Orders.Api           │
+Y │  app · net8.0           │──╮
+E │  12 files · 3 packages  │  │                        ╱─────────────────────────╲
+R ╲─────────────────────────╱  ╰───────────────────────▶│  ■ Orders.Core          │
+2                                ╭─────────────────────▶│  library · net8.0       │──╮
+  ╱┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╲    │                      │  12 files · 3 packages  │  │
+  ┆  ■ Orders.Tests         ┆    │                      ╲─────────────────────────╱  │                           ╱─────────────────────────╲
+  ┆  tests · net8.0         ┆────╯                                                   ╰───✗ 違 反  · RULE BREAK──────▶│  ■ Shared.Kernel        │
+  ┆  12 files · 3 packages  ┆                                                            ╭──────────────────────▶│  library · net8.0       │
+  ╲┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╱                                                            │                       │  12 files · 3 packages  │
+                                                                                         │                       ╲─────────────────────────╱
+  ╱────────────────────────╲                            ╱────────────────────────╲       │
+  │  ▲ shop                │       ╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▶│  ▲ data                │───────╯                       ╱────────────────────────╲
+  │  app                   │┄┄┄┄┄┄┄╯ ╭─✗ 循 環  · CYCLE────▶│  library               │─────╮                         │  ▲ ui                  │
+  │  12 files · 4 modules  │         │                  │  12 files · 4 modules  │     ╰────✗ 循 環  · CYCLE────────▶│  library               │───╮
+  ╲────────────────────────╱         │                  ╲────────────────────────╱                               │  12 files · 4 modules  │   │
+                                     │                                                                           ╲────────────────────────╱   │
+                                     │                                                                                                        │
+                                     ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+ Orders.Api   app · depends on 2 (2 in all) · used by 0 (0 in all)
+ 被 害 予 測  · DAMAGE FORECAST: 0 projects · 0 test projects · src/Orders.Api/Orders.Api.csproj
+ 接 続  · LINKS → Orders.Core, Shared.Kernel
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                                                                         MAGI
+  u  start   U  start all                                                                                                                                :  commands   x  menu   ?  keys   ,  settings

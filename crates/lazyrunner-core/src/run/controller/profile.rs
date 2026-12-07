@@ -28,6 +28,13 @@ pub struct Profiling {
 }
 
 impl Controller {
+    /// For tests: app `key` as if sampled since `started` for `seconds`, nothing run.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pretend_profiling(&mut self, key: &str, started: Instant, seconds: u64) {
+        let (running, stopped) = (Arc::default(), Arc::default());
+        self.profiling = Some(Profiling { key: key.to_string(), started, seconds, running, stopped });
+    }
+
     fn name_of(&self, key: &str) -> String {
         self.app(key).map_or_else(|| key.to_string(), |app| app.name.clone())
     }

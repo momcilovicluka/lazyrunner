@@ -360,14 +360,21 @@ fn edges(
         elapsed.saturating_sub(OUTWARD * step).as_secs_f64() / EDGE_IN.as_secs_f64()
     };
     let touches = |from: usize, to: usize| Some(from) == shown.picked || Some(to) == shown.picked;
+    let path = super::magi::screens::code::path(ui, map, shown.picked);
     let mut edges = Vec::new();
     let mut motions = Vec::new();
     for link in &shown.links {
         let (Some(from), Some(to)) = (index(link.from), index(link.to)) else { continue };
         let on_path = critical(link.from, link.to);
-        let color = if on_path { C::Magenta } else { edge_color(map, shown, link) };
+        let color = if on_path {
+            C::Magenta
+        } else {
+            super::magi::screens::code::lit(path.as_ref(), link, edge_color(map, shown, link))
+        };
         let broken = map.breaks.iter().any(|broken| broken.from == link.from && broken.to == link.to);
-        let label = if broken { "✗".to_string() } else { String::new() };
+        let looped = shown.cycles.iter().any(|cycle| cycle.contains(&link.from) && cycle.contains(&link.to));
+        let plain = if broken { "✗".to_string() } else { String::new() };
+        let label = super::magi::screens::code::label(ui, looped, broken).unwrap_or(plain);
         let top = touches(link.from, link.to) || on_path;
         let dashed = link.lazy || link.implicit;
         edges.push(graph::Edge { from, to, color, dashed, label, quiet: look.bare && !top, top });
@@ -430,7 +437,9 @@ pub(super) fn drawn(
         })
         .collect();
     let (edges, motions) = edges(ui, map, shown, view, look, layer);
-    Map::draw(&nodes, &edges, &motions)
+    let mut drawn = Map::draw(&nodes, &edges, &motions);
+    super::magi::screens::code::corners(ui, &mut drawn, nodes.len());
+    drawn
 }
 
 /// The map as its scale has it - at the normal one with as much in its boxes as fits the room, names cut when nothing
