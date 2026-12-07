@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.141.1] - 2026-12-04
+
+### Fixed
+- The README's Scripts section says a script that only reads in the background, like a dashboard, sends `"follow": false` beside `"op"`, so the screen doesn't follow its calls.
+
 ## [1.141.0] - 2026-12-04
 
 ### Changed

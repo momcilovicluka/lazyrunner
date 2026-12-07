@@ -1547,7 +1547,8 @@ Unix socket elsewhere, never the network - one JSON object a line each way. `laz
 your own scripts, with the requests an agent sends: `{"agent": {"v": 1, "op": "status", "args": {}, "client":
 "my-script"}}` answers `{"ok": true, "result": {...}}`, or `{"ok": false, "code": "busy", "error": "..."}`. The ops
 are the MCP tools' (`status`, `logs`, `timeline`, `requests`, `actions`, `run_action`...), and an action is done only
-from a `"repo"` lazyrunner runs, as for an agent.
+from a `"repo"` lazyrunner runs, as for an agent. A script that only reads in the background, like a dashboard, adds
+`"follow": false` beside `"op"`: the screen then doesn't follow its calls (an agent's it does, so you see what it reads).
 
 **`watch`** keeps the connection open: after its answer, one line comes for each thing that happens, until you close
 it. `"args": {"events": ["app", "build", "tests", "log", "requests", "branch"], "min_level": "info"}` picks what
