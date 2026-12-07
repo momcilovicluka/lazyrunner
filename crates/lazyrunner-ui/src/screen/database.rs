@@ -153,13 +153,14 @@ fn note_answers(ui: &mut Ui) {
 
 /// The answer cell: answering in so many ms, not answering, being checked (breathing), or a local instance.
 fn answer(ui: &Ui, server: &str) -> Seg {
+    let lit = ui.reduced_motion || ui.tick() % 4 < 2;
+    if let Some(answer) = super::magi::screens::database::answer(ui, reach_of(ui, server), lit) {
+        return answer;
+    }
     match reach_of(ui, server) {
         Some(Reach::Up(ms)) => seg(format!("● {ms} ms"), C::Green),
         Some(Reach::Down) => seg(NO_ANSWER, C::Red),
-        Some(Reach::Checking) => {
-            let lit = ui.reduced_motion || ui.tick() % 4 < 2;
-            seg("◌ checking", if lit { C::Yellow } else { C::DarkYellow })
-        }
+        Some(Reach::Checking) => seg("◌ checking", if lit { C::Yellow } else { C::DarkYellow }),
         None => seg("– local", C::DarkGray),
     }
 }
@@ -183,7 +184,8 @@ fn link_text(ui: &Ui, controller: &Controller, entry: &Entry) -> Option<(String,
         }
     });
     let changed = if controller.twin_changed(link) { CHANGED_MARK } else { "" };
-    let text = format!("{}{}{changed}", link.twin(), age.unwrap_or_default());
+    let linked = super::magi::screens::database::linked(ui).unwrap_or_default();
+    let text = format!("{linked}{}{}{changed}", link.twin(), age.unwrap_or_default());
     let key = lazyrunner_core::run::controller::save_points::db_key(&entry.server, &entry.database);
     let drawn =
         ui.sources_view.linked.as_ref().filter(|(linked, _)| *linked == key && !ui.reduced_motion && ui.motion.enabled);
@@ -236,12 +238,12 @@ fn parts(ui: &Ui, controller: &Controller, entry: &Entry, most: u64) -> [Seg; 6]
 }
 
 /// Each column's width and the gap between them for `cells`: each as wide as the most it holds (its title at least,
-/// the answers as wide as [`NO_ANSWER`] so an answer coming in doesn't shift the columns after it); the database and
+/// the answers `answers` wide, as wide as [`NO_ANSWER`] or NERV's, so an answer coming in doesn't shift the columns after it); the database and
 /// server get what the others leave, down to [`LABEL_LEAST`]; what's still left widens the gaps.
-fn widths(all: &[[Seg; 6]], cells: usize) -> ([usize; 6], usize) {
+fn widths(all: &[[Seg; 6]], cells: usize, answers: usize) -> ([usize; 6], usize) {
     let most = |at: usize| all.iter().map(|parts| parts[at].text.width()).chain([TITLES[at].width()]).max();
     let mut widths: [usize; 6] = std::array::from_fn(|at| most(at).unwrap_or_default());
-    widths[1] = widths[1].max(NO_ANSWER.width());
+    widths[1] = widths[1].max(answers);
     let others = MARK_CELLS + widths[1..].iter().sum::<usize>() + GAP * (TITLES.len() - 1);
     widths[0] = widths[0].min(cells.saturating_sub(others)).max(LABEL_LEAST);
     let left = cells.saturating_sub(others + widths[0]);
@@ -263,10 +265,12 @@ fn row(
     parts: [Seg; 6],
     (widths, gap): ([usize; 6], usize),
     picked: Option<usize>,
-    flash: bool,
+    (flash, active): (bool, Option<&Seg>),
 ) -> Vec<Seg> {
-    let mark = if entry.active { " ● " } else { "   " };
-    let mut out = vec![seg(mark, C::Green)];
+    let mut out = match active.filter(|_| entry.active) {
+        Some(active) => vec![active.clone()],
+        None => vec![seg(if entry.active { " ● " } else { "   " }, C::Green)],
+    };
     for (at, part) in parts.into_iter().enumerate() {
         let after = if at + 1 == TITLES.len() { 0 } else { gap };
         let text = pad(&cell(&part.text, widths[at]), widths[at] + after);
@@ -320,6 +324,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         seg(format!(" {key}"), C::White),
         seg(format!("{groups} · secrets.json · {size} connection strings · the active one ●"), C::DarkGray),
     ]];
+    if let Some(card) = super::magi::screens::database::header(ui, &key, &groups, size) {
+        lines[0] = card;
+    }
     let linked = entries.get(picker.index).and_then(|entry| controller.link_of(&entry.server, &entry.database));
     let update = linked.map_or_else(String::new, |link| {
         let stale = if controller.is_stale(link) { " (older than stalePulled)" } else { "" };
@@ -355,7 +362,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     lines.push(Vec::new());
     let most = entries.iter().filter_map(|entry| controller.size_of(&entry.server, &entry.database)).max().unwrap_or(0);
     let all: Vec<[Seg; 6]> = entries.iter().map(|entry| parts(ui, controller, entry, most)).collect();
-    let (widths, gap) = widths(&all, cells);
+    let answers = super::magi::screens::database::answer_cells(ui).unwrap_or(NO_ANSWER.width());
+    let (widths, gap) = widths(&all, cells, answers);
+    let active = super::magi::screens::database::active(ui);
     let titles: String = TITLES
         .iter()
         .enumerate()
@@ -383,7 +392,10 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         if let Some(gone) = super::database_jobs::leaving_at(ui, at) {
             lines.push(gone);
         }
-        let mut line = super::columns::fit(row(entry, parts, (widths, gap), picked, flashing(ui, entry)), cells);
+        let mut line = super::columns::fit(
+            row(entry, parts, (widths, gap), picked, (flashing(ui, entry), active.as_ref())),
+            cells,
+        );
         line = super::database_jobs::job_row(ui, controller, entry, line, cells, widths[0] + gap, picked.is_some());
         if let Some(through) = super::save_points::glint(ui, entry) {
             line = super::seg::sweep(line, through, cells, C::Black, C::Cyan);
@@ -495,11 +507,11 @@ mod tests {
     fn the_names_get_the_width_the_screen_has_and_the_gaps_what_is_left() {
         let long = "shop-orders-data-uat-copy-110320 @ BUILD-MACHINE-01";
         let all = [entry("shop @ here"), entry(long)];
-        let (wide, gap) = widths(&all, 200);
+        let (wide, gap) = widths(&all, 200, NO_ANSWER.width());
         assert_eq!((wide[0], gap), (long.width(), MOST_GAP), "the longest name whole, the gaps at their widest");
-        let (narrow, gap) = widths(&all, 110);
+        let (narrow, gap) = widths(&all, 110, NO_ANSWER.width());
         assert_eq!((narrow[0], gap), (110 - MARK_CELLS - narrow[1..].iter().sum::<usize>() - GAP * 5, GAP));
-        assert_eq!(widths(&all, 40).0[0], LABEL_LEAST, "never narrower than that");
+        assert_eq!(widths(&all, 40, NO_ANSWER.width()).0[0], LABEL_LEAST, "never narrower than that");
         assert_eq!(cell(long, 10), "shop-orde…");
         assert_eq!(cell("so", 4), "so  ");
     }
@@ -509,8 +521,12 @@ mod tests {
         let answered = [entry("shop")];
         let mut checking = [entry("shop")];
         checking[0][1] = seg("◌ checking", C::Yellow);
-        assert_eq!(widths(&checking, 120), widths(&answered, 120), "◌ checking → ● 1 ms: nothing after it moves");
-        assert_eq!(widths(&answered, 120).0[1], NO_ANSWER.width());
+        assert_eq!(
+            widths(&checking, 120, NO_ANSWER.width()),
+            widths(&answered, 120, NO_ANSWER.width()),
+            "◌ checking → ● 1 ms: nothing after it moves"
+        );
+        assert_eq!(widths(&answered, 120, NO_ANSWER.width()).0[1], NO_ANSWER.width());
     }
 
     #[test]

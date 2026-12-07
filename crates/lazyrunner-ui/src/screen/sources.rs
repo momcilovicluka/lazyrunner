@@ -475,7 +475,10 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let title_color = if view.focused { C::Cyan } else { C::DarkCyan };
     let count = controller.sources().len();
     let mut lines = vec![vec![
-        seg(" SOURCES", title_color),
+        seg(
+            format!(" {}", super::magi::screens::database::sources(ui).unwrap_or_else(|| "SOURCES".into())),
+            title_color,
+        ),
         seg(
             match count {
                 0 => "   none yet".to_string(),

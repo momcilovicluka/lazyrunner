@@ -172,6 +172,8 @@ pub struct FileRow {
 /// The files section: its folder, a line under its title (a hint, a job), its files, and whether it has the keys.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Files {
+    /// The section's name: `FILES`, or NERV's.
+    pub heading: String,
     pub folder: String,
     pub note: Option<(String, C)>,
     pub rows: Vec<FileRow>,
@@ -190,7 +192,7 @@ fn tail(folder: &str) -> String {
 
 /// The files section in `cells`, `rows` rows at most (the picked file kept in view).
 pub fn files(files: &Files, cells_wide: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let title = format!(" FILES · {}", tail(&files.folder));
+    let title = format!(" {} · {}", files.heading, tail(&files.folder));
     let mut lines = vec![vec![seg(title, C::DarkCyan)]];
     if let Some((note, color)) = &files.note {
         lines.push(super::columns::fit(vec![seg(format!(" {note}"), *color)], cells_wide));
@@ -324,6 +326,7 @@ mod tests {
             leaving: None,
         };
         let section = Files {
+            heading: "FILES".into(),
             folder: r"C:\Users\me\AppData\Local\lazyrunner\shop\databases".into(),
             note: Some(("Tab picks a file · i imports it · Del deletes it".into(), C::DarkGray)),
             rows: vec![

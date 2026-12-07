@@ -1,0 +1,42 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_database_ui.rs
+expression: frame
+---
+  K  E  H  M  A  T  P  D  ~ DB 記 憶 装 置  · DATABASE
+ ╱ CODE: DefaultConnection · FILE: secrets.json · UNITS: 1 · ◆ ACTIVE ╲
+ j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin
+ u changes · c copy · b back up · e export · i import · Del drop · p pull · . pull again · Ctrl+L link
+ o folder · Tab save points, files, pull, sources · n new connection string · a servers vs secrets.json
+ / filter · y copy row · Esc back
+
+   DATABASE @ SERVER            ANSWERS                   APPS ON IT     MIGRATIONS     SIZE     SWITCHED TO
+ ◆ Shop @ localhost             – local                   -              -              -        -
+
+ PULL qa → localhost · Shop_qa_20261123                                                                 4m12s
+  ╭────────────────╮       ╭────────────────╮       ╭────────────────╮       ╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮       ╭┄┄┄┄┄┄┄
+  │ ✓ check        │       │ ✓ export       │       │ ✗ import       │       ┆ ○ after-pull   ┆       ┆ ○ migr
+  │                │──────▶│                │──────▶│ failed         │┄┄┄┄┄┄▶┆ 2 scripts      ┆┄┄┄┄┄┄▶┆ pendin
+  │ 4m12s          │       │ 4m12s          │       │ 0s             │       ┆                ┆       ┆
+  ╰────────────────╯       ╰────────────────╯       ╰────────────────╯       ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯       ╰┄┄┄┄┄┄┄
+
+ ✗ 注 入  IMPORT · SqlPackage
+ ╔═══════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+ ║ 拒 絶  · PULL REFUSED   import · Could not import package. The target database is full.                     ║
+ ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+
+ 保 存 記 録  · SAVE POINTS · Shop
+  ⡗ ◉  now  ◆ 現 在 位 置  · YOU ARE HERE
+     no save points yet - s makes a snapshot (a moment), S a backup (slower)
+
+ 保 管 庫  · ARCHIVE · …\sample\databases
+ none yet - b backs a database up to the server's backup folder, e exports a .bacpac here
+
+ 接 続 先  · SOURCES   1 · Tab here: Enter open · p pull · e export · l link · a add
+   DB qa          qa-sql.example.com,1433 · Shop · reader
+
+
+
+
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                               MAGI
+                                                                                       :  commands   ?  keys

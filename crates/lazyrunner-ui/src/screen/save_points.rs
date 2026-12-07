@@ -435,6 +435,11 @@ fn note(ui: &Ui, controller: &Controller, entry: &Entry) -> Option<(String, C)> 
 fn rail_of(ui: &Ui, controller: &Controller, entry: &Entry, all: &[SavePoint]) -> Rail {
     let still = still(ui);
     let mut rail = Rail::new(&entry.database);
+    if let Some(look) = super::magi::screens::database::look(ui) {
+        rail.here.clone_from(&look.here);
+        rail.look = look;
+    }
+    let here = rail.here.clone();
     rail.nodes = all.iter().map(node).collect();
     rail.picked = ui.save_view.picked;
     rail.focused = ui.save_view.on_rail;
@@ -454,12 +459,12 @@ fn rail_of(ui: &Ui, controller: &Controller, entry: &Entry, all: &[SavePoint]) -
         rail.since = None;
         rail.bead_color = if done { C::Green } else { C::White };
         rail.here = if done {
-            format!("you are here · back at \"{}\"", all[at].label)
+            format!("{here} · back at \"{}\"", all[at].label)
         } else {
             let real = controller.db_work.as_ref().and_then(|work| work.share).map(|(_, newest, _)| newest);
             real.map_or_else(
-                || "you are here · rewinding…".into(),
-                |real| format!("you are here · rewinding {}%", (real * 100.0).round()),
+                || format!("{here} · rewinding…"),
+                |real| format!("{here} · rewinding {}%", (real * 100.0).round()),
             )
         };
     }
@@ -551,7 +556,8 @@ fn panel_of(ui: &mut Ui, controller: &Controller, entry: &Entry, point: &SavePoi
         1 => "1 table changed · r rewinds".to_string(),
         count => format!("{count} tables changed · r rewinds"),
     };
-    Panel { title, right, note, bars }
+    let look = super::magi::screens::database::look(ui).unwrap_or_default();
+    Panel { title, right, note, bars, look }
 }
 
 /// A table's bar as drawn now: tweening from where it was to `target` once that changes.

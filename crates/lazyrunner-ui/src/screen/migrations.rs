@@ -630,8 +630,12 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
         .map(|line| vec![seg(line.clone(), if line.contains("Down() runs") { C::Yellow } else { C::White })])
         .collect();
     let forward = !confirm.jobs.iter().any(|(_, _, what)| what.starts_with(REVERTED));
-    let telegraph = super::magi::screens::migrations::telegraph(ui, forward);
-    if let Some(telegraph) = telegraph.filter(|_| !confirm.jobs.is_empty() && confirm.save_point.is_none()) {
+    let telegraph = match &confirm.save_point {
+        Some(SavePointYes::Rewind(_)) => super::magi::screens::migrations::telegraph(ui, false),
+        None if !confirm.jobs.is_empty() => super::magi::screens::migrations::telegraph(ui, forward),
+        _ => None,
+    };
+    if let Some(telegraph) = telegraph {
         lines.extend([Vec::new(), telegraph]);
     }
     let mut keys = keycaps("y", C::Black, border);

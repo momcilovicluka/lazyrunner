@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_database_ui.rs
+expression: frame
+---
+  K  E  H  M  A  T  P  D  ~ DB 記 憶 装 置  · DATABASE
+ ╱ CODE: DefaultConnection · FILE: secrets.json · UNITS: 1 · ◆ ACTIVE ╲
+ j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin
+ u changes · c copy · b back up · e export · i import · Del drop · p pull · Ctrl+L link · o folder
+ Tab save points, files, pull, sources · n new connection string · a servers vs secrets.json · / filter
+ y copy row · Esc back
+
+   DATABASE @ SERVER            ANSWERS                   APPS ON IT     MIGRATIONS     SIZE     SWITCHED TO
+ ◆ Shop @ localhost             – local                   -              -              -        -
+
+ 保 存 記 録  · SAVE POINTS · Shop                    SINCE "before approval" · 10:42            3 tables changed
+  ⡗ ◉  now  ◆ 現 在 位 置  · YOU ARE HERE                           removed ║ added
+  ⡇    +12 −2 rows in 2 tables, ~1 changed         AuditLog             ║┃┃┃┃┃┃┃┃┃┃   +12     88 020 → 88 032
+  ⡇ ◆  before approval  10:42  snapshot            Drafts             ┃┃║              −2         47 → 45
+  ⡇                                                Approvals            ◆            ~ changed        412
+  ⡇ ◇  after import  09:15  backup
+
+ 保 管 庫  · ARCHIVE · …\sample\databases
+ none yet - b backs a database up to the server's backup folder, e exports a .bacpac here
+
+ 接 続 先  · SOURCES   none yet
+   Tab here, then a adds one: a whole server or one database
+
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                               MAGI
+                                                                                       :  commands   ?  keys

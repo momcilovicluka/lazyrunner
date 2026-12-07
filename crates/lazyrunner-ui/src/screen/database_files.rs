@@ -603,6 +603,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     }
     let note = files_note(ui, controller);
     let section = Files {
+        heading: super::magi::screens::database::archive(ui).unwrap_or_else(|| "FILES".into()),
         folder: controller.files_folder().display().to_string(),
         note,
         rows: shown,
