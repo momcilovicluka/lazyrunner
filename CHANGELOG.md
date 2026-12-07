@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.136.0] - 2026-12-04
+
+### Added
+- `lazyrunner do <action>` runs one of the open lazyrunner's actions from a script, a shortcut or a button; without an action it lists them. `--app` picks the app, `--confirm` goes ahead with one that needs confirming, `--json` prints the answer as it came. Exit codes: 0 done, 1 refused, 3 no lazyrunner open, 4 needs confirming first.
+
 ## [1.135.0] - 2026-12-04
 
 ### Added

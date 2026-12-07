@@ -1,6 +1,8 @@
 //! lazyrunner, the Rust version: `lazyrunner [start]` runs the project here, `stop` / `restart` tell an open one,
-//! `update` / `version` keep it current, and `profile check|init` look after project profiles.
+//! `do` runs one of its actions, `update` / `version` keep it current, and `profile check|init` look after project
+//! profiles.
 
+mod do_cli;
 mod hook_cli;
 mod mcp;
 mod profile_cli;
@@ -97,6 +99,24 @@ enum Command {
         #[arg(long)]
         app: Option<String>,
     },
+    /// Run one of the open lazyrunner's actions (run, a palette key or id); without one, list them. Exits 0 when done,
+    /// 1 refused, 3 when no lazyrunner is open, 4 when it needs confirming first.
+    Do {
+        /// The action: its key or id, as the list names it.
+        action: Option<String>,
+        /// The app it acts on, for one that acts on the focused app.
+        #[arg(long)]
+        app: Option<String>,
+        /// The token a refusal that needs confirming gave.
+        #[arg(long, value_name = "TOKEN")]
+        confirm: Option<String>,
+        /// Print lazyrunner's answer as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Another lazyrunner's control channel (the tests use it).
+        #[arg(long, hide = true)]
+        ipc: Option<String>,
+    },
     /// Sends a control request to a running lazyrunner and prints the answer (the tests use it).
     #[command(hide = true)]
     Ctl { name: String, request: String },
@@ -131,6 +151,9 @@ fn run_cli() -> Result<()> {
             Ok(())
         }
         Some(Command::Mcp { ipc }) => mcp::run(ipc),
+        Some(Command::Do { action, app, confirm, json, ipc }) => {
+            do_cli::run(&do_cli::Asked { action, app, confirm, json, ipc })
+        }
         Some(Command::Hook { action, event, app }) => hook_cli::run(&action, &event, app.as_deref()),
         Some(Command::Start) => start::start(true, cli.fresh),
         Some(Command::Settings { field }) => start::settings(field, cli.fresh),

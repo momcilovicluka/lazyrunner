@@ -466,3 +466,23 @@ fn a_watcher_sees_the_apps_come_up_and_lazyrunner_quit() {
     assert_eq!(rest.last().map(|event| event["type"].clone()), Some(json!("bye")), "{rest:?}");
     watching.join().unwrap();
 }
+
+/// `lazyrunner do` from a script: without an action it lists them, one that needs confirming is refused with its own
+/// exit code and nothing happens, and with no lazyrunner open it says so with another.
+#[test]
+fn a_script_runs_an_action_with_lazyrunner_do() {
+    let temp = TempDir::new("do");
+    let (repo, profile) = two_servers(&temp, [31409, 31410]);
+    let lazyrunner = Lazyrunner::start(&temp, &repo, &profile, json!({ "startupChecklist": false }), &[]);
+    let run = |args: &[&str], ipc: &str| {
+        let output = Command::new(BIN).arg("do").args(args).args(["--ipc", ipc]).current_dir(&repo).output().unwrap();
+        (output.status.code(), String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let (listed, list) = run(&[], &lazyrunner.name);
+    assert_eq!(listed, Some(0), "{list}");
+    assert!(list.lines().any(|line| line.starts_with("run ")), "{list}");
+    assert_eq!(run(&["q"], &lazyrunner.name).0, Some(4), "q needs confirming");
+    assert!(lazyrunner.ask(json!({ "state": true }))["ok"] == true, "still open");
+    assert_eq!(run(&["run"], "e2e-nobody-listens").0, Some(3));
+    lazyrunner.quit();
+}

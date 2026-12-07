@@ -211,6 +211,7 @@ lazyrunner start      the same, but always starts; if lazyrunner is open in anot
 lazyrunner --fresh    either of them, without resuming the last session (below)
 lazyrunner stop       stop everything in the open lazyrunner (also cancels a running build)
 lazyrunner restart    stop, rebuild if anything changed, run again
+lazyrunner do [action]  run one of the open lazyrunner's actions, for a script or a button (Scripts, below)
 lazyrunner profile …  init / check a project profile (above)
 lazyrunner settings [field]  the settings editor on a field - a setting (frameRate) or a profile field (apps[0].launchProfile)
 lazyrunner update     update lazyrunner now (also when auto-update is off)
@@ -1589,6 +1590,11 @@ An app is `up`, `starting`, `building`, `stopped` or `crashed`; a build `running
 **`run_action`** with `"key": "run"` gets the apps going with one request, as a single button would: restarted when
 any of them runs, else all started (refused with `busy` while an app builds). `list_actions` lists it, with no key to
 press.
+
+**`lazyrunner do <action> [--app key] [--confirm token] [--json]`** does the same from a script, a shortcut or a
+button, in the checkout lazyrunner runs: `lazyrunner do run`. Without an action it lists them, each by its key (or id,
+for one with no key). It prints what it did, or why not, and its exit code says which: `0` done, `1` refused, `3` no
+lazyrunner open, `4` it needs confirming first. `--json` prints lazyrunner's answer as it came.
 
 ## npm apps
 
