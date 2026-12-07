@@ -14,7 +14,7 @@ use std::time::Instant;
 use unicode_width::UnicodeWidthStr;
 
 use super::boxes;
-use super::canvas::{AMBER, BLACK, BLUE, BLUE_DIM, Canvas, MINT, MINT_DIM, ORANGE, ORANGE_DIM, RED, Rgb, WHITE, mix};
+use super::canvas::{Canvas, Rgb, hue, mix};
 use super::labels::Labels;
 use super::layout::{self, HUB_WORD, Layout};
 use super::letter_spaced;
@@ -225,11 +225,11 @@ fn shake(scene: &Scene, magus: &Magus) -> i32 {
 
 /// A panel's colour for a vote: its outline's, and (`dim`) its fill's.
 pub fn color_of(vote: Vote, offline: bool, dim: bool) -> Rgb {
-    let blue = if dim { BLUE_DIM } else { BLUE };
+    let blue = if dim { hue::calm_dim() } else { hue::calm() };
     match vote {
         _ if offline => blue,
-        Vote::Approve | Vote::Reject if dim => MINT_DIM,
-        Vote::Approve | Vote::Reject => MINT,
+        Vote::Approve | Vote::Reject if dim => hue::pale_dim(),
+        Vote::Approve | Vote::Reject => hue::pale(),
         Vote::Deciding | Vote::Abstain => blue,
     }
 }
@@ -239,7 +239,7 @@ pub(super) fn fill_now(scene: &Scene, magus: &Magus) -> Rgb {
     let (before, faded, white) = scene.moves.fade(&magus.name, scene.now, scene.still);
     let now = color_of(magus.vote, magus.offline, true);
     match before {
-        _ if white => WHITE,
+        _ if white => hue::bright(),
         Some(before) => mix(color_of(before, magus.offline, true), now, faded),
         None => now,
     }
@@ -253,14 +253,14 @@ fn pipes(canvas: &mut Canvas, scene: &Scene, layout: &Layout) {
     let stamp = motion::progress(scene.moves.stamp, motion::STAMP, scene.now, scene.still);
     for (at, pipe) in layout.pipes.iter().enumerate().take(scene.board.magi.len().max(3)) {
         let color = match () {
-            _ if deliberating && turn % layout.pipes.len().max(1) == at => AMBER,
-            _ if deliberating => ORANGE_DIM,
-            _ => ORANGE,
+            _ if deliberating && turn % layout.pipes.len().max(1) == at => hue::busy(),
+            _ if deliberating => hue::accent_dim(),
+            _ => hue::accent(),
         };
         let glint = (stamp < 1.0).then_some((pipe.len() as f64 * stamp) as usize);
         for (step, (x, y, glyph)) in pipe.iter().enumerate() {
             let lit = glint.is_some_and(|glint| step.abs_diff(glint) <= 1);
-            canvas.set(*x, *y, *glyph, if lit { WHITE } else { color });
+            canvas.set(*x, *y, *glyph, if lit { hue::bright() } else { color });
         }
     }
 }
@@ -294,7 +294,7 @@ fn panel(
         let share = ((t - trace / count * at as f64) / (trace / count)).clamp(0.0, 1.0);
         let outline = &tile.cells.outline;
         for (x, y, glyph) in outline.iter().take((outline.len() as f64 * share) as usize) {
-            canvas.set(*x, *y, *glyph, ORANGE);
+            canvas.set(*x, *y, *glyph, hue::accent());
         }
         return;
     }
@@ -311,7 +311,7 @@ fn panel(
     }
     if flood.is_none() {
         let shown = scene.moves.mosaic.shown(&magus.name, scene.now);
-        mosaic::paint(canvas, &tile.blocks, shown, RED, dx);
+        mosaic::paint(canvas, &tile.blocks, shown, hue::bad(), dx);
     }
     edge(canvas, scene, magus, tile, at == scene.pick, dx);
 }
@@ -319,9 +319,9 @@ fn panel(
 /// A panel's outline colour: red when it rejects, amber when picked, else its vote's.
 fn edge_color(magus: &Magus, picked: bool) -> Rgb {
     match magus.vote {
-        Vote::Reject if picked => mix(RED, WHITE, 0.35),
-        Vote::Reject => RED,
-        _ if picked => AMBER,
+        Vote::Reject if picked => mix(hue::bad(), hue::bright(), 0.35),
+        Vote::Reject => hue::bad(),
+        _ if picked => hue::busy(),
         _ => color_of(magus.vote, magus.offline, false),
     }
 }
@@ -337,7 +337,7 @@ pub(super) fn edge(canvas: &mut Canvas, scene: &Scene, magus: &Magus, tile: &Til
     if picked && dash < 1.0 && !outline.is_empty() {
         let from = (outline.len() as f64 * dash) as usize;
         for (x, y, glyph) in outline.iter().cycle().skip(from).take(outline.len() / DASH + 2) {
-            canvas.set(x + dx, *y, *glyph, WHITE);
+            canvas.set(x + dx, *y, *glyph, hue::bright());
         }
     }
 }
@@ -346,7 +346,7 @@ pub(super) fn edge(canvas: &mut Canvas, scene: &Scene, magus: &Magus, tile: &Til
 fn hub(canvas: &mut Canvas, layout: &Layout) {
     let (x, row) = layout.label;
     canvas.fill(x, row, HUB_WORD.len(), 1, None);
-    canvas.put(x, row, HUB_WORD, ORANGE, None, true);
+    canvas.put(x, row, HUB_WORD, hue::accent(), None, true);
 }
 
 /// A label in a panel's row, centred: letter-spaced when asked and it fits, else cut to fit - on a solid patch, white
@@ -379,11 +379,12 @@ pub(super) fn patch(canvas: &Canvas, (from, to): (i32, i32), row: i32, (fg, bg):
     if let Some(bg) = bg {
         return (fg, bg);
     }
-    let reds = (from..=to).filter(|x| canvas.get(*x, row) == Some(RED)).count() as i32;
+    let reds = (from..=to).filter(|x| canvas.get(*x, row) == Some(hue::bad())).count() as i32;
     if reds * 2 > to - from + 1 {
-        return (WHITE, RED);
+        return (hue::bright(), hue::bad());
     }
-    let under = (from..=to).find_map(|x| canvas.get(x, row).filter(|color| *color != RED)).unwrap_or(MINT_DIM);
+    let under =
+        (from..=to).find_map(|x| canvas.get(x, row).filter(|color| *color != hue::bad())).unwrap_or(hue::pale_dim());
     (fg, under)
 }
 
@@ -393,15 +394,15 @@ fn words(canvas: &mut Canvas, scene: &Scene, magus: &Magus, tile: &Tile, dx: i32
     let title = if magus.offline { magus.name.clone() } else { format!("{}·{}", magus.name, magus.number) };
     if magus.rows.is_empty() {
         let middle = (top + bottom) / 2;
-        label(canvas, (tile, dx), middle - 1, &title, (BLACK, None), true, true);
+        label(canvas, (tile, dx), middle - 1, &title, (hue::ink(), None), true, true);
         let (stamp, fg, bg) = stamp(scene.labels, magus);
         if !stamp.is_empty() {
             label(canvas, (tile, dx), middle + 1, stamp, (fg, bg), false, true);
         }
-        label(canvas, (tile, dx), middle + 2, &magus.fact, (BLACK, None), false, false);
+        label(canvas, (tile, dx), middle + 2, &magus.fact, (hue::ink(), None), false, false);
         return;
     }
-    label(canvas, (tile, dx), top + 1, &title, (BLACK, None), true, true);
+    label(canvas, (tile, dx), top + 1, &title, (hue::ink(), None), true, true);
     cluster_rows(canvas, scene, magus, tile, (top + 3, bottom));
 }
 
@@ -416,24 +417,24 @@ fn cluster_rows(canvas: &mut Canvas, scene: &Scene, magus: &Magus, tile: &Tile, 
         let (mark, fg, bg) = stamp(scene.labels, &Magus { vote: *vote, ..Magus::default() });
         let mark_cells = mark.width() as i32;
         let name = super::cut(name, (right - left - mark_cells - 1).max(1) as usize);
-        let (ink, under) = patch(canvas, (left, right), row, (BLACK, None));
+        let (ink, under) = patch(canvas, (left, right), row, (hue::ink(), None));
         canvas.fill(left, row, (right - left + 1) as usize, 1, Some(under));
         canvas.put(left, row, &name, ink, None, false);
         canvas.put(right - mark_cells + 1, row, mark, fg, bg, true);
     }
     if pages > 1 {
-        label(canvas, (tile, 0), bottom, &format!("[ {}/{pages} ]", page + 1), (BLACK, None), false, false);
+        label(canvas, (tile, 0), bottom, &format!("[ {}/{pages} ]", page + 1), (hue::ink(), None), false, false);
     }
 }
 
 /// A vote's stamp: `承認`, `否決` white on red, `審議中`, or a dash for none.
 pub(super) fn stamp(labels: Labels, magus: &Magus) -> (&'static str, Rgb, Option<Rgb>) {
     match magus.vote {
-        _ if magus.offline => ("", BLACK, None),
-        Vote::Approve => (labels.approve(), BLACK, None),
-        Vote::Reject => (labels.rejected(), WHITE, Some(RED)),
-        Vote::Deciding => (labels.deliberating(), BLACK, None),
-        Vote::Abstain => ("—", BLACK, None),
+        _ if magus.offline => ("", hue::ink(), None),
+        Vote::Approve => (labels.approve(), hue::ink(), None),
+        Vote::Reject => (labels.rejected(), hue::bright(), Some(hue::bad())),
+        Vote::Deciding => (labels.deliberating(), hue::ink(), None),
+        Vote::Abstain => ("—", hue::ink(), None),
     }
 }
 
@@ -496,8 +497,8 @@ mod tests {
             for (x, y, glyph) in &tile.cells.outline {
                 assert_eq!(picked.glyph(*x, *y), Some(*glyph), "panel {at}: the same cells");
                 assert_eq!(other.glyph(*x, *y), Some(*glyph));
-                assert_eq!(picked.get(*x, *y), Some(AMBER), "panel {at}: picked, its outline is amber");
-                assert_eq!(other.get(*x, *y), Some(MINT), "panel {at}: else its vote's colour");
+                assert_eq!(picked.get(*x, *y), Some(hue::busy()), "panel {at}: picked, its outline is amber");
+                assert_eq!(other.get(*x, *y), Some(hue::pale()), "panel {at}: else its vote's colour");
             }
         }
     }
@@ -508,23 +509,34 @@ mod tests {
         let (_, board) = board(60);
         let geometry = geometry(&board, 120, 36, None);
         let tile = &geometry.panels[1];
-        let red = tile.cells.fill.iter().filter(|(x, y, _)| canvas.get(*x, *y) == Some(RED)).count();
+        let red = tile.cells.fill.iter().filter(|(x, y, _)| canvas.get(*x, *y) == Some(hue::bad())).count();
         assert!(red * 4 > tile.cells.fill.len(), "60 of 160 failed: much of BALTHASAR is red");
         let corner = tile.cells.fill.iter().min_by_key(|(x, y, _)| x + y * 2).unwrap();
-        assert_eq!(canvas.get(corner.0, corner.1), Some(RED), "from its top left");
-        assert!(tile.cells.outline.iter().all(|(x, y, _)| canvas.get(*x, *y) == Some(RED)), "rejecting: a red outline");
+        assert_eq!(canvas.get(corner.0, corner.1), Some(hue::bad()), "from its top left");
         assert!(
-            geometry.panels[0].cells.fill.iter().all(|(x, y, _)| canvas.get(*x, *y) != Some(RED)),
+            tile.cells.outline.iter().all(|(x, y, _)| canvas.get(*x, *y) == Some(hue::bad())),
+            "rejecting: a red outline"
+        );
+        assert!(
+            geometry.panels[0].cells.fill.iter().all(|(x, y, _)| canvas.get(*x, *y) != Some(hue::bad())),
             "MELCHIOR approves"
         );
 
         let mut patchy = Canvas::new(10, 2);
-        patchy.fill(0, 0, 10, 2, Some(MINT_DIM));
-        assert_eq!(patch(&patchy, (0, 9), 0, (BLACK, None)), (BLACK, MINT_DIM), "on the panel's fill");
-        patchy.fill(0, 0, 7, 1, Some(RED));
-        assert_eq!(patch(&patchy, (0, 9), 0, (BLACK, None)), (WHITE, RED), "mostly red: white on red");
-        assert_eq!(patch(&patchy, (0, 9), 1, (BLACK, None)), (BLACK, MINT_DIM));
-        assert_eq!(patch(&patchy, (0, 9), 0, (WHITE, Some(RED))), (WHITE, RED), "a stamp keeps its own");
+        patchy.fill(0, 0, 10, 2, Some(hue::pale_dim()));
+        assert_eq!(patch(&patchy, (0, 9), 0, (hue::ink(), None)), (hue::ink(), hue::pale_dim()), "on the panel's fill");
+        patchy.fill(0, 0, 7, 1, Some(hue::bad()));
+        assert_eq!(
+            patch(&patchy, (0, 9), 0, (hue::ink(), None)),
+            (hue::bright(), hue::bad()),
+            "mostly red: white on red"
+        );
+        assert_eq!(patch(&patchy, (0, 9), 1, (hue::ink(), None)), (hue::ink(), hue::pale_dim()));
+        assert_eq!(
+            patch(&patchy, (0, 9), 0, (hue::bright(), Some(hue::bad()))),
+            (hue::bright(), hue::bad()),
+            "a stamp keeps its own"
+        );
     }
 
     #[test]

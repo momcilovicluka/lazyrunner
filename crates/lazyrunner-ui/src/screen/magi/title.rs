@@ -4,7 +4,7 @@
 
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{Canvas, WHITE};
+use super::canvas::{Canvas, hue};
 use super::labels::Labels;
 use super::letter_spaced;
 
@@ -72,7 +72,7 @@ pub fn draw(canvas: &mut Canvas, number: u32, labels: Labels) {
     let widest = lines.iter().map(|line| line.width()).max().unwrap_or(0) as i32;
     let left = (canvas.width as i32 - widest) / 2;
     for (at, line) in lines.iter().enumerate() {
-        canvas.put(left, top + at as i32, line, WHITE, None, true);
+        canvas.put(left, top + at as i32, line, hue::bright(), None, true);
     }
 }
 

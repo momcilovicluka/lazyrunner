@@ -8,7 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::time::{Duration, Instant};
 
-use super::canvas::{Canvas, ORANGE, Rgb};
+use super::canvas::{Canvas, Rgb, hue};
 use super::poly::{Cell, Cells, Point, Shape};
 
 /// The red spreads (or recedes) a step this long after the one before - a cell, or as many as a panel's whole
@@ -97,7 +97,7 @@ pub fn count(share: f64, cells: usize) -> usize {
 /// Paints the first `shown` of `cells`, moved `dx` cells: red, the newest orange while it flickers.
 pub fn paint(canvas: &mut Canvas, cells: &[Cell], shown: (usize, bool), color: Rgb, dx: i32) {
     for (at, (x, y, glyph)) in cells.iter().take(shown.0).enumerate() {
-        let ink = if shown.1 && at + 1 == shown.0 { ORANGE } else { color };
+        let ink = if shown.1 && at + 1 == shown.0 { hue::accent() } else { color };
         canvas.set(x + dx, *y, *glyph, ink);
     }
 }

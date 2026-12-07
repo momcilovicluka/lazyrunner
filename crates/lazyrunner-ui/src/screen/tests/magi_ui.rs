@@ -475,6 +475,28 @@ fn painted_blanks(buffer: &Buffer) -> Vec<(u16, u16, Color)> {
     found
 }
 
+/// Whether a cell on the screen is in `color`.
+fn wears(cells: &Buffer, (r, g, b): magi::canvas::Rgb) -> bool {
+    cells.content.iter().any(|cell| cell.fg == Color::Rgb(r, g, b))
+}
+
+#[tokio::test]
+async fn it_and_nerv_mode_wear_the_theme_s_colours_not_their_own() {
+    use magi::canvas::Palette;
+    let mut screen = rejected("magi-theme");
+    screen.ui.set_theme("evangelion");
+    let palette = Palette::of(&screen.ui.theme);
+    let cells = buffer(&mut screen, BIG);
+    assert!(wears(&cells, palette.accent), "the theme's focus border is the accent");
+    assert!(!wears(&cells, Palette::MAGI.accent), "never MAGI's own orange");
+    assert_eq!(magi::canvas::worn(), Palette::MAGI, "the frame's palette is put back after it");
+    screen.press("q");
+    assert!(screen.ui.magi.nerv.on && !screen.ui.magi.on);
+    let cells = buffer(&mut screen, BIG);
+    assert!(wears(&cells, palette.accent_dim), "NERV's rules in the theme's dim accent");
+    assert!(!wears(&cells, Palette::MAGI.accent) && !wears(&cells, Palette::MAGI.accent_dim));
+}
+
 #[tokio::test]
 async fn nothing_paints_the_empty_space_on_either_screen() {
     let black = Color::Rgb(0, 0, 0);

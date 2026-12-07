@@ -3,11 +3,17 @@
 //! sweeping out from the hub with a short trail behind it, like sonar, as fast as lazyrunner is busy, and a slow faint
 //! one every few seconds when it isn't. With reduced motion they're an even mid-green. A red pulse runs out along them
 //! from a suite that failed. Which dots are lit is worked out once for a size and kept, and a dot's shade comes from
-//! a curve worked out once: a frame only looks them up.
+//! a curve worked out once for the theme's colours: a frame only looks them up.
 
-use std::sync::OnceLock;
+#![allow(
+    clippy::missing_const_for_thread_local,
+    reason = "clippy 1.99 flags `thread_local!` blocks whose statics are already `const { .. }`"
+)]
 
-use super::canvas::{BLACK, Canvas, GREEN, RED, Rgb, mix};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::canvas::{Canvas, Palette, Rgb, hue, mix, worn};
 
 /// The rings' spacing and thickness, in cell widths (a cell is two tall).
 const SPACING: f64 = 4.0;
@@ -25,7 +31,8 @@ const BASE: f64 = 0.25;
 const CREST: f64 = 1.5;
 const RISE: f64 = 1.0;
 const PAST_GREEN: f64 = 0.6;
-const PALE: Rgb = (0xD8, 0xFF, 0xE8);
+/// How far the palest a crest gets is from the pale good towards white.
+const PALEST: f64 = 0.6;
 /// The trail behind the crest, in cell widths.
 const TRAIL: f64 = 6.0;
 /// When nothing is busy: a wave as faint as this passes every [`IDLE_EVERY`] seconds.
@@ -148,11 +155,11 @@ fn color(ripple: &Ripple, distance: f64, at: (f64, f64)) -> Rgb {
     for ((ox, oy), age) in &ripple.pulses {
         let from = (at.0 - ox).hypot(at.1 - oy * 2.0);
         if (from - age * PULSE_SPEED).abs() < PULSE_WIDTH {
-            return RED;
+            return hue::bad();
         }
     }
     if ripple.still {
-        return mix(deep(), GREEN, EVEN);
+        return mix(deep(), hue::good(), EVEN);
     }
     let (speed, curve) = if ripple.speed > 0.0 { (ripple.speed, 0) } else { (WAVE / IDLE_EVERY, 1) };
     let behind = (speed * ripple.clock - distance).rem_euclid(WAVE);
@@ -162,7 +169,7 @@ fn color(ripple: &Ripple, distance: f64, at: (f64, f64)) -> Rgb {
 
 /// The deep green between waves.
 fn deep() -> Rgb {
-    mix(BLACK, GREEN, BASE)
+    mix(hue::ink(), hue::good(), BASE)
 }
 
 /// A wave's brightness `behind` cell widths after its crest passed (just under [`WAVE`]: the crest coming): 0 the
@@ -180,16 +187,35 @@ fn bright(behind: f64) -> f64 {
 /// A shade for a brightness, as faint as `strength`.
 fn shade(bright: f64, strength: f64) -> Rgb {
     let bright = bright * strength;
-    if bright <= 1.0 { mix(deep(), GREEN, bright) } else { mix(GREEN, PALE, bright - 1.0) }
+    if bright <= 1.0 { mix(deep(), hue::good(), bright) } else { mix(hue::good(), palest(), bright - 1.0) }
 }
 
 /// The shades over a wave, a step at a time: busy, and faint.
-fn curves() -> &'static [Vec<Rgb>; 2] {
-    static CURVES: OnceLock<[Vec<Rgb>; 2]> = OnceLock::new();
-    CURVES.get_or_init(|| {
+fn curves() -> Rc<[Vec<Rgb>; 2]> {
+    type Curves = Rc<[Vec<Rgb>; 2]>;
+    thread_local! {
+        static CURVES: RefCell<Option<(Palette, Curves)>> = const { RefCell::new(None) };
+    }
+    let worn = worn();
+    CURVES.with(|curves| {
+        let mut curves = curves.borrow_mut();
+        if let Some((palette, shades)) = curves.as_ref()
+            && *palette == worn
+        {
+            return Rc::clone(shades);
+        }
         let steps = (WAVE * STEPS) as usize;
-        [1.0, FAINT].map(|strength| (0..steps).map(|at| shade(bright(at as f64 / STEPS), strength)).collect())
+        let shades = Rc::new(
+            [1.0, FAINT].map(|strength| (0..steps).map(|at| shade(bright(at as f64 / STEPS), strength)).collect()),
+        );
+        *curves = Some((worn, Rc::clone(&shades)));
+        shades
     })
+}
+
+/// The palest a crest gets.
+fn palest() -> Rgb {
+    mix(hue::pale(), hue::bright(), PALEST)
 }
 
 #[cfg(test)]
@@ -243,11 +269,11 @@ mod tests {
         let busy = Ripple { speed: 8.0, clock: 5.0, reach: 1.0, ..Ripple::default() };
         let crest = busy.speed * busy.clock % WAVE + WAVE;
         let at = |distance: f64| color(&busy, distance, (0.0, 0.0));
-        assert!(sum(at(crest - 0.5)) > sum(GREEN) + 60, "the crest is past green: {:?}", at(crest - 0.5));
+        assert!(sum(at(crest - 0.5)) > sum(hue::good()) + 60, "the crest is past green: {:?}", at(crest - 0.5));
         let between = at(crest - 10.0);
-        assert!(sum(between) * 10 <= sum(GREEN) * 3, "between waves at most about 30 %: {between:?}");
+        assert!(sum(between) * 10 <= sum(hue::good()) * 3, "between waves at most about 30 %: {between:?}");
         let samples = (0..(WAVE * 10.0) as usize).map(|step| crest - WAVE + step as f64 / 10.0);
-        let wide = samples.filter(|distance| sum(at(*distance)) > sum(GREEN)).count() as f64 / 10.0;
+        let wide = samples.filter(|distance| sum(at(*distance)) > sum(hue::good())).count() as f64 / 10.0;
         assert!(wide > 0.0 && wide <= 3.0, "the crest is {wide} cells wide");
         assert!(sum(at(crest - 3.0)) > sum(between) && sum(at(crest - 7.5)) == sum(between), "a trail of about 6");
         assert!(sum(at(crest + 2.0)) == sum(between), "nothing lit ahead of it");
@@ -259,7 +285,7 @@ mod tests {
         let shades = |ripple: &Ripple| (0..80).map(|at| color(ripple, at as f64 / 4.0, (0.0, 0.0))).collect::<Vec<_>>();
         let brightest = |ripple: &Ripple| shades(ripple).into_iter().map(sum).max().unwrap_or(0);
         assert_ne!(shades(&idle), shades(&Ripple { clock: 1.0, ..idle.clone() }), "idle: a slow wave still passes");
-        assert!(brightest(&idle) < sum(GREEN), "idle: faint");
+        assert!(brightest(&idle) < sum(hue::good()), "idle: faint");
         let busy = Ripple { speed: 8.0, ..idle.clone() };
         assert_ne!(shades(&busy), shades(&Ripple { clock: 0.5, ..busy.clone() }));
         let still = Ripple { still: true, ..busy };
@@ -267,6 +293,6 @@ mod tests {
         assert!(even.iter().all(|shade| *shade == even[0]), "reduced motion: one even shade");
         assert_eq!(even, shades(&Ripple { clock: 9.0, ..still }));
         let pulsing = Ripple { pulses: vec![((0.0, 0.0), 0.1)], ..idle };
-        assert_eq!(color(&pulsing, 0.0, (6.0, 0.0)), RED, "a pulse 0.1 s out");
+        assert_eq!(color(&pulsing, 0.0, (6.0, 0.0)), hue::bad(), "a pulse 0.1 s out");
     }
 }

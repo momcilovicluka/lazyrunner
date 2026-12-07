@@ -19,7 +19,7 @@ use unicode_width::UnicodeWidthStr;
 use super::super::suites::{self, Row};
 use super::super::{Overlay, Ui};
 use super::arms::{self, Drawn, Layout};
-use super::canvas::{AMBER, Canvas, ORANGE, ORANGE_DIM, RED, Rgb};
+use super::canvas::{Canvas, Rgb, hue};
 use super::labels::{self, Labels};
 use super::motion::{self, ease};
 use super::rings::{self, Grid, Ripple};
@@ -409,7 +409,7 @@ pub fn draw(
         }
     }
     let footer = cut(&stage.footer, canvas.width);
-    canvas.put(0, rows, &footer, if stage.keys { ORANGE_DIM } else { ORANGE }, None, false);
+    canvas.put(0, rows, &footer, if stage.keys { hue::accent_dim() } else { hue::accent() }, None, false);
     spans
 }
 
@@ -425,25 +425,29 @@ fn hub_box(canvas: &mut Canvas, stage: &Stage, layout: &Layout) {
     let hub = layout.hub;
     let inner = hub.right - hub.left - 1;
     let line = "─".repeat(inner as usize);
-    canvas.put(hub.left, hub.top, &format!("┌{line}┐"), ORANGE, None, false);
+    canvas.put(hub.left, hub.top, &format!("┌{line}┐"), hue::accent(), None, false);
     let name = &stage.arms[stage.picked].name;
     let runs = stage.target.as_ref().map_or_else(|| labels::ORIGINAL.to_string(), |target| format!("{RUNS} {target}"));
-    let texts = [(name.clone(), AMBER, true), (letter_spaced(labels::HUB), ORANGE, true), (runs, ORANGE, false)];
+    let texts = [
+        (name.clone(), hue::busy(), true),
+        (letter_spaced(labels::HUB), hue::accent(), true),
+        (runs, hue::accent(), false),
+    ];
     for (at, (text, color, bold)) in texts.iter().enumerate() {
         let row = hub.top + 1 + at as i32;
-        canvas.put(hub.left, row, &format!("│{}│", " ".repeat(inner as usize)), ORANGE, None, false);
+        canvas.put(hub.left, row, &format!("│{}│", " ".repeat(inner as usize)), hue::accent(), None, false);
         centred(canvas, hub.left + 1, inner, row, text, *color, *bold);
     }
-    canvas.put(hub.left, hub.bottom, &format!("└{line}┘"), ORANGE, None, false);
+    canvas.put(hub.left, hub.bottom, &format!("└{line}┘"), hue::accent(), None, false);
 }
 
 /// The countdown: the time left, red and counting up past the estimate.
 fn countdown(stage: &Stage) -> (String, Rgb) {
     match stage.remaining {
-        Some(left) if left < 0.0 => (format!("{:07.3}", (-left).min(MOST_SECONDS)), RED),
-        Some(left) => (format!("{:07.3}", left.min(MOST_SECONDS)), ORANGE),
-        None if stage.running => (UNKNOWN_TIME.to_string(), ORANGE),
-        None => (NO_TIME.to_string(), ORANGE_DIM),
+        Some(left) if left < 0.0 => (format!("{:07.3}", (-left).min(MOST_SECONDS)), hue::bad()),
+        Some(left) => (format!("{:07.3}", left.min(MOST_SECONDS)), hue::accent()),
+        None if stage.running => (UNKNOWN_TIME.to_string(), hue::accent()),
+        None => (NO_TIME.to_string(), hue::accent_dim()),
     }
 }
 
@@ -451,9 +455,9 @@ fn countdown(stage: &Stage) -> (String, Rgb) {
 /// seconds (red without blinking with reduced motion); past zero ACTIVITY LIMIT in red.
 fn tension(stage: &Stage, still: bool) -> (&'static str, Option<Rgb>) {
     match stage.remaining {
-        Some(left) if left < 0.0 => (activity_limit(stage.labels), Some(RED)),
+        Some(left) if left < 0.0 => (activity_limit(stage.labels), Some(hue::bad())),
         Some(left) if left <= TENSION && (still || ((stage.clock * BLINKS * 2.0) as u64).is_multiple_of(2)) => {
-            (labels::REMAINING, Some(RED))
+            (labels::REMAINING, Some(hue::bad()))
         }
         _ => (labels::REMAINING, None),
     }
@@ -514,9 +518,9 @@ fn now_running(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), st
         return;
     }
     let heading = if stage.now.is_empty() { NOTHING_RUNNING } else { NOW_RUNNING };
-    let color = if stage.now.is_empty() { ORANGE_DIM } else { AMBER };
+    let color = if stage.now.is_empty() { hue::accent_dim() } else { hue::busy() };
     centred(canvas, left, wide, 0, heading, color, true);
-    centred(canvas, left, wide, 1, &progress_line(&stage.progress, wide as usize), ORANGE, false);
+    centred(canvas, left, wide, 1, &progress_line(&stage.progress, wide as usize), hue::accent(), false);
     let per_row = (wide / NOW_WIDE).max(1);
     let cell = wide / per_row;
     let slots = (per_row * 2) as usize;
@@ -529,14 +533,14 @@ fn now_running(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), st
         let room = (cell - 3).max(1) as usize;
         let name = cut(&line.name, room.saturating_sub(tail.width()).max(4));
         let mut glyph = [0u8; 4];
-        canvas.put(x, y, super::rows::mark(line, stage.clock, still).encode_utf8(&mut glyph), AMBER, None, true);
-        let used = canvas.put(x + 2, y, &name, AMBER, None, true) as i32;
-        canvas.put(x + 2 + used, y, &cut(&tail, (cell - 3 - used).max(0) as usize), ORANGE, None, false);
+        canvas.put(x, y, super::rows::mark(line, stage.clock, still).encode_utf8(&mut glyph), hue::busy(), None, true);
+        let used = canvas.put(x + 2, y, &name, hue::busy(), None, true) as i32;
+        canvas.put(x + 2 + used, y, &cut(&tail, (cell - 3 - used).max(0) as usize), hue::accent(), None, false);
     }
     if more > 0 {
         let at = slots as i32 - 1;
         let (x, y) = (left + (at % per_row) * cell, 2 + at / per_row);
-        canvas.put(x, y, &format!("+{} MORE", more + 1), ORANGE_DIM, None, false);
+        canvas.put(x, y, &format!("+{} MORE", more + 1), hue::accent_dim(), None, false);
     }
 }
 
@@ -547,7 +551,7 @@ fn failures_box(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), t
         return;
     }
     let inner = (wide - 2) as usize;
-    let color = if stage.failures_total > 0 { RED } else { ORANGE_DIM };
+    let color = if stage.failures_total > 0 { hue::bad() } else { hue::accent_dim() };
     let title = if stage.failures_total > 0 {
         format!(" {FAILURES} {} ", stage.failures_total)
     } else {
@@ -562,7 +566,7 @@ fn failures_box(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), t
         let row = top + 1 + at;
         canvas.put(left, row, &format!("│{}│", " ".repeat(inner)), color, None, false);
         if let Some(failure) = stage.failures.get(at as usize) {
-            canvas.put(left + 2, row, &cut(&format!("✗ {failure}"), inner - 2), RED, None, false);
+            canvas.put(left + 2, row, &cut(&format!("✗ {failure}"), inner - 2), hue::bad(), None, false);
         }
     }
     let more = stage.failures_total.saturating_sub(2);
@@ -576,7 +580,8 @@ fn corners(canvas: &mut Canvas, stage: &Stage, rows: i32, (still, share): (bool,
     let width = canvas.width as i32;
     let name = format!("{} {}", labels::TYPE_B, labels::TEST_SCREEN);
     let below = format!("{}  {}", labels::ON_MAGI, labels::ORIGINAL);
-    let left_wide = framed(canvas, (1, 0), [(&name, ORANGE, true), (&below, ORANGE, false)], (ORANGE, share));
+    let left_wide =
+        framed(canvas, (1, 0), [(&name, hue::accent(), true), (&below, hue::accent(), false)], (hue::accent(), share));
 
     let (time, color) = countdown(stage);
     let (heading, tense) = tension(stage, still);
@@ -584,18 +589,23 @@ fn corners(canvas: &mut Canvas, stage: &Stage, rows: i32, (still, share): (bool,
     let heading = heading.as_str();
     let figures = format!("{}  {}", letter_spaced(&time), labels::SECONDS);
     let right_wide = heading.width().max(figures.width()) as i32 + 4;
-    let (frame, heading_color, color) = tense.map_or((ORANGE, ORANGE, color), |red| (red, red, red));
+    let (frame, heading_color, color) = tense.map_or((hue::accent(), hue::accent(), color), |red| (red, red, red));
     let lines = [(heading, heading_color, tense.is_some()), (figures.as_str(), color, true)];
     framed(canvas, (width - 1 - right_wide, 0), lines, (frame, share));
 
     let bottom = rows - CORNER_ROWS;
     let protect = format!("{}  {}", labels::PROTECT, letter_spaced(&stage.protect.to_string()));
     let below = format!("{}  {}", labels::ON_MAGI, labels::ORIGINAL);
-    let low_left = framed(canvas, (1, bottom), [(&protect, ORANGE, true), (&below, ORANGE, false)], (ORANGE, share));
+    let low_left = framed(
+        canvas,
+        (1, bottom),
+        [(&protect, hue::accent(), true), (&below, hue::accent(), false)],
+        (hue::accent(), share),
+    );
     let raised = letter_spaced(&clock(stage.raised));
     let low_right = labels::RAISED.width().max(raised.width()) as i32 + 4;
-    let lines = [(labels::RAISED, ORANGE, false), (raised.as_str(), ORANGE, true)];
-    framed(canvas, (width - 1 - low_right, bottom), lines, (ORANGE, share));
+    let lines = [(labels::RAISED, hue::accent(), false), (raised.as_str(), hue::accent(), true)];
+    framed(canvas, (width - 1 - low_right, bottom), lines, (hue::accent(), share));
     if share < 1.0 {
         return;
     }
@@ -624,7 +634,7 @@ fn sync_line(canvas: &mut Canvas, stage: &Stage, (left, right): (i32, i32), stil
 fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32, share: f64) {
     let width = canvas.width as i32;
     let name = typed(&format!("{} {}", labels::TYPE_B, labels::TEST_SCREEN), share);
-    let left = canvas.put(0, 0, &name, ORANGE, None, true) as i32;
+    let left = canvas.put(0, 0, &name, hue::accent(), None, true) as i32;
     let (time, color) = countdown(stage);
     let overrun = stage.remaining.is_some_and(|left| left < 0.0);
     let limit = if overrun { format!("{} ", activity_limit(stage.labels)) } else { String::new() };
@@ -632,14 +642,14 @@ fn corner_lines(canvas: &mut Canvas, stage: &Stage, rows: i32, share: f64) {
     let right_cells = right.width() as i32;
     canvas.put(width - right_cells, 0, &right, color, None, true);
     let room = width - left - right_cells - 4;
-    centred(canvas, left + 2, room, 0, &progress_line(&stage.progress, room.max(0) as usize), ORANGE, false);
+    centred(canvas, left + 2, room, 0, &progress_line(&stage.progress, room.max(0) as usize), hue::accent(), false);
     let protect = format!("{} {}", labels::PROTECT, stage.protect);
-    let left = canvas.put(0, rows - 1, &protect, ORANGE, None, false) as i32;
+    let left = canvas.put(0, rows - 1, &protect, hue::accent(), None, false) as i32;
     let raised = clock(stage.raised);
-    canvas.put(width - raised.width() as i32, rows - 1, &raised, ORANGE, None, false);
+    canvas.put(width - raised.width() as i32, rows - 1, &raised, hue::accent(), None, false);
     if let Some(failure) = stage.failures.first() {
         let room = width - left - raised.width() as i32 - 4;
-        centred(canvas, left + 2, room, rows - 1, &format!("✗ {failure}"), RED, false);
+        centred(canvas, left + 2, room, rows - 1, &format!("✗ {failure}"), hue::bad(), false);
     }
     let ratio = stage.progress.ratio();
     let words = sync::words(ratio);
@@ -678,9 +688,9 @@ mod tests {
 
     #[test]
     fn past_the_estimate_the_countdown_turns_red_and_counts_up() {
-        assert_eq!(countdown(&stage()), ("002.500".into(), RED));
+        assert_eq!(countdown(&stage()), ("002.500".into(), hue::bad()));
         let waiting = Stage { remaining: Some(12.25), ..stage() };
-        assert_eq!(countdown(&waiting), ("012.250".into(), ORANGE));
+        assert_eq!(countdown(&waiting), ("012.250".into(), hue::accent()));
         let unknown = Stage { remaining: None, ..stage() };
         assert_eq!(countdown(&unknown).0, UNKNOWN_TIME);
         assert_eq!(clock(3725.0), "01:02:05");
@@ -697,10 +707,14 @@ mod tests {
     #[test]
     fn the_last_ten_seconds_blink_red_and_past_zero_it_reads_activity_limit() {
         let blinking = |clock: f64| tension(&Stage { remaining: Some(4.0), clock, ..stage() }, false).1;
-        assert_eq!((blinking(0.0), blinking(0.3)), (Some(RED), None), "red, then not, twice a second");
-        assert_eq!(tension(&Stage { remaining: Some(4.0), clock: 0.3, ..stage() }, true).1, Some(RED), "still: red");
+        assert_eq!((blinking(0.0), blinking(0.3)), (Some(hue::bad()), None), "red, then not, twice a second");
+        assert_eq!(
+            tension(&Stage { remaining: Some(4.0), clock: 0.3, ..stage() }, true).1,
+            Some(hue::bad()),
+            "still: red"
+        );
         assert_eq!(tension(&Stage { remaining: Some(40.0), ..stage() }, false), (labels::REMAINING, None));
-        assert_eq!(tension(&stage(), false), (labels::ACTIVITY_LIMIT_JAPANESE, Some(RED)));
+        assert_eq!(tension(&stage(), false), (labels::ACTIVITY_LIMIT_JAPANESE, Some(hue::bad())));
         let english = Stage { labels: Labels { english: true }, ..stage() };
         assert_eq!(tension(&english, false).0, labels::ACTIVITY_LIMIT);
         assert_eq!(typed("ABCD", 0.5), "AB");

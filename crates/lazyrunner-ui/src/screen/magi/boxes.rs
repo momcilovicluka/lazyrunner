@@ -3,7 +3,7 @@
 
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{AMBER, BLACK, BLUE, Canvas, GREEN, ORANGE, ORANGE_DIM, RED, Rgb};
+use super::canvas::{Canvas, Rgb, hue};
 use super::check::{self, Scene};
 use super::labels;
 use super::layout::Layout;
@@ -40,12 +40,12 @@ fn spaced(text: &str) -> String {
 pub fn status(canvas: &mut Canvas, scene: &Scene, room: usize) {
     let board = scene.board;
     let heading = if board.appeal { scene.labels.appeal() } else { scene.labels.periodic() };
-    canvas.put(2, 0, &spaced(heading), ORANGE, None, true);
-    canvas.put(1, 1, &"═".repeat(room.saturating_sub(2)), GREEN, None, false);
+    canvas.put(2, 0, &spaced(heading), hue::accent(), None, true);
+    canvas.put(1, 1, &"═".repeat(room.saturating_sub(2)), hue::good(), None, false);
     let code = format!("{}:{}", labels::CODE, board.code);
     let spread = letter_spaced(&code);
     let code = if spread.width() + 2 <= room { spread } else { super::cut(&code, room.saturating_sub(2)) };
-    canvas.put(2, 3, &code, ORANGE, None, true);
+    canvas.put(2, 3, &code, hue::accent(), None, true);
     let mode = if scene.facts.watching { labels::ON } else { labels::OFF };
     let lines = [
         format!("{}:{}", labels::FILE, scene.facts.project.to_uppercase()),
@@ -55,7 +55,7 @@ pub fn status(canvas: &mut Canvas, scene: &Scene, room: usize) {
     ];
     for (at, line) in lines.iter().enumerate() {
         let line = super::cut(line, room.saturating_sub(INDENT as usize));
-        canvas.put(INDENT, 5 + at as i32, &line, ORANGE, None, false);
+        canvas.put(INDENT, 5 + at as i32, &line, hue::accent(), None, false);
     }
 }
 
@@ -64,11 +64,11 @@ fn verdict_words(scene: &Scene) -> (String, Rgb, String, String) {
     let labels = scene.labels;
     let by_app = scene.deal == Deal::Apps;
     match &scene.board.verdict {
-        Verdict::AllGreen => (labels.complete().into(), GREEN, labels::ALL_GREEN.into(), String::new()),
+        Verdict::AllGreen => (labels.complete().into(), hue::good(), labels::ALL_GREEN.into(), String::new()),
         Verdict::Majority { approve, voted, dissent } => {
             let word =
                 if by_app { format!("{} {approve} OF {voted}", labels.passed()) } else { labels.passed().to_string() };
-            (word, AMBER, format!("MAJORITY {approve} OF {voted}"), format!("DISSENT · {}", dissent.join(", ")))
+            (word, hue::busy(), format!("MAJORITY {approve} OF {voted}"), format!("DISSENT · {}", dissent.join(", ")))
         }
         Verdict::Rejected => {
             let against: Vec<&str> = scene
@@ -78,10 +78,12 @@ fn verdict_words(scene: &Scene) -> (String, Rgb, String, String) {
                 .filter(|magus| magus.vote == Vote::Reject)
                 .map(|magus| magus.name.as_str())
                 .collect();
-            (labels.rejected().into(), RED, "REJECTED".into(), format!("AGAINST · {}", against.join(", ")))
+            (labels.rejected().into(), hue::bad(), "REJECTED".into(), format!("AGAINST · {}", against.join(", ")))
         }
-        Verdict::Deliberating => (labels.deliberating().into(), ORANGE, "UNDER DELIBERATION".into(), String::new()),
-        Verdict::Standby => (labels.standby().into(), BLUE, "NO DATA".into(), String::new()),
+        Verdict::Deliberating => {
+            (labels.deliberating().into(), hue::accent(), "UNDER DELIBERATION".into(), String::new())
+        }
+        Verdict::Standby => (labels.standby().into(), hue::calm(), "NO DATA".into(), String::new()),
     }
 }
 
@@ -97,9 +99,9 @@ pub fn verdict_box(canvas: &mut Canvas, scene: &Scene, layout: &Layout) {
     let heading = if scene.board.appeal { scene.labels.resolution() } else { scene.labels.periodic() };
     let line = "═".repeat(wide);
     let row = layout.heading as i32;
-    canvas.put(left, row - 1, &line, GREEN, None, false);
-    put_centred(canvas, left, wide, row, &spaced(heading), ORANGE, true);
-    canvas.put(left, row + 1, &line, GREEN, None, false);
+    canvas.put(left, row - 1, &line, hue::good(), None, false);
+    put_centred(canvas, left, wide, row, &spaced(heading), hue::accent(), true);
+    canvas.put(left, row + 1, &line, hue::good(), None, false);
     let (word, color, over, under) = verdict_words(scene);
     let top = layout.caption as i32;
     put_centred(canvas, left, wide, top, &over, color, false);
@@ -155,7 +157,7 @@ pub fn keys(canvas: &mut Canvas, scene: &Scene) {
     let deal = if scene.deal == Deal::Apps { "BY STATEMENT" } else { "BY APP" };
     let page = if scene.board.magi.iter().any(|magus| !magus.rows.is_empty()) { " · [ ] PAGE" } else { "" };
     let text = format!(" ← → PICK · Enter OPEN · r RUN · v TYPE-B · m {deal} · T TESTS{page} · Esc OFF · q LEAVE");
-    canvas.put(0, canvas.height as i32 - 1, &text, ORANGE_DIM, None, false);
+    canvas.put(0, canvas.height as i32 - 1, &text, hue::accent_dim(), None, false);
 }
 
 /// The opening's first part: orange scan lines sweeping down while the system types in.
@@ -163,7 +165,7 @@ pub fn scan(canvas: &mut Canvas, scene: &Scene, through: f64) {
     let rows = canvas.height as i32 - 1;
     let sweep = (f64::from(rows) * through) as i32;
     for y in (0..=sweep).rev().step_by(SCAN_EVERY) {
-        let color = if y == sweep { ORANGE } else { ORANGE_DIM };
+        let color = if y == sweep { hue::accent() } else { hue::accent_dim() };
         for x in 0..canvas.width as i32 {
             canvas.set(x, y, ACROSS, color);
         }
@@ -176,7 +178,7 @@ pub fn scan(canvas: &mut Canvas, scene: &Scene, through: f64) {
         left = left.saturating_sub(line.chars().count());
         let row = 1 + at as i32;
         canvas.fill(2, row, shown.width(), 1, None);
-        canvas.put(2, row, &shown, ORANGE, None, true);
+        canvas.put(2, row, &shown, hue::accent(), None, true);
     }
 }
 
@@ -186,11 +188,11 @@ pub fn compact(canvas: &mut Canvas, scene: &Scene) {
     let wide = canvas.width as i32;
     let board = scene.board;
     let heading = if board.appeal { scene.labels.appeal() } else { scene.labels.periodic() };
-    let mut head = canvas.put(1, 0, heading, ORANGE, None, true) as i32 + 2;
+    let mut head = canvas.put(1, 0, heading, hue::accent(), None, true) as i32 + 2;
     let line = format!("{}:{} · {}:{}", labels::CODE, board.code, labels::PRIORITY, board.priority);
-    head += canvas.put(head, 0, &line, ORANGE, None, false) as i32 + 2;
+    head += canvas.put(head, 0, &line, hue::accent(), None, false) as i32 + 2;
     let branch = format!("{}:{}", labels::EXTENTION, scene.facts.branch.to_uppercase());
-    canvas.put(head, 0, &branch, ORANGE_DIM, None, false);
+    canvas.put(head, 0, &branch, hue::accent_dim(), None, false);
     let magi = check::shown(board, scene.facts, canvas.width, canvas.height);
     for (at, (magus, tile)) in magi.iter().zip(&scene.geometry.panels).enumerate() {
         let fill = check::fill_now(scene, magus);
@@ -198,11 +200,11 @@ pub fn compact(canvas: &mut Canvas, scene: &Scene) {
             canvas.set(*x, *y, *glyph, fill);
         }
         let shown = scene.moves.mosaic.shown(&magus.name, scene.now);
-        mosaic::paint(canvas, &tile.blocks, shown, RED, 0);
+        mosaic::paint(canvas, &tile.blocks, shown, hue::bad(), 0);
         check::edge(canvas, scene, magus, tile, at == scene.pick, 0);
         let middle = (tile.shape.top + tile.shape.bottom - 1) / 2;
         let Some((left, right)) = tile.cells.span(middle, 1) else { continue };
-        let (ink, under) = check::patch(canvas, (left, right), middle, (BLACK, None));
+        let (ink, under) = check::patch(canvas, (left, right), middle, (hue::ink(), None));
         canvas.fill(left, middle, (right - left + 1) as usize, 1, Some(under));
         let (stamp, fg, bg) = check::stamp(scene.labels, magus);
         let title = format!("{}·{}", magus.name, magus.number);

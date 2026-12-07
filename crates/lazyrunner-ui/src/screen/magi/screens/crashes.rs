@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
 use super::super::super::{Overlay, Ui, stack};
-use super::super::canvas::{ORANGE_DIM, RED};
+use super::super::canvas::hue;
 use super::super::nerv;
 use super::super::sync::noise;
 use super::{labels, pair};
@@ -48,7 +48,7 @@ pub fn moving(ui: &Ui) -> bool {
 /// under it; none outside NERV mode.
 pub fn plate(ui: &Ui, berserk: bool, said: &str, inner: usize) -> Option<Vec<Vec<Seg>>> {
     let labels = labels(ui)?;
-    let ink = nerv::style(ui, RED, true);
+    let ink = nerv::style(ui, hue::bad(), true);
     let [left, level, right, side, bottom_left, bottom_right] = BOX;
     let words = format!(" {}   {said}", pair(labels, if berserk { BERSERK } else { LOST }));
     let wide = inner.saturating_sub(2);
@@ -69,6 +69,6 @@ pub fn plate(ui: &Ui, berserk: bool, said: &str, inner: usize) -> Option<Vec<Vec
         vec![styled(format!("{left}{}{right}", level.repeat(wide)), ink)],
         vec![styled(side, ink), styled(words, ink), seg(" ".repeat(pad), C::Gray), styled(side, ink)],
         vec![styled(format!("{bottom_left}{}{bottom_right}", level.repeat(wide)), ink)],
-        vec![styled(static_line, nerv::style(ui, ORANGE_DIM, false))],
+        vec![styled(static_line, nerv::style(ui, hue::accent_dim(), false))],
     ])
 }

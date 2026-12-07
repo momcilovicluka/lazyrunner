@@ -1049,14 +1049,13 @@ impl Ui {
     }
 }
 
-/// Draws the whole screen, in NERV's look while NERV mode is on.
+/// Draws the whole screen, MAGI and NERV mode in the theme's colours.
 pub fn draw(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
-    let theme = magi::nerv::dress(ui);
+    let _worn = magi::canvas::wear(magi::canvas::Palette::of(&ui.theme));
     if magi::nerv::is_on(ui) {
         magi::eva::note(ui, controller);
     }
     draw_screen(frame, ui, controller);
-    magi::nerv::undress(ui, theme);
 }
 
 fn draw_screen(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {

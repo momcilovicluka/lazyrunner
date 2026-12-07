@@ -5,7 +5,7 @@
 use lazyrunner_core::run::suites::Status;
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{AMBER, BLACK, Canvas, GREEN, GREEN_DIM, ORANGE, ORANGE_DIM, RED, Rgb, WHITE, mix};
+use super::canvas::{Canvas, Rgb, hue, mix};
 use super::cut;
 
 /// A row's name at most and at least, its bar at least, its state's and its time's cells.
@@ -126,13 +126,13 @@ pub fn columns(lines: &[Line], wide: usize) -> Columns {
 /// A suite's state, and its colour.
 pub fn state(line: &Line) -> (&'static str, Rgb) {
     match line.status {
-        Status::Running => ("RUNNING", AMBER),
-        Status::Queued => ("QUEUED", ORANGE_DIM),
-        Status::Passed => ("PASSED", GREEN),
-        Status::Failed => ("FAILED", RED),
-        Status::Error => ("ERROR", RED),
-        Status::Cancelled => ("STOPPED", ORANGE_DIM),
-        Status::Idle => ("IDLE", ORANGE_DIM),
+        Status::Running => ("RUNNING", hue::busy()),
+        Status::Queued => ("QUEUED", hue::accent_dim()),
+        Status::Passed => ("PASSED", hue::good()),
+        Status::Failed => ("FAILED", hue::bad()),
+        Status::Error => ("ERROR", hue::bad()),
+        Status::Cancelled => ("STOPPED", hue::accent_dim()),
+        Status::Idle => ("IDLE", hue::accent_dim()),
     }
 }
 
@@ -152,14 +152,14 @@ pub fn mark(line: &Line, clock: f64, still: bool) -> char {
 /// A row's counts: done of all while it runs, else passed, failed and all.
 fn counts(line: &Line) -> Vec<(String, Rgb)> {
     if matches!(line.status, Status::Running | Status::Queued) {
-        return vec![(format!("{}/{}", line.done, line.total), AMBER)];
+        return vec![(format!("{}/{}", line.done, line.total), hue::busy())];
     }
-    let failed = if line.failed > 0 { RED } else { ORANGE_DIM };
+    let failed = if line.failed > 0 { hue::bad() } else { hue::accent_dim() };
     vec![
-        (line.passed.to_string(), GREEN),
-        ("/".into(), ORANGE_DIM),
+        (line.passed.to_string(), hue::good()),
+        ("/".into(), hue::accent_dim()),
         (line.failed.to_string(), failed),
-        (format!("/{}", line.total), ORANGE),
+        (format!("/{}", line.total), hue::accent()),
     ]
 }
 
@@ -182,7 +182,7 @@ pub fn row(canvas: &mut Canvas, line: &Line, (x, y): (i32, i32), columns: &Colum
     x += canvas.put(x, y, " ", color, None, false) as i32;
     let name = cut(&line.name, columns.name);
     let name = format!("{name}{}", " ".repeat(columns.name.saturating_sub(name.width())));
-    let (fg, bg) = if line.picked { (BLACK, Some(ORANGE)) } else { (color, None) };
+    let (fg, bg) = if line.picked { (hue::ink(), Some(hue::accent())) } else { (color, None) };
     canvas.put(x, y, &name, fg, bg, true);
     x += columns.name as i32 + 1;
     if columns.bar > 0 {
@@ -204,7 +204,7 @@ pub fn row(canvas: &mut Canvas, line: &Line, (x, y): (i32, i32), columns: &Colum
     }
     if columns.time {
         let text = line.seconds.map(time).unwrap_or_default();
-        canvas.put(x, y, &format!("{text:>TIME_WIDE$}"), ORANGE_DIM, None, false);
+        canvas.put(x, y, &format!("{text:>TIME_WIDE$}"), hue::accent_dim(), None, false);
     }
 }
 
@@ -221,17 +221,17 @@ pub fn bar(canvas: &mut Canvas, (x, y): (i32, i32), wide: usize, line: &Line, (c
     for at in 0..wide as i32 {
         let (symbol, color) = match line.status {
             Status::Running if (at as usize) < share(line.done) => {
-                ('█', if sweep(at) { mix(GREEN, WHITE, 0.5) } else { GREEN })
+                ('█', if sweep(at) { mix(hue::good(), hue::bright(), 0.5) } else { hue::good() })
             }
-            Status::Running => ('╌', if sweep(at) { AMBER } else { ORANGE_DIM }),
-            Status::Queued => ('╌', ORANGE_DIM),
+            Status::Running => ('╌', if sweep(at) { hue::busy() } else { hue::accent_dim() }),
+            Status::Queued => ('╌', hue::accent_dim()),
             _ => {
                 let (failed, passed) = (share(line.failed), share(line.passed));
                 let passed = passed.min(wide.saturating_sub(failed));
                 match at as usize {
-                    at if at < passed => ('█', GREEN),
-                    at if at < passed + failed => ('▓', RED),
-                    _ => ('░', GREEN_DIM),
+                    at if at < passed => ('█', hue::good()),
+                    at if at < passed + failed => ('▓', hue::bad()),
+                    _ => ('░', hue::good_dim()),
                 }
             }
         };

@@ -8,7 +8,7 @@ use lazyrunner_core::run::Controller;
 use super::super::super::Ui;
 use super::super::super::seg::{EIGHTHS, Seg, seg};
 use super::super::super::theme::C;
-use super::super::canvas::{GREEN_DIM, MINT, mix};
+use super::super::canvas::{hue, mix};
 use super::super::labels::Labels;
 use super::super::nerv;
 use super::{labels, map, pair};
@@ -119,7 +119,7 @@ pub fn lit(ui: &Ui, rows: Vec<Vec<Seg>>, values: &[f32]) -> Vec<Vec<Seg>> {
                     let at = (cell * values.len() / cells).min(values.len() - 1);
                     let next = ((cell + 1) * values.len() / cells).clamp(at + 1, values.len());
                     let most = values[at..next].iter().copied().fold(0.0, f32::max);
-                    let shade = mix(GREEN_DIM, MINT, f64::from(most / highest));
+                    let shade = mix(hue::good_dim(), hue::pale(), f64::from(most / highest));
                     Seg { style: Some(nerv::style(ui, shade, false)), ..part }
                 })
                 .collect()

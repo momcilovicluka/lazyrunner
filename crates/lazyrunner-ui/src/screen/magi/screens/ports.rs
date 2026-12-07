@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::canvas::{MINT, ORANGE, ORANGE_DIM, RED, WHITE};
+use super::super::canvas::hue;
 use super::super::nerv;
 use super::{labels, plate};
 
@@ -46,11 +46,11 @@ fn centred(text: &str) -> String {
 /// A hex's ink by how its port is held.
 fn ink(ui: &Ui, cell: &Cell) -> Style {
     let color = match cell.holding {
-        _ if cell.flash => WHITE,
-        Holding::Free => MINT,
-        Holding::Own => ORANGE,
-        Holding::Other => RED,
-        Holding::Reserved => ORANGE_DIM,
+        _ if cell.flash => hue::bright(),
+        Holding::Free => hue::pale(),
+        Holding::Own => hue::accent(),
+        Holding::Other => hue::bad(),
+        Holding::Reserved => hue::accent_dim(),
     };
     nerv::style(ui, color, false)
 }
@@ -81,7 +81,7 @@ pub fn honeycomb(ui: &Ui, ports: &[Cell], arrived: usize, (cells, rows): (usize,
 /// The header's word while a port is in the way, in NERV mode.
 pub fn blockade(ui: &Ui, conflicts: usize) -> Option<Seg> {
     let labels = labels(ui).filter(|_| conflicts > 0)?;
-    Some(styled(format!("  {}", plate(labels, BLOCKADE)), nerv::style(ui, RED, true)))
+    Some(styled(format!("  {}", plate(labels, BLOCKADE)), nerv::style(ui, hue::bad(), true)))
 }
 
 #[cfg(test)]

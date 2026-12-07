@@ -1,8 +1,7 @@
 //! NERV mode: what MAGI leaves on the rest of lazyrunner. It turns on with MAGI and outlives its screens - leaving them
 //! by their own keys or `q` keeps it - until MAGI is turned off on one of them (`Esc` on screen A, `Alt+3` on either);
-//! `Alt+3` where MAGI can show brings it back. Meanwhile the columns and the panel wear NERV's look over the theme -
-//! orange borders, spaced headers with a Japanese subtitle, hazard stripes round the focused title, mint for good and
-//! red for bad - the apps say their power as EVA units ([`eva`](super::eva)), a build reads as an activation in the
+//! `Alt+3` where MAGI can show brings it back. Meanwhile the columns and the panel wear NERV's look in the theme's
+//! colours - accent borders, spaced headers with a Japanese subtitle, hazard stripes round the focused title - the apps say their power as EVA units ([`eva`](super::eva)), a build reads as an activation in the
 //! log and the status line, and the status line carries a small `MAGI` mark. No background is ever painted, and it's
 //! forgotten when lazyrunner ends.
 
@@ -17,7 +16,7 @@ use unicode_width::UnicodeWidthStr;
 use super::super::seg::{Seg, seg, styled};
 use super::super::theme::{C, Theme};
 use super::super::{Ui, theme};
-use super::canvas::{AMBER, MINT, MINT_DIM, ORANGE, ORANGE_DIM, RED, Rgb};
+use super::canvas::{Rgb, hue};
 use super::labels::{Labels, MAGI};
 use super::letter_spaced;
 use super::poly::{ACROSS, RISING};
@@ -25,16 +24,6 @@ use super::poly::{ACROSS, RISING};
 /// The panels' headers, and their subtitles.
 pub const APPS: (&str, &str) = ("APPS", "機体");
 pub const LOGS: (&str, &str) = ("LOGS", "記録");
-/// The colours NERV mode lays over the theme's: focus orange, good mint, bad red, busy amber.
-const DARK_RED: Rgb = (0x8A, 0x1A, 0x1F);
-const OVER: [(C, Rgb); 6] = [
-    (C::FocusBorder, ORANGE),
-    (C::Green, MINT),
-    (C::DarkGreen, MINT_DIM),
-    (C::Red, RED),
-    (C::DarkRed, DARK_RED),
-    (C::Yellow, AMBER),
-];
 /// How long the status line keeps a build's end.
 const SAID_FOR: Duration = Duration::from_secs(8);
 
@@ -43,8 +32,6 @@ const SAID_FOR: Duration = Duration::from_secs(8);
 pub struct Nerv {
     pub on: bool,
     builds: Builds,
-    /// The theme NERV's look was laid over last, and the look.
-    dressed: Option<(String, Theme)>,
     /// When each app was first seen down, for an INTERNAL clock no crash says the start of.
     pub down: HashMap<String, Instant>,
 }
@@ -183,7 +170,7 @@ pub fn style(ui: &Ui, color: Rgb, bold: bool) -> Style {
 
 /// The status line's mark that NERV mode is on, and the cells it takes.
 pub fn mark(ui: &Ui) -> Option<Seg> {
-    is_on(ui).then(|| styled(format!(" {MAGI} "), style(ui, ORANGE, true)))
+    is_on(ui).then(|| styled(format!(" {MAGI} "), style(ui, hue::accent(), true)))
 }
 
 /// A panel's header across `cells`: a dim orange rule with the name spaced out and its subtitle.
@@ -194,9 +181,9 @@ pub fn header(ui: &Ui, (name, subtitle): (&str, &str), cells: usize) -> Vec<Seg>
     let title = format!("{}{subtitle} ", letter_spaced(name));
     let rest = cells.saturating_sub(lead.width() + title.width());
     vec![
-        styled(lead, style(ui, ORANGE_DIM, false)),
-        styled(title, style(ui, ORANGE, true)),
-        styled(ACROSS.to_string().repeat(rest), style(ui, ORANGE_DIM, false)),
+        styled(lead, style(ui, hue::accent_dim(), false)),
+        styled(title, style(ui, hue::accent(), true)),
+        styled(ACROSS.to_string().repeat(rest), style(ui, hue::accent_dim(), false)),
     ]
 }
 
@@ -205,36 +192,10 @@ pub fn stripe(ui: &Ui, cells: usize, focused: bool) -> Vec<Seg> {
     if !focused {
         return vec![seg(" ".repeat(cells), C::Gray)];
     }
-    vec![styled(RISING.to_string().repeat(cells), style(ui, ORANGE, false))]
+    vec![styled(RISING.to_string().repeat(cells), style(ui, hue::accent(), false))]
 }
 
 /// The border beside a pane that isn't focused: dim orange.
 pub fn border(ui: &Ui, text: &str) -> Seg {
-    styled(text, style(ui, ORANGE_DIM, false))
-}
-
-/// Lays NERV's look over the theme while it's on and MAGI doesn't show (none with NO_COLOR), and gives the theme it
-/// was to put back.
-pub fn dress(ui: &mut Ui) -> Option<Theme> {
-    if !is_on(ui) || ui.theme.name == Theme::no_color().name || theme::no_color() {
-        return None;
-    }
-    let look = match ui.magi.nerv.dressed.take() {
-        Some((known, look)) if known == worn(&ui.theme) => look,
-        _ => ui.theme.recoloured(&OVER),
-    };
-    Some(std::mem::replace(&mut ui.theme, look))
-}
-
-/// Puts the theme back after a frame in NERV's look, the look kept for the next.
-pub fn undress(ui: &mut Ui, theme: Option<Theme>) {
-    if let Some(theme) = theme {
-        let look = std::mem::replace(&mut ui.theme, theme);
-        ui.magi.nerv.dressed = Some((worn(&ui.theme), look));
-    }
-}
-
-/// What tells one theme from another for the look laid over it.
-fn worn(theme: &Theme) -> String {
-    format!("{}:{}", theme.id, theme.name)
+    styled(text, style(ui, hue::accent_dim(), false))
 }

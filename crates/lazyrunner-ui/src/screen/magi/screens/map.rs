@@ -9,7 +9,7 @@ use super::super::super::Ui;
 use super::super::super::graph::{Map, Motion};
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::canvas::ORANGE;
+use super::super::canvas::hue;
 use super::super::eva::{self, Power};
 use super::super::nerv;
 use super::{labels, pair};
@@ -85,7 +85,7 @@ pub fn dress(ui: &Ui, map: &mut Map, (units, picked): (usize, usize), lines: &Li
 pub fn supply(ui: &Ui) -> Option<Vec<Seg>> {
     let labels = labels(ui)?;
     Some(vec![
-        styled(format!(" {}", pair(labels, SUPPLY)), nerv::style(ui, ORANGE, true)),
+        styled(format!(" {}", pair(labels, SUPPLY)), nerv::style(ui, hue::accent(), true)),
         seg(SUPPLY_TAIL, C::DarkCyan),
     ])
 }

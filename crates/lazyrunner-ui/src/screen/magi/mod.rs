@@ -40,7 +40,7 @@ use ratatui::style::{Color, Style};
 use super::actions::Run;
 use super::suites::{self, Row};
 use super::{Overlay, Ui};
-use canvas::{Canvas, ORANGE, WHITE};
+use canvas::{Canvas, hue};
 use check::Geometry;
 use defense::{Stage, Unfold};
 use labels::Labels;
@@ -684,7 +684,7 @@ fn too_small(buf: &mut Buffer, area: Rect) {
     let text = labels::TOO_SMALL;
     let cells = text.len() as u16;
     let x = area.x + area.width.saturating_sub(cells) / 2;
-    let (r, g, b) = ORANGE;
+    let (r, g, b) = hue::accent();
     let style = Style::reset().fg(Color::Rgb(r, g, b));
     buf.set_stringn(x, area.y + area.height / 2, text, usize::from(area.width), style);
 }
@@ -708,7 +708,7 @@ fn power_down(buf: &mut Buffer, area: Rect, t: f64) {
     if (SQUASH..1.0).contains(&t) {
         let left = 1.0 - ease((t - SQUASH) / (1.0 - SQUASH));
         let cells = (f64::from(area.width) * left).round() as u16;
-        let (r, g, b) = WHITE;
+        let (r, g, b) = hue::bright();
         let line = "━".repeat(usize::from(cells));
         let x = area.x + (area.width - cells) / 2;
         buf.set_stringn(x, area.y + middle, &line, usize::from(cells), blank.fg(Color::Rgb(r, g, b)));

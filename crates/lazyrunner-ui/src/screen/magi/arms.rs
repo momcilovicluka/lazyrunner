@@ -7,7 +7,7 @@
 
 use unicode_width::UnicodeWidthStr;
 
-use super::canvas::{AMBER, Canvas, ORANGE, ORANGE_DIM};
+use super::canvas::{Canvas, hue};
 use super::cut;
 use super::poly::{ACROSS, Cell, FALLING, RISING, mirror};
 use super::rows::{self, Arm, Columns};
@@ -245,7 +245,7 @@ pub struct Drawn<'a> {
 /// Draws an arm in its frame - its outline and line to the hub in orange (amber when picked), its title in its far
 /// line, its window of rows, the `▸` at the picked one, the scroll mark - and gives where it went.
 pub fn draw(canvas: &mut Canvas, frame: &Frame, drawn: &Drawn, at: usize) -> Vec<Span> {
-    let color = if drawn.picked { AMBER } else { ORANGE };
+    let color = if drawn.picked { hue::busy() } else { hue::accent() };
     for (x, y, glyph) in frame.outline.iter().chain(&frame.link) {
         canvas.set(*x, *y, *glyph, color);
     }
@@ -263,7 +263,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, drawn: &Drawn, at: usize) -> Vec
         let fits = EMPTY_SHORTER.iter().find(|text| text.width() as i32 <= wide).copied();
         let text = cut(fits.unwrap_or(EMPTY), wide as usize);
         let x = first.left + (wide - text.width() as i32) / 2;
-        canvas.put(x, first.y, &text, ORANGE_DIM, None, false);
+        canvas.put(x, first.y, &text, hue::accent_dim(), None, false);
         return frame.spans(at);
     }
     let columns: Columns = rows::columns(lines, (first.right - first.left + 1).max(0) as usize);
@@ -274,12 +274,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, drawn: &Drawn, at: usize) -> Vec
                 let line = &lines[*index];
                 rows::row(canvas, line, (place.left, place.y), &columns, (drawn.clock, drawn.still));
                 if line.picked {
-                    canvas.put(place.tip, place.y, TIP, AMBER, None, true);
+                    canvas.put(place.tip, place.y, TIP, hue::busy(), None, true);
                 }
             }
             Item::Above(more) | Item::Below(more) => {
                 let arrow = if matches!(item, Item::Above(_)) { "▲" } else { "▼" };
-                canvas.put(place.left + 2, place.y, &format!("{arrow} {more} MORE"), ORANGE_DIM, None, false);
+                canvas.put(place.left + 2, place.y, &format!("{arrow} {more} MORE"), hue::accent_dim(), None, false);
             }
         }
     }
@@ -292,7 +292,7 @@ fn title(canvas: &mut Canvas, frame: &Frame, drawn: &Drawn) {
     let (y, left, right) = frame.title;
     let room = (right - left + 1 - 2).max(0) as usize;
     let text = cut(&format!("{} · {}", drawn.arm.name, drawn.arm.summary()), room);
-    let color = if drawn.picked { AMBER } else { ORANGE_DIM };
+    let color = if drawn.picked { hue::busy() } else { hue::accent_dim() };
     canvas.put(left, y, &format!(" {text} "), color, None, true);
 }
 
@@ -306,7 +306,7 @@ fn scroll_mark(canvas: &mut Canvas, frame: &Frame, (count, offset): (usize, usiz
     let from = offset * room / count;
     let to = ((offset + room) * room).div_ceil(count).clamp(from + 1, room);
     for place in &frame.rows[from..to] {
-        canvas.set(place.far, place.y, MARK, AMBER);
+        canvas.set(place.far, place.y, MARK, hue::busy());
     }
 }
 

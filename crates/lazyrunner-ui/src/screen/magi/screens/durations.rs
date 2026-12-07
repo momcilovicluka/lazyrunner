@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::canvas::{ORANGE, ORANGE_DIM};
+use super::super::canvas::hue;
 use super::super::labels::Labels;
 use super::super::{letter_spaced, nerv};
 use super::{labels, pair, plate};
@@ -85,7 +85,7 @@ pub fn clock(
     runs: usize,
 ) -> Option<Vec<Vec<Seg>>> {
     labels(ui)?;
-    let frame = nerv::style(ui, ORANGE, false);
+    let frame = nerv::style(ui, hue::accent(), false);
     let usual = usual.map_or("–".to_string(), clock_face);
     Some(vec![
         vec![
@@ -93,7 +93,7 @@ pub fn clock(
             styled(FRAME, frame),
             seg(format!("  {}  ", letter_spaced(&clock_face(last))), if ok { C::White } else { C::Red }),
             styled(FRAME, frame),
-            styled(format!("  {USUAL} {usual}"), nerv::style(ui, ORANGE_DIM, true)),
+            styled(format!("  {USUAL} {usual}"), nerv::style(ui, hue::accent_dim(), true)),
         ],
         vec![
             seg(" ", C::Gray),

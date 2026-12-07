@@ -7,7 +7,7 @@ use ratatui::style::Style;
 use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::canvas::{ORANGE, ORANGE_DIM, RED};
+use super::super::canvas::hue;
 use super::super::nerv;
 use super::{labels, plate};
 
@@ -34,10 +34,10 @@ pub struct Band {
 pub fn band(ui: &Ui) -> Option<Band> {
     labels(ui)?;
     Some(Band {
-        edge: nerv::style(ui, ORANGE, true),
-        live: nerv::style(ui, ORANGE_DIM, false),
-        band: nerv::style(ui, ORANGE_DIM, false),
-        error: nerv::style(ui, RED, true),
+        edge: nerv::style(ui, hue::accent(), true),
+        live: nerv::style(ui, hue::accent_dim(), false),
+        band: nerv::style(ui, hue::accent_dim(), false),
+        error: nerv::style(ui, hue::bad(), true),
     })
 }
 
@@ -63,7 +63,7 @@ impl Band {
 
 /// A request's rule in NERV mode: its method and path, its status in its colour, how long, then the double line.
 pub fn rule(ui: &Ui, (method, path): (&str, &str), status: Seg, ms: f64, cells: usize) -> Option<Vec<Seg>> {
-    let line = nerv::style(ui, ORANGE_DIM, false);
+    let line = nerv::style(ui, hue::accent_dim(), false);
     labels(ui)?;
     Some(vec![
         styled(format!("{}{method} {path} · ", RULE.0), line),
@@ -78,6 +78,6 @@ pub fn gap(ui: &Ui, seconds: f64) -> Option<Seg> {
     let labels = labels(ui)?;
     Some(styled(
         format!("      {GAP_LINE} {} {seconds:.1} s {GAP_LINE}", plate(labels, QUIET)),
-        nerv::style(ui, ORANGE_DIM, false),
+        nerv::style(ui, hue::accent_dim(), false),
     ))
 }

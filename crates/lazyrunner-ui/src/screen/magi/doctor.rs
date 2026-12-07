@@ -11,7 +11,7 @@ use super::super::Ui;
 use super::super::checklist::Checklist;
 use super::super::seg::{Seg, styled};
 use super::super::theme::Theme;
-use super::canvas::{BLACK, Canvas, ORANGE, RED, Rgb, WHITE};
+use super::canvas::{Canvas, Rgb, hue};
 use super::check::color_of;
 use super::labels::{self, Labels};
 use super::layout::LEVEL;
@@ -67,18 +67,18 @@ pub fn votes(list: &Checklist) -> [Vote; 3] {
 /// A vote's stamp, and its ink and patch.
 fn stamp(vote: Vote, labels: Labels) -> (&'static str, Rgb, Option<Rgb>) {
     match vote {
-        Vote::Approve => (labels.approve(), BLACK, None),
-        Vote::Reject => (labels.rejected(), WHITE, Some(RED)),
-        Vote::Deciding => (labels.deliberating(), BLACK, None),
-        Vote::Abstain => (labels.standby(), BLACK, None),
+        Vote::Approve => (labels.approve(), hue::ink(), None),
+        Vote::Reject => (labels.rejected(), hue::bright(), Some(hue::bad())),
+        Vote::Deciding => (labels.deliberating(), hue::ink(), None),
+        Vote::Abstain => (labels.standby(), hue::ink(), None),
     }
 }
 
 /// The verdict: rejected once one is against, deliberating while one decides, else carried.
 fn verdict(votes: &[Vote; 3], labels: Labels) -> (&'static str, Rgb) {
     match () {
-        _ if votes.contains(&Vote::Reject) => (labels.rejected(), RED),
-        _ if votes.contains(&Vote::Deciding) => (labels.deliberating(), ORANGE),
+        _ if votes.contains(&Vote::Reject) => (labels.rejected(), hue::bad()),
+        _ if votes.contains(&Vote::Deciding) => (labels.deliberating(), hue::accent()),
         _ => (labels.passed(), color_of(Vote::Approve, false, false)),
     }
 }
@@ -90,7 +90,7 @@ fn label(canvas: &mut Canvas, shape: &Shape, row: i32, text: &str, (ink, patch):
     let text = format!(" {} ", cut(text, room.saturating_sub(2)));
     let text = cut(&text, room);
     let x = left + (room as i32 - text.width() as i32) / 2;
-    let under = patch.or_else(|| canvas.get(x, row)).unwrap_or(BLACK);
+    let under = patch.or_else(|| canvas.get(x, row)).unwrap_or(hue::ink());
     canvas.put(x, row, &text, ink, Some(under), bold);
 }
 
@@ -107,18 +107,18 @@ pub fn draw(votes: &[Vote; 3], labels: Labels, inner: usize) -> Canvas {
         for (x, y, glyph) in &cells.fill {
             canvas.set(*x, *y, *glyph, fill);
         }
-        let edge = if *vote == Vote::Reject { RED } else { color_of(*vote, false, false) };
+        let edge = if *vote == Vote::Reject { hue::bad() } else { color_of(*vote, false, false) };
         for (x, y, glyph) in &cells.outline {
             canvas.set(*x, *y, *glyph, edge);
         }
         let named = format!("{name}·{number}");
         let named = if letter_spaced(&named).width() + 2 < wide as usize { letter_spaced(&named) } else { named };
-        label(&mut canvas, &shape, 1, &named, (BLACK, None), true);
+        label(&mut canvas, &shape, 1, &named, (hue::ink(), None), true);
         let (word, ink, patch) = stamp(*vote, labels);
         label(&mut canvas, &shape, 3, word, (ink, patch), true);
         if at > 0 {
             let pipe = LEVEL.to_string().repeat(PIPE as usize);
-            canvas.put(left - PIPE, ROWS as i32 / 2, &pipe, ORANGE, None, false);
+            canvas.put(left - PIPE, ROWS as i32 / 2, &pipe, hue::accent(), None, false);
         }
     }
     let left = 3 * wide + 2 * PIPE + 2;
@@ -130,7 +130,7 @@ pub fn draw(votes: &[Vote; 3], labels: Labels, inner: usize) -> Canvas {
         let pad = box_wide.saturating_sub(2 + text.width());
         format!("{}{text}{}", " ".repeat(pad / 2), " ".repeat(pad - pad / 2))
     };
-    canvas.put(left, 0, &centred(&letter_spaced(labels.resolution())), ORANGE, None, true);
+    canvas.put(left, 0, &centred(&letter_spaced(labels.resolution())), hue::accent(), None, true);
     canvas.put(left, 1, &format!("╔{line}╗"), color, None, false);
     canvas.put(left, 2, &format!("║{}║", centred(&letter_spaced(word))), color, None, true);
     canvas.put(left, 3, &format!("╚{line}╝"), color, None, false);
