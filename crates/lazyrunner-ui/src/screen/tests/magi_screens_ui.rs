@@ -19,16 +19,16 @@ use super::super::magi::{self, labels::Labels};
 use super::super::{Overlay, motion};
 use super::{SIZE, Screen, fail, screen, with_requests};
 
-const NARROW: (u16, u16) = (80, SIZE.1);
+pub(super) const NARROW: (u16, u16) = (80, SIZE.1);
 
 /// `text` as a frame shows it: each wide character followed by the blank of its second cell.
-fn shown(text: &str) -> String {
+pub(super) fn shown(text: &str) -> String {
     let text: String =
         text.chars().flat_map(|c| if c.width().unwrap_or(1) > 1 { vec![c, ' '] } else { vec![c] }).collect();
     text.trim_end().to_string()
 }
 
-fn nerv(screen: &mut Screen, on: bool) {
+pub(super) fn nerv(screen: &mut Screen, on: bool) {
     screen.ui.magi.nerv.on = on;
 }
 
@@ -54,7 +54,7 @@ fn no_new_pixels(plain: &str, dressed: &str) {
 }
 
 /// The frame plain and in NERV mode, at the screen's size and 80 columns.
-fn both(screen: &mut Screen) -> (String, String, String) {
+pub(super) fn both(screen: &mut Screen) -> (String, String, String) {
     nerv(screen, false);
     let plain = screen.frame();
     nerv(screen, true);

@@ -36,6 +36,23 @@ const IN_PLACE: &str = "◆";
 /// Between the parts of what the changes' title line says on its right: the later ones go first when it's narrow.
 const KEY_SEPARATOR: &str = " · ";
 
+/// How the save points are worded and drawn: the rail's title, the bead's marker and words, and the changes' bead
+/// and axis - plain, or NERV's ([`super::magi::screens::database::look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub title: String,
+    pub marker: &'static str,
+    pub here: String,
+    pub bead: &'static str,
+    pub axis: &'static str,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self { title: "SAVE POINTS".into(), marker: "◂", here: "you are here".into(), bead: BEAD, axis: AXIS }
+    }
+}
+
 /// A save point on the rail.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
@@ -66,6 +83,7 @@ pub struct Rail {
     pub dropping: Option<f64>,
     pub ripple: Option<(usize, f64)>,
     pub note: Option<(String, C)>,
+    pub look: Look,
 }
 
 impl Rail {
@@ -83,6 +101,7 @@ impl Rail {
             dropping: None,
             ripple: None,
             note: None,
+            look: Look::default(),
         }
     }
 }
@@ -140,7 +159,7 @@ fn track(rail: &Rail, rows: usize) -> Vec<(u32, C)> {
 
 /// The rail in `width`, `rows` rows at most (the older save points cut when they don't fit).
 pub fn rail(rail: &Rail, width: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let mut lines = vec![vec![seg(format!(" SAVE POINTS · {}", rail.database), C::DarkCyan)]];
+    let mut lines = vec![vec![seg(format!(" {} · {}", rail.look.title, rail.database), C::DarkCyan)]];
     if let Some((note, color)) = &rail.note {
         lines.push(fit(vec![seg(format!(" {note}"), *color)], width));
     }
@@ -167,7 +186,7 @@ pub fn rail(rail: &Rail, width: usize, rows: usize) -> Vec<Vec<Seg>> {
             segs.extend(node_segs(rail, node, at, landed));
         }
         if row == bead_row {
-            segs.push(seg(format!("  ◂ {}", rail.here), rail.bead_color));
+            segs.push(seg(format!("  {} {}", rail.look.marker, rail.here), rail.bead_color));
         }
         lines.push(fit(segs, width));
     }
@@ -225,6 +244,7 @@ pub struct Panel {
     pub right: String,
     pub note: Option<(String, C)>,
     pub bars: Vec<Bar>,
+    pub look: Look,
 }
 
 /// `88020` as `88 020`.
@@ -260,10 +280,14 @@ pub fn panel(panel: &Panel, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let numbers = panel.bars.iter().map(|bar| figures(bar).width()).max().unwrap_or(0);
     let side = (width.saturating_sub(2 + name + 2 + 1 + 2 + numbers) / 2).clamp(SIDE.0, SIDE.1);
     let most = panel.bars.iter().map(|bar| bar.delta.abs()).fold(0.0, f64::max).max(1.0);
-    let axis = format!("{}removed {AXIS} added", " ".repeat(2 + name + 2 + side.saturating_sub("removed ".width())));
+    let axis = format!(
+        "{}removed {} added",
+        " ".repeat(2 + name + 2 + side.saturating_sub("removed ".width())),
+        panel.look.axis
+    );
     lines.push(fit(vec![seg(axis, C::DarkGray)], width));
     for bar in &panel.bars {
-        lines.push(fit(bar_row(bar, name, side, most, numbers), width));
+        lines.push(fit(bar_row(bar, (name, side, numbers), most, &panel.look), width));
     }
     lines.truncate(rows);
     lines
@@ -283,7 +307,7 @@ fn figures(bar: &Bar) -> String {
     }
 }
 
-fn bar_row(bar: &Bar, name: usize, side: usize, most: f64, numbers: usize) -> Vec<Seg> {
+fn bar_row(bar: &Bar, (name, side, numbers): (usize, usize, usize), most: f64, look: &Look) -> Vec<Seg> {
     let cells = |delta: f64| {
         let share = (delta.abs() / most * side as f64 * bar.grown.clamp(0.0, 1.0)).ceil() as usize;
         if delta.abs() < 0.5 { 0 } else { share.clamp(1, side) }
@@ -292,7 +316,7 @@ fn bar_row(bar: &Bar, name: usize, side: usize, most: f64, numbers: usize) -> Ve
     let table =
         if bar.table.width() > name { format!("{}…", take_cells(&bar.table, name - 1)) } else { bar.table.clone() };
     let in_place = bar.changed && bar.delta.round() == 0.0;
-    let (axis, axis_color) = if in_place { (IN_PLACE, C::Yellow) } else { (AXIS, C::DarkGray) };
+    let (axis, axis_color) = if in_place { (IN_PLACE, C::Yellow) } else { (look.axis, C::DarkGray) };
     let color = if in_place {
         C::Yellow
     } else if bar.delta < 0.0 {
@@ -303,9 +327,9 @@ fn bar_row(bar: &Bar, name: usize, side: usize, most: f64, numbers: usize) -> Ve
     vec![
         seg(format!("  {}  ", pad(&table, name)), C::Gray),
         seg(" ".repeat(side - removed), C::DarkGray),
-        seg(BEAD.repeat(removed), C::Red),
+        seg(look.bead.repeat(removed), C::Red),
         seg(axis, axis_color),
-        seg(BEAD.repeat(added), C::Green),
+        seg(look.bead.repeat(added), C::Green),
         seg(" ".repeat(side - added + 2), C::DarkGray),
         seg(pad(&figures(bar), numbers), color),
     ]
@@ -377,6 +401,7 @@ mod tests {
             title: "SINCE \"before approval\" · 10:42".into(),
             right: "4 tables changed · u counts again".into(),
             note: None,
+            look: Look::default(),
             bars: vec![
                 bar("AuditLog", 88_020, 12.0, false),
                 bar("OrderLines", 5_310, 3.0, false),

@@ -455,8 +455,9 @@ fn runs(step: Step) -> &'static str {
 }
 
 /// The picked step's line: its mark and what it runs, its progress (a bar, the tables, the table it's on, the file's
-/// size), else its last output line; and the error's first line when it failed.
-fn picked_lines(ui: &Ui, pull: &PullRun, cells: usize) -> Vec<Vec<Seg>> {
+/// size), else its last output line - in NERV mode its tables streaming past under it; and the error's first line when
+/// it failed, `plated` in NERV mode's refused plate where there's room for it.
+fn picked_lines(ui: &Ui, pull: &PullRun, cells: usize, plated: bool) -> Vec<Vec<Seg>> {
     let step = picked(ui, pull);
     let run = pull.step(step);
     let (mark, color) = match run.state {
@@ -465,7 +466,8 @@ fn picked_lines(ui: &Ui, pull: &PullRun, cells: usize) -> Vec<Vec<Seg>> {
         State::Failed => ("✗", C::Red),
         _ => ("○", C::DarkGray),
     };
-    let mut line = vec![seg(format!(" {mark} "), color), seg(format!("{} · {}   ", step.name(), runs(step)), C::Gray)];
+    let name = super::magi::screens::database::step(ui, step).unwrap_or_else(|| step.name().to_string());
+    let mut line = vec![seg(format!(" {mark} "), color), seg(format!("{name} · {}   ", runs(step)), C::Gray)];
     let flowing = step.flows() && run.state == State::Running;
     match shown_share(ui, pull).filter(|_| flowing) {
         Some(share) => {
@@ -483,8 +485,19 @@ fn picked_lines(ui: &Ui, pull: &PullRun, cells: usize) -> Vec<Vec<Seg>> {
         }
     }
     let mut lines = vec![super::columns::fit(line, cells)];
+    let stream = super::magi::screens::database::stream(ui, pull.progress.tables, pull.progress.table.as_deref());
+    if let Some(stream) = stream.filter(|_| flowing) {
+        lines.push(super::columns::fit(stream, cells));
+    }
     if let Some((failed, why)) = &pull.error {
         let first = why.lines().next().unwrap_or_default();
+        let refused = super::magi::screens::database::refused(ui, *failed, first, cells.saturating_sub(1));
+        if let Some(plate) = refused.filter(|_| plated && !pull.cancelled) {
+            lines.extend(
+                plate.into_iter().map(|row| super::columns::fit([vec![seg(" ", C::Gray)], row].concat(), cells)),
+            );
+            return lines;
+        }
         let said = if pull.cancelled {
             format!(" ■ cancelled at {} - the source is untouched", failed.name())
         } else {
@@ -607,7 +620,7 @@ pub fn height(ui: &Ui, controller: &Controller, cells: usize, left: usize) -> us
     if !graph_shown(ui, controller) {
         return 1;
     }
-    let below = 1 + usize::from(pull.error.is_some());
+    let below = picked_lines(ui, pull, cells, true).len();
     (1 + graph_rows(ui, controller, pull, cells) + 1 + below).min(left)
 }
 
@@ -647,7 +660,10 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         return output(ui, pull, cells, rows);
     }
     let mut lines = vec![header(ui, pull, cells)];
-    let below = picked_lines(ui, pull, cells);
+    let mut below = picked_lines(ui, pull, cells, true);
+    if rows < lines.len() + BOX_ROWS + below.len() {
+        below = picked_lines(ui, pull, cells, false);
+    }
     let room = cells.saturating_sub(2);
     // The picked step's lines stay; the graph gives way to them down to its row of boxes, never cut through them; the
     // blank row between goes first.
