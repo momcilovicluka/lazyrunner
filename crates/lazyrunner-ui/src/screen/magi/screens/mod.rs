@@ -4,8 +4,8 @@
 //! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
 //! signal ([`crashes`]), the database as the data banks ([`database`]), the audit as an Angel scan ([`audit`]), the
 //! faults as an experiment ([`faults`]), the code map as a schematic ([`code`]), the flame chart as a heat analysis
-//! ([`flame`]) and the palette as a SOUND ONLY monolith ([`palette`]). They only add - a title, a band,
-//! plates, a frame - and every figure, row and key stays.
+//! ([`flame`]) and the palette as a SOUND ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They
+//! only add - a title, a band, plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
 pub mod code;
@@ -49,6 +49,9 @@ const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
 const LEVEL_BAR: &str = "┃";
 const SAFETY_GAP: &str = "╌";
 const SAFETY_LINE: &str = " SAFETY LINE";
+/// A screen change in NERV mode: the scanline and the glow it trails.
+const SCANLINE: &str = "━";
+const GLOW: &str = "─";
 /// The migrations' name, the same in either language.
 const MIGRATIONS: &str = "TERMINAL DOGMA · MIGRATIONS";
 
@@ -111,6 +114,22 @@ pub fn level_bars(
             .collect()
     };
     (1..=rows).rev().map(line).collect()
+}
+
+/// A screen change in NERV mode, `t` of the way (0 to 1): a feed switching - the new screen drawn down to a scanline
+/// sweeping top to bottom, a fainter line glowing behind it, nothing under it yet.
+pub fn feed(ui: &Ui, body: Vec<Vec<Seg>>, t: f64, cells: usize) -> Vec<Vec<Seg>> {
+    let line = (t.clamp(0.0, 1.0) * body.len() as f64) as usize;
+    let rule = |glyph: &str, color, bold| vec![styled(glyph.repeat(cells), nerv::style(ui, color, bold))];
+    body.into_iter()
+        .enumerate()
+        .map(|(row, drawn)| match row {
+            _ if row == line => rule(SCANLINE, hue::bright(), true),
+            _ if row + 1 == line => rule(GLOW, hue::accent(), false),
+            _ if row < line => drawn,
+            _ => Vec::new(),
+        })
+        .collect()
 }
 
 /// The open screen's name in the bar in NERV mode, for the screens that have one.
