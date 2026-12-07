@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.137.0] - 2026-12-04
+
+### Added
+- A request that needs confirming is refused with a prompt that says what it would do, and a token: the same request with `"confirm": "<token>"` goes ahead, once, within a minute, for that op and its arguments only. `"confirm": true` works as before; `lazyrunner do` prints the prompt and the `--confirm` to go ahead with.
+
 ## [1.136.0] - 2026-12-04
 
 ### Added

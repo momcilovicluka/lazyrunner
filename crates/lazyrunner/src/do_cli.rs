@@ -79,8 +79,12 @@ fn outcome(answer: Option<&Value>) -> (String, i32) {
         return (text, DONE);
     }
     let why = answer["error"].as_str().unwrap_or("lazyrunner refused").to_string();
-    match answer["code"].as_str() {
-        Some(NEEDS_CONFIRM_CODE) => (why, NEEDS_CONFIRM),
+    match (answer["code"].as_str(), answer["token"].as_str()) {
+        (Some(NEEDS_CONFIRM_CODE), Some(token)) => {
+            let prompt = answer["prompt"].as_str().unwrap_or(&why);
+            (format!("{prompt}: needs confirming - again within a minute with --confirm {token}"), NEEDS_CONFIRM)
+        }
+        (Some(NEEDS_CONFIRM_CODE), None) => (why, NEEDS_CONFIRM),
         _ => (why, REFUSED),
     }
 }
@@ -128,6 +132,9 @@ mod tests {
         assert_eq!(outcome(Some(&done)), ("restart every app (run)".into(), DONE));
         let confirm = json!({ "ok": false, "code": "needs_confirm", "error": "Quit can't be undone" });
         assert_eq!(outcome(Some(&confirm)).1, NEEDS_CONFIRM);
+        let token = json!({ "ok": false, "code": "needs_confirm", "error": "-", "token": "a1b2c3", "prompt": "Quit" });
+        let said = "Quit: needs confirming - again within a minute with --confirm a1b2c3";
+        assert_eq!(outcome(Some(&token)), (said.into(), NEEDS_CONFIRM));
         let busy = json!({ "ok": false, "code": "busy", "error": "Orders is building" });
         assert_eq!(outcome(Some(&busy)), ("Orders is building".into(), REFUSED));
         assert_eq!(outcome(None), (NOT_RUNNING_TEXT.into(), NOT_RUNNING));

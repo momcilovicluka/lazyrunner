@@ -1596,6 +1596,12 @@ button, in the checkout lazyrunner runs: `lazyrunner do run`. Without an action 
 for one with no key). It prints what it did, or why not, and its exit code says which: `0` done, `1` refused, `3` no
 lazyrunner open, `4` it needs confirming first. `--json` prints lazyrunner's answer as it came.
 
+**Confirming:** what can't be undone (quitting, a port's holder killed, the database switched...) is refused with
+`"code": "needs_confirm"`, a `"prompt"` that says what it would do, and a `"token"`. Ask the user, then send the same
+request again with `"confirm": "<token>"` (`lazyrunner do q --confirm <token>`): it goes ahead once, within a
+minute, and only for the request the token came with - anything else is refused with `bad_token`. `"confirm": true`
+works as well, as it does for an agent.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch
