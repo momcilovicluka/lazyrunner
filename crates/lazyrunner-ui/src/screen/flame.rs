@@ -211,7 +211,7 @@ fn changes(controller: &Controller, view: &View) -> Option<std::collections::Has
 fn bar_segs(
     ui: &Ui,
     profile: &Profile,
-    bar: Bar,
+    (bar, chart): (Bar, usize),
     view: &View,
     changes: Option<&std::collections::HashMap<String, f64>>,
 ) -> Vec<Seg> {
@@ -235,7 +235,11 @@ fn bar_segs(
         _ => colour(&namespace(name)),
     };
     let text: String = label.chars().take(bar.width.saturating_sub(1)).collect();
-    vec![on(format!("{text:<width$}", width = bar.width.saturating_sub(1)), fg, bg), seg(" ", C::Gray)]
+    let text = format!("{text:<width$}", width = bar.width.saturating_sub(1));
+    let own = if bar.node == 0 { 0.0 } else { profile.nodes[bar.node].own / total };
+    let text = super::magi::screens::flame::segmented(ui, &text, (bar.x, chart), own, (change, total * CHANGED))
+        .unwrap_or(text);
+    vec![on(text, fg, bg), seg(" ", C::Gray)]
 }
 
 /// Whether the hot frames pulse now: once, as the chart has bloomed.
@@ -278,7 +282,7 @@ fn chart(ui: &Ui, controller: &Controller, view: &View, profile: &Profile, size:
                 if bar.x > at {
                     line.push(seg(" ".repeat(bar.x - at), C::Gray));
                 }
-                line.extend(aim(bar_segs(ui, profile, bar, view, changes.as_ref()), Target::Item(bar.node)));
+                line.extend(aim(bar_segs(ui, profile, (bar, cells), view, changes.as_ref()), Target::Item(bar.node)));
                 at = bar.x + bar.width;
             }
             line
@@ -348,6 +352,12 @@ fn top(ui: &Ui, controller: &Controller, view: &View, profile: &Profile) -> Vec<
         line.push(seg(short(&hot.name), C::White));
         lines.push(line);
     }
+    let shares: Vec<f64> =
+        profile.top(TOP).into_iter().filter(|hot| hot.own > 0.0).map(|hot| hot.own / total).collect();
+    if let Some(levels) = super::magi::screens::flame::levels(ui, &shares) {
+        lines.push(Vec::new());
+        lines.extend(levels);
+    }
     lines
 }
 
@@ -408,6 +418,13 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     }
     lines.push(split(profile, cells.saturating_sub(1)));
     lines.push(breadcrumb(ui, profile, &current));
+    let kept = controller.profiles_of(&current.app);
+    let before = current.capture.checked_sub(1).and_then(|at| kept.get(at)).filter(|_| current.compare);
+    if let Some(band) =
+        before.and_then(|before| super::magi::screens::flame::band(ui, (profile.total(), before.total()), cells))
+    {
+        lines.push(band);
+    }
     lines.push(Vec::new());
     let side = cells >= SIDE_FROM;
     let chart_cells = if side { cells.saturating_sub(SIDE + 2) } else { cells.saturating_sub(1) };
@@ -611,7 +628,10 @@ pub fn title(ui: &mut Ui, controller: &Controller, key: &str) -> Option<Vec<Seg>
     let animated = !ui.reduced_motion;
     let bar = super::columns::bar(ui, (elapsed / seconds).min(1.0), &format!("profile:{key}"), animated);
     let left = (seconds - elapsed).max(0.0);
-    Some(vec![seg(format!("◉ profiling {bar}{left:.0} s"), C::Magenta)])
+    Some(
+        super::magi::screens::flame::capture(ui, &bar, left)
+            .unwrap_or_else(|| vec![seg(format!("◉ profiling {bar}{left:.0} s"), C::Magenta)]),
+    )
 }
 
 #[cfg(test)]

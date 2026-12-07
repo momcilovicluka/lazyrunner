@@ -846,13 +846,15 @@ fn rules(map: &CodeMap, at: usize) -> Vec<Seg> {
 }
 
 /// What the picked part uses and what uses it, by name - and for an app, the apps it shares projects with.
-fn names(map: &CodeMap, shown: &Shown, at: usize) -> Vec<Seg> {
+fn names(ui: &Ui, map: &CodeMap, shown: &Shown, at: usize) -> Vec<Seg> {
     let named =
         |parts: Vec<usize>| parts.iter().map(|&part| map.parts[part].name.as_str()).collect::<Vec<_>>().join(", ");
     let (uses, users) = (map.reach(at, true, false), map.reach(at, false, false));
     let mut segs = Vec::new();
     if !uses.is_empty() {
-        segs.push(seg(format!(" → uses {}", named(uses)), C::Gray));
+        let uses_word =
+            super::magi::screens::code::links(ui).map_or_else(|| "→ uses".to_string(), |links| format!("{links} →"));
+        segs.push(seg(format!(" {uses_word} {}", named(uses)), C::Gray));
     }
     if !users.is_empty() {
         segs.push(seg(format!("   ← used by {}", named(users)), C::Gray));
@@ -866,7 +868,7 @@ fn names(map: &CodeMap, shown: &Shown, at: usize) -> Vec<Seg> {
 
 /// Under the map, the picked box: what it depends on and what uses it (how many, and by name), what a change to it
 /// affects, its path and tags, the rules it breaks.
-fn details(controller: &Controller, map: &CodeMap, shown: &Shown, width: usize) -> Vec<Vec<Seg>> {
+fn details(ui: &Ui, controller: &Controller, map: &CodeMap, shown: &Shown, width: usize) -> Vec<Vec<Seg>> {
     let Some(at) = shown.picked else { return Vec::new() };
     let part = &map.parts[at];
     let (uses, uses_all) = (map.reach(at, true, false).len(), map.reach(at, true, true).len());
@@ -883,7 +885,13 @@ fn details(controller: &Controller, map: &CodeMap, shown: &Shown, width: usize) 
         None => format!(", {tests} test project{}", plural(tests)),
         Some(_) => String::new(),
     };
-    let affects = format!("a change here affects {} {what}{}{tested}", users_all.len(), plural(users_all.len()));
+    let affects = match super::magi::screens::code::forecast(ui) {
+        Some(forecast) => {
+            let tested = tested.replacen(", ", " · ", 1);
+            format!("{forecast}: {} {what}{}{tested}", users_all.len(), plural(users_all.len()))
+        }
+        None => format!("a change here affects {} {what}{}{tested}", users_all.len(), plural(users_all.len())),
+    };
     let path = part.path.strip_prefix(&controller.root).unwrap_or(&part.path).display().to_string();
     let counts = format!(
         "   {} · depends on {uses} ({uses_all} in all) · used by {used} ({} in all)",
@@ -900,7 +908,7 @@ fn details(controller: &Controller, map: &CodeMap, shown: &Shown, width: usize) 
     }
     let mut lines = super::seg::wrap(&first, width, DETAIL_INDENT, DETAIL_ROWS);
     lines.extend(super::seg::wrap(&second, width, DETAIL_INDENT, DETAIL_ROWS));
-    for extra in [names(map, shown, at), rules(map, at)] {
+    for extra in [names(ui, map, shown, at), rules(map, at)] {
         if !extra.is_empty() {
             lines.extend(super::seg::wrap(&extra, width, DETAIL_INDENT, DETAIL_ROWS));
         }
@@ -933,7 +941,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let run = current.build.as_deref().and_then(|key| controller.build_run(key));
     let layer =
         run.map(|run| code_draw::Layer { run, critical: run.critical_path(), spinner: super::columns::spinner(ui) });
-    let mut below = details(controller, map, &shown, width);
+    let mut below = details(ui, controller, map, &shown, width);
     if let (Some(layer), Some(at)) = (&layer, shown.picked) {
         below.splice(0..0, code_draw::build_details(controller, layer, &map.parts[at], width));
     }
@@ -954,8 +962,15 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     } else {
         drawn.rows(from, room).into_iter().skip(top).take(map_rows).collect()
     };
-    for row in map_lines {
-        let mut line = vec![seg("  ", C::Gray)];
+    let level = match current.inside.as_deref() {
+        Some(STACK) => 1,
+        None => 2,
+        Some(_) => 3,
+    };
+    let margin = super::magi::screens::code::margin(ui, level, map_lines.len());
+    for (at, row) in map_lines.into_iter().enumerate() {
+        let edge = margin.as_ref().and_then(|margin| margin.get(at).cloned());
+        let mut line = vec![edge.unwrap_or_else(|| seg("  ", C::Gray))];
         line.extend(row);
         lines.push(line);
     }

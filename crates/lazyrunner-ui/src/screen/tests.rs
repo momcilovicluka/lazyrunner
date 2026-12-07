@@ -6724,6 +6724,7 @@ mod folds_ui;
 mod keymap_ui;
 mod keys_ui;
 mod magi_audit_ui;
+mod magi_code_ui;
 mod magi_database_ui;
 mod magi_defense_ui;
 mod magi_nerv_ui;

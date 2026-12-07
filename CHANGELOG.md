@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.142.0] - 2026-12-04
+
+### Changed
+- In that mode, the schematic lights its path and the heat is analysed.
+
 ## [1.141.1] - 2026-12-04
 
 ### Fixed

@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_code_ui.rs
+expression: frame
+---
+ ⋈ 系 統 図  · CODE MAP   E  H  M  A  T  P  D  ~  d
+ Map  Code  Health    4 .NET · 3 TypeScript projects · 1 cycle · 1 rule break
+ h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z zoom
+ r implied edges · t tests · a all projects · c cycles · b the build (w follow it · B it alone) · o open
+ O open in editor · y copy path · Tab health · Esc back
+ 2 implied edges hidden (r)
+L ╱──────────────╲                                                                      ╭────────────────────╮
+A │ ■ Orders.Api │────╮                                                                 │■■■····■■■■····     │
+Y ╲──────────────╱    │                        ╱───────────────╲                        │■■■■···■■■■····     │
+E                     ╰─┬─────────────────────▶│ ■ Orders.Core │──╮                     │■■■■···■■■■····▪▪▪▪ │
+R ╱┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╲    │                      ╲───────────────╱  │                     │■■·····■■■·····▪▪▪▪ │
+2 ┆ ■ Orders.Tests ┆────╯                                         │                     │■■·····■■■·····▪▪▪  │
+  ╲┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╱                                              ╰───✗ 違 反  · RULE BRE │···············▪▪▪  │
+                                                                      │                 ╰────────────────────╯
+  ╱────────╲                                   ╱────────╲             │
+  │ ▲ shop │┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┬─✗ 循 環  · CYCLE────▶│ ▲ data │───────────┬─╯                       ╱──────╲
+  ╲────────╱                │                  ╲────────╱           ╰────✗ 循 環  · CYCLE────────▶│ ▲ ui │──────
+                            │                                                                 ╲──────╱
+                            │
+
+ Orders.Api   app · depends on 2 (2 in all) · used by 0 (0 in all)
+ 被 害 予 測  · DAMAGE FORECAST: 0 projects · 0 test projects · src/Orders.Api/Orders.Api.csproj
+ 接 続  · LINKS → Orders.Core, Shared.Kernel
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                               MAGI
+  u  start   U  start all                                      :  commands   x  menu   ?  keys   ,  settings
