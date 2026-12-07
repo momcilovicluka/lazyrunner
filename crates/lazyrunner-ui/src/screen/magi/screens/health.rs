@@ -1,12 +1,14 @@
 //! The health (`K` Tab Tab) in NERV mode, as 生命維持 · LIFE SUPPORT: the machine's bars as segmented gauges (`┃`
-//! filled, `╎` empty), each app a `UNIT` card with cut corners saying its EVA power - a stopped one's chart LCL PLANT ·
+//! filled, `╎` empty) with 予備電力 · RESERVE ENERGY REMAINING after their legend, the memory's crossed `╂` at the
+//! running apps' memory targets - the BORDER LINE; the picked app's targets as 生命 · LIFE level bars over a SAFETY LINE at the target, at the panel's end; each app a `UNIT` card with cut corners saying its EVA power - a stopped one's chart LCL PLANT ·
 //! LOCKED, a well one OPEN - its chart brighter where it rises; the targets stamped 承認 or 否決 under 目標 · TARGETS, and
 //! the alerts headed 警告 · WARNING, between hazard stripes while one waits.
 
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::health::Metric;
 
 use super::super::super::Ui;
-use super::super::super::seg::{EIGHTHS, Seg, seg};
+use super::super::super::seg::{EIGHTHS, Seg, seg, styled};
 use super::super::super::theme::C;
 use super::super::canvas::{hue, mix};
 use super::super::labels::Labels;
@@ -19,6 +21,18 @@ const OPEN: &str = "OPEN · ";
 const TARGETS: (&str, &str) = ("目標", "TARGETS");
 const WARNING: (&str, &str) = ("警告", "WARNING");
 const STRIPES: &str = "╱╱╱";
+const RESERVE: (&str, &str) = ("予備電力", "RESERVE ENERGY REMAINING");
+/// Where the memory gauge crosses the running apps' memory targets, and what that is.
+const BORDER: &str = "╂";
+const BORDER_LINE: &str = "BORDER LINE";
+const LIFE: (&str, &str) = ("生命", "LIFE");
+/// The LIFE bars: their rows, each this share of a target (to half as much again), the SAFETY LINE at the target; the first bar's
+/// cells in and each one's after the last; the metrics' names under them, in `Metric::ALL`'s order.
+const LIFE_ROWS: usize = 3;
+const LIFE_STEP: f64 = 0.5;
+const TARGET: f64 = 1.0;
+const LIFE_SPACING: (usize, usize) = (2, 4);
+const SHORT_NAMES: [&str; 5] = ["p95", "5xx", "mem", "cpu", "grw"];
 /// A gauge's filled segment and its empty one; the empty cells it was drawn with.
 const FILLED: &str = "┃";
 const EMPTY: &str = "╎";
@@ -29,19 +43,70 @@ const CUT: [&str; 4] = ["╱", "╲", "╲", "╱"];
 /// The not-responding probe.
 const NOT_RESPONDING: &str = " · not responding";
 
-/// The machine's bars (the first two of `capacity`'s lines) as segmented gauges in NERV mode.
-pub fn gauges(ui: &Ui, lines: Vec<Vec<Seg>>) -> Vec<Vec<Seg>> {
-    if labels(ui).is_none() {
-        return lines;
-    }
+/// The machine's bars (the first two of `capacity`'s lines) as segmented gauges in NERV mode, RESERVE ENERGY REMAINING
+/// at the end of their legend, the memory's crossed where `border` falls.
+pub fn gauges(ui: &Ui, lines: Vec<Vec<Seg>>, border: Option<f64>) -> Vec<Vec<Seg>> {
+    let Some(labels) = labels(ui) else { return lines };
+    let heading = styled(format!("  {}", pair(labels, RESERVE)), nerv::style(ui, hue::accent(), true));
     lines
         .into_iter()
         .enumerate()
         .map(|(row, line)| match row {
-            0 | 1 => segmented(line),
-            _ => line,
+            0 => bordered(ui, segmented(line), border),
+            1 => segmented(line),
+            _ => line.into_iter().chain(std::iter::once(heading.clone())).collect(),
         })
         .collect()
+}
+
+/// Where the memory gauge's BORDER LINE falls: the running apps' memory targets, a share of the machine's memory.
+pub fn border(controller: &Controller, machine_memory: f32) -> Option<f64> {
+    let running = controller.apps.iter().zip(&controller.states).filter(|(_, state)| state.is_running());
+    let targets: f64 = running.map(|(app, _)| Metric::Memory.target(&app.health)).sum();
+    (targets > 0.0).then(|| targets / f64::from(machine_memory).max(1.0))
+}
+
+/// The memory gauge crossed `╂` where `border` (a share of it) falls, and the BORDER LINE named after its figures.
+fn bordered(ui: &Ui, line: Vec<Seg>, border: Option<f64>) -> Vec<Seg> {
+    let last = line.len().saturating_sub(1);
+    let cells: usize = line.iter().take(last).skip(1).map(|part| part.text.chars().count()).sum();
+    let Some(share) = border.filter(|_| cells > 0) else { return line };
+    let at = ((share * cells as f64).round() as usize).min(cells - 1);
+    let ink = nerv::style(ui, hue::bad(), true);
+    let mut seen = 0;
+    let crossed = line.into_iter().enumerate().flat_map(|(index, part)| {
+        let count = if index > 0 && index < last { part.text.chars().count() } else { 0 };
+        let cell = (seen..seen + count).contains(&at).then(|| at - seen);
+        seen += count;
+        match cell {
+            Some(cell) => {
+                let chars: Vec<char> = part.text.chars().collect();
+                let (before, after) = (chars[..cell].iter().collect(), chars[cell + 1..].iter().collect());
+                vec![Seg { text: before, ..part.clone() }, styled(BORDER, ink), Seg { text: after, ..part }]
+            }
+            None => vec![part],
+        }
+    });
+    crossed.chain(std::iter::once(styled(format!(" · {BORDER} {BORDER_LINE}"), ink))).collect()
+}
+
+/// App `index`'s targets as LIFE level bars - each reading a share of its target, the SAFETY LINE at the target - the
+/// metrics named under them beside LIFE; none outside NERV mode.
+pub fn life(ui: &Ui, controller: &Controller, index: usize) -> Vec<Vec<Seg>> {
+    let Some(labels) = labels(ui) else { return Vec::new() };
+    let health = &controller.apps[index].health;
+    let share = |metric: Metric| {
+        controller.reading(index, metric).map_or(0.0, |(value, _)| value / metric.target(health).max(f64::EPSILON))
+    };
+    let shares: Vec<f64> = Metric::ALL.into_iter().map(share).collect();
+    let (lead, every) = LIFE_SPACING;
+    let names: String = SHORT_NAMES.iter().map(|name| format!("{name:<every$}")).collect();
+    let named = vec![
+        styled(format!("{}{names}", " ".repeat(lead - 1)), nerv::style(ui, hue::accent_dim(), false)),
+        styled(pair(labels, LIFE), nerv::style(ui, hue::accent(), true)),
+    ];
+    let bars = super::level_bars(ui, &shares, (LIFE_ROWS, LIFE_STEP, TARGET), LIFE_SPACING);
+    [bars, vec![named]].concat()
 }
 
 /// A bar's cells between its label and its figures: a filled one `┃`, an empty one `╎`.

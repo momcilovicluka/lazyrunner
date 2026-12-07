@@ -403,6 +403,7 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
     let track = track(&shown, &scene, look, line);
     let bead = scene.bead.and_then(|bead| row_of(&shown, bead)).map(|row| dot(row).0);
     let near = |at: usize, head: f64| (at as f64 - head).abs() < 1.0;
+    let level_of = |month: i32| levels.iter().position(|each| *each == month).unwrap_or(0) + 1;
     let parts: Vec<Parts> = shown
         .iter()
         .enumerate()
@@ -418,12 +419,10 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
                     let all = if applied { ", all applied" } else { "" };
                     parts.inside.push(seg(format!("  … {older} older{all}"), C::DarkGray));
                 }
-                Row::Tick(month, after) => parts.inside.push(match &look.shaft {
-                    Some(shaft) => {
-                        shaft.level(levels.iter().position(|each| *each == month).unwrap_or(0) + 1, &tick(month, after))
-                    }
-                    None => seg(tick(month, after), C::DarkGray),
-                }),
+                Row::Tick(month, after) => match &look.shaft {
+                    Some(shaft) => parts.inside.extend(shaft.level(level_of(month), &tick(month, after), 0)),
+                    None => parts.inside.push(seg(tick(month, after), C::DarkGray)),
+                },
                 Row::Node(at) => {
                     let item = &items[at];
                     let applied = scene
@@ -497,6 +496,9 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
             })
             .collect();
     };
+    let lifting = context.run.as_ref().is_some_and(|run| run.ended.is_none());
+    let moved = if look.still { 0.0 } else { look.now.saturating_duration_since(look.since).as_secs_f64() };
+    let shaft = &if lifting { shaft.lifting(moved) } else { shaft.clone() };
     let lead = parts.first().map_or(2, |parts| super::seg::width(std::slice::from_ref(&parts.mark)));
     let inner = parts
         .iter()
@@ -507,7 +509,14 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
     let mut rows: Vec<Vec<Seg>> = shown
         .iter()
         .zip(parts)
-        .map(|(kind, parts)| aimed(kind, fit(shaft.row(parts.mark, parts.inside, inner, parts.beside), width)))
+        .enumerate()
+        .map(|(at, (kind, parts))| {
+            let inside = match *kind {
+                Row::Tick(month, after) => shaft.level(level_of(month), &tick(month, after), inner),
+                _ => parts.inside,
+            };
+            aimed(kind, fit(shaft.row(at, parts.mark, inside, inner, parts.beside), width))
+        })
         .collect();
     rows.push(fit(shaft.bottom(lead, inner), width));
     rows

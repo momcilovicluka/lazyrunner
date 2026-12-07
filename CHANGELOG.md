@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.143.0] - 2026-12-04
+
+### Changed
+- In that mode, the levels are gauged, the lift is a danger, the reserves and the living are measured, the polluted are named, time runs, and the lost are missing.
+
 ## [1.142.0] - 2026-12-04
 
 ### Changed

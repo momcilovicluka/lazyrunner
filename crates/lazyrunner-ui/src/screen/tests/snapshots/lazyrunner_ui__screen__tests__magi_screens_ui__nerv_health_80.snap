@@ -8,9 +8,9 @@ expression: narrow
  a acknowledge its alerts · p profile it
  Enter its column, an endpoint's requests · O open in editor · Tab the map
  Esc back
- memory ▕┃┃┃┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.
+ memory ▕┃┃┃┃┃┃┃┃┃╎╎╎╂╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.
  cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88
-         ■ Orders  ■ Billing
+         ■ Orders  ■ Billing    予 備 電 力  · RESERVE ENERGY REMAINING
 
  ╱──────────────────────────────────────╲
  │ UNIT · ORDERS               EXTERNAL │

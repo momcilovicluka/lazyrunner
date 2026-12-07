@@ -14,7 +14,7 @@ expression: narrow
     ┃       ┃       ┃
     ┃       ┃       ┃
  ORDERS  BILLING  SHOP  DOCS  CONSOLE
-
+ ▲ 汚 染 区 域  · POLLUTED AREA · ALERT
 ▌危 険  DANGER      3  Orders ×2 · Billing ×1  0s ago             ▁▁▁▁▁▁▁█  fail:
 ▌注 意  CAUTION     1  Shop ×1                 0s ago             ▁▁▁▁▁▁▁█  warn:
 ▌注 意  CAUTION     1  Billing ×1              0s ago             ▁▁▁▁▁▁▁█  warn:

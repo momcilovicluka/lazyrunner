@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_part2_ui.rs
+expression: masked(frame)
+---
+  K  E  H ⛁ TERMINAL DOGMA · MIGRATIONS   A  T  P  D  ~  d
+   database ShopLocal @ localhost   3 at once (+ -)
+ j k choose · l its migrations · r check it · R find and check all · u apply pending · U everywhere
+ + - at once · / filter · y copy its row · Esc back
+ dotnet ef uses each app's last build (b rebuilds it) and its Development settings - the database d picks
+ ▸ ◌ ShopDbContext        1 pending │ ShopDbContext   Orders · Data.csproj
+                                    │ 2 applied · 1 pending · checked hh:mm:ss on ShopLocal
+                                    │
+                                    │ ┼ ╱ Jan 2026 ─ LEVEL  1 ╱
+                                    │ ⡇  ━━ ●  1  Init
+                                    │ ┼ ╱ Feb 2026 ─ LEVEL  2 ╱
+                                    │ ⡧ ╱━━ ●  1  Orders      ╱  ◂ applying Invoices…
+                                    │ ┼   Mar 2026 ─ LEVEL  3
+                                    │ ⡇ ╱╱╱ ○  1  Invoices    ╱  ╱╱ KEEP OUT
+                                    │   ╚ ╱╱ ╱╱ ╱╱ ╱╱ ╱╱ ╱╱ ╱╱╝  危 険  · DANGER · ELEVATOR
+                                    │
+                                    │
+                                    │
+                                    │
+                                    │
+                                    │
+                                    │
+                                    │
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost ○ 1   /work/sample                           MAGI
+  b  build                                                     :  commands   x  menu   ?  keys   ,  settings

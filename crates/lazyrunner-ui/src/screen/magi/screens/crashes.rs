@@ -1,5 +1,6 @@
 //! An app's crashes (`Alt+x`) in NERV mode: the newest one's plate, 信号途絶 · SIGNAL LOST (暴走 · BERSERK once it's
-//! held after a crash loop) with the app, its exit and when, in a `╔═╗` box; under it braille static that fizzes for a
+//! held after a crash loop) with the app, its exit and when, in a `╔═╗` box - while the app stays down, 消失 · ORDERS
+//! MISSING too; under it braille static that fizzes for a
 //! moment as the box opens, then lies flat.
 
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ use super::{labels, pair};
 
 const LOST: (&str, &str) = ("信号途絶", "SIGNAL LOST");
 const BERSERK: (&str, &str) = ("暴走", "BERSERK");
+const MISSING: (&str, &str) = ("消失", "MISSING");
 /// The plate's box.
 const BOX: [&str; 6] = ["╔", "═", "╗", "║", "╚", "╝"];
 /// How long the static fizzes as the box opens, how often it changes, and the flat line after.
@@ -44,16 +46,21 @@ pub fn moving(ui: &Ui) -> bool {
     labels(ui).is_some() && fizzing(ui).is_some()
 }
 
-/// The newest crash's plate `inner` cells wide - what it was, then `said` (the app, its exit, when) - and the static
-/// under it; none outside NERV mode.
-pub fn plate(ui: &Ui, berserk: bool, said: &str, inner: usize) -> Option<Vec<Vec<Seg>>> {
+/// The newest crash's plate `inner` cells wide - what it was, then `said` (the app, its exit, when), and the `missing`
+/// app while it stays down - and the static under it; none outside NERV mode.
+pub fn plate(ui: &Ui, berserk: bool, said: &str, inner: usize, missing: Option<&str>) -> Option<Vec<Vec<Seg>>> {
     let labels = labels(ui)?;
     let ink = nerv::style(ui, hue::bad(), true);
     let [left, level, right, side, bottom_left, bottom_right] = BOX;
     let words = format!(" {}   {said}", pair(labels, if berserk { BERSERK } else { LOST }));
+    let gone =
+        missing.map(|app| format!(" {}", pair(labels, (MISSING.0, &format!("{} {}", app.to_uppercase(), MISSING.1)))));
     let wide = inner.saturating_sub(2);
-    let words = super::super::cut(&words, wide);
-    let pad = wide.saturating_sub(words.width());
+    let row = |words: &str| {
+        let words = super::super::cut(words, wide);
+        let pad = wide.saturating_sub(words.width());
+        vec![styled(side, ink), styled(words, ink), seg(" ".repeat(pad), C::Gray), styled(side, ink)]
+    };
     let fizz = fizzing(ui);
     let static_line: String = (0..inner)
         .map(|at| match fizz {
@@ -65,10 +72,12 @@ pub fn plate(ui: &Ui, berserk: bool, said: &str, inner: usize) -> Option<Vec<Vec
             None => FLAT,
         })
         .collect();
-    Some(vec![
-        vec![styled(format!("{left}{}{right}", level.repeat(wide)), ink)],
-        vec![styled(side, ink), styled(words, ink), seg(" ".repeat(pad), C::Gray), styled(side, ink)],
-        vec![styled(format!("{bottom_left}{}{bottom_right}", level.repeat(wide)), ink)],
-        vec![styled(static_line, nerv::style(ui, hue::accent_dim(), false))],
-    ])
+    let rows = [
+        Some(vec![styled(format!("{left}{}{right}", level.repeat(wide)), ink)]),
+        Some(row(&words)),
+        gone.as_deref().map(row),
+        Some(vec![styled(format!("{bottom_left}{}{bottom_right}", level.repeat(wide)), ink)]),
+        Some(vec![styled(static_line, nerv::style(ui, hue::accent_dim(), false))]),
+    ];
+    Some(rows.into_iter().flatten().collect())
 }

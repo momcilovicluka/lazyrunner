@@ -6728,6 +6728,7 @@ mod magi_code_ui;
 mod magi_database_ui;
 mod magi_defense_ui;
 mod magi_nerv_ui;
+mod magi_part2_ui;
 mod magi_screens_ui;
 mod magi_ui;
 mod missing_db;

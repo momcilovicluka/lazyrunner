@@ -6,9 +6,9 @@ expression: frame
  Map  Code  Health    ● 0 healthy · △ 0 warning · ✗ 1 failing · 4 stopped · ! 1 alert
  h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
  Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back
- memory ▕┃┃┃┃┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.1 GB free
+ memory ▕┃┃┃┃┃┃┃┃┃┃╎╎╎╂╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 2.9 GB of 16.0 GB · 13.1 GB free · ╂ BORDER LINE
  cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88% headroom
-         ■ Orders  ■ Billing
+         ■ Orders  ■ Billing    予 備 電 力  · RESERVE ENERGY REMAINING
 
  ╱──────────────────────────────────────╲                        目 標  · TARGETS · Orders
  │ UNIT · ORDERS               EXTERNAL │                                          target       now
