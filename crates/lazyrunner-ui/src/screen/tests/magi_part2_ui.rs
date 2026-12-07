@@ -5,9 +5,14 @@
 
 use std::time::{Duration, Instant};
 
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::style::Color;
+
 use lazyrunner_core::run::app::Status;
 use lazyrunner_core::run::migrations::Run;
 
+use super::super::magi::canvas::Palette;
 use super::super::magi::{self, labels::Labels};
 use super::super::motion;
 use super::magi_screens_ui::{both, crashed, durations, health, masked, migrations, nerv, problems, shown};
@@ -160,4 +165,36 @@ async fn an_app_that_crashed_and_stays_down_is_missing() {
     let state = &mut screen.controller.states[0];
     (state.status, state.started_at) = (Status::Running, Some(Instant::now()));
     assert!(!screen.frame().contains("MISSING"), "not once it's up again");
+}
+
+/// A screen's name and how to make it.
+type Fixture = (&'static str, fn() -> super::Screen);
+
+#[tokio::test]
+async fn the_nerv_screens_wear_a_light_theme_s_colours() {
+    let fixtures: [Fixture; 9] = [
+        ("health", health),
+        ("migrations", migrations),
+        ("problems", problems),
+        ("durations", durations),
+        ("crashes", crashed),
+        ("database", super::magi_database_ui::saved),
+        ("audit", super::magi_audit_ui::audited),
+        ("code map", super::magi_code_ui::coded),
+        ("flame", super::magi_code_ui::flamed),
+    ];
+    for (name, make) in fixtures {
+        let mut screen = make();
+        screen.ui.set_theme("rei");
+        nerv(&mut screen, true);
+        let palette = Palette::of(&screen.ui.theme);
+        let mut terminal = Terminal::new(TestBackend::new(super::SIZE.0, super::SIZE.1)).unwrap();
+        terminal.draw(|frame| super::super::draw(frame, &mut screen.ui, &screen.controller)).unwrap();
+        let cells = terminal.backend().buffer().clone();
+        let wears = |(r, g, b): magi::canvas::Rgb| cells.content.iter().any(|cell| cell.fg == Color::Rgb(r, g, b));
+        assert!(wears(palette.accent) || wears(palette.accent_dim), "{name}: in rei's accent");
+        let own = Palette::MAGI;
+        assert!(!wears(own.accent) && !wears(own.accent_dim), "{name}: never MAGI's own orange");
+        assert!(cells.content.iter().all(|cell| cell.bg != Color::Rgb(0, 0, 0)), "{name}: no background painted");
+    }
 }

@@ -17,7 +17,7 @@ use super::super::migrations::{Confirm, Risk, SavePointYes};
 use super::magi_screens_ui::{both, nerv, shown};
 use super::{Picker, SIZE, Screen, pulling_screen, screen};
 
-fn saved() -> Screen {
+pub(super) fn saved() -> Screen {
     let mut screen = screen("nerv-database", json!({}));
     let path = screen.temp.join("secrets.json");
     let secrets = "{\n  \"DefaultConnection\": \"Server=localhost;Database=Shop;Trusted_Connection=True\"\n}\n";

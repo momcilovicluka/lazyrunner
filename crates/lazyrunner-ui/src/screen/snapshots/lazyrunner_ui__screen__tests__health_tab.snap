@@ -18,13 +18,13 @@ expression: frame
  │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀ │ │          cpu · not running           │   cpu                  90%       12% ✓
  │ ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │ │                                      │   memory growth       +20%      +53% ✗
  │ cpu · last 60 s · ┄ 90% · v another  │ │ cpu · last 60 s · v another          │
- │ ! memory 3000 MB for 1m30s (a)       │ │ not running                          │   SLOWEST ENDPOINTS · 5 min
- ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯   GET /api/orders               565 ms    0 err
- ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮   GET /api/invoices/{id}        530 ms    0 err
- │ ■ Shop                     ○ stopped │ │ ■ Docs                     ○ stopped │   GET /api/orders/{id}          495 ms    0 err
- │ cpu -   mem -                        │ │ cpu -   mem -                        │
- │ no requests logged (not a .NET API)  │ │ no requests logged (not a .NET API)  │   ALERTS
- │                                      │ │                                      │   ! memory > 2048 MB for 1m30s · a acknowledges
+ │ ! memory 3000 MB for 1m30s (a)       │ │ not running                          │   ALERTS
+ ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯   ! memory > 2048 MB for 1m30s · a acknowledges
+ ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮
+ │ ■ Shop                     ○ stopped │ │ ■ Docs                     ○ stopped │   SLOWEST ENDPOINTS · 5 min
+ │ cpu -   mem -                        │ │ cpu -   mem -                        │   GET /api/orders               565 ms    0 err
+ │ no requests logged (not a .NET API)  │ │ no requests logged (not a .NET API)  │   GET /api/invoices/{id}        530 ms    0 err
+ │                                      │ │                                      │   GET /api/orders/{id}          495 ms    0 err
  │          cpu · not running           │ │          cpu · not running           │
  │                                      │ │                                      │   PROFILE
  │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │   p profiles its CPU

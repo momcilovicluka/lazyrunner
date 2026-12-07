@@ -320,6 +320,10 @@ async fn nerv_frame_time() {
         ("timeline", timeline),
         ("crashes", crashed),
         ("palette", palette),
+        ("database", super::magi_database_ui::saved),
+        ("audit", super::magi_audit_ui::audited),
+        ("code map", super::magi_code_ui::coded),
+        ("flame", super::magi_code_ui::flamed),
     ] {
         let (plain, dressed) = (time(&mut make(), false), time(&mut make(), true));
         println!("{name}: {plain:.3} ms, in NERV mode {dressed:.3} ms");

@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.144.0] - 2026-12-04
+
+### Changed
+- The Health tab's side panel shows an app's alerts before its slowest endpoints, so a short screen no longer cuts them off.
+
 ## [1.143.0] - 2026-12-04
 
 ### Changed
