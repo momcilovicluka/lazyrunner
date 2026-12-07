@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.145.0] - 2026-12-04
+
+### Changed
+- Durations count what's under way - a build, an app starting, npm ci or install, a test suite, a task - up against its usual: `◉ running 12s · usual 9s`.
+
 ## [1.144.0] - 2026-12-04
 
 ### Changed

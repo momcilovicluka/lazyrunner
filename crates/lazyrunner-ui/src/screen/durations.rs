@@ -48,6 +48,8 @@ const DETAIL_WIDTH: usize = 44;
 const CHART_ROWS: usize = 6;
 const GROW: Duration = Duration::from_millis(200);
 const DETAIL_FIXED: usize = 7;
+/// What leads the count while something is under way.
+const RUNNING: &str = "◉ running";
 /// The screen's folds, and its groups' keys in them.
 const LIST: &str = "durations";
 /// A picked group's slowest, by name: at most this many cells of it.
@@ -430,6 +432,14 @@ fn chart(runs: &[Timed], width: usize, height: usize, grown: f64) -> Vec<Vec<Seg
         .collect()
 }
 
+/// What's under way since `since`, counted up against its `usual`: red once past it.
+fn running(now: Instant, since: Instant, usual: Option<f64>) -> Vec<Seg> {
+    let seconds = now.saturating_duration_since(since).as_secs_f64();
+    let over = usual.is_some_and(|usual| seconds > usual);
+    let usual = usual.map_or(String::new(), |usual| format!(" · usual {}", format_duration(usual)));
+    vec![seg(format!(" {RUNNING} {}{usual}", format_duration(seconds)), if over { C::Red } else { C::Cyan })]
+}
+
 /// When a run finished, as it was recorded: 05 Nov 10:42.
 fn when(run: &Timed) -> String {
     let at = lazyrunner_core::time::as_written(&run.at);
@@ -451,9 +461,11 @@ fn details(
         seg(format!(" {}", item.label.to_uppercase()), C::White),
         seg(format!(" · {}", kind.title()), C::DarkCyan),
     ]];
-    let since = nerv::under_way(controller, kind, &item.key);
+    let since = controller.under_way(kind, &item.key);
     let usual = since.and_then(|_| trend(&item.runs)).and_then(|trend| trend.usual);
-    out.extend(since.and_then(|since| nerv::elapsed(ui, since, usual)).into_iter().flatten());
+    if let Some(since) = since {
+        out.extend(nerv::elapsed(ui, since, usual).unwrap_or_else(|| vec![running(ui.now, since, usual)]));
+    }
     if let Some(trend) = trend(&item.runs) {
         let usual = trend.usual.map_or("–".to_string(), format_duration);
         let (text, color) = change(Some(&trend), ui.nerd);
