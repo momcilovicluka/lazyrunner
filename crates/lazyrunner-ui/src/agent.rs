@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use crate::screen::Ui;
 use crate::screen::copy::{self, Pick};
 
+mod confirm;
 pub(crate) mod databases;
 pub(crate) mod db_sync;
 pub(crate) mod drive;
@@ -70,6 +71,8 @@ const MIXED: &str = "other requests ran meanwhile, so some of these lines may be
 
 /// What a dashboard asks again and again: follow mode doesn't go after it, and the log doesn't say it.
 const QUIET: [&str; 2] = [WATCH, SUMMARY];
+/// The refusal of what needs the user's yes first; it carries a token for the same request again.
+pub(crate) const NEEDS_CONFIRM: &str = "needs_confirm";
 
 type Refusal = (&'static str, String);
 type Answer = Result<Value, Refusal>;
@@ -82,10 +85,15 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         );
         return refusal("protocol_mismatch", &why);
     }
-    let args = &request["args"];
+    let op = request["op"].as_str().unwrap_or_default();
+    let args = match confirm::redeem(op, &request["args"]) {
+        Ok(args) => args,
+        Err((code, why)) => return refusal(code, &why),
+    };
+    let args = &args;
     let client = clean(request["client"].as_str().unwrap_or_default(), CLIENT_CHARS);
     let client = if client.is_empty() { "agent".to_string() } else { client };
-    let answer = match request["op"].as_str().unwrap_or_default() {
+    let answer = match op {
         "status" => Ok(status(ui, controller)),
         "snapshot" => Ok(crate::screen::snapshot::data(ui, controller)),
         "logs" => logs(controller, args),
@@ -141,7 +149,6 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         }
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
     };
-    let op = request["op"].as_str().unwrap_or_default();
     let followed = request["follow"].as_bool() != Some(false);
     if followed
         && let Ok(result) = &answer
@@ -149,17 +156,20 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
     {
         crate::screen::follow::agent_call(ui, controller, op, args, result, &client);
     }
-    // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
-    if followed
-        && let Err((code, why)) = &answer
-        && *code == "needs_confirm"
-    {
-        let what = why.split(" can't be undone").next().unwrap_or(why);
-        let asking = json!({ "doing": format!("asks you first: {what}") });
-        crate::screen::follow::agent_call(ui, controller, op, args, &asking, &client);
-    }
     match answer {
         Ok(result) => json!({ "ok": true, "result": result }),
+        Err((code, why)) if code == NEEDS_CONFIRM => {
+            // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
+            let what = why.split(" can't be undone").next().unwrap_or(&why).to_string();
+            if followed {
+                let asking = json!({ "doing": format!("asks you first: {what}") });
+                crate::screen::follow::agent_call(ui, controller, op, args, &asking, &client);
+            }
+            let mut refused = refusal(code, &why);
+            refused["token"] = json!(confirm::issue(op, args));
+            refused["prompt"] = json!(what);
+            refused
+        }
         Err((code, why)) => refusal(code, &why),
     }
 }

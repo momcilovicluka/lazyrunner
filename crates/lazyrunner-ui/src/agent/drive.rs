@@ -37,9 +37,9 @@ pub(super) fn confirmed(args: &Value) -> bool {
 
 pub(super) fn confirm_first(what: &str) -> Refusal {
     let why = format!(
-        "{what} can't be undone or takes something from the user - ask them, then call again with \"confirm\": true"
+        "{what} can't be undone or takes something from the user - ask them, then call again with \"confirm\": true          (or the token this answer gives)"
     );
-    ("needs_confirm", why)
+    (super::NEEDS_CONFIRM, why)
 }
 
 fn execute(controller: &mut Controller, command: Command) -> Result<(), Refusal> {

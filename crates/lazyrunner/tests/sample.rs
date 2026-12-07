@@ -481,8 +481,12 @@ fn a_script_runs_an_action_with_lazyrunner_do() {
     let (listed, list) = run(&[], &lazyrunner.name);
     assert_eq!(listed, Some(0), "{list}");
     assert!(list.lines().any(|line| line.starts_with("run ")), "{list}");
-    assert_eq!(run(&["q"], &lazyrunner.name).0, Some(4), "q needs confirming");
+    let confirm = Command::new(BIN).args(["do", "q", "--ipc", &lazyrunner.name]).current_dir(&repo).output().unwrap();
+    let said = String::from_utf8_lossy(&confirm.stderr).into_owned();
+    assert_eq!(confirm.status.code(), Some(4), "q needs confirming: {said}");
     assert!(lazyrunner.ask(json!({ "state": true }))["ok"] == true, "still open");
+    let token = said.split("--confirm ").nth(1).unwrap_or_default().trim();
+    assert_eq!(run(&["Q", "--confirm", token], &lazyrunner.name).0, Some(1), "not the action it was for");
     assert_eq!(run(&["run"], "e2e-nobody-listens").0, Some(3));
     lazyrunner.quit();
 }
