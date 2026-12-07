@@ -1,0 +1,12 @@
+{
+  "name": "Asuka",
+  "description": "Evangelion's Asuka: Unit-02 red with her orange hair and blue eyes on dark crimson; also recolours the terminal background",
+  "colors": {
+    "Black": "#140808", "DarkRed": "#a3161c", "DarkGreen": "#6fa84f", "DarkYellow": "#e0702a",
+    "DarkBlue": "#3b6fb6", "DarkMagenta": "#c23b5a", "DarkCyan": "#4aa3b8", "Gray": "#d9c7bf",
+    "DarkGray": "#6e5452", "Red": "#ff3b4e", "Green": "#8fd16a", "Yellow": "#ffb347",
+    "Blue": "#5fa8ff", "Magenta": "#ff5e7e", "Cyan": "#7fd4e8", "White": "#fff4ef"
+  },
+  "focus": { "background": "#c8102e", "text": "#fff4ef", "border": "#ff8a3d" },
+  "terminal": { "background": "#1c0f10", "foreground": "#e6d5cf" }
+}

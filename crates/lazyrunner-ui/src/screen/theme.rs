@@ -53,8 +53,9 @@ pub const PALETTE: [(&str, C); 16] = [
 ];
 
 /// The bundled themes.
-const BUNDLED: [(&str, &str); 26] = [
+const BUNDLED: [(&str, &str); 30] = [
     ("default", include_str!("../../../../themes/default.json")),
+    ("asuka", include_str!("../../../../themes/asuka.json")),
     ("ayu-mirage", include_str!("../../../../themes/ayu-mirage.json")),
     ("catppuccin-latte", include_str!("../../../../themes/catppuccin-latte.json")),
     ("catppuccin-mocha", include_str!("../../../../themes/catppuccin-mocha.json")),
@@ -69,10 +70,13 @@ const BUNDLED: [(&str, &str); 26] = [
     ("high-contrast", include_str!("../../../../themes/high-contrast.json")),
     ("kanagawa", include_str!("../../../../themes/kanagawa.json")),
     ("light", include_str!("../../../../themes/light.json")),
+    ("magi", include_str!("../../../../themes/magi.json")),
+    ("misato", include_str!("../../../../themes/misato.json")),
     ("monokai-pro", include_str!("../../../../themes/monokai-pro.json")),
     ("night-owl", include_str!("../../../../themes/night-owl.json")),
     ("nord", include_str!("../../../../themes/nord.json")),
     ("one-dark", include_str!("../../../../themes/one-dark.json")),
+    ("rei", include_str!("../../../../themes/rei.json")),
     ("rem", include_str!("../../../../themes/rem.json")),
     ("rose-pine", include_str!("../../../../themes/rose-pine.json")),
     ("shades-of-purple", include_str!("../../../../themes/shades-of-purple.json")),

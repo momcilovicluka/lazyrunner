@@ -2,12 +2,12 @@
 source: crates/lazyrunner-ui/src/screen/tests/folds_ui.rs
 expression: frame
 ---
- ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   26 of 26
+ ▸ ◆ Orders  ┳ ■ Billing   ┬ ■ Shop   ○ s┬ ■ Docs   ○ s┬ ■ Console   ○ st┃ Themes   30 of 30
              ┃             │   dev server│   watch buil│   live · dev    ┃ › ▏
              ┃             │             │             │                 ┃────────────────────────────────────
              ┃             │             │             │                 ┃  • Default               ■■■■■■
-             ┃             │             │             │                 ┃ ▸ Dark · 21 ──────────────────────
-             ┃             │             │             │                 ┃ ▸ Light · 4 ──────────────────────
+             ┃             │             │             │                 ┃ ▸ Dark · 24 ──────────────────────
+             ┃             │             │             │                 ┃ ▸ Light · 5 ──────────────────────
              ┃             │             │             │                 ┃
              ┃             │             │             │                 ┃
         ◆    ┃             │             │             │                 ┃
@@ -25,6 +25,6 @@ U starts all ┃             │             │             │                
              ┃             │             │             │                 ┃ opens it · Alt+z every group
              ┃             │             │             │                 ┃ ↑↓ Alt+jk preview · Esc undo
              ┃             │             │             │                 ┃ Enter keep · Tab this project
-────────────────────────────────────────────────────────────────────────────────────────────────── Ayu Mirage
+─────────────────────────────────────────────────────────────────────────────────────────────────────── Asuka
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
   u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit
