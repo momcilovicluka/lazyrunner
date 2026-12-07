@@ -218,8 +218,8 @@ pub fn stack_minute(controller: &Controller) -> Option<String> {
     Some(format!("p95 {p95:.0} ms · {rate:.1} req/s · {:.1}% 5xx", failed as f64 / count as f64 * 100.0))
 }
 
-/// The side panel for app `index`: its targets against its readings, its slowest endpoints, its alerts, its last
-/// profile, then `life` - the targets' bars in NERV mode, last so a short screen cuts them before any figure.
+/// The side panel for app `index`: its targets against its readings, its alerts, its slowest endpoints, its last
+/// profile, then `life` - the targets' bars in NERV mode: the most urgent first, so a short screen cuts the least.
 pub fn panel(
     (nerd, labels, life): (bool, Option<Labels>, Vec<Vec<Seg>>),
     controller: &Controller,
@@ -263,41 +263,9 @@ pub fn panel(
         lines.push(row);
     }
     lines.push(Vec::new());
-    lines.push(super::viewbar::heading(nerd, (Icon::Hourglass, C::Yellow), " SLOWEST ENDPOINTS · 5 min", C::DarkCyan));
-    let since = jiff::ZonedDateTime::now() - ENDPOINTS;
-    let mine = controller.requests.items.iter().filter(|request| request.app == app.key && request.at >= since);
-    let mut slow = endpoints(mine);
-    slow.sort_by(|a, b| b.p95.total_cmp(&a.p95));
-    if slow.is_empty() {
-        lines.push(vec![seg(" none in the last 5 minutes", C::DarkGray)]);
-    }
-    for endpoint in slow.iter().take(PANEL_ENDPOINTS) {
-        let path = format!("{} {}", endpoint.method, endpoint.endpoint);
-        let tail = format!("{:>7.0} ms {:>4} err", endpoint.p95, endpoint.errors);
-        let room = width.saturating_sub(tail.chars().count() + 2);
-        let path: String = path.chars().take(room).collect();
-        let errors = if endpoint.errors > 0 { C::Red } else { C::Gray };
-        lines.push(vec![seg(format!(" {path:<room$} "), C::Gray), seg(tail, errors)]);
-    }
+    lines.extend(alert_lines(labels, controller, &app.key, now));
     lines.push(Vec::new());
-    let breaches: Vec<_> = controller.health.of(&app.key).collect();
-    let waiting = breaches.iter().any(|breach| breach.alert() && !breach.acknowledged);
-    let (alerts, color) = nerv::warning(labels, waiting).unwrap_or((" ALERTS".into(), C::DarkCyan));
-    lines.push(vec![seg(alerts, color)]);
-    if breaches.is_empty() {
-        lines.push(vec![seg(" none", C::DarkGray)]);
-    }
-    for breach in breaches {
-        let lasted = lazyrunner_core::run::format_age(now.saturating_duration_since(breach.since).as_secs_f64());
-        let (mark, color, state) = match () {
-            _ if breach.alert() && breach.acknowledged => ("!", C::Yellow, " · acknowledged"),
-            _ if breach.alert() => ("!", C::Red, " · a acknowledges"),
-            _ => ("△", C::Yellow, " · not an alert yet"),
-        };
-        let text =
-            format!(" {mark} {} > {} for {lasted}{state}", breach.metric.name(), breach.metric.say(breach.target));
-        lines.push(vec![seg(text, color)]);
-    }
+    lines.extend(slowest_lines(nerd, controller, &app.key, width));
     lines.push(Vec::new());
     lines.push(vec![seg(" PROFILE", C::DarkCyan)]);
     match controller.profiles_of(&app.key).last() {
@@ -316,6 +284,51 @@ pub fn panel(
         lines.extend(life);
     }
     lines.into_iter().map(|line| super::columns::fit(line, width)).collect()
+}
+
+/// App `app`'s alerts, headed - between hazard stripes in NERV mode while one waits.
+fn alert_lines(labels: Option<Labels>, controller: &Controller, app: &str, now: std::time::Instant) -> Vec<Vec<Seg>> {
+    let breaches: Vec<_> = controller.health.of(app).collect();
+    let waiting = breaches.iter().any(|breach| breach.alert() && !breach.acknowledged);
+    let (alerts, color) = nerv::warning(labels, waiting).unwrap_or((" ALERTS".into(), C::DarkCyan));
+    let mut lines = vec![vec![seg(alerts, color)]];
+    if breaches.is_empty() {
+        lines.push(vec![seg(" none", C::DarkGray)]);
+    }
+    for breach in breaches {
+        let lasted = lazyrunner_core::run::format_age(now.saturating_duration_since(breach.since).as_secs_f64());
+        let (mark, color, state) = match () {
+            _ if breach.alert() && breach.acknowledged => ("!", C::Yellow, " · acknowledged"),
+            _ if breach.alert() => ("!", C::Red, " · a acknowledges"),
+            _ => ("△", C::Yellow, " · not an alert yet"),
+        };
+        let text =
+            format!(" {mark} {} > {} for {lasted}{state}", breach.metric.name(), breach.metric.say(breach.target));
+        lines.push(vec![seg(text, color)]);
+    }
+    lines
+}
+
+/// App `app`'s slowest endpoints over the last 5 minutes, headed.
+fn slowest_lines(nerd: bool, controller: &Controller, app: &str, width: usize) -> Vec<Vec<Seg>> {
+    let mut lines =
+        vec![super::viewbar::heading(nerd, (Icon::Hourglass, C::Yellow), " SLOWEST ENDPOINTS · 5 min", C::DarkCyan)];
+    let since = jiff::ZonedDateTime::now() - ENDPOINTS;
+    let mine = controller.requests.items.iter().filter(|request| request.app == app && request.at >= since);
+    let mut slow = endpoints(mine);
+    slow.sort_by(|a, b| b.p95.total_cmp(&a.p95));
+    if slow.is_empty() {
+        lines.push(vec![seg(" none in the last 5 minutes", C::DarkGray)]);
+    }
+    for endpoint in slow.iter().take(PANEL_ENDPOINTS) {
+        let path = format!("{} {}", endpoint.method, endpoint.endpoint);
+        let tail = format!("{:>7.0} ms {:>4} err", endpoint.p95, endpoint.errors);
+        let room = width.saturating_sub(tail.chars().count() + 2);
+        let path: String = path.chars().take(room).collect();
+        let errors = if endpoint.errors > 0 { C::Red } else { C::Gray };
+        lines.push(vec![seg(format!(" {path:<room$} "), C::Gray), seg(tail, errors)]);
+    }
+    lines
 }
 
 /// The log of alerts and recoveries, the newest first.

@@ -29,7 +29,7 @@ fn package(name: &str, current: &str, latest: &str, severity: Option<Severity>) 
 
 /// Billing with a high finding and an outdated package, Orders with the outdated one only; the audit open on
 /// Billing's packages.
-fn audited() -> Screen {
+pub(super) fn audited() -> Screen {
     let mut screen = screen("nerv-audit", json!({}));
     let mut json_lib = package("Example.Json", "12.0.1", "13.0.4", Some(Severity::High));
     json_lib.advisories = vec![Advisory {

@@ -12,7 +12,7 @@ use super::super::magi::{self, labels::Labels};
 use super::magi_screens_ui::{nerv, no_new_pixels, shown};
 use super::{Screen, capture, screen, with_code};
 
-fn coded() -> Screen {
+pub(super) fn coded() -> Screen {
     let mut screen = screen("nerv-code", json!({}));
     with_code(&mut screen);
     screen.press("K Tab a");
@@ -59,7 +59,7 @@ async fn english_alone_drops_the_schematic_s_japanese() {
     assert!(!frame.contains(&shown("被害予測")) && !frame.contains(&shown("接続")), "{frame}");
 }
 
-fn flamed() -> Screen {
+pub(super) fn flamed() -> Screen {
     let mut screen = screen("nerv-flame", json!({}));
     let kept = vec![capture("2026-11-12T12:00:00+01:00", 600, 200), capture("2026-11-12T12:05:00+01:00", 900, 100)];
     screen.controller.profiles.insert("orders".into(), kept);

@@ -18,11 +18,11 @@ expression: frame
  │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀ │                        cpu                  90%       12% 承 認
  │ ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │                        memory growth       +20%      +53% 否 決
  │ cpu · last 60 s · ┄ 90% · v another  │
- │ ! memory 3000 MB for 1m30s (a)       │                        SLOWEST ENDPOINTS · 5 min
- ╲──────────────────────────────────────╱                        none in the last 5 minutes
+ │ ! memory 3000 MB for 1m30s (a)       │                        ╱╱╱ 警 告  · WARNING ╱╱╱
+ ╲──────────────────────────────────────╱                        ! memory > 2048 MB for 1m30s · a acknowledges
  ╱──────────────────────────────────────╲
- │ UNIT · BILLING   主 電 源  · MAIN POWER │                        ╱╱╱ 警 告  · WARNING ╱╱╱
- │ cpu -   mem -                        │                        ! memory > 2048 MB for 1m30s · a acknowledges
+ │ UNIT · BILLING   主 電 源  · MAIN POWER │                        SLOWEST ENDPOINTS · 5 min
+ │ cpu -   mem -                        │                        none in the last 5 minutes
  │ p95 -  5xx -  0.0 req/s              │
  │                                      │                        PROFILE
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
