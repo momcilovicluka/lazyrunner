@@ -677,7 +677,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let known = |key: &str| controller.app(key).is_some();
     let shown: Vec<calls::Edge> = edges.iter().filter(|edge| known(&edge.from) && known(&edge.to)).cloned().collect();
     let mut below = figures(controller, &shown, controller.apps.get(picked).map(|app| app.key.as_str()));
-    if let Some(heading) = nerv::supply(ui) {
+    if let Some(mut heading) = nerv::supply(ui) {
+        heading.extend(super::magi::screens::faults::experiment(ui, !controller.faults().is_empty()));
         below[0] = heading;
     }
     let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A T P its screens · p \

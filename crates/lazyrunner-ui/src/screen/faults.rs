@@ -264,7 +264,11 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
         let picked = field == view.field;
         let typing = if picked { cursor } else { "" };
         let (label, value, note) = match field {
-            Field::Preset => ("PRESET", format!("◀ {} ▶", PRESETS[view.preset]), PRESET_NOTES[view.preset]),
+            Field::Preset => {
+                let name = super::magi::screens::faults::preset(ui, PRESETS[view.preset])
+                    .unwrap_or_else(|| PRESETS[view.preset].into());
+                ("PRESET", format!("◀ {name} ▶"), PRESET_NOTES[view.preset])
+            }
             Field::To => {
                 let name = choices.get(view.target).map_or(String::new(), |(label, _)| label.clone());
                 let host = if view.host.is_empty() { HOST } else { &view.host };
@@ -310,12 +314,13 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
             (hits, None) => format!("   {hits} answered"),
             (hits, Some(left)) => format!("   {hits} answered · {}s left", left as u64),
         };
-        lines.push(vec![
-            seg(format!("   → {}", pad(&to, 24)), C::White),
-            seg(pad(&fault.said(), 30), C::Yellow),
-            seg(answered, C::DarkGray),
-        ]);
+        let mut line = vec![seg(format!("   → {}", pad(&to, 24)), C::White)];
+        line.extend(super::magi::screens::faults::plate_of(ui, &fault.kind));
+        line.extend([seg(pad(&fault.said(), 30), C::Yellow), seg(answered, C::DarkGray)]);
+        lines.push(line);
     }
-    let title = icons::titled(ui.nerd, Icon::Fault, &format!("Faults on {}'s calls", caller.name));
+    let named = format!("Faults on {}'s calls", caller.name);
+    let named = super::magi::screens::faults::title(ui, &named, !controller.faults().is_empty()).unwrap_or(named);
+    let title = icons::titled(ui.nerd, Icon::Fault, &named);
     boxed(&title, lines, FOOTER, cells, rows, inner)
 }

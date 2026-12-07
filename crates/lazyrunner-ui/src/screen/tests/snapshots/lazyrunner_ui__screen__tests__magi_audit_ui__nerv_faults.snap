@@ -1,0 +1,41 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_audit_ui.rs
+expression: frame
+---
+
+
+
+
+
+
+
+
+                          ┌─ ╱╱╱ Faults on Shop's calls ╱╱╱ ─────────────────────────────────────────────────────────────────────────┐
+                          │    PRESET   ◀ none ▶                                    set it field by field                            │
+                          │    TO       ◀ Orders (localhost:47201) ▶                ← → another app, or a host                       │
+                          │    FAULT    ◀ fail ▶                                    delay · fail · drop · mock                       │
+                          │  ▸ STATUS   503▏                                        what it answers with                             │
+                          │    SHARE    ◀ 100% ▶                                    of the calls                                     │
+                          │    PATH                                                 only routes starting with it (none: all)         │
+                          │                                                                                                          │
+                          │  ◆ Its browser's calls too: Orders faults them as they arrive (it starts again once)                     │
+                          │                                                                                                          │
+                          │  ON SHOP'S CALLS                                                                                         │
+                          │    → Orders                  拒 絶  REFUSED 503  503                                                       │
+                          │ ↑ ↓ a field · ← → change it · type into it · Enter sets it · Del this target's away · Ctrl+S keeps them  │
+                          └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                                 MAGI
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings   q  quit
+
+ 12:00:00   ↯ Shop → localhost:47201: 503
+ 12:00:00   ↯ Building lazyrunner's fault hook for net8.0 (once)…

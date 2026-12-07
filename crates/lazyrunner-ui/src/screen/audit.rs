@@ -435,7 +435,8 @@ fn header(ui: &Ui, controller: &Controller) -> Vec<Seg> {
             .iter()
             .map(|key| controller.audit_app(key).map_or(key.as_str(), |app| app.name.as_str()))
             .collect();
-        header.push(seg(format!(" · {} scanning {}", spin(ui), names.join(", ")), C::Yellow));
+        let scanning = super::magi::screens::audit::analyzing(ui).unwrap_or_else(|| format!("{} scanning", spin(ui)));
+        header.push(seg(format!(" · {scanning} {}", names.join(", ")), C::Yellow));
         if let Some((done, total)) = controller.audit_batch().filter(|(_, total)| *total > 1) {
             header.push(seg(format!(" · {done} of {total} done "), C::Yellow));
             if total <= BATCH_BAR {
@@ -564,6 +565,9 @@ fn app_rows(ui: &Ui, controller: &Controller, selected: usize, list_width: usize
             aim(row, Target::Item(at))
         })
         .collect();
+    if let Some((at, row)) = super::magi::screens::audit::polluted(ui, controller) {
+        rows.insert(at + 1, row);
+    }
     rows.push(Vec::new());
     let note = super::overlays::words(FOOTNOTE, list_width.saturating_sub(2));
     rows.extend(note.into_iter().map(|piece| vec![seg(format!(" {piece}"), C::DarkGray)]));
@@ -659,6 +663,7 @@ struct Look {
 /// (or `↑ outdated only`, the row dimmed; or a spinner while its fix installs) and whether the app references it itself
 /// - and what the last scan fixed, as `resolved ✓`.
 fn table_rows(
+    ui: &Ui,
     list: &[&Package],
     scan: Option<&AppAudit>,
     filter: &str,
@@ -705,8 +710,12 @@ fn table_rows(
         ]);
         let mut severity = match package.severity {
             _ if installing => vec![seg(format!(" {} installing", look.spin), C::Yellow)],
-            Some(severity) => vec![pill(severity)],
-            None => vec![seg(" ↑ outdated only", C::DarkGray)],
+            Some(severity) => {
+                vec![super::magi::screens::audit::severity(ui, severity).unwrap_or_else(|| pill(severity))]
+            }
+            None => {
+                vec![super::magi::screens::audit::outdated(ui).unwrap_or_else(|| seg(" ↑ outdated only", C::DarkGray))]
+            }
         };
         // A finding the last scan added: its `new` chip after the severity, where it hides nothing.
         if changed && !installing {
@@ -751,7 +760,8 @@ fn table_rows(
             seg(pad(&format!(" {}", fixed.name), name_cells - 1), C::Gray),
             seg(pad(&fixed.from, VERSION_CELLS), C::DarkGray),
             seg(pad(fixed.to.as_deref().unwrap_or(""), VERSION_CELLS), C::Gray),
-            seg(pad(" resolved ✓", SEVERITY_CELLS), C::Green),
+            super::magi::screens::audit::silenced(ui)
+                .unwrap_or_else(|| seg(pad(" resolved ✓", SEVERITY_CELLS), C::Green)),
         ];
         rows.push(match look.landed.filter(|since| *since < SWEEP) {
             Some(since) => {
@@ -785,6 +795,7 @@ fn empty(controller: &Controller, app: &App, only: bool, filter: &str) -> Vec<Ve
 /// the app gets it; its advisory with the versions it affects, the one that fixes it and its link; the others; and
 /// what `i` will run (lit up just after `y` copied it). What's longer than the pane wraps at its words.
 fn details(
+    ui: &Ui,
     controller: &Controller,
     app: &App,
     package: Option<&Package>,
@@ -809,13 +820,20 @@ fn details(
         Some((first, others)) => (Some(first), others),
         None => (None, &[][..]),
     };
-    out.push(match (package.severity, first) {
-        (Some(severity), Some(advisory)) => {
-            vec![seg(" ", C::Gray), pill(severity), seg(format!(" {} · {how}", advisory.id), C::DarkGray)]
-        }
-        (Some(severity), None) => vec![seg(" ", C::Gray), pill(severity), seg(format!(" {how}"), C::DarkGray)],
-        (None, _) => vec![seg(" ↑ outdated only", C::Gray), seg(format!(" · {how}"), C::DarkGray)],
-    });
+    let card =
+        super::magi::screens::audit::card(ui, package.severity, first.map(|advisory| advisory.id.as_str()), room);
+    if let Some(card) = card {
+        out.extend(card);
+        out.push(vec![seg(format!(" {how}"), C::DarkGray)]);
+    } else {
+        out.push(match (package.severity, first) {
+            (Some(severity), Some(advisory)) => {
+                vec![seg(" ", C::Gray), pill(severity), seg(format!(" {} · {how}", advisory.id), C::DarkGray)]
+            }
+            (Some(severity), None) => vec![seg(" ", C::Gray), pill(severity), seg(format!(" {how}"), C::DarkGray)],
+            (None, _) => vec![seg(" ↑ outdated only", C::Gray), seg(format!(" · {how}"), C::DarkGray)],
+        });
+    }
     let title =
         |out: &mut Vec<Vec<Seg>>, text: &str| out.extend([Vec::new(), vec![seg(format!(" {text}"), C::DarkCyan)]]);
     let label = |out: &mut Vec<Vec<Seg>>, text: &str| out.push(vec![seg(format!(" {text}"), C::DarkGray)]);
@@ -850,7 +868,8 @@ fn details(
         title(&mut out, &format!("ALSO ({})", others.len()));
         for advisory in others {
             let text = if advisory.title.is_empty() { advisory.id.clone() } else { advisory.title.clone() };
-            let tag = pill(advisory.severity);
+            let tag =
+                super::magi::screens::audit::severity(ui, advisory.severity).unwrap_or_else(|| pill(advisory.severity));
             let indent = 1 + width(std::slice::from_ref(&tag));
             let pieces = super::overlays::words(&text, room.saturating_sub(indent).max(10));
             for (at, piece) in pieces.into_iter().enumerate() {
@@ -905,6 +924,9 @@ struct Layout {
     right: usize,
     table_width: usize,
     height: usize,
+    /// NERV mode's name for the apps pane, and the strand running down the edge while a scan runs.
+    units: Option<&'static str>,
+    strand: Option<Vec<Seg>>,
 }
 
 /// The whole view: the header, the keys (or the question before an install, or the filter being typed), the panes'
@@ -957,7 +979,7 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
         failed: failed.and_then(|(.., names, at)| Some((names.to_vec(), within(ui, Some(at), FAILED)?))),
         expanded: *expanded,
     };
-    let mut table = table_rows(&list, scan, filter, &look, table_width);
+    let mut table = table_rows(ui, &list, scan, filter, &look, table_width);
     table.truncate(arrived(ui, table.len()).max(1));
     if let Some(error) = scan.and_then(|scan| scan.error.as_ref()) {
         table.insert(0, vec![seg(format!("  ✗ the last scan failed: {error} - r tries again"), C::Red)]);
@@ -967,7 +989,7 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
     }
     let copied = within(ui, *copied, COPY_FLASH).is_some();
     let detail_width = if beside { DETAIL_WIDTH } else { right };
-    let details = details(controller, the_app, list.get(index).copied(), detail_width, copied);
+    let details = details(ui, controller, the_app, list.get(index).copied(), detail_width, copied);
     let room = if beside {
         height
     } else {
@@ -1006,12 +1028,28 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
         right,
         table_width,
         height,
+        units: super::magi::screens::audit::units(ui),
+        strand: super::magi::screens::audit::strand(ui, controller),
     })
 }
 
 fn compose(drawn: Layout, view_width: usize) -> Vec<Vec<Seg>> {
-    let Layout { header, keys, titles, left, table, details, beside, list_width, right, table_width, height, .. } =
-        drawn;
+    let Layout {
+        header,
+        keys,
+        titles,
+        left,
+        table,
+        details,
+        beside,
+        list_width,
+        right,
+        table_width,
+        height,
+        units,
+        strand,
+        ..
+    } = drawn;
     let right_rows: Vec<Vec<Seg>> = if beside {
         (0..height)
             .map(|row| {
@@ -1027,7 +1065,7 @@ fn compose(drawn: Layout, view_width: usize) -> Vec<Vec<Seg>> {
         stacked.extend(details);
         stacked
     };
-    let mut pane_titles = fit(vec![seg(" APPS", C::DarkCyan)], list_width);
+    let mut pane_titles = fit(vec![seg(format!(" {}", units.unwrap_or("APPS")), C::DarkCyan)], list_width);
     pane_titles.push(seg(" │ ", C::DarkGray));
     pane_titles.extend(titles);
     let mut out = vec![fit(header, view_width)];
@@ -1038,6 +1076,10 @@ fn compose(drawn: Layout, view_width: usize) -> Vec<Vec<Seg>> {
         line.push(seg(" │ ", C::DarkGray));
         line.extend(fit(right_rows.get(row).cloned().unwrap_or_default(), right));
         out.push(line);
+    }
+    for (line, base) in out.iter_mut().zip(strand.into_iter().flatten()) {
+        *line = fit(std::mem::take(line), view_width.saturating_sub(2));
+        line.push(base);
     }
     out
 }
