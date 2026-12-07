@@ -1,0 +1,55 @@
+//! NERV mode beyond its screens: a screen change switches feeds - a scanline sweeping the new screen in - where the
+//! plain screens slide, and never with reduced motion.
+
+use std::time::Duration;
+
+use serde_json::json;
+
+use super::magi_screens_ui::nerv;
+use super::{Screen, screen};
+
+/// Problems open, then Requests asked for: the change starts on the next frame.
+fn switching(config: serde_json::Value) -> Screen {
+    let mut screen = screen("nerv-feeds", config);
+    screen.ui.motion.enabled = true;
+    screen.press("E");
+    screen.frame();
+    screen.press("H");
+    screen.frame();
+    screen
+}
+
+fn scanlines(frame: &str) -> usize {
+    frame.lines().filter(|line| line.contains("━━━━━━━━━━━━━━━━━━━━")).count()
+}
+
+#[tokio::test]
+async fn a_screen_change_switches_feeds_in_nerv_mode() {
+    let mut screen = switching(json!({}));
+    nerv(&mut screen, true);
+    screen.ui.now += Duration::from_millis(100);
+    let halfway = screen.frame();
+    assert_eq!(scanlines(&halfway), 1, "one scanline sweeping: {halfway}");
+    let line = halfway.lines().position(|line| line.contains("━━━━━━━━━━━━━━━━━━━━")).unwrap_or_default();
+    assert!(
+        halfway.lines().skip(line + 1).take(5).all(|row| row.trim().is_empty() || row.contains("L O G S")),
+        "nothing under it yet: {halfway}"
+    );
+    screen.ui.now += Duration::from_millis(60);
+    let later = screen.frame();
+    let moved = later.lines().position(|line| line.contains("━━━━━━━━━━━━━━━━━━━━")).unwrap_or_default();
+    assert!(moved > line, "it sweeps down every frame: {line} then {moved}");
+    screen.ui.now += Duration::from_millis(200);
+    assert_eq!(scanlines(&screen.frame()), 0, "then the screen, whole");
+}
+
+#[tokio::test]
+async fn plainly_the_screens_slide_and_with_reduced_motion_nothing_moves() {
+    let mut screen = switching(json!({}));
+    screen.ui.now += Duration::from_millis(100);
+    assert_eq!(scanlines(&screen.frame()), 0, "plain screens slide");
+    let mut still = switching(json!({ "reducedMotion": true }));
+    nerv(&mut still, true);
+    still.ui.now += Duration::from_millis(100);
+    assert_eq!(scanlines(&still.frame()), 0, "no feed switching with reduced motion");
+}

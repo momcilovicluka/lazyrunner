@@ -200,6 +200,9 @@ fn overshoot(t: f64) -> f64 {
 pub fn slide(ui: &Ui, body: Vec<Vec<Seg>>, cells: usize) -> Vec<Vec<Seg>> {
     let Some((from, to, at)) = ui.screen_change.filter(|(.., at)| moving(ui, *at, SLIDE)) else { return body };
     let t = ui.now.saturating_duration_since(at).as_secs_f64() / SLIDE.as_secs_f64();
+    if super::magi::screens::labels(ui).is_some() {
+        return super::magi::screens::feed(ui, body, t, cells);
+    }
     let direction = if place(to) > place(from) { 1.0 } else { -1.0 };
     // Springy: it overshoots its place a little and settles back.
     let shift = ((1.0 - overshoot(t)) * cells as f64 * SLIDE_SHARE * direction).round() as isize;
