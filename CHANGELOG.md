@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.135.0] - 2026-12-04
+
+### Added
+- A `run` action for `run_action`: it restarts the apps when any of them runs, else starts them all.
+
 ## [1.134.0] - 2026-12-04
 
 ### Added
