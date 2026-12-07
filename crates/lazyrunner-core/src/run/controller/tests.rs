@@ -816,3 +816,26 @@ async fn what_happened_to_an_app_carries_its_state_exit_code_and_last_error() {
     let tests = controller.tests_json();
     assert_eq!((tests["type"].as_str(), tests["state"].as_str()), (Some("tests"), Some("not_run")));
 }
+
+#[tokio::test]
+async fn a_port_snapshot_that_doesnt_come_back_is_said_once_until_one_does() {
+    let temp = TempDir::new("listening-stall");
+    let (mut controller, _events) = controller(&temp, json!({}));
+    controller.now = crate::testing::clock::now;
+    let said = |controller: &Controller| {
+        controller.log.iter().filter(|entry| entry.text == super::watch::SNAPSHOT_STALLED).count()
+    };
+    let stall = |controller: &mut Controller| {
+        controller.listening_in_flight = true;
+        controller.listening_asked_at = Some(crate::testing::clock::now());
+        crate::testing::clock::advance(std::time::Duration::from_secs(11));
+        controller.request_listening(true);
+    };
+    for _ in 0..3 {
+        stall(&mut controller);
+    }
+    assert_eq!(said(&controller), 1, "once a stall");
+    controller.handle(crate::run::Event::Listening(crate::run::net::Listening::default()));
+    stall(&mut controller);
+    assert_eq!(said(&controller), 2, "again once one came back");
+}

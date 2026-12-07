@@ -1602,6 +1602,11 @@ request again with `"confirm": "<token>"` (`lazyrunner do q --confirm <token>`):
 minute, and only for the request the token came with - anything else is refused with `bad_token`. `"confirm": true`
 works as well, as it does for an agent.
 
+Besides the agent's requests, `{"state": true}` answers how the screen is: the focused column (`focus`), `zoom`, the
+box open (`overlay`)... Its `away` is the git tool's name while that has the terminal (`l`), else `null`: nothing is
+drawn meanwhile. It doesn't say whether the user is away. No request brings lazyrunner's terminal tab to the front:
+Windows Terminal can't be asked to focus the tab a given process runs in.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch

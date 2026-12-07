@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.137.1] - 2026-12-04
+
+### Fixed
+- "The port snapshot didn't come back" is logged once per stall, not every 10 seconds, until one comes back.
+- The README says what `{"state": true}` answers, and that away means the git tool holds the terminal, not that you're away.
+
 ## [1.137.0] - 2026-12-04
 
 ### Added
