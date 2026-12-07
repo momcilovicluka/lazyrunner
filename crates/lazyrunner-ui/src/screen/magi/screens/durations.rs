@@ -1,14 +1,18 @@
 //! The durations (`D`) in NERV mode, as 活動時間 · OPERATION TIME: each group headed in both languages (起動 · Builds,
 //! 発進 · Starts, 補給 · npm ci …), a row that slowed down plated 遅延 DELAY past a quarter and 限界突破 OVER LIMIT
 //! past double, and the picked one's last time read off an INTERNAL clock - its digits spaced out in a `┃ ┃` frame,
-//! its usual, trend and runs beside it.
+//! its usual, trend and runs beside it; a build or start under way counting up live on 経過時間 · ELAPSED against its
+//! usual, red once past it.
 
+use std::time::Instant;
+
+use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::history::Kind;
 use unicode_width::UnicodeWidthStr;
 
-use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
+use super::super::super::{Overlay, Ui, stack};
 use super::super::canvas::hue;
 use super::super::labels::Labels;
 use super::super::{letter_spaced, nerv};
@@ -25,6 +29,9 @@ const GAP: usize = 1;
 const FRAME: &str = "┃";
 const USUAL: &str = "USUAL";
 const SECONDS_IN: (u64, u64) = (60, 3600);
+const ELAPSED: (&str, &str) = ("経過時間", "ELAPSED");
+/// The hundredths a live readout adds while it moves.
+const HUNDREDTHS: f64 = 100.0;
 
 /// The groups' names in Japanese.
 fn japanese(kind: Kind) -> &'static str {
@@ -101,6 +108,53 @@ pub fn clock(
             seg(format!(" · {runs} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray),
         ],
     ])
+}
+
+/// When the build or start `kind` of `key` began, while it's under way.
+pub fn under_way(controller: &Controller, kind: Kind, key: &str) -> Option<Instant> {
+    match kind {
+        Kind::Build => controller.building.as_ref().filter(|job| job.key == key).map(|job| job.started),
+        Kind::Start => {
+            let at = controller.apps.iter().position(|app| app.key == key)?;
+            let state = &controller.states[at];
+            state.started_at.filter(|_| state.is_running() && !state.is_up())
+        }
+        _ => None,
+    }
+}
+
+/// A build or start under way since `since`, live: ELAPSED over its time so far in the clock's frame - to the
+/// hundredth while motion is on - against its usual, red once past it; none outside NERV mode.
+pub fn elapsed(ui: &Ui, since: Instant, usual: Option<f64>) -> Option<Vec<Vec<Seg>>> {
+    let labels = labels(ui)?;
+    let seconds = ui.now.saturating_duration_since(since).as_secs_f64();
+    let ink = nerv::style(ui, if usual.is_some_and(|usual| seconds > usual) { hue::bad() } else { hue::pale() }, true);
+    let face = match stack::moving(ui) {
+        true => format!("{}:{:02}", clock_face(seconds.floor()), (seconds.fract() * HUNDREDTHS) as u64),
+        false => clock_face(seconds.floor()),
+    };
+    let frame = nerv::style(ui, hue::accent(), false);
+    let usual = usual.map_or("–".to_string(), clock_face);
+    Some(vec![
+        vec![styled(format!(" {}", pair(labels, ELAPSED)), nerv::style(ui, hue::accent(), true))],
+        vec![
+            seg(" ", C::Gray),
+            styled(FRAME, frame),
+            styled(format!("  {}  ", letter_spaced(&face)), ink),
+            styled(FRAME, frame),
+            styled(format!("  {USUAL} {usual}"), nerv::style(ui, hue::accent_dim(), true)),
+        ],
+    ])
+}
+
+/// Whether a live readout counts this frame: the durations open while a build or start is under way.
+pub fn moving(ui: &Ui, controller: &Controller) -> bool {
+    let starting =
+        controller.states.iter().any(|state| state.started_at.is_some() && state.is_running() && !state.is_up());
+    labels(ui).is_some()
+        && stack::moving(ui)
+        && matches!(ui.overlay, Some(Overlay::Durations { .. }))
+        && (controller.building.is_some() || starting)
 }
 
 #[cfg(test)]

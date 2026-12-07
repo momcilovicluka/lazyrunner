@@ -597,7 +597,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
             }
         }
     }
-    lines.extend(nerv::gauges(ui, health_draw::capacity(controller, &rolled, (ui.machine_memory)(), cells)));
+    let border = nerv::border(controller, (ui.machine_memory)());
+    lines.extend(nerv::gauges(ui, health_draw::capacity(controller, &rolled, (ui.machine_memory)(), cells), border));
     lines.push(Vec::new());
     let top = lines.len();
     let side = cells > CARD + PANEL_GAP + PANEL;
@@ -632,7 +633,10 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let labels = super::magi::screens::labels(ui);
     let panel = match apps {
         0 => Vec::new(),
-        _ => health_draw::panel((ui.nerd, labels), controller, picked_app, ui.now, PANEL, editing),
+        _ => {
+            let life = nerv::life(ui, controller, picked_app);
+            health_draw::panel((ui.nerd, labels, life), controller, picked_app, ui.now, PANEL, editing)
+        }
     };
     if side {
         let height = body.len().max(panel.len());

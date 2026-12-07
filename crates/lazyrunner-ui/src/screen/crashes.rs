@@ -89,6 +89,7 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
     let inner = cells.saturating_sub(8).clamp(30, INNER);
     let crashes = controller.crashes_of(&found.key);
     let held = controller.recovery(&found.key).is_some_and(|recovery| recovery.held);
+    let missing = (!controller.is_running(&found.key)).then_some(found.name.as_str());
     let state = match controller.recovery(&found.key) {
         Some(recovery) if recovery.held => (format!(" {} - u starts it", recovery.said(ui.now)), C::Red),
         Some(recovery) if recovery.next.is_some() => (format!(" {}", recovery.said(ui.now)), C::Yellow),
@@ -102,7 +103,7 @@ pub fn rows(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
         let ago = format_age(ui.now.saturating_duration_since(crash.at).as_secs_f64());
         let code = crash.code.map_or("killed".to_string(), |code| format!("exit {code}"));
         let said = format!("{} · {code} · {}", found.name, clock(ui, crash.at));
-        if let Some(plate) = super::magi::screens::crashes::plate(ui, held, &said, inner).filter(|_| at == 0) {
+        if let Some(plate) = super::magi::screens::crashes::plate(ui, held, &said, inner, missing).filter(|_| at == 0) {
             lines.extend(plate);
         }
         let room = inner.saturating_sub(WHEN_CELLS + CODE_CELLS + 4);

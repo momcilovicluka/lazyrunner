@@ -163,7 +163,7 @@ async fn nerv_mode_comes_to_the_screens_from_magi_and_leaves_with_it() {
     assert!(!screen.frame().contains(&shown("高調波")));
 }
 
-fn problems() -> Screen {
+pub(super) fn problems() -> Screen {
     let mut screen = screen("nerv-problems", json!({}));
     for (app, id) in [(0, 7), (0, 8), (1, 9)] {
         fail(&mut screen, app, id);
@@ -252,7 +252,7 @@ async fn the_stack_map_becomes_an_operation_map() {
     insta::assert_snapshot!("nerv_map_80", narrow);
 }
 
-fn health() -> Screen {
+pub(super) fn health() -> Screen {
     let mut screen = screen("nerv-health", json!({}));
     screen.running();
     let state = &mut screen.controller.states[0];
@@ -327,14 +327,14 @@ async fn nerv_frame_time() {
 }
 
 /// The wall clock's times in a frame - a time of day, a day and time - masked: they change from run to run.
-fn masked(frame: String) -> String {
+pub(super) fn masked(frame: String) -> String {
     let days = regex::Regex::new(r"\d\d [A-Z][a-z]{2} \d\d:\d\d").unwrap();
     let times = regex::Regex::new(r"\d\d:\d\d:\d\d").unwrap();
     times.replace_all(&days.replace_all(&frame, "dd Mon hh:mm"), "hh:mm:ss").into_owned()
 }
 
 /// The sample's Orders with a ShopDbContext of Init and Orders applied and Invoices pending, in the migrations view.
-fn migrations() -> Screen {
+pub(super) fn migrations() -> Screen {
     use lazyrunner_core::run::migrations::{Context, Migration, Status as Ef};
     let mut screen = screen("nerv-migrations", json!({}));
     let migration = |id: &str, applied| Migration { id: id.into(), name: id[15..].into(), applied: Some(applied) };
@@ -389,7 +389,7 @@ async fn the_migrations_confirm_rings_the_engine_telegraph() {
     assert!(!ahead.contains(&shown("▶ 後進")), "{ahead}");
 }
 
-fn durations() -> Screen {
+pub(super) fn durations() -> Screen {
     let mut screen = screen("nerv-durations", json!({}));
     let durations = &mut screen.controller.durations;
     for (seconds, ok) in [(40.0, true), (38.0, true), (36.0, true), (52.0, false), (41.0, true), (55.0, true)] {
@@ -485,7 +485,7 @@ async fn the_timeline_becomes_a_forecast() {
 }
 
 /// Orders crashed with exit 1, its crashes open.
-fn crashed() -> Screen {
+pub(super) fn crashed() -> Screen {
     crashed_with(json!({}))
 }
 

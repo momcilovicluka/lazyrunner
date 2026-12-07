@@ -14,12 +14,12 @@ expression: masked(narrow)
   │                                                                          │
   │ ╔══════════════════════════════════════════════════════════════════════╗ │
   │ ║ 信 号 途 絶  · SIGNAL LOST   Orders · exit 1 · hh:mm:ss                  ║ │
+  │ ║ 消 失  · ORDERS MISSING                                                ║ │
   │ ╚══════════════════════════════════════════════════════════════════════╝ │
-  │ ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤ │
-in│  ✗ hh:mm:ss · 0s agoexit 1    warn: an error happened once               │
-Ho│ y copies the last error · u starts it again · Esc closes                 │
-  └──────────────────────────────────────────────────────────────────────────┘
- http://localhost:47201 ┃                         │ :47301  │         │    e
+in│ ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤ │
+Ho│  ✗ hh:mm:ss · 0s agoexit 1    warn: an error happened once               │
+  │ y copies the last error · u starts it again · Esc closes                 │
+ h└──────────────────────────────────────────────────────────────────────────┘
 warn: an error happened ┃                         │         │         │
 once                    ┃                         │         │         │○ stopped
 info: Application       ┃Building...              │         │         │ :47303

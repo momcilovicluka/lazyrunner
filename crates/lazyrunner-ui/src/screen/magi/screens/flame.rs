@@ -19,7 +19,6 @@ const CAPTURE: (&str, &str) = ("捕捉", "CAPTURE");
 const OVERHEAT: (&str, &str) = ("過熱", "OVERHEAT");
 const SIGHT: &str = "⌖";
 const ELLIPSE: &str = "⢎⡱";
-const SAFETY_LINE: &str = " SAFETY LINE";
 const TICK: char = '┊';
 /// A tick every this share of the chart.
 const TICKS: usize = 20;
@@ -29,6 +28,8 @@ const SAFE: f64 = 0.2;
 /// The level bars' rows, each this share of the CPU, the safety line on the row that reaches `SAFE`.
 const LEVELS: usize = 5;
 const LEVEL: f64 = 0.1;
+/// The first level bar's cells in, and each one's after the last.
+const SPACING: (usize, usize) = (2, 2);
 /// The contour band's braille, low to high, and how many cells a second it drifts.
 const CONTOUR: [char; 4] = ['⣀', '⠤', '⠒', '⠉'];
 const DRIFT: f64 = 6.0;
@@ -97,23 +98,7 @@ pub fn levels(ui: &Ui, shares: &[f64]) -> Option<Vec<Vec<Seg>>> {
     if shares.is_empty() {
         return None;
     }
-    let ink = |share: f64| nerv::style(ui, if share > SAFE { hue::bad() } else { hue::good() }, false);
-    let dim = nerv::style(ui, hue::accent_dim(), false);
-    let rows = (1..=LEVELS).rev().map(|row| {
-        let reach = row as f64 * LEVEL;
-        let safety = (reach - SAFE).abs() < f64::EPSILON;
-        let gap = if safety { "╌" } else { " " };
-        let mut line = vec![styled(format!(" {gap}"), dim)];
-        for &share in shares {
-            line.push(if share >= reach { styled("┃", ink(share)) } else { styled(gap, dim) });
-            line.push(styled(gap, dim));
-        }
-        if safety {
-            line.push(styled(SAFETY_LINE, dim));
-        }
-        line
-    });
-    Some(rows.collect())
+    Some(super::level_bars(ui, shares, (LEVELS, LEVEL, SAFE), SPACING))
 }
 
 /// Comparing, the band across the top: this capture's total at the left, the one before's at the right, a contour

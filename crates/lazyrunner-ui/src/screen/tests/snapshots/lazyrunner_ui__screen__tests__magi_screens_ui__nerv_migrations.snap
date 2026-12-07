@@ -10,13 +10,13 @@ expression: masked(frame)
  ▸ ◌ ShopDbContext        1 pending │ ShopDbContext   Orders · Data.csproj
                                     │ 2 applied · 1 pending · checked hh:mm:ss on ShopLocal
                                     │
-                                    │ ┼ ║ LEVEL 1 · Jan 2026 ║
-                                    │ ⡇ ║━━ ●  1  Init       ║
-                                    │ ┼ ║ LEVEL 2 · Feb 2026 ║
-                                    │ ⡧ ║━━ ●  1  Orders     ║  ◆ 現 在 位 置  · DATABASE HERE · ShopLocal @ local
-                                    │ ┼ ║ LEVEL 3 · Mar 2026 ║
-                                    │ ⡇ ║╱╱ ○  1  Invoices   ║  ╱╱ KEEP OUT
-                                    │   ╚════════════════════╝
+                                    │ ┼ ║ Jan 2026 ─ LEVEL  1 ║
+                                    │ ⡇ ║━━ ●  1  Init        ║
+                                    │ ┼ ║ Feb 2026 ─ LEVEL  2 ║
+                                    │ ⡧ ║━━ ●  1  Orders      ║  ◆ 現 在 位 置  · DATABASE HERE · ShopLocal @ loca
+                                    │ ┼ ║ Mar 2026 ─ LEVEL  3 ║
+                                    │ ⡇ ║╱╱ ○  1  Invoices    ║  ╱╱ KEEP OUT
+                                    │   ╚═════════════════════╝
                                     │
                                     │
                                     │

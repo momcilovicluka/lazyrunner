@@ -30,6 +30,7 @@ use super::super::screens::Screen;
 use super::super::seg::{Seg, seg, styled};
 use super::super::theme::C;
 use super::super::{Overlay, Ui};
+use super::canvas::hue;
 use super::labels::Labels;
 use super::nerv;
 
@@ -44,6 +45,10 @@ const CODE: (&str, &str) = ("系統図", "CODE MAP");
 const FLAME: (&str, &str) = ("熱源分析", "FLAME");
 const DURATIONS: (&str, &str) = ("活動時間", "DURATIONS");
 const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
+/// A level bar, the gap the SAFETY LINE leaves between bars, and its words.
+const LEVEL_BAR: &str = "┃";
+const SAFETY_GAP: &str = "╌";
+const SAFETY_LINE: &str = " SAFETY LINE";
 /// The migrations' name, the same in either language.
 const MIGRATIONS: &str = "TERMINAL DOGMA · MIGRATIONS";
 
@@ -81,6 +86,33 @@ pub fn plate_lines(ui: &Ui, lines: &[impl AsRef<str>], color: super::canvas::Rgb
     plate
 }
 
+/// Level bars, one for each of `shares`, `rows` high and each row `step` of a share, the `╌` SAFETY LINE on the row
+/// that reaches `safe` and a bar past it red; the first bar `lead` cells in, each `every` cells after the last.
+pub fn level_bars(
+    ui: &Ui,
+    shares: &[f64],
+    (rows, step, safe): (usize, f64, f64),
+    (lead, every): (usize, usize),
+) -> Vec<Vec<Seg>> {
+    let ink = |share: f64| nerv::style(ui, if share > safe { hue::bad() } else { hue::good() }, false);
+    let dim = nerv::style(ui, hue::accent_dim(), false);
+    let line = |row: usize| {
+        let reach = row as f64 * step;
+        let safety = (reach - safe).abs() < f64::EPSILON;
+        let gap = if safety { SAFETY_GAP } else { " " };
+        let bars = shares.iter().flat_map(|&share| {
+            let bar = if share >= reach { styled(LEVEL_BAR, ink(share)) } else { styled(gap, dim) };
+            [bar, styled(gap.repeat(every.saturating_sub(1)), dim)]
+        });
+        let words = safety.then(|| styled(SAFETY_LINE, dim));
+        std::iter::once(styled(format!(" {}", gap.repeat(lead.saturating_sub(1))), dim))
+            .chain(bars)
+            .chain(words)
+            .collect()
+    };
+    (1..=rows).rev().map(line).collect()
+}
+
 /// The open screen's name in the bar in NERV mode, for the screens that have one.
 pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
     let labels = labels(ui)?;
@@ -108,4 +140,5 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
         || crashes::moving(ui)
         || audit::moving(ui, controller)
         || flame::moving(ui, controller)
+        || durations::moving(ui, controller)
 }

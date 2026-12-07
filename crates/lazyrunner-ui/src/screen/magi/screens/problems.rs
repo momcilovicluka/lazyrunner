@@ -1,8 +1,9 @@
 //! The problems (`E`) in NERV mode: a 汚染度 · CONTAMINATION meter under the header - a bar of `┃` for each app, as
 //! high as its warnings, through a `╱╱ BORDER LINE ╱╱` once it has an error and red past it - that marches for a
-//! moment when a new problem arrives; each row's mark a 危険 DANGER or 注意 CAUTION plate, and the details headed
+//! moment when a new problem arrives, the app with the most errors 汚染区域 · POLLUTED AREA · ALERT under it; each row's mark a 危険 DANGER or 注意 CAUTION plate, and the details headed
 //! 被害報告 · DAMAGE REPORT.
 
+use std::cmp::Reverse;
 use std::time::Duration;
 
 use lazyrunner_core::run::Controller;
@@ -23,6 +24,9 @@ const BORDER_LINE: &str = " BORDER LINE ";
 const DANGER: (&str, &str) = ("危険", "DANGER");
 const CAUTION: (&str, &str) = ("注意", "CAUTION");
 const REPORT: (&str, &str) = ("被害報告", "DAMAGE REPORT");
+const POLLUTED: (&str, &str) = ("汚染区域", "POLLUTED AREA");
+const ALERT: &str = "ALERT";
+const POINTS: &str = "▲";
 const MUTED: &str = "~";
 const BAR: &str = "┃";
 const CROSSING: &str = "╂";
@@ -160,8 +164,20 @@ pub fn meter(ui: &Ui, controller: &Controller, (cells, rows): (usize, usize)) ->
         ));
     }
     out.push(names);
-    out.push(Vec::new());
+    let starts: Vec<usize> = columns.iter().map(|column| column.0).collect();
+    out.push(alert(ui, labels, &counts, &starts, cells));
     out
+}
+
+/// Under the meter, the app with the most errors (the first of them) as POLLUTED AREA · ALERT, under its name (from
+/// `starts`); blank without one.
+fn alert(ui: &Ui, labels: Labels, counts: &[Counts], starts: &[usize], cells: usize) -> Vec<Seg> {
+    let worst =
+        counts.iter().enumerate().filter(|(_, app)| app.errors > 0).max_by_key(|(at, app)| (app.errors, Reverse(*at)));
+    let Some(start) = worst.and_then(|(at, _)| starts.get(at)) else { return Vec::new() };
+    let said = format!("{POINTS} {} · {ALERT}", pair(labels, POLLUTED));
+    let start = (*start).min(cells.saturating_sub(said.width()));
+    vec![seg(" ".repeat(start), C::Gray), styled(said, nerv::style(ui, hue::bad(), true))]
 }
 
 /// A row's mark in NERV mode: its plate - 危険 DANGER, 注意 CAUTION, or `~` muted - all as wide.

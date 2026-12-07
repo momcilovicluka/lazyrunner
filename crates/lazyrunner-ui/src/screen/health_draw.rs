@@ -219,9 +219,9 @@ pub fn stack_minute(controller: &Controller) -> Option<String> {
 }
 
 /// The side panel for app `index`: its targets against its readings, its slowest endpoints, its alerts, its last
-/// profile.
+/// profile, then `life` - the targets' bars in NERV mode, last so a short screen cuts them before any figure.
 pub fn panel(
-    (nerd, labels): (bool, Option<Labels>),
+    (nerd, labels, life): (bool, Option<Labels>, Vec<Vec<Seg>>),
     controller: &Controller,
     index: usize,
     now: std::time::Instant,
@@ -310,6 +310,10 @@ pub fn panel(
             lines.push(vec![seg(" p profiles it again · Alt+p opens it", C::DarkGray)]);
         }
         None => lines.push(vec![seg(" p profiles its CPU", C::DarkGray)]),
+    }
+    if !life.is_empty() {
+        lines.push(Vec::new());
+        lines.extend(life);
     }
     lines.into_iter().map(|line| super::columns::fit(line, width)).collect()
 }

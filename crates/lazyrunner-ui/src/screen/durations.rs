@@ -438,11 +438,22 @@ fn when(run: &Timed) -> String {
 
 /// The picked item's details: its name and kind, its last and usual and the trend, its chart, and its runs, newest
 /// first, as many as fit in `room`.
-fn details(ui: &Ui, kind: Kind, item: &Item, width: usize, room: usize, picked: Instant) -> Vec<Vec<Seg>> {
+fn details(
+    ui: &Ui,
+    controller: &Controller,
+    kind: Kind,
+    item: &Item,
+    width: usize,
+    room: usize,
+    picked: Instant,
+) -> Vec<Vec<Seg>> {
     let mut out = vec![vec![
         seg(format!(" {}", item.label.to_uppercase()), C::White),
         seg(format!(" · {}", kind.title()), C::DarkCyan),
     ]];
+    let since = nerv::under_way(controller, kind, &item.key);
+    let usual = since.and_then(|_| trend(&item.runs)).and_then(|trend| trend.usual);
+    out.extend(since.and_then(|since| nerv::elapsed(ui, since, usual)).into_iter().flatten());
     if let Some(trend) = trend(&item.runs) {
         let usual = trend.usual.map_or("–".to_string(), format_duration);
         let (text, color) = change(Some(&trend), ui.nerd);
@@ -506,6 +517,7 @@ fn group_details(kind: Kind, items: &[&Item], open: bool, nerd: bool, room: usiz
 /// The picked entry's details: an item's runs, or a group's slowest.
 fn picked_details(
     ui: &Ui,
+    controller: &Controller,
     all: &[(Kind, &Item)],
     entry: Entry,
     width: usize,
@@ -514,7 +526,7 @@ fn picked_details(
 ) -> Vec<Vec<Seg>> {
     match entry {
         Entry::Item(at) => {
-            all.get(at).map_or_else(Vec::new, |(kind, item)| details(ui, *kind, item, width, room, picked))
+            all.get(at).map_or_else(Vec::new, |(kind, item)| details(ui, controller, *kind, item, width, room, picked))
         }
         Entry::Group(kind) => {
             let members: Vec<&Item> = all.iter().filter(|(of, _)| *of == kind).map(|(_, item)| *item).collect();
@@ -589,7 +601,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     out.push(Vec::new());
     if beside {
         let table = window(&table, row, body);
-        let details = picked_details(ui, &all, entry, DETAIL_WIDTH, body, picked);
+        let details = picked_details(ui, controller, &all, entry, DETAIL_WIDTH, body, picked);
         for at in 0..body {
             let mut line = fit(table.get(at).cloned().unwrap_or_default(), table_width);
             line.push(seg(" │ ", C::DarkGray));
@@ -600,7 +612,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         let room = table.len().min(body / 2).max(3);
         out.extend(window(&table, row, room));
         out.push(vec![seg("─".repeat(cells), C::DarkGray)]);
-        out.extend(picked_details(ui, &all, entry, cells, body.saturating_sub(room + 1), picked));
+        out.extend(picked_details(ui, controller, &all, entry, cells, body.saturating_sub(room + 1), picked));
     }
     out.truncate(rows);
     out.into_iter().map(|line| aim(fit(line, cells), Target::Box)).collect()
