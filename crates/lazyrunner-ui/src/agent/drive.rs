@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::profile::AppKind;
+use lazyrunner_core::run::app::Status as AppStatus;
 use lazyrunner_core::run::migrations::Status;
 use lazyrunner_core::run::secrets::{self, Entry};
 use lazyrunner_core::run::{Command, Controller, Origin};
@@ -21,6 +22,10 @@ use crate::screen::{Ui, keys};
 const TYPING: Duration = Duration::from_secs(10);
 /// Keys that quit, kill, clear or take the screen over where nothing else takes them.
 const RISKY_KEYS: [&str; 7] = ["q", "Q", "Ctrl+C", "L", "!", "Ctrl+L", "Ctrl+R"];
+/// The action only agents and scripts run, no key: the apps going - restarted when any runs, else all started.
+pub const RUN: &str = "run";
+const RUN_LABEL: &str = "Run the apps";
+const RUN_GROUP: &str = "Run";
 
 fn needs_confirm(run: &Run) -> bool {
     matches!(run, Run::Quit | Run::KillPortUser | Run::Clear | Run::Reload | Run::ReloadProfile | Run::GitTool)
@@ -66,6 +71,7 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Value {
                 "needs_confirm": needs_confirm(&action.run),
             })
         })
+        .chain(std::iter::once(run_listed()))
         .collect();
     let settings: Vec<Value> = Toggle::ALL
         .iter()
@@ -81,11 +87,45 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Value {
     })
 }
 
+/// [`RUN`] as `list_actions` lists it.
+fn run_listed() -> Value {
+    json!({
+        "id": RUN,
+        "key": "",
+        "keys": [],
+        "label": RUN_LABEL,
+        "hint": "every app: restarted when any runs, else started",
+        "group": RUN_GROUP,
+        "while_building": false,
+        "focused_app": false,
+        "needs_confirm": false,
+    })
+}
+
+/// What [`RUN`] does now: restart the apps when any of them runs, else start them all.
+fn run_command(controller: &Controller) -> Command {
+    let running = controller.states.iter().any(|state| matches!(state.status, AppStatus::Running));
+    if running { Command::RestartAll } else { Command::StartAll }
+}
+
+fn run_apps(controller: &mut Controller) -> Result<String, Refusal> {
+    if controller.building.is_some() {
+        return Err(("busy", format!("an app is building - wait for build_done, then {RUN_LABEL}")));
+    }
+    let command = run_command(controller);
+    let what = if command == Command::RestartAll { "restart every app" } else { "start every app" };
+    execute(controller, command)?;
+    Ok(format!("{what} ({RUN})"))
+}
+
 /// Runs a palette action by its key, on `app` when it acts on one, as the user's key would.
 pub fn run_action(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     let Some(key) = args["key"].as_str() else {
         return Err(("bad_args", "which action? (\"key\", from list_actions)".into()));
     };
+    if key == RUN {
+        return run_apps(controller);
+    }
     let focus = if args["app"].is_null() { ui.focus } else { app_index(controller, args)? };
     let before = std::mem::replace(&mut ui.focus, focus);
     let found = palette(ui, controller).into_iter().find(|action| action.key == key || action.id == key);
@@ -372,4 +412,23 @@ pub fn apply_migrations(controller: &mut Controller, args: &Value) -> Result<Str
     let (key, name) = (context.key(), context.name.clone());
     controller.migrate(&key, target, what.clone());
     Ok(format!("{name}: {what} - wait for migrations_checked"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn run_starts_the_apps_or_restarts_them_when_any_runs_and_is_listed_with_the_actions() {
+        let (_temp, mut controller) = super::super::testing::controller("run-action");
+        assert_eq!(run_command(&controller), Command::StartAll);
+        controller.states[1].status = AppStatus::Running;
+        assert_eq!(run_command(&controller), Command::RestartAll);
+        let (ui, _) = Ui::new(&controller, None, Instant::now());
+        let listed = actions(&ui, &controller);
+        let run = listed["actions"].as_array().unwrap().iter().find(|action| action["id"] == RUN).cloned();
+        assert_eq!(run.map(|run| run["needs_confirm"].clone()), Some(json!(false)), "{listed}");
+    }
 }

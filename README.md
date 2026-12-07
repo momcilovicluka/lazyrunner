@@ -1586,6 +1586,10 @@ either):
 An app is `up`, `starting`, `building`, `stopped` or `crashed`; a build `running` or `idle`; the requests are the last
 5 minutes', `errors_5m` those that answered 500 or more; `pending` is `null` until the migrations are checked.
 
+**`run_action`** with `"key": "run"` gets the apps going with one request, as a single button would: restarted when
+any of them runs, else all started (refused with `busy` while an app builds). `list_actions` lists it, with no key to
+press.
+
 ## npm apps
 
 Which script an npm app runs is decided on every start from its `package.json` (the profile's variants), so a branch
