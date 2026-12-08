@@ -1,6 +1,6 @@
 //! NERV mode beyond its screens: a screen change switches feeds - a scanline sweeping the new screen in - where the
 //! plain screens slide, and never with reduced motion; the apps' panes record, an error or a warning marked in the
-//! gutter.
+//! gutter; the settings are the operational parameters.
 
 use std::time::Duration;
 
@@ -80,4 +80,21 @@ async fn in_nerv_mode_the_panes_record_with_their_alerts_in_the_gutter() {
     assert!(!magi::screens::animating(&screen.ui, &screen.controller), "and rests when they stop");
     screen.ui.magi.labels = Some(Labels { english: true });
     assert!(screen.frame().contains("ALERT 12:00:00.000 ERR  boom"), "{}", screen.frame());
+}
+
+#[tokio::test]
+async fn in_nerv_mode_the_settings_are_the_operational_parameters() {
+    let mut screen = super::settings_ui::settings_screen("nerv-settings", json!({ "frameRate": 144 }));
+    screen.press(", Tab j j l");
+    let plain = screen.frame();
+    assert!(!plain.contains("OPERATIONAL") && plain.contains("●━━ off") && plain.contains("━━● on"), "{plain}");
+    nerv(&mut screen, true);
+    let frame = screen.frame();
+    let said = ["作戦 · OPERATIONAL PARAMETERS", "STARTUP", "▸ DISPLAY", "●━━ 無効 DISABLED", "━━● 有効 ENABLED"];
+    for said in said.into_iter().chain(["Frame rate", "144"]) {
+        assert!(frame.contains(&shown(said)), "{said}: {frame}");
+    }
+    screen.ui.magi.labels = Some(Labels { english: true });
+    let frame = screen.frame();
+    assert!(frame.contains(" OPERATIONAL PARAMETERS ") && frame.contains("━━● ENABLED"), "{frame}");
 }

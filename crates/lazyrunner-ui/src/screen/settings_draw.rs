@@ -86,7 +86,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     } else {
         field_rows(ui, (&view, &controller.root), &sources, cells.saturating_sub(TREE + 1), body_rows)
     };
-    let tree = tree_rows(&view, &sources, body_rows);
+    let tree = tree_rows(ui, &view, &sources, body_rows);
     for index in 0..body_rows {
         let mut row = fit(tree.get(index).cloned().unwrap_or_default(), TREE);
         row.push(seg("│", C::DarkGray));
@@ -128,20 +128,28 @@ fn header(ui: &Ui, view: &View, sources: &Sources, cells: usize) -> Vec<Seg> {
     let preset =
         format!(" {} ", super::icons::titled(ui.nerd, Icon::Keyboard, &format!("preset {}", ui.keymap.preset.name())));
     let right = if view.keys.is_some() { preset.as_str() } else { " / search · Ctrl+S save · Esc back " };
+    let heading = super::magi::screens::settings::heading(ui);
+    if let Some(heading) =
+        heading.filter(|heading| super::seg::width(&segs) + heading.text.width() + right.width() <= cells)
+    {
+        segs.push(heading);
+    }
     let room = cells.saturating_sub(super::seg::width(&segs) + right.width());
     segs.push(seg(" ".repeat(room), C::Gray));
     segs.push(seg(right, C::DarkGray));
     fit(segs, cells)
 }
 
-fn tree_rows(view: &View, sources: &Sources, rows: usize) -> Vec<Vec<Seg>> {
+fn tree_rows(ui: &Ui, view: &View, sources: &Sources, rows: usize) -> Vec<Vec<Seg>> {
     let errors = settings_rows::errors(view, sources, view.tab);
     let mut lines = vec![Vec::new()];
     for (at, section) in view.tab.sections().iter().enumerate() {
         let picked = at == view.section();
         let marker = if picked { "▸ " } else { "  " };
         let count = errors.get(at).copied().unwrap_or(0);
-        let mut row = vec![seg(format!(" {marker}{section}"), if picked { C::White } else { C::Gray })];
+        let name = super::magi::screens::settings::section(ui, marker, section, picked)
+            .unwrap_or_else(|| seg(format!(" {marker}{section}"), if picked { C::White } else { C::Gray }));
+        let mut row = vec![name];
         if count > 0 {
             row.push(seg(format!(" {count}✗"), C::Red));
         }
@@ -368,7 +376,9 @@ fn switch(ui: &Ui, view: &View, row: &Row, on_now: bool) -> Vec<Seg> {
     let knob = (share * (TRACK - 1) as f64).round() as usize;
     let track: String = (0..TRACK).map(|at| if at == knob { '●' } else { '━' }).collect();
     let color = if on_now { C::Green } else { C::DarkGray };
-    vec![seg(track, color), seg(if on_now { " on" } else { " off" }, color)]
+    let said = super::magi::screens::settings::switch(ui, on_now)
+        .unwrap_or_else(|| seg(if on_now { " on" } else { " off" }, color));
+    vec![seg(track, color), said]
 }
 
 /// A number rolling to its value, `◂ ▸` on the bar.
