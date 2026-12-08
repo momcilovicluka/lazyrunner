@@ -164,6 +164,11 @@ impl Listed {
     }
 }
 
+/// Whether the picker is open.
+pub fn picking(ui: &Ui) -> bool {
+    matches!(ui.overlay, Some(Overlay::Themes { .. }))
+}
+
 /// While the picker is open: whether the terminal's background should stay as it is a moment longer. A light theme
 /// only passed on the way through (or wrapped to from the top of the list) never flashes the whole terminal white.
 pub fn holds_terminal(ui: &Ui, lit: bool) -> bool {
