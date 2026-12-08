@@ -135,10 +135,23 @@ fn face_now(ui: &Ui) -> Option<Face> {
     if ui.picker.is_some() || ui.search.as_ref().is_some_and(|search| search.typing) {
         return None;
     }
-    match ui.overlay {
+    face_over(ui.overlay.as_ref())
+}
+
+fn face_over(overlay: Option<&Overlay>) -> Option<Face> {
+    match overlay {
         None => Some(Face::Check),
         Some(Overlay::Tests { .. }) => Some(Face::Defense),
         _ => None,
+    }
+}
+
+/// The screen MAGI draws: as [face_now], and with the theme picker open, the one it was opened over - its keys stay
+/// the picker's.
+fn face_drawn(ui: &Ui) -> Option<Face> {
+    match ui.overlay {
+        Some(Overlay::Themes { .. }) if ui.picker.is_none() => face_over(ui.behind.as_ref()),
+        _ => face_now(ui),
     }
 }
 
@@ -149,11 +162,12 @@ fn live(ui: &Ui) -> bool {
 
 /// The screen MAGI shows now, if any (also while it powers down).
 pub fn showing(ui: &Ui) -> Option<Face> {
-    if live(ui) {
-        return face_now(ui);
+    let drawn = face_drawn(ui);
+    if ui.magi.on || (ui.magi.nerv.on && drawn == Some(Face::Defense)) {
+        return drawn;
     }
     let (face, at) = ui.magi.moves.closing?;
-    (within(Some(at), motion::CLOSE, ui.now) && face_now(ui).is_some()).then_some(face)
+    (within(Some(at), motion::CLOSE, ui.now) && drawn.is_some()).then_some(face)
 }
 
 /// Turns it on (also while following the agent), or off with the power-down.

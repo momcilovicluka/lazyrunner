@@ -136,6 +136,7 @@ use lazyrunner_core::config::Toggle;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::secrets::Entry;
 use ratatui::Frame;
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use seg::{Seg, seg as s};
@@ -1098,7 +1099,7 @@ fn draw_screen(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     ui.hits.clear();
     ui.links.clear();
     ui.field_links.clear();
-    if magi::paint(buf, area, ui, controller) {
+    if magi_with_picker(buf, area, ui, controller) {
         return;
     }
     if area.width < MIN_SIZE.0 || area.height < MIN_SIZE.1 {
@@ -1234,6 +1235,9 @@ fn body(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<
     database_files::poll(ui, controller);
     pull_view::poll(ui, controller);
     db_sync::poll(ui, controller);
+    if theme_picker::picking(ui) {
+        return with_theme_picker(ui, controller, width, rows);
+    }
     let screen = screens::current(ui);
     if screen != ui.last_screen {
         if ui.list_filter.screen != screen {
@@ -1279,6 +1283,14 @@ fn under_bar(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) ->
 fn context(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let kept = ui.motion.kept_bar();
     let reduced = std::mem::replace(&mut ui.reduced_motion, true);
+    let lines = opened_over(ui, controller, width, rows);
+    ui.motion.restore_bar(kept);
+    ui.reduced_motion = reduced;
+    lines.into_iter().map(seg::dim).collect()
+}
+
+/// The view what's open was opened from - a screen under its bar, else the columns.
+fn opened_over(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let shown = ui.overlay.take();
     ui.overlay = ui.behind.take();
     let lines = match screens::current(ui).filter(|_| ui.picker.is_none()) {
@@ -1290,9 +1302,7 @@ fn context(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> V
         None => under_bar(ui, controller, width, rows),
     };
     ui.behind = std::mem::replace(&mut ui.overlay, shown);
-    ui.motion.restore_bar(kept);
-    ui.reduced_motion = reduced;
-    lines.into_iter().map(seg::dim).collect()
+    lines
 }
 
 fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<Vec<Seg>> {
@@ -1331,7 +1341,6 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Code(_)) => return code::rows(ui, controller, width, rows),
         Some(Overlay::Menu { .. } | Overlay::Settings { .. }) => return overlays::menu(ui, controller, width, rows),
         Some(Overlay::AllSettings(_)) => return settings_draw::rows(ui, controller, width, rows),
-        Some(Overlay::Themes { .. }) => return with_theme_picker(ui, controller, width, rows),
         Some(Overlay::About { .. }) => return about::rows(ui, controller, width, rows),
         Some(Overlay::Divergence { .. }) => return divergence::rows(ui, controller, width, rows),
         _ => {}
@@ -1339,26 +1348,61 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
     columns::rows(ui, controller, width, rows)
 }
 
-/// The theme picker in a narrow panel on the right; the columns keep the rest, so they show the theme.
+/// The theme picker in a narrow panel on the right; what it was opened over - the screen or the columns - keeps the
+/// rest, so it shows the theme.
 fn with_theme_picker(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let panel = (width / 3).clamp(THEME_PANEL.0, THEME_PANEL.1);
+    let panel = theme_panel(width);
     let main = width.saturating_sub(panel + 1);
-    let mut columns = columns::rows(ui, controller, main, rows);
-    let saved = controller.config["theme"].as_str().unwrap_or("default").to_string();
-    let mut picker = theme_picker::rows(ui, &saved, panel, rows);
-    columns.resize(rows, Vec::new());
-    picker.resize(rows, Vec::new());
-    columns
-        .into_iter()
-        .zip(picker)
+    let mut left = opened_over(ui, controller, main, rows);
+    left.resize(rows, Vec::new());
+    left.into_iter()
+        .zip(picker_side(ui, controller, panel, rows))
         .map(|(left, right)| {
             let mut row = columns::fit(left, main);
-            // The whole panel is the picker's: a click on its blank space or border keeps it open.
-            row.push(s("┃", C::FocusBorder).at(mouse::Target::Box));
+            row.extend(right);
+            row
+        })
+        .collect()
+}
+
+fn theme_panel(width: usize) -> usize {
+    (width / 3).clamp(THEME_PANEL.0, THEME_PANEL.1)
+}
+
+/// The picker's side, `panel` wide after its border: the whole of it the picker's - a click on its blank space or
+/// border keeps it open.
+fn picker_side(ui: &mut Ui, controller: &Controller, panel: usize, rows: usize) -> Vec<Vec<Seg>> {
+    let saved = controller.config["theme"].as_str().unwrap_or("default").to_string();
+    let mut picker = theme_picker::rows(ui, &saved, panel, rows);
+    picker.resize(rows, Vec::new());
+    picker
+        .into_iter()
+        .map(|right| {
+            let mut row = vec![s("┃", C::FocusBorder).at(mouse::Target::Box)];
             row.extend(seg::aim(columns::fit(right, panel), mouse::Target::Box));
             row
         })
         .collect()
+}
+
+/// MAGI, and with the theme picker open over it, MAGI left of the picker's side.
+fn magi_with_picker(buf: &mut ratatui::buffer::Buffer, area: Rect, ui: &mut Ui, controller: &Controller) -> bool {
+    if !theme_picker::picking(ui) {
+        return magi::paint(buf, area, ui, controller);
+    }
+    let panel = theme_panel(usize::from(area.width));
+    let side = u16::try_from(panel + 1).unwrap_or(area.width).min(area.width);
+    let left = Rect { width: area.width - side, ..area };
+    if !magi::paint(buf, left, ui, controller) {
+        return false;
+    }
+    let rows = picker_side(ui, controller, panel, usize::from(area.height));
+    let touch = seg::Touch { hover: ui.hover, pressed: ui.motion.pressed(ui.now) };
+    for (y, row) in rows.iter().enumerate() {
+        let y = area.y + u16::try_from(y).unwrap_or(u16::MAX);
+        seg::draw(buf, left.right(), y, side, row, &ui.theme, &mut ui.hits, touch);
+    }
+    true
 }
 
 /// The frame as plain text (tests, the frame dump).
