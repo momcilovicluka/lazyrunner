@@ -1,5 +1,5 @@
 //! What only a word typed whole in the palette finds: the divergence meter - its tubes flickering, then settling on
-//! how far the checkout has drifted from the main line.
+//! how far the checkout has drifted from the main line - and the network dive, the stack map as a wireframe.
 
 use std::time::Duration;
 
@@ -61,4 +61,17 @@ async fn outside_git_the_meter_says_there_is_no_world_line() {
     let mut screen = screen("divergence-none", json!({}));
     screen.ui.overlay = Some(Overlay::Divergence { reading: None, opened: screen.ui.now });
     assert!(screen.frame().contains("no world line here"), "{}", screen.frame());
+}
+
+#[tokio::test]
+async fn the_network_dive_is_typed_whole_and_turns_the_stack_map_into_a_wireframe() {
+    let mut screen = screen("dive", json!({}));
+    assert_eq!(found(&screen, "DIVE"), [Run::Dive], "only it, typed whole");
+    assert!(found(&screen, "").iter().all(|run| *run != Run::Dive));
+    keys::run(&mut screen.ui, &mut screen.controller, &Run::Dive);
+    assert!(screen.ui.dive && matches!(screen.ui.overlay, Some(Overlay::Stack { .. })), "it opens the stack map");
+    let frame = screen.frame();
+    assert!(frame.contains("⌁ NETWORK DIVE") && frame.contains("Orders"), "{frame}");
+    keys::run(&mut screen.ui, &mut screen.controller, &Run::Dive);
+    assert!(!screen.ui.dive && !screen.frame().contains("NETWORK DIVE"), "the word again surfaces");
 }

@@ -652,6 +652,11 @@ impl Map {
         }
     }
 
+    /// Every cell's colour through `paint`.
+    pub fn recolor(&mut self, paint: impl Fn(C) -> C) {
+        self.cells.iter_mut().flatten().for_each(|cell| cell.color = paint(cell.color));
+    }
+
     /// Its rows from column `from` on, `cells` wide at most.
     pub fn rows(&self, from: usize, cells: usize) -> Vec<Vec<Seg>> {
         self.cells

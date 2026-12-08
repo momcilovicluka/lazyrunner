@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.151.0] - 2026-12-04
+
+### Added
+- One more word, typed whole, dives into the network.
+
 ## [1.150.2] - 2026-12-04
 
 ### Fixed

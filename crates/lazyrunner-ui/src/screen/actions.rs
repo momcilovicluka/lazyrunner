@@ -113,6 +113,8 @@ pub enum Run {
     Magi,
     /// The divergence meter - in no list, the palette finds it typed whole.
     Divergence,
+    /// The network dive on or off - in no list, the palette finds it typed whole.
+    Dive,
     /// One of the profile's tasks, by its key.
     Task(String),
 }
@@ -680,6 +682,9 @@ pub fn palette(ui: &Ui, controller: &Controller, query: &str) -> Vec<Action> {
     }
     if query.trim().eq_ignore_ascii_case(super::divergence::WORD) {
         return vec![action("", "", super::divergence::NAME, "", Run::Divergence)];
+    }
+    if query.trim().eq_ignore_ascii_case(super::dive::WORD) {
+        return vec![action("", "", super::dive::NAME, "", Run::Dive)];
     }
     ranked(ui, all, query)
 }

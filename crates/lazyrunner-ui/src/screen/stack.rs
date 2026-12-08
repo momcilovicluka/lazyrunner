@@ -573,7 +573,12 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
         || controller.stack_edges().iter().any(|edge| edge.calls > 0 || pulsing(edge))
 }
 
-fn header(nerd: bool, controller: &Controller, figures: &[calls::Edge], width: usize) -> Vec<Seg> {
+fn header(
+    nerd: bool,
+    controller: &Controller,
+    figures: &[calls::Edge],
+    (width, dive): (usize, Option<Seg>),
+) -> Vec<Seg> {
     let per_second: f64 = figures.iter().map(|edge| edge.per_second).sum();
     let failing = figures.iter().filter(|edge| edge.failing()).count();
     let apps = controller.apps.len();
@@ -586,6 +591,7 @@ fn header(nerd: bool, controller: &Controller, figures: &[calls::Edge], width: u
     if failing > 0 {
         segs.push(seg(format!(" · {failing} failing"), C::Red));
     }
+    segs.extend(dive);
     super::columns::fit(segs, width)
 }
 
@@ -690,8 +696,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     ui.stack_dots = dots;
     let picked = picked.min(model.nodes.len().saturating_sub(1));
     nerv::dress(ui, &mut map, (model.nodes.len(), picked), &model.lines);
+    super::dive::dress(ui, &mut map);
     let from = map.layout.boxes.get(picked).map_or(0, |at| (at.x + at.w + MARGIN).saturating_sub(room));
-    let mut lines = vec![header(ui.nerd, controller, &model.figures, width)];
+    let mut lines = vec![header(ui.nerd, controller, &model.figures, (width, super::dive::heading(ui)))];
     lines.extend(keys);
     lines.push(Vec::new());
     for row in map.rows(from, room).into_iter().take(map_rows) {
