@@ -107,12 +107,14 @@ fn watch_with(
     if !dir.is_dir() {
         return None;
     }
+    let root = dir.to_path_buf();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
         let Ok(change) = result else { return };
         if matches!(change.kind, EventKind::Access(_)) {
             return;
         }
-        for path in change.paths.into_iter().filter(|path| wanted(path)) {
+        let ours = |path: &PathBuf| wanted(path) && super::tools::inner_checkout(&root, path).is_none();
+        for path in change.paths.into_iter().filter(ours) {
             let _ = events.send(event(path));
         }
     })
@@ -181,6 +183,22 @@ mod tests {
         crate::testing::write(dir.join("Program.cs"), "// changed");
         let event = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("an event in time");
         let Some(Event::FileChanged(path)) = event else { panic!("{event:?}") };
+        assert!(path.ends_with("Program.cs"), "{}", path.display());
+    }
+
+    #[tokio::test]
+    async fn a_file_saved_in_a_worktree_inside_the_repo_is_not_this_ones() {
+        let dir = crate::testing::TempDir::new("watch-worktree");
+        let worktree = dir.join(".claude/worktrees/fix");
+        crate::testing::write(worktree.join(".git"), "gitdir: ../../../.git/worktrees/fix");
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let _watcher = watch(dir.path(), tx).expect("watching");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        crate::testing::write(worktree.join("services/Orders/Program.cs"), "// an agent's edit");
+        crate::testing::write(dir.join("Program.cs"), "// changed here");
+        let event = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("an event in time");
+        let Some(Event::FileChanged(path)) = event else { panic!("{event:?}") };
+        assert!(!path.starts_with(&worktree), "the worktree's edit isn't ours: {}", path.display());
         assert!(path.ends_with("Program.cs"), "{}", path.display());
     }
 }

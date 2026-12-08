@@ -1084,6 +1084,15 @@ fn in_repo(controller: &Controller, repo: Option<&str>) -> Result<(), Refusal> {
     let Some(repo) = repo else { return Ok(()) };
     let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let (repo, root) = (real(Path::new(repo)), real(&controller.root));
+    if let Some(checkout) = lazyrunner_core::run::tools::inner_checkout(&root, &repo) {
+        let why = format!(
+            "you work in {}, a checkout of its own (a worktree, say) inside {}, which lazyrunner runs - building or \
+             testing here wouldn't see your changes; ask the user to run lazyrunner in your folder",
+            shown(&checkout),
+            shown(&root)
+        );
+        return Err(("wrong_repo", why));
+    }
     if repo.starts_with(&root) {
         return Ok(());
     }

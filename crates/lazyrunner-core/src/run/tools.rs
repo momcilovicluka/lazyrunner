@@ -433,6 +433,21 @@ pub fn another_checkout(dir: &Path) -> bool {
     dir.join(".git").exists()
 }
 
+/// The checkout of its own under `root` that `path` is in (the nearest, as a worktree's submodule), if any: an agent
+/// in `<root>/.claude/worktrees/fix` edits that checkout, not `root`.
+pub fn inner_checkout(root: &Path, path: &Path) -> Option<PathBuf> {
+    let inside = path.strip_prefix(root).ok()?;
+    let mut at = root.to_path_buf();
+    let mut found = None;
+    for part in inside.components() {
+        at.push(part);
+        if another_checkout(&at) {
+            found = Some(at.clone());
+        }
+    }
+    found
+}
+
 /// The repo's git folder (a worktree's own one).
 pub fn git_dir(root: &Path) -> Option<PathBuf> {
     git(root, &["rev-parse", "--absolute-git-dir"]).map(|dir| PathBuf::from(crate::profile::native(&dir)))
@@ -806,5 +821,20 @@ mod tests {
         app.env = vec![("ASPNETCORE_ENVIRONMENT".into(), "Local".into())];
         let command = server_command(root, &app, &[]).unwrap();
         assert_eq!(command.spec.env, [(OsString::from("ASPNETCORE_ENVIRONMENT"), OsString::from("Local"))]);
+    }
+
+    #[test]
+    fn a_folder_in_a_worktree_inside_the_repo_is_in_that_checkout() {
+        let temp = TempDir::new("inner-checkout");
+        let root = temp.path();
+        write(root.join(".git/HEAD"), "ref: refs/heads/main");
+        let worktree = root.join(".claude/worktrees/fix");
+        write(worktree.join(".git"), "gitdir: ../../../.git/worktrees/fix");
+        write(worktree.join("services/Orders/Program.cs"), "");
+        assert_eq!(inner_checkout(root, &worktree.join("services/Orders/Program.cs")), Some(worktree.clone()));
+        assert_eq!(inner_checkout(root, &worktree), Some(worktree), "the worktree itself");
+        assert_eq!(inner_checkout(root, &root.join("services")), None, "the repo's own folders");
+        assert_eq!(inner_checkout(root, root), None, "the repo itself");
+        assert_eq!(inner_checkout(&root.join("services"), root), None, "outside the root");
     }
 }

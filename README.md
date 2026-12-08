@@ -1546,7 +1546,9 @@ desktop notification says the agent is at work and what it did first; once you'v
 away says so again.
 
 It asks from anywhere, but acts only in the checkout lazyrunner runs (or a folder in it): an agent working in another
-worktree is told to have you open lazyrunner there. Its actions follow the keys' rules while an app builds. Applying
+worktree is told to have you open lazyrunner there - also one inside the repo, such as a Claude Code worktree in
+`.claude/worktrees`, whose edits lazyrunner's builds and tests wouldn't see. Restart on code change ignores files saved
+in such a checkout too. Its actions follow the keys' rules while an app builds. Applying
 or rolling back migrations, switching the database and killing what holds a port stay yours. When lazyrunner isn't
 open, the tools say so; open it and the agent carries on. Run lazyrunner and the agent at the same level: Windows
 doesn't let an agent that isn't elevated drive a lazyrunner opened with "Run as administrator". After an update, restart lazyrunner (`q`, then
