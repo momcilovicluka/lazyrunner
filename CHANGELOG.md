@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.150.1] - 2026-12-04
+
+### Fixed
+- On the code map, an edge label with wide characters no longer pushes the boxes and lines after it out of their columns.
+
 ## [1.150.0] - 2026-12-04
 
 ### Added
