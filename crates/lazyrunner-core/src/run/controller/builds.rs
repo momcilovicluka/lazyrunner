@@ -142,7 +142,7 @@ impl Controller {
         }
         let AppKind::Dotnet { project, .. } = &app.kind else { return BuildStep::Skipped };
         let skip = self.setting(Toggle::SkipUnchangedBuilds)
-            && build::is_up_to_date(&self.state_dir, &self.root, key, project, self.fingerprint.as_deref());
+            && build::is_up_to_date(&self.own_dir, &self.root, key, project, self.fingerprint.as_deref());
         if !self.force_build && skip {
             self.add_log(
                 format!("✓ {} unchanged since its last build - skipped (b / B force a full build)", app.name),
@@ -151,7 +151,7 @@ impl Controller {
             return BuildStep::Skipped;
         }
         if self.force_build {
-            build::remove_stamp(&self.state_dir, key);
+            build::remove_stamp(&self.own_dir, key);
         }
         self.pause_test_build(&format!("the {} build", app.name));
         self.pause_migrations();
@@ -170,14 +170,14 @@ impl Controller {
         let key = app.key.as_str();
         let fingerprint = build::fingerprint(&self.root, &command.cwd);
         let skip = self.setting(Toggle::SkipUnchangedBuilds)
-            && build::is_command_up_to_date(&self.state_dir, &self.root, key, fingerprint.as_deref());
+            && build::is_command_up_to_date(&self.own_dir, &self.root, key, fingerprint.as_deref());
         if !self.force_build && skip {
             let text = format!("✓ {} unchanged since its last build - skipped (b / B force a full build)", app.name);
             self.add_log(text, Hue::Green);
             return BuildStep::Skipped;
         }
         if self.force_build {
-            build::remove_stamp(&self.state_dir, key);
+            build::remove_stamp(&self.own_dir, key);
         }
         let spec = match tools::command_spec(&self.root, app, &command.build) {
             Ok(spec) => spec,
@@ -287,7 +287,7 @@ impl Controller {
                 );
             }
         }
-        if let Some(why) = crate::run::build_map::save(&self.state_dir, &run) {
+        if let Some(why) = crate::run::build_map::save(&self.own_dir, &run) {
             self.add_log(format!("! The build map isn't kept for next time ({why})"), Hue::Yellow);
         }
     }
@@ -300,7 +300,7 @@ impl Controller {
         self.last_build_end = Some((job.id, code == Some(0)));
         let seconds = ((self.now)() - job.started).as_secs_f64();
         self.finish_build_run(key, seconds, code == Some(0));
-        let log = self.state_dir.join(format!("build-{key}.log"));
+        let log = self.own_dir.join(format!("build-{key}.log"));
         let _ = std::fs::write(&log, job.lines.join("\n") + "\n");
         if let Some(since) = self.since_start() {
             self.timeline_entry(key).build_to = Some(since);
@@ -345,7 +345,7 @@ impl Controller {
         }
         match &app.kind {
             AppKind::Dotnet { project, .. } => {
-                build::save_stamp(&self.state_dir, &self.root, key, project, self.fingerprint.as_deref());
+                build::save_stamp(&self.own_dir, &self.root, key, project, self.fingerprint.as_deref());
             }
             AppKind::Command(_) => {
                 if job.done > 0 {
@@ -353,7 +353,7 @@ impl Controller {
                     *most = (*most).max(job.done);
                 }
                 let fingerprint = self.command_fingerprints.remove(key).flatten();
-                build::save_command_stamp(&self.state_dir, &self.root, key, fingerprint.as_deref());
+                build::save_command_stamp(&self.own_dir, &self.root, key, fingerprint.as_deref());
             }
             AppKind::Npm { .. } => {}
         }
@@ -380,7 +380,7 @@ impl Controller {
             self.pane(key, &format!("  … and {} more new warnings", new.len() - MAX_NEW_WARNINGS), Hue::DarkYellow);
         }
         self.build_warnings.insert(key.to_string(), kept);
-        if let Err(error) = diff::save_builds(&self.state_dir, &self.build_warnings) {
+        if let Err(error) = diff::save_builds(&self.own_dir, &self.build_warnings) {
             self.add_log(
                 format!("! The build's warnings to compare the next one with aren't saved ({error})"),
                 Hue::Yellow,
@@ -411,7 +411,7 @@ impl Controller {
         let seconds = ((self.now)() - job.started).as_secs_f64();
         self.finish_build_run(&key, seconds, false);
         let name = self.app(&key).map(|app| app.name.clone()).unwrap_or_default();
-        let _ = std::fs::write(self.state_dir.join(format!("build-{key}.log")), job.lines.join("\n") + "\n");
+        let _ = std::fs::write(self.own_dir.join(format!("build-{key}.log")), job.lines.join("\n") + "\n");
         self.pane(&key, "■ build cancelled", Hue::Yellow);
         let mut event = build_event(&key, &name, "cancelled");
         event["duration_ms"] = json!(millis(seconds));

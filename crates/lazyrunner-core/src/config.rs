@@ -17,6 +17,10 @@ pub const PROJECT_KEYS: [&str; 6] =
     ["columnWidths", "columnViews", "apps", "frontend", "stopFrontendOnStop", "databaseSources"];
 const WRITE_ATTEMPTS: usize = 10;
 const WRITE_RETRY: Duration = Duration::from_millis(40);
+/// What a shared file's lock file adds to its name.
+pub const LOCK_SUFFIX: &str = ".lock";
+/// Numbers this process's temp files, so two threads writing at once don't share one.
+static TEMP_FILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The on/off settings lazyrunner reads: their names in lazyrunner.config.json and their defaults, in one list,
 /// so a name can't be mistyped where it is read.
@@ -164,23 +168,19 @@ impl ConfigFile {
     /// Saves one setting (a project's in its section, the rest at the top) and returns the settings as `load` reads
     /// them.
     pub fn set(&self, project: Option<&str>, name: &str, value: Value) -> Result<Value> {
-        let mut saved = self.saved()?;
-        match project {
-            Some(id) if PROJECT_KEYS.contains(&name) => set_in_section(&mut saved, id, name, Some(value)),
+        self.change(|saved| match project {
+            Some(id) if PROJECT_KEYS.contains(&name) => set_in_section(saved, id, name, Some(value)),
             _ => {
                 saved.insert(name.to_string(), value);
             }
-        }
-        write(&self.path, &Value::Object(saved))?;
+        })?;
         Ok(self.load(project))
     }
 
     /// Saves a setting for `project` alone, in its section, where it wins over the top level's; `None` takes it out
     /// again, so the top level's counts. Returns the settings as `load` reads them.
     pub fn set_own(&self, project: &str, name: &str, value: Option<Value>) -> Result<Value> {
-        let mut saved = self.saved()?;
-        set_in_section(&mut saved, project, name, value);
-        write(&self.path, &Value::Object(saved))?;
+        self.change(|saved| set_in_section(saved, project, name, value))?;
         Ok(self.load(Some(project)))
     }
 
@@ -188,18 +188,34 @@ impl ConfigFile {
     /// section, whatever the setting (#115: the settings editor says where). Returns the settings as `load` reads
     /// them.
     pub fn put(&self, project: Option<&str>, name: &str, value: Option<Value>) -> Result<Value> {
-        let mut saved = self.saved()?;
-        match (project, value) {
-            (Some(id), value) => set_in_section(&mut saved, id, name, value),
+        self.change(|saved| match (project, value) {
+            (Some(id), value) => set_in_section(saved, id, name, value),
             (None, Some(value)) => {
                 saved.insert(name.to_string(), value);
             }
             (None, None) => {
                 saved.shift_remove(name);
             }
-        }
-        write(&self.path, &Value::Object(saved))?;
+        })?;
         Ok(self.load(project))
+    }
+
+    /// Changes `project`'s own value of a setting where it's saved, under the file's lock: `change` gets it as it is
+    /// (none when its section has none) and returns the new one (none takes it out) or why not. Returns the settings
+    /// as `load` reads them.
+    pub fn edit_own(
+        &self,
+        project: &str,
+        name: &str,
+        change: impl FnOnce(Option<Value>) -> Result<Option<Value>, String>,
+    ) -> Result<Value> {
+        self.change(|saved| {
+            let next = change(project_section(saved, Some(project)).remove(name))?;
+            set_in_section(saved, project, name, next);
+            Ok::<(), String>(())
+        })?
+        .map_err(|why| anyhow!(why))?;
+        Ok(self.load(Some(project)))
     }
 
     /// The settings file as saved: what's set where (an empty object without one).
@@ -213,17 +229,18 @@ impl ConfigFile {
         project_section(&saved, Some(project)).remove(name)
     }
 
-    /// The saved settings, to change one. A file that's there but can't be read stays as it is: better no change than
-    /// losing the rest.
-    fn saved(&self) -> Result<Map<String, Value>> {
-        match json::read_for_update(&self.path) {
-            Ok(Some(Value::Object(saved))) => Ok(saved),
-            Ok(None) => Ok(Map::new()),
-            Ok(Some(_)) => Err(anyhow!("lazyrunner: {} must hold one JSON object", self.path.display())),
-            Err(error) => {
-                Err(anyhow!("lazyrunner: can't read {} ({error}), so it was left as it is", self.path.display()))
+    /// Changes the saved settings under the file's lock ([`update`]). A file that's there but can't be read, or
+    /// doesn't hold one object, stays as it is: better no change than losing the rest.
+    fn change<T>(&self, change: impl FnOnce(&mut Map<String, Value>) -> T) -> Result<T> {
+        update(&self.path, |saved| {
+            if saved.is_null() {
+                *saved = json!({});
             }
-        }
+            let Value::Object(saved) = saved else {
+                return Err(anyhow!("lazyrunner: {} must hold one JSON object", self.path.display()));
+            };
+            Ok(change(saved))
+        })?
     }
 }
 
@@ -256,13 +273,77 @@ pub fn write(path: &Path, value: &Value) -> Result<()> {
     write_text(path, &(serde_json::to_string_pretty(value)? + "\n"))
 }
 
+/// Changes a JSON file that other lazyrunners (and this one's threads) change too, so no change is lost: under an
+/// exclusive lock on `<file>.lock` it's read again (null when it isn't there yet), `change` changes it, and it's
+/// written whole - a temp file renamed over it - when it changed. A file that's there but can't be read is left as
+/// it is (an error). Returns what `change` returns.
+pub fn update<T>(path: &Path, change: impl FnOnce(&mut Value) -> T) -> Result<T> {
+    let _lock = Lock::take(path)?;
+    let mut value = match json::read_for_update(path) {
+        Ok(value) => value.unwrap_or(Value::Null),
+        Err(error) => return Err(left_alone(path, &error)),
+    };
+    let before = value.clone();
+    let result = change(&mut value);
+    if value != before {
+        write(path, &value)?;
+    }
+    Ok(result)
+}
+
+/// Changes a shared file's text under the same lock as [`update`], for edits that keep its shape (the settings
+/// editor's, a profile's): `change` gets the text as it is now (none when the file isn't there yet) and returns the
+/// new text - or why not, and the file stays as it is.
+pub fn update_text<T>(path: &Path, change: impl FnOnce(Option<String>) -> Result<(String, T)>) -> Result<T> {
+    let _lock = Lock::take(path)?;
+    let text = match json::read_text(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(left_alone(path, &error)),
+    };
+    let (written, result) = change(text.clone())?;
+    if text.as_deref() != Some(written.as_str()) {
+        write_text(path, &written)?;
+    }
+    Ok(result)
+}
+
+fn left_alone(path: &Path, error: &std::io::Error) -> anyhow::Error {
+    anyhow!("lazyrunner: can't read {} ({error}), so it was left as it is", path.display())
+}
+
+/// An exclusive lock on `<file>.lock`, held until it's dropped: one writer of the file at a time, across processes.
+pub struct Lock(std::fs::File);
+
+impl Lock {
+    /// Waits for the lock on `path`'s lock file, and takes it.
+    pub fn take(path: &Path) -> Result<Self> {
+        let mut name = path.as_os_str().to_owned();
+        name.push(LOCK_SUFFIX);
+        let name = PathBuf::from(name);
+        if let Some(dir) = name.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        let file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&name)?;
+        file.lock().map_err(|error| anyhow!("lazyrunner: can't lock {} ({error})", name.display()))?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Writes text whole or not at all, as [`write`] does: a profile changed in place (#114).
 pub fn write_text(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
     let mut temp = path.as_os_str().to_owned();
-    temp.push(format!(".{}.tmp", std::process::id()));
+    let nth = TEMP_FILES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    temp.push(format!(".{}-{nth}.tmp", std::process::id()));
     let temp = PathBuf::from(temp);
     for _ in 0..WRITE_ATTEMPTS {
         if std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, path).is_ok() {
@@ -367,6 +448,53 @@ mod tests {
         assert!(config.set(None, "theme", json!("light")).is_err());
         assert!(config.set_own("sample", "theme", Some(json!("light"))).is_err());
         assert_eq!(std::fs::read_to_string(&config.path).unwrap(), "{ \"theme\": \"dark\", broken", "left as it was");
+        let _ = std::fs::remove_dir_all(config.path.parent().unwrap());
+    }
+
+    #[test]
+    fn two_writers_at_once_lose_nothing() {
+        let config = file("two-writers");
+        let writer = |key: &'static str| {
+            let path = config.path.clone();
+            std::thread::spawn(move || {
+                for round in 0..100 {
+                    update(&path, |value| {
+                        if value.is_null() {
+                            *value = json!({});
+                        }
+                        value[key] = json!(round);
+                    })
+                    .unwrap();
+                }
+            })
+        };
+        let (first, second) = (writer("first"), writer("second"));
+        first.join().unwrap();
+        second.join().unwrap();
+        let saved = json::read(&config.path).unwrap();
+        assert_eq!((saved["first"].clone(), saved["second"].clone()), (json!(99), json!(99)), "both keys survive");
+        let _ = std::fs::remove_dir_all(config.path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_text_update_keeps_the_files_shape_and_an_unchanged_one_isnt_written() {
+        let config = file("text");
+        std::fs::create_dir_all(config.path.parent().unwrap()).unwrap();
+        std::fs::write(&config.path, "{ \"theme\": \"dark\" }\n").unwrap();
+        let written =
+            update_text(&config.path, |text| Ok((text.unwrap_or_default().replace("dark", "light"), "changed")))
+                .unwrap();
+        assert_eq!(written, "changed");
+        assert_eq!(std::fs::read_to_string(&config.path).unwrap(), "{ \"theme\": \"light\" }\n");
+        let before = std::fs::metadata(&config.path).unwrap().modified().unwrap();
+        update(&config.path, |_| ()).unwrap();
+        assert_eq!(
+            std::fs::metadata(&config.path).unwrap().modified().unwrap(),
+            before,
+            "nothing changed: not written"
+        );
+        assert!(update_text(&config.path, |_| Err::<(String, ()), _>(anyhow!("no"))).is_err());
+        assert_eq!(std::fs::read_to_string(&config.path).unwrap(), "{ \"theme\": \"light\" }\n", "a refusal leaves it");
         let _ = std::fs::remove_dir_all(config.path.parent().unwrap());
     }
 

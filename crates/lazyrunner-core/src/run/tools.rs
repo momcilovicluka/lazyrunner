@@ -467,6 +467,12 @@ pub fn git_dir(root: &Path) -> Option<PathBuf> {
     git(root, &["rev-parse", "--absolute-git-dir"]).map(|dir| PathBuf::from(crate::profile::native(&dir)))
 }
 
+/// The git folder every worktree of `dir`'s repo shares (`git rev-parse --git-common-dir`), as an absolute path.
+pub fn git_common_dir(dir: &Path) -> Option<PathBuf> {
+    let found = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    Some(PathBuf::from(crate::profile::native(&found)))
+}
+
 /// The checked-out branch, read from HEAD (cheap enough to do every second): "main", or "1a2b3c4d (detached)".
 pub fn branch(git_dir: &Path) -> Option<String> {
     let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;

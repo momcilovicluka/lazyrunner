@@ -205,7 +205,7 @@ impl Controller {
         let now = (self.now)();
         let mut restart = handover.restart.clone();
         let mut taken = Vec::new();
-        let logs = self.state_dir.join("logs");
+        let logs = self.own_dir.join(super::own_state::LOGS);
         for app in handover.apps {
             let Some(index) = self.index(&app.key) else {
                 // SAFETY: the caller's contract. Gone from the profile: it stops.

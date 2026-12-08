@@ -47,7 +47,14 @@ async fn the_panel_offers_to_adopt_an_app_running_outside_before_killing_it() {
     let (key, port) = second(&screen);
     let name = screen.controller.app(&key).unwrap().name.clone();
     let from = Some(VISUAL_STUDIO.to_string());
-    screen.controller.conflicts.push(Conflict { key, port, pid: PID, name: "Orders.Api.exe".into(), from });
+    screen.controller.conflicts.push(Conflict {
+        key,
+        port,
+        pid: PID,
+        name: "Orders.Api.exe".into(),
+        from,
+        held_by: None,
+    });
     let frame = screen.render(WIDE.0, WIDE.1);
     let said = format!("{name} is running outside lazyrunner ({VISUAL_STUDIO}, PID {PID})");
     assert!(frame.contains(&said) && frame.contains(" a  adopts") && frame.contains(" !  kills"), "{frame}");
@@ -62,7 +69,14 @@ async fn the_panel_offers_to_adopt_an_app_running_outside_before_killing_it() {
 async fn without_an_app_of_its_own_holding_the_port_there_is_nothing_to_adopt() {
     let mut screen = screen("adopt-none", json!({}));
     let (key, port) = second(&screen);
-    screen.controller.conflicts.push(Conflict { key, port, pid: PID, name: "node.exe".into(), from: None });
+    screen.controller.conflicts.push(Conflict {
+        key,
+        port,
+        pid: PID,
+        name: "node.exe".into(),
+        from: None,
+        held_by: None,
+    });
     let frame = screen.render(WIDE.0, WIDE.1);
     assert!(frame.contains("is used by node.exe (PID 4120)") && !frame.contains("adopts"), "{frame}");
     assert!(!runs(&screen).contains(&Run::Adopt));

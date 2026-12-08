@@ -107,8 +107,16 @@ pub fn load(state_dir: &Path) -> Vec<Link> {
     }
 }
 
-pub fn save(state_dir: &Path, all: &[Link]) -> Result<()> {
-    crate::config::write(&state_dir.join(FILE), &serde_json::to_value(all)?)
+/// Keeps the link of `database` on `server` as `all` has it (or none), under the file's lock: the rest of the file -
+/// the links the project's other worktrees' lazyrunners keep - stays as it is. Returns all the links kept then.
+pub fn save(state_dir: &Path, all: &[Link], (server, database): (&str, &str)) -> Result<Vec<Link>> {
+    crate::config::update(&state_dir.join(FILE), |file| {
+        let saved: Vec<Link> = serde_json::from_value(file.clone()).unwrap_or_default();
+        let mut kept: Vec<Link> = saved.into_iter().filter(|link| !link.of(server, database)).collect();
+        kept.extend(all.iter().filter(|link| link.of(server, database)).cloned());
+        *file = serde_json::to_value(&kept)?;
+        Ok(kept)
+    })?
 }
 
 #[cfg(test)]
@@ -153,7 +161,11 @@ mod tests {
         assert!(link.of("LOCALHOST", "shop") && link.twin() == "qa/Shop");
         let temp = crate::testing::TempDir::new("links");
         assert!(load(temp.path()).is_empty());
-        save(temp.path(), std::slice::from_ref(&link)).unwrap();
-        assert_eq!(load(temp.path()), [link]);
+        save(temp.path(), std::slice::from_ref(&link), ("localhost", "Shop")).unwrap();
+        assert_eq!(load(temp.path()), std::slice::from_ref(&link));
+        let orders = Link { database: "Orders".into(), remote: "Orders".into(), ..link.clone() };
+        let kept = save(temp.path(), std::slice::from_ref(&orders), ("localhost", "Orders")).unwrap();
+        assert_eq!(kept, [link.clone(), orders.clone()], "another lazyrunner's link stays: only Orders was saved");
+        assert_eq!(save(temp.path(), &[], ("localhost", "shop")).unwrap(), [orders], "unlinked");
     }
 }

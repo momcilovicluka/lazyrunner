@@ -65,7 +65,7 @@ pub struct Totals {
 impl Controller {
     /// Where the suites' results and logs are kept.
     pub fn tests_dir(&self) -> PathBuf {
-        self.state_dir.join("tests")
+        self.own_dir.join(super::own_state::TESTS)
     }
 
     /// T: looks for the suites (and their last results) in the background; they arrive as `Event::Suites`. Again

@@ -115,7 +115,7 @@ impl Controller {
         if let Some(link) = self.db_links.iter_mut().find(|link| link.of(&server, &target)) {
             link.pulled = Some(now.clone());
         }
-        self.keep_links();
+        self.keep_links((&server, &target));
         let whole = self.source(&source).is_some_and(|found| found.is_server());
         let remote = whole.then_some(remote);
         self.pulled.retain(|known| {

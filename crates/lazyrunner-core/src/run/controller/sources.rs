@@ -395,22 +395,26 @@ impl Controller {
         self.save_sources(std::slice::from_ref(&draft), place, None, None)
     }
 
-    /// This machine's sources with `draft` in place of `replacing` (or added), or `replacing` taken out.
+    /// This machine's sources with `draft` in place of `replacing` (or added), or `replacing` taken out - changed
+    /// in the settings file as it is then, under its lock.
     fn write_mine(&mut self, draft: Option<&DatabaseSource>, replacing: Option<&str>) -> Result<(), String> {
-        let mut listed: Vec<Value> =
-            self.config_file.own(&self.project.id, MINE).and_then(|mine| mine.as_array().cloned()).unwrap_or_default();
-        let at = replacing
-            .and_then(|old| listed.iter().position(|item| crate::json::text(&item["name"]).eq_ignore_ascii_case(old)));
-        match (at, draft) {
-            (Some(at), Some(draft)) => listed[at] = draft.to_json(),
-            (Some(at), None) => {
-                listed.remove(at);
+        let change = |mine: Option<Value>| {
+            let mut listed: Vec<Value> = mine.and_then(|mine| mine.as_array().cloned()).unwrap_or_default();
+            let named = |item: &Value, old: &str| crate::json::text(&item["name"]).eq_ignore_ascii_case(old);
+            let at = replacing.and_then(|old| listed.iter().position(|item| named(item, old)));
+            match (at, draft) {
+                (Some(at), Some(draft)) => listed[at] = draft.to_json(),
+                (Some(at), None) => {
+                    listed.remove(at);
+                }
+                (None, Some(draft)) => listed.push(draft.to_json()),
+                (None, None) => {
+                    return Err(format!("no source '{}' among this machine's", replacing.unwrap_or_default()));
+                }
             }
-            (None, Some(draft)) => listed.push(draft.to_json()),
-            (None, None) => return Err(format!("no source '{}' among this machine's", replacing.unwrap_or_default())),
-        }
-        let value = (!listed.is_empty()).then_some(Value::Array(listed));
-        self.config = self.config_file.set_own(&self.project.id, MINE, value).map_err(|error| error.to_string())?;
+            Ok((!listed.is_empty()).then_some(Value::Array(listed)))
+        };
+        self.config = self.config_file.edit_own(&self.project.id, MINE, change).map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -456,7 +460,7 @@ impl Controller {
         if let Some(problem) = problems.into_iter().next() {
             return Err(problem);
         }
-        self.write_profile(&written)?;
+        self.write_profile(&written, &text)?;
         self.project.pulling.sources = sources::to_sources(&reread["databaseSources"]);
         Ok(())
     }
@@ -492,7 +496,7 @@ impl Controller {
         };
         let twin = link.twin();
         self.db_links.push(link);
-        self.keep_links();
+        self.keep_links((server, database));
         let said = format!("Linked {database} @ {server} ↔ {twin} - U updates it from there");
         self.add_log(said.clone(), Hue::Cyan);
         Ok(said)
@@ -502,15 +506,17 @@ impl Controller {
     pub fn unlink_database(&mut self, server: &str, database: &str) -> Result<String, String> {
         let link = self.link_of(server, database).cloned().ok_or_else(|| format!("{database} isn't linked"))?;
         self.db_links.retain(|known| !known.of(server, database));
-        self.keep_links();
+        self.keep_links((server, database));
         let said = format!("Unlinked {database} from {}", link.twin());
         self.add_log(said.clone(), Hue::Gray);
         Ok(said)
     }
 
-    pub(super) fn keep_links(&mut self) {
-        if let Err(error) = db_links::save(&self.state_dir, &self.db_links) {
-            self.add_log(format!("! Couldn't keep the links ({error})"), Hue::Yellow);
+    /// Keeps the link of `database` on `server` as it is now, and takes the links the other worktrees kept since.
+    pub(super) fn keep_links(&mut self, of: (&str, &str)) {
+        match db_links::save(&self.state_dir, &self.db_links, of) {
+            Ok(all) => self.db_links = all,
+            Err(error) => self.add_log(format!("! Couldn't keep the links ({error})"), Hue::Yellow),
         }
     }
 

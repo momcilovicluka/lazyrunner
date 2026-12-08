@@ -42,6 +42,45 @@ impl Drop for TempDir {
     }
 }
 
+/// The pid of a process that runs and is older than this test: this one's parent.
+pub fn older_process() -> u32 {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.process(Pid::from_u32(std::process::id())).and_then(sysinfo::Process::parent).map_or(0, |pid| pid.as_u32())
+}
+
+/// Another lazyrunner open in the registry of `state_dir` (as far as the registry can tell: its process is
+/// [`older_process`]), running `root` of `project` on `version`, its apps `(key, state, port)`.
+pub fn other_lazyrunner(
+    state_dir: &Path,
+    (root, project, version): (&str, &str, &str),
+    apps: &[(&str, &str, u16)],
+) -> crate::run::instances::Instance {
+    use crate::run::instances::{self, Instance, InstanceApp};
+    let apps = apps
+        .iter()
+        .map(|(key, state, port)| InstanceApp {
+            key: key.to_string(),
+            state: state.to_string(),
+            pid: None,
+            port: Some(*port),
+        })
+        .collect();
+    let instance = Instance {
+        root: root.into(),
+        project: project.into(),
+        pid: older_process(),
+        channel: instances::channel(state_dir, Path::new(root)),
+        version: version.into(),
+        headless: false,
+        started: instances::now_secs(),
+        apps,
+    };
+    instances::register(state_dir, instance.clone()).expect("the registry");
+    instance
+}
+
 /// Writes a file, making its folders.
 pub fn write(path: impl AsRef<Path>, content: &str) {
     let path = path.as_ref();

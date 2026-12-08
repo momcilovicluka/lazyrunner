@@ -24,7 +24,7 @@ const SETUP: &str = "setup";
 
 impl Controller {
     fn npm_ci_stamp(&self, key: &str) -> std::path::PathBuf {
-        self.state_dir.join(format!("npm-ci.{key}.stamp.json"))
+        self.own_dir.join(format!("npm-ci.{key}.stamp.json"))
     }
 
     /// What an app's install installs from, hashed: an npm app's package-lock.json, a command app's `installFrom`.
@@ -243,7 +243,7 @@ impl Controller {
         let (key, what) = (job.key.clone(), job.what);
         let (kind, timing) = if what == "npm ci" { (Kind::NpmCi, "npmci") } else { (Kind::NpmInstall, "npminstall") };
         let name = self.app(&key).map(|app| app.name.clone()).unwrap_or_default();
-        let log = self.state_dir.join(format!("{}-{key}.log", what.replace(' ', "-")));
+        let log = self.own_dir.join(format!("{}-{key}.log", what.replace(' ', "-")));
         let _ = std::fs::write(&log, job.lines.join("\n") + "\n");
         let seconds = ((self.now)() - job.started).as_secs_f64();
         let waiting =

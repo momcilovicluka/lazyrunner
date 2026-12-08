@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.155.0] - 2026-12-04
+
+### Added
+- One lazyrunner per worktree: lazyrunner started in another worktree of the repo opens beside the one already running instead of switching it, and the MCP, `stop`, `restart`, `do` and `settings` reach the one whose checkout holds their folder. Each worktree keeps its own runs, builds, test history, session, log levels, faults and migrations state (the main checkout's stays where it was), a worktree whose profile is the same as one you trusted needs no second yes, and settings written by several lazyrunners no longer lose each other's changes. A port held by another worktree's app says so (`Orders runs in worktree fix-login`) and is never offered for adoption; the worktree list shows each other lazyrunner's apps as dots (`●●○`), and a newer lazyrunner open elsewhere shows `restart to update` (#36).
+
 ## [1.154.0] - 2026-12-04
 
 ### Added

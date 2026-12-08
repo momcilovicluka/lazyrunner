@@ -72,9 +72,19 @@ pub fn load(state_dir: &Path) -> Vec<Bookmark> {
     crate::json::read(&state_dir.join(FILE)).and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default()
 }
 
-/// Keeps `bookmarks` in the state folder `state_dir`.
-pub fn save(state_dir: &Path, bookmarks: &[Bookmark]) -> Result<()> {
-    crate::config::write(&state_dir.join(FILE), &serde_json::to_value(bookmarks)?)
+/// Keeps `bookmarks` in the state folder `state_dir`, which the project's worktrees share: under the file's lock, the
+/// ones it holds that aren't among `bookmarks` (another worktree's lazyrunner kept them) stay - but the one `dropped`
+/// here. Returns all it keeps then.
+pub fn save(state_dir: &Path, bookmarks: &[Bookmark], dropped: Option<&str>) -> Result<Vec<Bookmark>> {
+    crate::config::update(&state_dir.join(FILE), |file| {
+        let saved: Vec<Bookmark> = serde_json::from_value(file.clone()).unwrap_or_default();
+        let theirs =
+            |kept: &Bookmark| Some(kept.id.as_str()) != dropped && !bookmarks.iter().any(|mine| mine.id == kept.id);
+        let mut all = bookmarks.to_vec();
+        all.extend(saved.into_iter().filter(theirs));
+        *file = serde_json::to_value(&all)?;
+        Ok(all)
+    })?
 }
 
 /// `bookmarks` as Markdown: each one's name, app (by `name_of` its key), when it was kept and on which branch, its
@@ -140,8 +150,13 @@ mod tests {
         first.note = "the first sign".into();
         let mut second = bookmark("Config", "info: Using the Billing service at http://localhost:47202");
         second.found = Some("2026-11-21T10:00:00+01:00".into());
-        save(temp.path(), &[first.clone(), second.clone()]).unwrap();
-        assert_eq!(load(temp.path()), [first, second]);
+        save(temp.path(), &[first.clone(), second.clone()], None).unwrap();
+        assert_eq!(load(temp.path()), [first.clone(), second.clone()]);
+
+        let theirs = bookmark("Theirs", "info: another worktree's");
+        save(temp.path(), &[first.clone(), second.clone(), theirs.clone()], None).unwrap();
+        let kept = save(temp.path(), std::slice::from_ref(&first), Some(&second.id)).unwrap();
+        assert_eq!(kept, [first, theirs], "one kept elsewhere stays; the one deleted here goes");
     }
 
     #[test]

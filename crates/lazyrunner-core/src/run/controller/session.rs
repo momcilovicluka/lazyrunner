@@ -14,7 +14,7 @@ impl Controller {
         self.resume_choices = Vec::new();
         if self.setting(Toggle::RestoreSession) {
             let now = jiff::Timestamp::now();
-            self.resume_choices = session::history(&self.state_dir, &self.branch, now);
+            self.resume_choices = session::history(&self.own_dir, &self.branch, now);
         }
         self.resume = self.resume_choices.first().cloned();
     }
@@ -37,7 +37,7 @@ impl Controller {
         let running = self.keys().into_iter().filter(|key| self.is_running(key)).collect();
         let at = crate::time::now_rfc3339();
         let snapshot = Snapshot { at, branch: self.branch.clone(), running, view };
-        if let Err(error) = session::save(&self.state_dir, &snapshot) {
+        if let Err(error) = session::save(&self.own_dir, &snapshot) {
             self.add_log(format!("✗ Couldn't keep the session: {error}"), Hue::Red);
         }
     }

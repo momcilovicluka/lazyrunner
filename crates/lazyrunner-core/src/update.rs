@@ -266,7 +266,29 @@ pub fn update(config: &Value, state_dir: &Path, force: bool, progress: &mut Prog
     if let Ok(mut installed) = INSTALLED.lock() {
         *installed = Some(latest.clone());
     }
-    Outcome { status: Status::Ok, detail: format!("updated v{version} → v{latest}"), updated_to: Some(latest) }
+    let detail = format!("updated v{version} → v{latest}{}", others_keep(state_dir));
+    Outcome { status: Status::Ok, detail, updated_to: Some(latest) }
+}
+
+/// After an update: the other lazyrunners open keep the version they run until they restart (#36) - the update
+/// renamed the running binary out of the way instead of deleting it, so they run on.
+fn others_keep(state_dir: &Path) -> String {
+    let own = std::process::id();
+    let others: Vec<String> = crate::run::instances::read(state_dir)
+        .into_iter()
+        .filter(|other| other.pid != own)
+        .map(|other| other.version)
+        .collect();
+    let versions: std::collections::BTreeSet<&String> = others.iter().collect();
+    let kept = match versions.iter().collect::<Vec<_>>().as_slice() {
+        [] => return String::new(),
+        [only] => format!("v{only}"),
+        _ => "their versions".to_string(),
+    };
+    match others.len() {
+        1 => format!(" · 1 other lazyrunner keeps {kept} until it restarts"),
+        count => format!(" · {count} other lazyrunners keep {kept} until they restart"),
+    }
 }
 
 /// Why this binary isn't one to replace: a package manager's (it updates it) or a developer's cargo build.
@@ -620,6 +642,14 @@ fn log(state_dir: &Path, text: &str) {
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+
+    #[test]
+    fn an_update_says_the_other_lazyrunners_open_keep_their_version_until_they_restart() {
+        let temp = TempDir::new("update-others");
+        assert_eq!(others_keep(temp.path()), "", "none open");
+        crate::testing::other_lazyrunner(temp.path(), ("C:/work/shop-fix", "shop", "1.150.0"), &[]);
+        assert_eq!(others_keep(temp.path()), " · 1 other lazyrunner keeps v1.150.0 until it restarts");
+    }
 
     #[test]
     fn the_tag_github_redirects_to_is_kept_with_its_version() {

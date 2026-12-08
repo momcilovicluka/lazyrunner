@@ -265,7 +265,7 @@ impl Controller {
         };
         self.audit_landed.insert(key.clone(), (self.now)());
         self.audits.insert(key, scan);
-        if let Err(error) = audit::save(&self.state_dir, &self.audits) {
+        if let Err(error) = audit::save(&self.own_dir, &self.audits) {
             self.add_log(format!("✗ Couldn't keep the audit: {error}"), Hue::Red);
         }
         self.next_audit();

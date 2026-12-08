@@ -33,7 +33,17 @@ pub struct Asked {
 }
 
 pub fn run(asked: &Asked) -> Result<()> {
-    let name = asked.ipc.clone().unwrap_or_else(|| crate::start::control_name(&Paths::from_env(&install_dir())));
+    let name = match asked.ipc.clone().map_or_else(|| crate::start::channel_here(&Paths::from_env(&install_dir())), Ok)
+    {
+        Ok(name) => name,
+        Err(none) => {
+            match asked.json {
+                true => println!("{}", json!({ "ok": false, "code": "not_running", "error": none })),
+                false => eprintln!("{none}"),
+            }
+            std::process::exit(NOT_RUNNING);
+        }
+    };
     let repo = std::env::current_dir().ok().map(|dir| dir.display().to_string());
     let body = request(asked, repo.as_deref());
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;

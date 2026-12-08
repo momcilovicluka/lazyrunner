@@ -51,14 +51,14 @@ impl Controller {
 
     /// The files read, as kept: in the state folder until this session has read them.
     fn take_cache(&mut self) -> FileCache {
-        self.code_map.cache.take().unwrap_or_else(|| FileCache::load(&self.state_dir))
+        self.code_map.cache.take().unwrap_or_else(|| FileCache::load(&self.own_dir))
     }
 
     /// Reads the code now, waiting for it (the agent asks); Nx's implicit dependencies aren't asked for.
     pub fn read_code_now(&mut self) {
         let mut cache = self.take_cache();
         let map = code::scan(&self.root, &self.apps, &self.project.layers, &mut cache);
-        cache.save(&self.state_dir);
+        cache.save(&self.own_dir);
         self.code_arrived(map, Some(cache), true);
     }
 
@@ -84,7 +84,7 @@ impl Controller {
         (self.code_map.running, self.code_map.asking_nx, self.code_map.due) = (true, true, None);
         let mut cache = self.take_cache();
         let (root, apps, layers) = (self.root.clone(), self.apps.clone(), self.project.layers.clone());
-        let (state, events) = (self.state_dir.clone(), self.events.clone());
+        let (state, events) = (self.own_dir.clone(), self.events.clone());
         tokio::task::spawn_blocking(move || {
             let mut map = code::scan(&root, &apps, &layers, &mut cache);
             cache.save(&state);

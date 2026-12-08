@@ -644,7 +644,7 @@ impl Controller {
             remote,
             pulled: Some(pulled.at.clone()),
         });
-        self.keep_links();
+        self.keep_links((&pulled.server, &pulled.database));
         let said = match mode {
             Mode::Import => {
                 self.new_entry(&pulled.server, &pulled.database);
@@ -722,7 +722,7 @@ impl Controller {
         }
         if self.link_of(server, database).is_some() {
             self.db_links.retain(|link| !link.of(server, database));
-            self.keep_links();
+            self.keep_links((server, database));
         }
     }
 }

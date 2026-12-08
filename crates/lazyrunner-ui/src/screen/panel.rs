@@ -230,6 +230,10 @@ fn chips(ui: &mut Ui, controller: &Controller) -> Vec<Seg> {
     if let Some(chip) = super::snapshot::chip(ui) {
         segs.push(chip);
     }
+    if let Some(newer) = controller.newer_elsewhere() {
+        let said = format!("   {} v{newer} · restart to update", icons::icon(ui.nerd, Icon::Update));
+        segs.push(seg(said, C::Cyan));
+    }
     segs
 }
 
@@ -431,7 +435,10 @@ fn notice(ui: &Ui, controller: &Controller) -> Vec<Seg> {
         let owners: Vec<String> = controller
             .conflicts
             .iter()
-            .map(|c| format!("port {} is used by {} (PID {})", c.port, c.name, c.pid))
+            .map(|c| match &c.held_by {
+                Some(held_by) => format!("port {}: {held_by}", c.port),
+                None => format!("port {} is used by {} (PID {})", c.port, c.name, c.pid),
+            })
             .collect();
         return vec![
             seg(format!(" ! {} - ", owners.join(", ")), C::Red),

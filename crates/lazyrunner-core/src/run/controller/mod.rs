@@ -26,11 +26,13 @@ mod database_jobs;
 pub mod events;
 mod hooks;
 mod impact;
+mod instances;
 mod launch;
 mod live_levels;
 mod migrations;
 mod npm_ci;
 mod overrides;
+mod own_state;
 mod parallel;
 pub mod profile;
 pub mod pull;
@@ -123,6 +125,8 @@ pub struct Conflict {
     pub name: String,
     /// What started it, when it runs from this repo: a adopts it instead (#52).
     pub from: Option<String>,
+    /// It's an app of another lazyrunner open (#36): which, and where - never adopted from here.
+    pub held_by: Option<String>,
 }
 
 /// A running build (one at a time) or npm ci (one at a time, next to a build).
@@ -216,6 +220,8 @@ pub struct Controller {
     config_file: ConfigFile,
     paths: Paths,
     state_dir: PathBuf,
+    /// The folder for this worktree's own state ([`own_state::own_state_dir`]): the project's folder on its main checkout.
+    own_dir: PathBuf,
     log_path: PathBuf,
     events: UnboundedSender<Event>,
     guard: Option<Arc<Guard>>,
@@ -319,6 +325,8 @@ pub struct Controller {
     retrying_start: bool,
     next_job: u64,
     slow_tick_due: Option<Instant>,
+    /// This lazyrunner in the registry of those open, and the others there (#36).
+    registry: instances::Registry,
     db_due: Option<Instant>,
     code: watch::CodeChanges,
     /// The code changes seen when the current start's builds began.
@@ -427,15 +435,24 @@ impl Controller {
         let config = config_file.load(Some(&project.id));
         let apps = project.active_apps(&config, &config_file.path)?;
         let state_dir = paths.project_state(&project.id)?;
+        let own_dir = own_state::own_state_dir(&state_dir, &root);
         let log_path = paths.state_dir.join("lazyrunner.log");
         if std::fs::metadata(&log_path).is_ok_and(|meta| meta.len() > LOG_FILE_CAP) {
             let _ = std::fs::rename(&log_path, log_path.with_extension("prev.log"));
         }
         let mut states: Vec<AppState> = apps.iter().map(|app| AppState::new(&app.key)).collect();
         let mut log_problems = Vec::new();
-        let mut runs = diff::load(&state_dir);
-        let audits = crate::run::audit::load(&state_dir);
-        let kept_levels = log_levels::load(&state_dir);
+        let own_state::OwnState {
+            mut runs,
+            audits,
+            log_levels: kept_levels,
+            build_runs,
+            profiles,
+            build_warnings,
+            test_history,
+            test_runs,
+            coverage,
+        } = own_state::OwnState::load(&own_dir, &project.apps);
         let save_points = super::save_points::load(&state_dir);
         let bookmarks = super::bookmarks::load(&state_dir);
         let made_files = super::database_files::load(&state_dir);
@@ -446,32 +463,18 @@ impl Controller {
             state.filter = apptypes::level_filter(&config, &state.key);
             state.view = apptypes::column_view(&config, &state.key);
             state.previous = runs.remove(&state.key);
-            if let Err(error) = state.open_log(&state_dir.join("logs")) {
+            if let Err(error) = state.open_log(&own_dir.join(own_state::LOGS)) {
                 log_problems.push(format!("! {}'s output isn't saved to a log file ({error})", state.key));
             }
         }
         let watcher = super::watcher::watch(&root.join(&project.source_dir), events.clone());
         let metric_roots = Arc::new(Mutex::new(Vec::new()));
         watch::spawn_metrics(Arc::clone(&metric_roots), events.clone());
-        let build_runs = project
-            .apps
-            .iter()
-            .filter(|app| app.is_dotnet())
-            .filter_map(|app| crate::run::build_map::load(&state_dir, &app.key))
-            .map(|run| (run.key.clone(), run))
-            .collect();
-        let profiles = project
-            .apps
-            .iter()
-            .filter(|app| app.is_dotnet())
-            .map(|app| (app.key.clone(), crate::run::profile::load(&state_dir, &app.key)))
-            .filter(|(_, kept)| !kept.is_empty())
-            .collect();
         let otlp_port = crate::run::otlp::listen(events.clone());
         let mut controller = Self {
             timings: Timings::load(&state_dir),
             durations: Durations::load(&state_dir),
-            build_warnings: diff::load_builds(&state_dir),
+            build_warnings,
             contexts: None,
             migration_jobs: Vec::new(),
             migration_retry: parallel::Retry::default(),
@@ -483,9 +486,9 @@ impl Controller {
             configured_calls: Vec::new(),
             database_apps: Vec::new(),
             suites: None,
-            test_history: super::test_history::TestHistory::load(&state_dir.join("tests")),
-            test_runs: super::test_history::TestRuns::load(&state_dir.join("tests")),
-            coverage: super::coverage::CoverageHistory::load(&state_dir.join("tests")),
+            test_history,
+            test_runs,
+            coverage,
             tests_code: None,
             tests_base: None,
             impacts: impact::Impacts::default(),
@@ -538,6 +541,7 @@ impl Controller {
             config_file,
             paths,
             state_dir,
+            own_dir,
             log_path,
             events,
             guard,
@@ -566,6 +570,7 @@ impl Controller {
             retrying_start: false,
             next_job: 0,
             slow_tick_due: None,
+            registry: instances::Registry::default(),
             db_due: None,
             code: watch::CodeChanges::default(),
             code_at_start: 0,
@@ -659,6 +664,8 @@ impl Controller {
             })
             .collect();
         self.git_dir = super::tools::git_dir(root);
+        let own = super::worktrees::state_folder(&self.state_dir, root, self.git_dir.as_deref());
+        self.switch_own_state(own);
         self.branch = self.git_dir.as_deref().and_then(super::tools::branch).unwrap_or_default();
         self.pending_branch = None;
         self.apply_launch_choices();
@@ -681,9 +688,15 @@ impl Controller {
         &self.paths
     }
 
-    /// This project's own state folder (its histories, results, what the palette ran lately).
+    /// This project's state folder, shared by its worktrees (timings, bookmarks, what the palette ran lately).
     pub fn state_folder(&self) -> &std::path::Path {
         &self.state_dir
+    }
+
+    /// The folder for this worktree's own state (its session, build stamps, test results, logs): the project's
+    /// folder on the main checkout, a folder of its own in a linked worktree (#36).
+    pub fn own_state(&self) -> &std::path::Path {
+        &self.own_dir
     }
 
     pub fn index(&self, key: &str) -> Option<usize> {
@@ -1116,7 +1129,7 @@ impl Controller {
     fn save_runs(&mut self) {
         let runs: HashMap<&str, &diff::Digest> =
             self.states.iter().filter_map(|state| Some((state.key.as_str(), state.previous.as_ref()?))).collect();
-        if let Err(error) = diff::save(&self.state_dir, &runs) {
+        if let Err(error) = diff::save(&self.own_dir, &runs) {
             self.add_log(
                 format!("! The runs to compare the next ones with (Alt+d) aren't saved ({error})"),
                 Hue::Yellow,

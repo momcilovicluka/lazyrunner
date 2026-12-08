@@ -59,6 +59,7 @@ impl Controller {
             return command;
         }
         let file = self.state_dir.join(calls::NODE_HOOK_FILE);
+        let _writing = crate::config::Lock::take(&file).ok();
         let current = std::fs::read_to_string(&file).is_ok_and(|text| text == calls::NODE_HOOK);
         let written = current
             || std::fs::create_dir_all(&self.state_dir).and_then(|()| std::fs::write(&file, calls::NODE_HOOK)).is_ok();

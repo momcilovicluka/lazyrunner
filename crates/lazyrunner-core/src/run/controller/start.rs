@@ -335,6 +335,7 @@ impl Controller {
                     pid: owner.pid,
                     name: owner.name.clone(),
                     from: None,
+                    held_by: None,
                 })
             })
             .collect();
@@ -344,18 +345,24 @@ impl Controller {
         self.conflict_keys = keys.to_vec();
         let pids: Vec<u32> = self.conflicts.iter().map(|conflict| conflict.pid).collect();
         let from = outside::from_repo(&self.root, &pids);
-        for conflict in &mut self.conflicts {
-            conflict.from = from.get(&conflict.pid).cloned();
+        let held: Vec<Option<String>> =
+            self.conflicts.iter().map(|conflict| self.held_elsewhere(conflict.pid, conflict.port)).collect();
+        for (conflict, held_by) in self.conflicts.iter_mut().zip(held) {
+            conflict.from = from.get(&conflict.pid).cloned().filter(|_| held_by.is_none());
+            conflict.held_by = held_by;
         }
         for conflict in self.conflicts.clone() {
-            let text = match &conflict.from {
-                Some(from) => format!(
+            let text = match (&conflict.held_by, &conflict.from) {
+                (Some(held_by), _) => {
+                    format!("Port {} is in use: {held_by} - press ! to kill it and start", conflict.port)
+                }
+                (None, Some(from)) => format!(
                     "{} is running outside lazyrunner ({from}, PID {}) on port {} - press a to adopt it, ! to kill it",
                     self.names(std::slice::from_ref(&conflict.key)),
                     conflict.pid,
                     conflict.port
                 ),
-                None => format!(
+                (None, None) => format!(
                     "Port {} is already used by {} (PID {}) - press ! to kill it and start",
                     conflict.port, conflict.name, conflict.pid
                 ),
@@ -387,7 +394,14 @@ impl Controller {
             .filter_map(|(key, port)| {
                 let owner = listening.ports.get(&port)?;
                 let docker = crate::run::compose::is_docker_process(&owner.name);
-                (!docker).then(|| Conflict { key, port, pid: owner.pid, name: owner.name.clone(), from: None })
+                (!docker).then(|| Conflict {
+                    key,
+                    port,
+                    pid: owner.pid,
+                    name: owner.name.clone(),
+                    from: None,
+                    held_by: None,
+                })
             })
             .collect();
         self.kill_conflicts(conflicts);
@@ -410,7 +424,8 @@ impl Controller {
             self.add_log(text, Hue::Yellow);
             return;
         }
-        let conflict = Conflict { key: key.to_string(), port, pid: owner.pid, name: owner.name, from: None };
+        let conflict =
+            Conflict { key: key.to_string(), port, pid: owner.pid, name: owner.name, from: None, held_by: None };
         self.kill_conflicts(vec![conflict]);
         self.request_listening(true);
     }

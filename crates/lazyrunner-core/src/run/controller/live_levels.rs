@@ -157,7 +157,7 @@ impl Controller {
     /// What a lazyrunner that closed without putting them back left (it crashed): put back now.
     pub(super) fn put_back_left_over(&mut self) {
         let now = (self.now)();
-        let left = live_level::load(&self.state_dir).into_iter().map(|saved: Saved| LiveLevel {
+        let left = live_level::load(&self.own_dir).into_iter().map(|saved: Saved| LiveLevel {
             app: saved.app,
             category: saved.category,
             level: saved.level,
@@ -208,7 +208,7 @@ impl Controller {
                 changes: live.changes.clone(),
             })
             .collect();
-        if let Err(error) = live_level::save(&self.state_dir, &saved) {
+        if let Err(error) = live_level::save(&self.own_dir, &saved) {
             self.add_log(format!("✗ Couldn't record the live log levels: {error}"), Hue::Red);
         }
     }

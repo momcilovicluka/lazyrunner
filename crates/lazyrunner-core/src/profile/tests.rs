@@ -481,6 +481,59 @@ fn a_repo_profile_runs_only_once_you_trust_it() {
     assert!(trust::is_trusted(&resolve(&bundled, &dirs).unwrap(), &store), "bundled profiles need no trust");
 }
 
+fn git_in(dir: &Path, args: &[&str]) -> Option<String> {
+    let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+    all.extend_from_slice(&["-c", "core.autocrlf=false"]);
+    all.extend_from_slice(args);
+    crate::run::tools::git(dir, &all)
+}
+
+/// `repo` as a git repo with everything in it committed on `main`; none without git.
+fn committed(repo: &Path) -> Option<()> {
+    git_in(repo, &["init", "-q", "-b", "main"])?;
+    git_in(repo, &["add", "-A"])?;
+    git_in(repo, &["commit", "-q", "-m", "one"]).map(|_| ())
+}
+
+#[test]
+fn a_new_worktrees_profile_is_trusted_when_the_same_file_is_trusted_in_another_worktree() {
+    let temp = TempDir::new("trust-worktree");
+    let (dirs, repo) = setup_projects(&temp);
+    let store = temp.join("state").join("trusted-profiles.json");
+    let team = json!({ "schemaVersion": 1, "extends": "sample", "name": "Sample (team)" });
+    save(&team, &repo.join(REPO_PROFILE_FILE));
+    let worktree = temp.join("sample-fix");
+    if committed(&repo).is_none()
+        || git_in(&repo, &["worktree", "add", "-q", "-b", "fix", &worktree.display().to_string()]).is_none()
+    {
+        return; // no git here
+    }
+    let clone = temp.join("clone");
+    std::fs::create_dir_all(&clone).unwrap();
+    for file in [REPO_PROFILE_FILE, "Sample.sln"] {
+        std::fs::copy(repo.join(file), clone.join(file)).unwrap();
+    }
+    committed(&clone).unwrap();
+    let main = project_in(&repo, &dirs).unwrap();
+    let (fix, other) = (project_in(&worktree, &dirs).unwrap(), project_in(&clone, &dirs).unwrap());
+    assert!(!trust::is_trusted(&fix, &store), "nothing trusted yet");
+    trust::approve(&main, &store).unwrap();
+
+    assert!(!trust::is_trusted(&other, &store), "the same file in another repo isn't carried over");
+    assert!(trust::is_trusted(&fix, &store), "the same file in a worktree of the repo is");
+    assert_eq!(trust::read_store(&store)[&fix.path.display().to_string()], json!(fix.file_hash), "and recorded");
+
+    let mut changed = team;
+    changed["name"] = json!("Sample (fix)");
+    save(&changed, &worktree.join(REPO_PROFILE_FILE));
+    let edited = project_in(&worktree, &dirs).unwrap();
+    assert!(!trust::is_trusted(&edited, &store), "a changed profile still needs a yes");
+    let third = temp.join("sample-third");
+    git_in(&repo, &["worktree", "add", "-q", "-b", "third", &third.display().to_string()]).unwrap();
+    save(&changed, &third.join(REPO_PROFILE_FILE));
+    assert!(!trust::is_trusted(&project_in(&third, &dirs).unwrap(), &store), "a hash nobody trusted isn't carried");
+}
+
 // ---------------------------------------------------------------- settings and state per project
 
 #[test]

@@ -207,9 +207,9 @@ See [projects/README.md](projects/README.md) for full examples and recipes.
 
 ```
 lazyrunner            open lazyrunner in this terminal and start everything (unless auto-start is off)
-lazyrunner start      the same, but always starts; if lazyrunner is open in another terminal, starts what is stopped there
+lazyrunner start      the same, but always starts; if lazyrunner is open on this checkout in another terminal, starts what is stopped there
 lazyrunner --fresh    either of them, without resuming the last session (below)
-lazyrunner stop       stop everything in the open lazyrunner (also cancels a running build)
+lazyrunner stop       stop everything in the lazyrunner open for this folder (also cancels a running build)
 lazyrunner restart    stop, rebuild if anything changed, run again
 lazyrunner do [action]  run one of the open lazyrunner's actions, for a script or a button (Scripts, below)
 lazyrunner profile …  init / check a project profile (above)
@@ -873,6 +873,25 @@ here and, if any was running, start there. With another profile lazyrunner reope
 left and the rule above the panel flashes the worktree's name once; while lazyrunner runs a linked worktree, that rule
 carries its name in its colour. `/` filters the rows, `y` copies the picked one's path, `r` reads them again and `Esc`
 closes. An agent reads the same list with `get_view` `worktrees`.
+
+Each worktree can have a lazyrunner of its own. Run `lazyrunner` in another worktree of the repo while one is open and
+a second one opens there, beside the first; run it in a checkout that has one already and that one is told to start,
+as before. (In another project, with only one lazyrunner open, that one reopens on it, as before.) The list shows the
+worktrees another lazyrunner runs: `lazyrunner` and a dot for each of its apps in its state's colour - green up, amber
+starting or building, red crashed, hollow grey stopped (`lazyrunner ●●○`) - read again every second while the list is
+open. `Enter` on such a row doesn't switch: the log says where that lazyrunner runs (its PID and folder).
+
+A linked worktree keeps its own state in a folder of its own under the project's state folder
+(`worktrees/<folder>-<hash>`): the session lazyrunner resumes, the apps' last runs and log files, build stamps and
+warnings, test results and their history (a suite's merged results too), the kept log levels and the faults set. The
+requests and tunnels are each lazyrunner's own anyway. The main checkout keeps its state where it always was. What's
+the project's is shared by its worktrees: durations and timings, health targets, launch choices, saved faults,
+bookmarks and database links. Two lazyrunners write the files they share - and the settings, the keys and the trusted
+profiles - under a lock, each change into the file as it is then, so neither loses the other's. A profile trusted in
+one worktree is trusted in the others of the repo while it's the same file; a changed one asks again.
+
+When another lazyrunner open runs a newer version, the panel says `v1.156.0 · restart to update`. An update while
+others are open leaves them on their version until they restart, and says how many.
 
 `n` makes a new worktree. A small form slides up under the list:
 
@@ -1605,7 +1624,10 @@ terminal is in the background (minimized, or behind another window: the terminal
 desktop notification says the agent is at work and what it did first; once you've been back, the next time you're
 away says so again.
 
-It asks from anywhere, but acts only in the checkout lazyrunner runs (or a folder in it): an agent working in another
+It asks the lazyrunner open for its folder - with one per worktree, the one whose checkout holds the folder the agent
+works in (the deepest, for a worktree inside the repo), found again on every call, so it follows one that opens,
+closes or switches. With only one open it asks that one; with several and none for its folder, the tools say which
+are open. It acts only in the checkout lazyrunner runs (or a folder in it): an agent working in another
 worktree is told to have you open lazyrunner there - also one inside the repo, such as a Claude Code worktree in
 `.claude/worktrees`, whose edits lazyrunner's builds and tests wouldn't see. Restart on code change ignores files saved
 in such a checkout too. Its actions follow the keys' rules while an app builds. Applying
@@ -2005,7 +2027,9 @@ try them.
 - **A build was skipped but you want a clean one:** `b` (focused app) or `B` (everything) builds in full; `u` / `U`
   then start without building again.
 - **Port already in use:** something else runs the app (an IDE, say). The panel names the process; `!` kills it and
-  starts - or, when it's the app itself running from this repo, `a` adopts it as it runs.
+  starts - or, when it's the app itself running from this repo, `a` adopts it as it runs. Worktrees share their apps'
+  ports for now: when another lazyrunner's app holds the port, the panel and the log name it - `Orders runs in
+  worktree fix-login (lazyrunner there, PID 4242)` - and `a` doesn't offer to adopt it; `!` still kills it.
 - **A port reserved by Windows:** Hyper-V, WSL and Docker reserve blocks of the dynamic range (49152-65535) at boot;
   nothing holds such a port, yet no app can listen on it ("access forbidden"). lazyrunner doesn't start that app, says
   so in the log and the startup checklist, and the others start. `net stop winnat`, then `net start winnat`, in an

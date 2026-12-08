@@ -114,7 +114,7 @@ impl Controller {
     }
 
     fn faults_file(&self) -> PathBuf {
-        self.state_dir.join(faults::FILE)
+        self.own_dir.join(faults::FILE)
     }
 
     /// Writes the faults for the hooks and hands them to the fault server.

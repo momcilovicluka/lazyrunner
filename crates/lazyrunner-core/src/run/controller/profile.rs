@@ -69,7 +69,7 @@ impl Controller {
         };
         let Some(pid) = self.sampled_pid(index) else { return Err(format!("{name}'s process isn't known yet.")) };
         let (running, stopped) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
-        let (events, state, owned) = (self.events.clone(), self.state_dir.clone(), key.to_string());
+        let (events, state, owned) = (self.events.clone(), self.own_dir.clone(), key.to_string());
         let (sampling, asked) = (running.clone(), stopped.clone());
         tokio::task::spawn_blocking(move || {
             let at = || jiff::ZonedDateTime::now().strftime(crate::time::RFC_3339_SECONDS).to_string();
@@ -110,7 +110,7 @@ impl Controller {
         match result {
             Ok(captured) => {
                 let captured = *captured;
-                if let Err(why) = profile::save(&self.state_dir, &captured) {
+                if let Err(why) = profile::save(&self.own_dir, &captured) {
                     self.add_log(format!("✗ The profile of {name} wasn't kept: {why}"), Hue::Red);
                 }
                 let total = captured.total();

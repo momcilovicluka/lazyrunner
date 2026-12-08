@@ -34,6 +34,10 @@ pub const DISK_FLOOR_GB: u64 = 15;
 const GB: u64 = 1024 * 1024 * 1024;
 /// The folder git keeps a linked worktree's own git folder in, under the repo's.
 const LINKED_PARENT: &str = "worktrees";
+/// The folder linked worktrees keep their own state in, under their project's state folder.
+const STATE_PARENT: &str = "worktrees";
+/// The bits of a path's stamp its state folder's name carries.
+const SLUG_HASH: u64 = 0xffff_ffff;
 /// FNV-1a's start and prime: a path's stamp is the same on every run and machine.
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
@@ -382,6 +386,21 @@ pub fn linked(git_dir: &Path) -> bool {
     git_dir.parent().and_then(Path::file_name).is_some_and(|name| name == LINKED_PARENT)
 }
 
+/// The folder for the own state of the checkout in `root` (`git_dir` its own git folder): `project_state` itself on
+/// the main checkout, as before worktrees had their own; `<project_state>/worktrees/<folder>-<hash>` on a linked one.
+pub fn state_folder(project_state: &Path, root: &Path, git_dir: Option<&Path>) -> PathBuf {
+    if !git_dir.is_some_and(linked) {
+        return project_state.to_path_buf();
+    }
+    project_state.join(STATE_PARENT).join(state_slug(root))
+}
+
+/// A linked worktree's state folder's name: its folder's name and a short hash of its path.
+pub fn state_slug(root: &Path) -> String {
+    let name = root.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    format!("{name}-{:08x}", stamp(root) & SLUG_HASH)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,6 +570,14 @@ mod tests {
         assert_eq!(branches, [Some("main"), Some("fix")]);
         assert_eq!(listed[1].name(), "shop-fix", "{:?}", listed[1].path);
         assert!(tools::git_dir(&fix).is_some_and(|dir| linked(&dir)) && !linked(&tools::git_dir(&root).unwrap()));
+        let state = temp.join("state").join("shop");
+        let main_state = state_folder(&state, &root, tools::git_dir(&root).as_deref());
+        assert_eq!(main_state, state, "the main checkout keeps the project's folder");
+        let fix_state = state_folder(&state, &fix, tools::git_dir(&fix).as_deref());
+        assert_eq!(fix_state.parent(), Some(state.join("worktrees").as_path()));
+        let slug = fix_state.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(slug.starts_with("shop-fix-") && slug.len() == "shop-fix-".len() + 8, "{slug}");
+        assert_eq!(state_folder(&state, &fix, None), state, "not a git checkout: the project's folder");
 
         let fresh = details(&fix, SystemTime::now());
         assert_eq!((fresh.dirty, fresh.ahead_behind), (Some(0), None), "clean, no upstream");
