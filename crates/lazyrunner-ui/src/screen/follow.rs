@@ -330,6 +330,10 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_view(ui, controller, "ports", Run::Ports);
             Some("read the port map".to_string())
         }
+        "worktrees" => {
+            open_view(ui, controller, "worktrees", Run::Worktrees);
+            Some("read the worktrees".to_string())
+        }
         "stack" => {
             if ui.overlay.as_ref().map(|overlay| overlay.kind()) != Some("stack") {
                 ui.overlay = None;

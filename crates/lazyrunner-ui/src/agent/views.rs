@@ -1,6 +1,6 @@
 //! What an agent reads of the screens that had no tool of their own: the durations (`D`), the timeline (`~`), an
-//! app's start sheet (`x`, `e`), the startup checks, the marks (`'`) and the changelog. Following, each opens its
-//! screen ([`crate::screen::follow`]).
+//! app's start sheet (`x`, `e`), the startup checks, the marks (`'`), the changelog and the worktrees (`Alt+w`).
+//! Following, each opens its screen ([`crate::screen::follow`]).
 
 use std::time::Instant;
 
@@ -8,7 +8,7 @@ use lazyrunner_core::changelog::{self, CHANGELOG, VERSION};
 use lazyrunner_core::output::{Level, OutputLine, strip_ansi};
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::health::{Breach, Metric};
-use lazyrunner_core::run::history;
+use lazyrunner_core::run::{history, worktrees};
 use serde_json::{Value, json};
 
 use super::Answer;
@@ -25,6 +25,9 @@ const JSON_FORMAT: &str = "json";
 /// The changelog's entries: by default, and at most.
 const CHANGELOG_ENTRIES: usize = 3;
 const MOST_CHANGELOG_ENTRIES: usize = 20;
+/// What the worktrees' figures mean while they're still being read, and when they're missing.
+const WORKTREES_HINT: &str = "reading: figures still coming in, ask again in a moment; ahead and behind are null \
+                              without an upstream; size_complete false: at least size_bytes";
 
 fn tenths(seconds: f64) -> f64 {
     (seconds * 10.0).round() / 10.0
@@ -64,6 +67,46 @@ pub fn durations(controller: &Controller, args: &Value) -> Value {
         })
         .collect();
     json!({ "kinds": kinds, "hint": "runs newest first; last_vs_usual +0.18 is 18% slower than usual" })
+}
+
+/// The worktrees (`Alt+w`, #36): each one's folder, branch, changed files, ahead/behind, last commit and size as last
+/// read, the one lazyrunner runs marked `here`, and the free space on the repo's volume. A read is started when none
+/// is under way; `reading` says the figures are still coming.
+pub fn worktrees(controller: &mut Controller) -> Value {
+    if !controller.worktrees.reading {
+        controller.refresh_worktrees();
+    }
+    let root = controller.root.clone();
+    let board = &controller.worktrees;
+    let rows: Vec<Value> = board
+        .entries
+        .iter()
+        .flatten()
+        .map(|entry| {
+            let (worktree, details) = (&entry.worktree, entry.details.unwrap_or_default());
+            json!({
+                "name": worktree.name(),
+                "path": worktree.path.display().to_string(),
+                "branch": worktree.branch,
+                "head": worktree.head,
+                "here": worktrees::same_path(&worktree.path, &root),
+                "locked": worktree.locked,
+                "folder_gone": worktree.prunable,
+                "changed_files": details.dirty,
+                "ahead": details.ahead_behind.map(|(ahead, _)| ahead),
+                "behind": details.ahead_behind.map(|(_, behind)| behind),
+                "last_commit_seconds_ago": details.commit_age,
+                "size_bytes": entry.size.map(|size| size.bytes),
+                "size_complete": entry.size.map(|size| size.complete),
+            })
+        })
+        .collect();
+    json!({
+        "worktrees": rows,
+        "free_bytes": board.free,
+        "reading": board.reading,
+        "hint": WORKTREES_HINT,
+    })
 }
 
 /// The timeline (`~`): every app's output in the order it came, each line after how long ago and its app; `app`,

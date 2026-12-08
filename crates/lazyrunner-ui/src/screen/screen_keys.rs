@@ -271,8 +271,18 @@ const KEYS: Keys = &[
     ("Esc q ,", "back"),
 ];
 
+/// The worktrees (`Alt+w`, #36).
+const WORKTREES: Keys = &[
+    ("j k", "choose a worktree"),
+    ("Enter", "switch lazyrunner to it"),
+    ("/", "filter"),
+    ("y", "copy its path"),
+    ("r", "read them again"),
+    ("Esc q Alt+w", "back"),
+];
+
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 16] = [
+pub const ALL: [(&str, Keys); 17] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -289,6 +299,7 @@ pub const ALL: [(&str, Keys); 16] = [
     ("Database", DATABASE),
     ("Settings", SETTINGS),
     ("Keys", KEYS),
+    ("Worktrees", WORKTREES),
 ];
 
 /// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
@@ -312,6 +323,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Timeline(_) => ("Timeline", TIMELINE),
         Overlay::AllSettings(view) if view.keys.is_some() => ("Keys", KEYS),
         Overlay::AllSettings(_) => ("Settings", SETTINGS),
+        Overlay::Worktrees { .. } => ("Worktrees", WORKTREES),
         _ => return None,
     })
 }

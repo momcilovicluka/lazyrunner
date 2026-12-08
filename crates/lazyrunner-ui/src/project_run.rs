@@ -20,6 +20,7 @@ use lazyrunner_core::paths::Paths;
 use lazyrunner_core::profile::{self, ProfileDirs, Project};
 use lazyrunner_core::run::child::Guard;
 use lazyrunner_core::run::controller::{MOST_FRAME_RATE, Passed, Setup, read_handover};
+use lazyrunner_core::run::worktrees::same_path;
 use lazyrunner_core::run::{Command, Controller, Origin};
 use lazyrunner_core::update;
 use serde_json::{Value, json};
@@ -341,6 +342,11 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 }
                 None => dirty = true,
             }
+        }
+        if let Some(root) = ui.switch_root.take() {
+            let start = controller.states.iter().any(|state| state.is_running());
+            switch_root(&mut ui, &mut controller, &profiles, root, (start, "its profile differs"));
+            dirty = true;
         }
         if std::mem::take(&mut ui.reset_terminal) && git_tool.is_none() {
             if let Err(error) = surface.reset() {
@@ -766,22 +772,36 @@ impl Drop for Outside {
     }
 }
 
-/// Paths as Windows compares them (case-insensitively, either slash, no trailing one); exactly elsewhere.
-fn same_path(a: &Path, b: &Path) -> bool {
-    let normal = |path: &Path| {
-        let text = path.display().to_string().replace('\\', "/");
-        let text = text.trim_end_matches('/').to_string();
-        if cfg!(windows) { text.to_lowercase() } else { text }
-    };
-    normal(a) == normal(b)
-}
-
 /// Whether `root` is this project with the same profile (another worktree of it), so it can switch in place.
 fn same_project(controller: &Controller, dirs: &ProfileDirs, root: &Path) -> bool {
     let Ok(Some(found)) = profile::find_project_profile(root, dirs) else { return false };
     let Ok(other) = profile::resolve(&found, dirs) else { return false };
     let own = &controller.project;
     other.id == own.id && other.hash == own.hash && other.source == own.source
+}
+
+/// Switches lazyrunner to `root` - `{"action": "start", "root": ..}`, or `Enter` on a worktree (#36): another
+/// worktree of this project with the same profile in place (the apps stop here, and start there when `start`),
+/// else lazyrunner reopens on it, saying `why`. True when it reopens.
+fn switch_root(
+    ui: &mut Ui,
+    controller: &mut Controller,
+    profiles: &ProfileDirs,
+    root: PathBuf,
+    (start, why): (bool, &str),
+) -> bool {
+    if !same_project(controller, profiles, &root) {
+        screen::keys::reopen(ui, controller, root, start, why);
+        return true;
+    }
+    controller.add_log(format!("Switching to {}", root.display()), Hue::Cyan);
+    controller.shutdown();
+    controller.set_root(&root);
+    screen::worktrees::switched(ui, controller);
+    if start {
+        controller.start(None, false);
+    }
+    false
 }
 
 /// `{"keys": "U"}`, `{"click": [x, y]}`, `{"wheel": [x, y, 1 | -1]}`, `{"dump": true}` (answered after the next
@@ -878,15 +898,7 @@ fn control(
         root.filter(|root| matches!(action, Some("start" | "restart")) && !same_path(root, &controller.root));
     if let Some(root) = elsewhere {
         let _ = request.reply.send(json!({ "ok": true }));
-        if !same_project(controller, profiles, &root) {
-            screen::keys::reopen(ui, controller, root, true, "another project");
-            return true;
-        }
-        controller.add_log(format!("Switching to {}", root.display()), Hue::Cyan);
-        controller.shutdown();
-        controller.set_root(&root);
-        controller.start(None, false);
-        return false;
+        return switch_root(ui, controller, profiles, root, (true, "another project"));
     }
     if action == Some("quit") {
         let _ = request.reply.send(json!({ "ok": true }));

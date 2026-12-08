@@ -66,6 +66,7 @@ pub fn prompt(ui: &Ui) -> bool {
         || matches!(&ui.overlay, Some(Overlay::Marks { note: Some(_), .. } | Overlay::Marks { naming: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Sheet { typing: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Audit { typing: true, .. }))
+        || matches!(&ui.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing)
         || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing || view.form.is_some())
         || matches!(&ui.overlay, Some(Overlay::Timeline(view)) if view.typing)
         || (ui.tests_typing && matches!(ui.overlay, Some(Overlay::Tests { .. })))
@@ -106,7 +107,7 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
     let name = match key_name(&key) {
         _ if bound.as_deref().is_some_and(|bound| ui.keymap.claims(bound)) => bound.clone().unwrap_or_default(),
         // The Alt+letters that are actions of their own (a search's Alt+r and Alt+c are the search's).
-        name if matches!(name.as_str(), "d" | "f" | "b" | "p" | "l" | "g" | "s" | "S" | "." | "q" | "x")
+        name if matches!(name.as_str(), "d" | "f" | "b" | "p" | "l" | "g" | "s" | "S" | "." | "q" | "x" | "w")
             && key.modifiers.contains(KeyModifiers::ALT)
             && !key.modifiers.contains(KeyModifiers::CONTROL) =>
         {
@@ -560,6 +561,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::ShareQr { .. }) => super::share::key(ui, controller, name),
         Some(Overlay::Crashes { .. }) => super::crashes::key(ui, controller, name),
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
+        Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name),
         Some(Overlay::Timeline(_)) => {
             if !super::timeline::key(ui, controller, name, key) {
                 from_view(ui, controller, name);
@@ -906,6 +908,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::Launch => super::launch::open(ui, controller),
         Run::LogLevels => super::log_levels::open(ui, controller),
         Run::BranchChanges => super::branch_changes::open(ui),
+        Run::Worktrees => super::worktrees::open(ui, controller),
         Run::Share(anonymous) => {
             if let Some(key) = controller.apps.get(ui.focus).map(|app| app.key.clone()) {
                 controller.share(&key, *anonymous);

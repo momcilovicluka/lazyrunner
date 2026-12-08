@@ -30,7 +30,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Vec<Seg>>
     let tag = if ui.theme.id != "default" || no_color() { format!(" {} ", ui.theme.name) } else { String::new() };
     let rule = cells.saturating_sub(tag.chars().count());
     let mut rule =
-        if nerv::is_on(ui) { nerv::header(ui, nerv::LOGS, rule) } else { vec![seg("─".repeat(rule), C::DarkGray)] };
+        if nerv::is_on(ui) { nerv::header(ui, nerv::LOGS, rule) } else { super::worktrees::rule(ui, controller, rule) };
     rule.push(seg(tag, C::DarkGray));
     rows.push(rule);
     rows.push(header(ui, controller, cells));

@@ -111,6 +111,7 @@ pub mod theme_picker;
 pub mod timeline;
 pub mod timeline_strip;
 pub mod viewbar;
+pub mod worktrees;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -260,6 +261,11 @@ pub enum Overlay {
         index: usize,
         open: bool,
     },
+    /// `Alt+w`: the repo's worktrees (#36); the picked one, and the `/` filter over them.
+    Worktrees {
+        index: usize,
+        filter: list_filter::ListFilter,
+    },
     /// `Alt+.`: the last few repeatable actions; the picked one.
     Repeats {
         index: usize,
@@ -405,6 +411,7 @@ impl Overlay {
             Self::ShareQr { .. } => "qr code",
             Self::Crashes { .. } => "crashes",
             Self::BranchChanges { .. } => "branch changes",
+            Self::Worktrees { .. } => "worktrees",
             Self::Timeline(_) => "timeline",
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
@@ -589,6 +596,11 @@ pub struct Ui {
     pub replays: Vec<std::sync::mpsc::Receiver<(lazyrunner_core::output::Hue, String)>>,
     /// `L` was pressed: the loop opens the git tool.
     pub git_tool_wanted: bool,
+    /// `Enter` on a worktree (#36): the loop switches lazyrunner to it.
+    pub switch_root: Option<PathBuf>,
+    /// The worktree lazyrunner just switched to - its name and colour - and when: the columns wipe in, the rule
+    /// flashes its name.
+    pub worktree_switched: Option<(String, C, Instant)>,
     /// The mark `[` / `]` jumped to last: its column and line, where the next jump goes on from.
     pub mark_at: Option<(usize, usize)>,
     /// The entries unfolded in the parsed views (`Enter`): their app's key and their first line's number.
@@ -751,6 +763,8 @@ impl Ui {
             log_newest: None,
             replays: Vec::new(),
             git_tool_wanted: false,
+            switch_root: None,
+            worktree_switched: None,
             mark_at: None,
             unfolded: std::collections::HashSet::new(),
             views_said: HashMap::new(),
@@ -1019,6 +1033,7 @@ impl Ui {
             || editor::animating(self)
             || snapshot::animating(self)
             || branch_changes::animating(self)
+            || worktrees::animating(self)
             || bookmarks::animating(self)
             || spec::animating(self)
             || phases::animating(self)
@@ -1046,7 +1061,8 @@ impl Ui {
             || matches!(self.overlay, Some(Overlay::Palette { .. }))
             || self.picker.as_ref().is_some_and(|picker| picker.filtering || picker.new_name.is_some())
             || matches!(&self.overlay, Some(Overlay::Requests(view)) if view.typing)
-            || (self.tests_typing && matches!(self.overlay, Some(Overlay::Tests { .. })));
+            || (self.tests_typing && matches!(self.overlay, Some(Overlay::Tests { .. })))
+            || matches!(&self.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing);
         typing
             || !self.marquees.borrow().is_empty()
             || self.busy.is_some()
@@ -1214,6 +1230,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::Install { .. }
             | Overlay::About { .. }
             | Overlay::BranchChanges { .. }
+            | Overlay::Worktrees { .. }
             | Overlay::Confirm(_)
             | Overlay::Pull(_)
             | Overlay::Changelog { .. }
@@ -1332,6 +1349,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::ShareQr { .. }) => return share::rows(ui, controller, width, rows),
         Some(Overlay::Crashes { .. }) => return crashes::rows(ui, controller, width, rows),
         Some(Overlay::BranchChanges { .. }) => return branch_changes::rows(ui, controller, width, rows),
+        Some(Overlay::Worktrees { .. }) => return worktrees::rows(ui, controller, width, rows),
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),
@@ -1351,7 +1369,8 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Divergence { .. }) => return divergence::rows(ui, controller, width, rows),
         _ => {}
     }
-    columns::rows(ui, controller, width, rows)
+    let columns = columns::rows(ui, controller, width, rows);
+    worktrees::wipe(ui, columns, width)
 }
 
 /// The theme picker in a narrow panel on the right; what it was opened over - the screen or the columns - keeps the

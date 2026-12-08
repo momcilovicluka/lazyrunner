@@ -102,6 +102,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         "migrations" => Ok(migrations(controller)),
         "audit" => Ok(audit(controller)),
         "ports" => Ok(ports(controller)),
+        "worktrees" => Ok(views::worktrees(controller)),
         "stack" => {
             controller.find_configured_calls();
             Ok(stack(controller))
