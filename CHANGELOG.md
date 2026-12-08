@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.151.1] - 2026-12-04
+
+### Security
+- serde_json is now 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; pin-project-lite moves off a yanked version.
+
 ## [1.151.0] - 2026-12-04
 
 ### Added
