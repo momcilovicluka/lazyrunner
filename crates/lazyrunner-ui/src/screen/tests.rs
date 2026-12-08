@@ -6783,6 +6783,7 @@ mod settings_reach_ui;
 mod settings_ui;
 mod sources_ui;
 mod theme_keep_ui;
+mod worktrees_ui;
 
 /// The database screen on Shop @ localhost, with the source `qa` (a SQL login) and the tests' credential store.
 fn pulling_screen(label: &str) -> (Screen, std::sync::Arc<lazyrunner_core::run::credentials::Memory>) {

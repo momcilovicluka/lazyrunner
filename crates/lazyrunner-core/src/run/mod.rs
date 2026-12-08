@@ -57,6 +57,7 @@ pub mod tools;
 pub mod tunnel;
 pub mod watcher;
 pub mod waterfall;
+pub mod worktrees;
 
 use std::path::PathBuf;
 
@@ -208,6 +209,11 @@ pub enum Event {
     },
     /// A source's databases listed, or a new source tried (#114).
     Sources(controller::sources::News),
+    /// The worktrees' read (#36) going on: what read `generation` found so far.
+    Worktrees {
+        generation: u64,
+        news: worktrees::News,
+    },
 }
 
 /// "4s", "1m05s", as the panel says durations.

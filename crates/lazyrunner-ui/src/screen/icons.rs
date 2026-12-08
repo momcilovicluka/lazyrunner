@@ -133,6 +133,8 @@ pub enum Icon {
     Server,
     /// A suite's code coverage (#33): none in the plain set, where the `%` says it.
     Coverage,
+    /// A worktree of the repo (#36).
+    Worktree,
     /// A parsed view's entry with more lines than it shows, folded or open (#27).
     Fold {
         open: bool,
@@ -316,6 +318,8 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Server, true) => "\u{f233}", // server
         (Icon::Coverage, false) => "",
         (Icon::Coverage, true) => "\u{f132}", // shield
+        (Icon::Worktree, false) => "⑂",
+        (Icon::Worktree, true) => "\u{f126}", // code fork
         (Icon::Fold { open: false }, false) => "▸",
         (Icon::Fold { open: false }, true) => "\u{f054}", // chevron right
         (Icon::Fold { open: true }, false) => "▾",
@@ -500,6 +504,7 @@ mod tests {
             Icon::Camera,
             Icon::Server,
             Icon::Coverage,
+            Icon::Worktree,
             Icon::Fold { open: false },
             Icon::Fold { open: true },
         ];

@@ -74,6 +74,8 @@ pub enum Run {
     LogLevels,
     /// `Alt+g`: what changed for running on the last branch switch (#104).
     BranchChanges,
+    /// `Alt+w`: the repo's worktrees, to switch to another (#36).
+    Worktrees,
     /// `Alt+s` / `Alt+S`: share the focused app through a tunnel - anyone with the link may open it - or stop (#102).
     Share(bool),
     /// `Alt+q`: the shared app's public URL as a QR code.
@@ -268,6 +270,14 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "What changed for running on the last branch switch",
             "settings keys, packages, migrations, the profile",
             Run::BranchChanges,
+        )
+        .safe(),
+        action(
+            "Tools",
+            "Alt+w",
+            "Worktrees: the repo's checkouts, and switching to another",
+            "branch, changed files, ahead/behind, size",
+            Run::Worktrees,
         )
         .safe(),
         action(

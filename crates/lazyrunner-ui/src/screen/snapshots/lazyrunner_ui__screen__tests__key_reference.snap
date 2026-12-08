@@ -3,7 +3,6 @@ source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
 
-
   ┌─ Keys · lazyrunner v<version> ───────────────────────────────────────────────────────────────────────────┐
   │ You use most                                                                    Alt+S       Share the… │
   │   ?           Key reference ×1                                                  Alt+q       Show the … │
@@ -29,6 +28,7 @@ expression: screen.frame()
   │   p           Run the focused app on another launch profile or npm variant      v           Raw / par… │
   │   Alt+l       Log levels of the focused app                                     m           Mark a li… │
   │   Alt+g       What changed for running on the last branch switch                [           Older mark │
-  │   Alt+s       Share the focused app through a tunnel (again: stop)              ]           Newer mark │
+  │   Alt+w       Worktrees: the repo's checkouts, and switching to another         ]           Newer mark │
+  │   Alt+s       Share the focused app through a tunnel (again: stop)              '           Marks and… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,294 @@
+//! `Alt+w`: the repo's worktrees (#36), a row each - its folder's name in a colour of its own, its branch, the tracked
+//! files it changed (`●3`), how far it's ahead of and behind its upstream (`↑2 ↓1`), its last commit's age, its
+//! folder's size (`≥` when the walk ran out of time) and its path, `here` on the one lazyrunner runs; the header says
+//! the free space on the repo's volume. What git and the walk read comes in the background, filling the rows in.
+//!
+//! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile), `/`
+//! filters them, `y` copies the picked one's path, `r` reads them again.
+//!
+//! It moves (not with reduced motion): the bar glides to the picked row; after a switch the columns wipe in from the
+//! left and the panel's rule flashes the worktree's name once. While lazyrunner runs a linked worktree, the rule
+//! carries its name in its colour.
+
+use std::path::Path;
+use std::time::Duration;
+
+use lazyrunner_core::output::Hue;
+use lazyrunner_core::run::database_files::size;
+use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY};
+use lazyrunner_core::run::{Controller, format_age};
+use unicode_width::UnicodeWidthStr;
+
+use super::icons::{self, Icon};
+use super::keys;
+use super::list_filter::ListFilter;
+use super::motion::ease;
+use super::overlays::boxed;
+use super::seg::{self, Seg, ellipsis, focus_row, on, pad, seg};
+use super::theme::C;
+use super::{Overlay, Ui};
+
+/// The colours a worktree can have: picked by its path, the same every time.
+pub const ACCENTS: [C; 5] = [C::Cyan, C::Magenta, C::Yellow, C::Green, C::Blue];
+const INNER: usize = 132;
+const FOOTER: &str = "j k pick · Enter switches to it · / filter · y copies its path · r reads again · Esc closes";
+const HERE: &str = "here";
+/// What a row shows for what's still being read.
+const READING: &str = "…";
+/// After a switch the columns wipe in over this long, and the rule's name stays lit this long.
+const WIPE: Duration = Duration::from_millis(320);
+const FLASH: Duration = Duration::from_millis(900);
+/// The cells of a row's columns: name, `here`, branch, changed files, ahead/behind, age, size.
+const NAME_CELLS: usize = 20;
+const HERE_CELLS: usize = 6;
+const BRANCH_CELLS: usize = 26;
+const DIRTY_CELLS: usize = 6;
+const AHEAD_CELLS: usize = 9;
+const AGE_CELLS: usize = 8;
+const SIZE_CELLS: usize = 10;
+/// The rule's cells before the worktree's name.
+const RULE_LEAD: usize = 3;
+
+/// A worktree's colour, by its path.
+pub fn color(path: &Path) -> C {
+    ACCENTS[(worktrees::stamp(path) % ACCENTS.len() as u64) as usize]
+}
+
+/// `Alt+w`: the list, on the worktree lazyrunner runs; the worktrees are read again.
+pub fn open(ui: &mut Ui, controller: &mut Controller) {
+    controller.refresh_worktrees();
+    let filter = ListFilter::default();
+    let index = shown(controller, &filter).iter().position(|entry| here(controller, entry)).unwrap_or(0);
+    ui.overlay = Some(Overlay::Worktrees { index, filter });
+}
+
+/// The worktrees the filter lets through (`/`: the name, the branch, the path).
+fn shown<'a>(controller: &'a Controller, filter: &ListFilter) -> Vec<&'a Entry> {
+    let entries = controller.worktrees.entries.iter().flatten();
+    entries.filter(|entry| filter.passes(&words(entry))).collect()
+}
+
+fn words(entry: &Entry) -> String {
+    let worktree = &entry.worktree;
+    format!("{} {} {}", worktree.name(), worktree.branch.as_deref().unwrap_or_default(), worktree.path.display())
+}
+
+/// Whether it's the worktree lazyrunner runs.
+fn here(controller: &Controller, entry: &Entry) -> bool {
+    worktrees::same_path(&entry.worktree.path, &controller.root)
+}
+
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
+    let Some(Overlay::Worktrees { index, filter }) = &mut ui.overlay else { return };
+    if filter.key(name) {
+        *index = 0;
+        return;
+    }
+    let rows = shown(controller, filter);
+    let count = rows.len();
+    let picked = rows.get((*index).min(count.saturating_sub(1))).map(|entry| (*entry).clone());
+    match name {
+        "j" | "DownArrow" => *index = keys::wrapped(*index, 1, count.max(1)),
+        "k" | "UpArrow" => *index = keys::wrapped(*index, -1, count.max(1)),
+        "r" => controller.refresh_worktrees(),
+        "Escape" | "q" | "Alt+w" => ui.overlay = None,
+        "y" => {
+            if let Some(entry) = picked {
+                let path = entry.worktree.path.display().to_string();
+                super::copy::put(ui.clipboard, controller, &path, &format!("{}'s path", entry.worktree.name()));
+            }
+        }
+        "Enter" => {
+            if let Some(entry) = picked {
+                switch(ui, controller, &entry);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `Enter`: asks the loop to switch lazyrunner to `entry`'s worktree - not the one it runs, nor one whose folder is
+/// gone.
+fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
+    if here(controller, entry) {
+        return;
+    }
+    if entry.worktree.prunable {
+        let said = format!("{}'s folder is gone - git worktree prune forgets it", entry.worktree.name());
+        controller.add_log(said, Hue::Yellow);
+        return;
+    }
+    ui.switch_root = Some(entry.worktree.path.clone());
+    ui.overlay = None;
+}
+
+/// lazyrunner switched to another worktree in place: the columns wipe in and the rule flashes its name.
+pub fn switched(ui: &mut Ui, controller: &Controller) {
+    ui.worktree_switched = Some((folder_name(&controller.root), color(&controller.root), ui.now));
+}
+
+/// How long ago the last switch was, while `length` hasn't passed and motion runs.
+fn since_switch(ui: &Ui, length: Duration) -> Option<Duration> {
+    let (_, _, at) = ui.worktree_switched.as_ref()?;
+    let since = ui.now.saturating_duration_since(*at);
+    (ui.motion.enabled && !ui.reduced_motion && since < length).then_some(since)
+}
+
+/// Whether a switch's wipe or flash is under way.
+pub fn animating(ui: &Ui) -> bool {
+    since_switch(ui, WIPE.max(FLASH)).is_some()
+}
+
+/// The columns just after a switch: only as much of each row as the wipe has reached, from the left.
+pub fn wipe(ui: &Ui, rows: Vec<Vec<Seg>>, cells: usize) -> Vec<Vec<Seg>> {
+    let Some(since) = since_switch(ui, WIPE) else { return rows };
+    let reached = (ease(since.as_secs_f64() / WIPE.as_secs_f64()) * cells as f64).round() as usize;
+    rows.into_iter().map(|row| seg::cells(&row, 0, reached)).collect()
+}
+
+/// The panel's rule, `cells` wide: plain on the main checkout; on a linked worktree its name in its colour; just
+/// after a switch the name lit a moment.
+pub fn rule(ui: &Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
+    let linked = controller.in_linked_worktree();
+    let flashing = since_switch(ui, FLASH).and(ui.worktree_switched.as_ref());
+    let (name, color) = match flashing {
+        Some((name, color, _)) => (name.clone(), *color),
+        None if linked => (folder_name(&controller.root), color(&controller.root)),
+        None => return vec![seg("─".repeat(cells), C::DarkGray)],
+    };
+    let label = format!(" {} {name} ", icons::icon(ui.nerd, Icon::Worktree));
+    let rest = cells.saturating_sub(RULE_LEAD + label.width());
+    let label = if flashing.is_some() { on(label, C::Black, color) } else { seg(label, color) };
+    let line = if linked { color } else { C::DarkGray };
+    super::columns::fit(vec![seg("─".repeat(RULE_LEAD), line), label, seg("─".repeat(rest), line)], cells)
+}
+
+/// A folder's name, as the rule and the switch's flash say it.
+fn folder_name(path: &Path) -> String {
+    path.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned())
+}
+
+/// The changed files: `●3`, `●999+` past the count, nothing when none.
+fn dirty(entry: &Entry) -> Seg {
+    match entry.details.map(|details| details.dirty) {
+        None => seg(pad(READING, DIRTY_CELLS), C::DarkGray),
+        Some(None | Some(0)) => seg(pad("", DIRTY_CELLS), C::DarkGray),
+        Some(Some(count)) => {
+            let more = if count >= MOST_DIRTY { "+" } else { "" };
+            seg(pad(&format!("●{count}{more}"), DIRTY_CELLS), C::Yellow)
+        }
+    }
+}
+
+/// How far it's ahead of and behind its upstream: `↑2 ↓1`, `=` level with it, nothing without one.
+fn ahead_behind(entry: &Entry) -> Vec<Seg> {
+    let Some(details) = entry.details else { return vec![seg(pad(READING, AHEAD_CELLS), C::DarkGray)] };
+    let (ahead, behind) = match details.ahead_behind {
+        None => return vec![seg(pad("", AHEAD_CELLS), C::DarkGray)],
+        Some((0, 0)) => return vec![seg(pad("=", AHEAD_CELLS), C::DarkGray)],
+        Some(counts) => counts,
+    };
+    let up = if ahead > 0 { format!("↑{ahead} ") } else { String::new() };
+    let down = if behind > 0 { format!("↓{behind}") } else { String::new() };
+    let room = AHEAD_CELLS.saturating_sub(up.chars().count());
+    vec![seg(up, C::Cyan), seg(pad(&down, room), C::Yellow)]
+}
+
+fn age(entry: &Entry) -> Seg {
+    let text = match entry.details {
+        None => READING.to_string(),
+        Some(details) => details.commit_age.map_or(String::new(), |seconds| format_age(seconds as f64)),
+    };
+    seg(pad(&text, AGE_CELLS), C::DarkGray)
+}
+
+fn folder_size(entry: &Entry) -> Seg {
+    let text = match entry.size {
+        None => READING.to_string(),
+        Some(found) if found.complete => size(found.bytes),
+        Some(found) => format!("≥{}", size(found.bytes)),
+    };
+    seg(pad(&text, SIZE_CELLS), C::Gray)
+}
+
+/// A worktree's branch, after the branch icon; detached, its commit.
+fn branch(ui: &Ui, entry: &Entry) -> Seg {
+    let worktree = &entry.worktree;
+    let icon = icons::icon(ui.nerd, Icon::Branch);
+    match &worktree.branch {
+        Some(branch) => seg(ellipsis(&format!("{icon} {branch}"), BRANCH_CELLS), C::Magenta),
+        None => {
+            let commit: String = worktree.head.chars().take(8).collect();
+            seg(ellipsis(&format!("{icon} {commit} (detached)"), BRANCH_CELLS), C::DarkGray)
+        }
+    }
+}
+
+/// A worktree's row: its icon and name in its colour, `here`, its branch, what's read of it (nothing when its folder
+/// is gone), its path dimmed.
+fn row(ui: &Ui, controller: &Controller, entry: &Entry, inner: usize) -> Vec<Seg> {
+    let worktree = &entry.worktree;
+    let tint = color(&worktree.path);
+    let flag = match (worktree.prunable, worktree.locked) {
+        (true, _) => " (folder gone)",
+        (_, true) => " (locked)",
+        _ => "",
+    };
+    let mut row = vec![
+        seg(format!(" {} ", icons::icon(ui.nerd, Icon::Worktree)), tint),
+        seg(ellipsis(&worktree.name(), NAME_CELLS), tint),
+        seg(pad(if here(controller, entry) { HERE } else { "" }, HERE_CELLS), C::Green),
+        branch(ui, entry),
+        seg(" ", C::Gray),
+    ];
+    if worktree.prunable {
+        row.push(seg(pad("", DIRTY_CELLS + AHEAD_CELLS + AGE_CELLS + SIZE_CELLS), C::DarkGray));
+    } else {
+        row.push(dirty(entry));
+        row.extend(ahead_behind(entry));
+        row.extend([age(entry), folder_size(entry)]);
+    }
+    let room = inner.saturating_sub(seg::width(&row));
+    row.push(seg(ellipsis(&format!("{}{flag}", worktree.path.display()), room), C::DarkGray));
+    row
+}
+
+/// The header: how many worktrees, the free space on the repo's volume, whether they're still being read.
+fn header(controller: &Controller, count: usize) -> Vec<Seg> {
+    let board = &controller.worktrees;
+    let plural = if count == 1 { "" } else { "s" };
+    let mut head = vec![seg(format!(" {count} worktree{plural}"), C::White)];
+    if let Some(free) = board.free {
+        head.push(seg(format!(" · {} free on this volume", size(free)), C::Gray));
+    }
+    if board.reading {
+        head.push(seg(format!(" · reading {READING}"), C::DarkGray));
+    }
+    head
+}
+
+pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
+    let Some(Overlay::Worktrees { index, filter }) = &ui.overlay else { return Vec::new() };
+    let filter = filter.clone();
+    let list = shown(controller, &filter);
+    let index = (*index).min(list.len().saturating_sub(1));
+    let bar = ui.motion.bar(index, ui.now);
+    let inner = cells.saturating_sub(8).clamp(20, INNER);
+    let total = controller.worktrees.entries.as_ref().map_or(0, Vec::len);
+    let mut lines = vec![header(controller, total)];
+    lines.extend(filter.line(ui.cursor()));
+    lines.push(Vec::new());
+    match &controller.worktrees.entries {
+        None if controller.worktrees.reading => lines.push(vec![seg(" Reading the worktrees…", C::DarkGray)]),
+        None => lines.push(vec![seg(" git can't list worktrees here - not a git repository?", C::DarkGray)]),
+        Some(_) if list.is_empty() => lines.push(vec![seg(" No worktree matches the filter.", C::DarkGray)]),
+        Some(_) => {}
+    }
+    for (at, entry) in list.iter().enumerate() {
+        let line = row(ui, controller, entry, inner);
+        lines.push(if at == bar { focus_row(line, inner) } else { line });
+    }
+    let footer = filter.hint().map_or(FOOTER, str::trim_start);
+    let title = icons::titled(ui.nerd, Icon::Worktree, "Worktrees");
+    boxed(&title, lines, footer, cells, rows, inner)
+}

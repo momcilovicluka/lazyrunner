@@ -56,6 +56,7 @@ mod tests;
 mod under_way;
 mod update;
 mod watch;
+mod worktrees;
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
@@ -358,6 +359,8 @@ pub struct Controller {
     log_levels: log_levels::LogLevels,
     /// What changed for running on the last branch switch (#104): from, to, and the changes.
     pub branch_changes: Option<(String, String, Vec<crate::run::branch_changes::Change>)>,
+    /// The repo's worktrees as last read (#36).
+    pub worktrees: crate::run::worktrees::Board,
     /// The apps shared through a tunnel (#102).
     tunnels: tunnels::Tunnels,
     /// The faults set on the calls between apps (#105).
@@ -582,6 +585,7 @@ impl Controller {
             crash_history: Default::default(),
             log_levels: kept_levels,
             branch_changes: None,
+            worktrees: Default::default(),
             tunnels: Default::default(),
             faults: Default::default(),
             traces: Default::default(),
@@ -881,6 +885,7 @@ impl Controller {
             Event::DatabaseFiles { job, news } => self.files_news(job, news),
             Event::Pull { job, news } => self.pull_news(job, news),
             Event::Sources(news) => self.sources_news(news),
+            Event::Worktrees { generation, news } => self.worktrees.apply(generation, news),
         }
     }
 

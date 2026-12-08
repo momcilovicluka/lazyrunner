@@ -46,6 +46,7 @@ const MINIMAL: Bindings = &[
     ("launch-profile", &[]),
     ("log-levels", &[]),
     ("branch-changes", &[]),
+    ("worktrees", &[]),
     ("share", &[]),
     ("share-public", &[]),
     ("share-qr", &[]),

@@ -1,7 +1,8 @@
 //! `/` on the screens whose rows have no filter of their own - the migrations' contexts, the ports, the durations -
 //! as the problems, requests, tests, audit and database screens have one: typed text narrows the rows to those that
 //! hold it (any case), `Enter` keeps it, `Esc` drops it (then, again, closes the screen). One filter, for the screen
-//! it was typed on; another screen starts without one.
+//! it was typed on; another screen starts without one. A box with rows of its own (the worktrees) keeps a filter of
+//! its own that works the same.
 
 use super::Ui;
 use super::screens::Screen;
@@ -16,6 +17,53 @@ pub struct ListFilter {
     pub typing: bool,
 }
 
+/// The hint while a filter is typed.
+const TYPING_HINT: &str = " type to filter the rows · Enter keeps it · Esc drops it";
+
+impl ListFilter {
+    /// Its keys: `/` starts typing, and while typing the text, `Backspace`, `Enter` (keeps it) and `Esc` (drops it);
+    /// `Esc` with a filter kept drops it. False for any other key.
+    pub fn key(&mut self, name: &str) -> bool {
+        if self.typing {
+            match name {
+                "Escape" => (self.text, self.typing) = (String::new(), false),
+                "Enter" => self.typing = false,
+                "Backspace" => {
+                    self.text.pop();
+                }
+                "Space" => self.text.push(' '),
+                _ if name.chars().count() == 1 => self.text.push_str(name),
+                _ => {}
+            }
+            return true;
+        }
+        match name {
+            "/" => self.typing = true,
+            "Escape" if !self.text.is_empty() => self.text.clear(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether a row's words pass it.
+    pub fn passes(&self, words: &str) -> bool {
+        self.text.is_empty() || super::columns::contains_ignore_case(words, &self.text)
+    }
+
+    /// The hint while it's typed, if it is.
+    pub fn hint(&self) -> Option<&'static str> {
+        self.typing.then_some(TYPING_HINT)
+    }
+
+    /// Its line - `/ text`, `cursor` after it while it's typed - when there is one.
+    pub fn line(&self, cursor: &str) -> Option<Vec<Seg>> {
+        (self.typing || !self.text.is_empty()).then(|| {
+            let cursor = if self.typing { cursor } else { "" };
+            vec![seg(format!(" / {}{cursor}", self.text), C::Cyan)]
+        })
+    }
+}
+
 /// The filter's text on `screen` (empty when it has none).
 pub fn text(ui: &Ui, screen: Screen) -> &str {
     if ui.list_filter.screen == Some(screen) { &ui.list_filter.text } else { "" }
@@ -23,8 +71,7 @@ pub fn text(ui: &Ui, screen: Screen) -> &str {
 
 /// Whether a row's words pass `screen`'s filter.
 pub fn passes(ui: &Ui, screen: Screen, words: &str) -> bool {
-    let wanted = text(ui, screen);
-    wanted.is_empty() || super::columns::contains_ignore_case(words, wanted)
+    ui.list_filter.screen != Some(screen) || ui.list_filter.passes(words)
 }
 
 /// Whether the filter is being typed on the screen open: its keys are text then.
@@ -39,41 +86,17 @@ pub fn key(ui: &mut Ui, screen: Screen, name: &str) -> bool {
     if filter.screen != Some(screen) {
         *filter = ListFilter { screen: Some(screen), ..ListFilter::default() };
     }
-    if filter.typing {
-        match name {
-            "Escape" => (filter.text, filter.typing) = (String::new(), false),
-            "Enter" => filter.typing = false,
-            "Backspace" => {
-                filter.text.pop();
-            }
-            "Space" => filter.text.push(' '),
-            _ if name.chars().count() == 1 => filter.text.push_str(name),
-            _ => {}
-        }
-        return true;
-    }
-    match name {
-        "/" => filter.typing = true,
-        "Escape" if !filter.text.is_empty() => filter.text.clear(),
-        _ => return false,
-    }
-    true
+    filter.key(name)
 }
 
 /// The hint while the filter is typed, if it is.
 pub fn hint(ui: &Ui, screen: Screen) -> Option<&'static str> {
-    (ui.list_filter.typing && ui.list_filter.screen == Some(screen))
-        .then_some(" type to filter the rows · Enter keeps it · Esc drops it")
+    (ui.list_filter.screen == Some(screen)).then(|| ui.list_filter.hint()).flatten()
 }
 
 /// The filter's line under the keys - `/ text`, the cursor while it's typed - when there is one.
 pub fn line(ui: &Ui, screen: Screen) -> Option<Vec<Seg>> {
-    let typing = ui.list_filter.typing && ui.list_filter.screen == Some(screen);
-    let text = text(ui, screen);
-    (typing || !text.is_empty()).then(|| {
-        let cursor = if typing { ui.cursor() } else { "" };
-        vec![seg(format!(" / {text}{cursor}"), C::Cyan)]
-    })
+    (ui.list_filter.screen == Some(screen)).then(|| ui.list_filter.line(ui.cursor())).flatten()
 }
 
 /// The next of `shown` (the rows passing the filter, by their place) `by` rows from `at`, going round; `at` itself

@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.153.0] - 2026-12-04
+
+### Added
+- `Alt+w` lists every worktree of the repo - its branch, uncommitted changes (`●3`), ahead/behind its upstream, last commit, size and the free space on the volume, read in the background, each in a colour of its own - and `Enter` switches lazyrunner to one; `/` filters, `y` copies its path, `r` reads again. The columns wipe in and the rule flashes the new name after a switch, and a linked worktree's rule wears its colour. `get_view worktrees` gives agents the same list (#36, thanks @momcilovicluka).
+
 ## [1.152.1] - 2026-12-04
 
 ### Fixed
