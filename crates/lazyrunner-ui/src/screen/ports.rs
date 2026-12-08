@@ -165,6 +165,17 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             let step = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
             with(ui, |index, _, _, _| *index = super::keys::wrapped(*index, step, count.max(1)));
         }
+        "a" => match &picked {
+            Some(row) if row.holding == Holding::Other => {
+                let (key, port) = (row.key.clone(), row.port);
+                controller.adopt_port(&key, port);
+            }
+            Some(row) => {
+                let text = format!("Nothing else holds port {} - a adopts an app running outside lazyrunner", row.port);
+                controller.add_log(text, Hue::DarkGray);
+            }
+            None => {}
+        },
         "!" => match &picked {
             Some(row) if row.holding == Holding::Other => with(ui, |_, confirm, _, _| *confirm = true),
             Some(row) => {
@@ -355,6 +366,11 @@ fn action(ui: &Ui, row: &Port, asking: bool, freeing: bool) -> Vec<Seg> {
     match row.holding {
         _ if freeing => vec![seg("waiting for it to free up", C::DarkGray)],
         Holding::Other if asking => vec![seg("y stops it · n doesn't", C::Yellow)],
+        Holding::Other if row.holder.as_ref().is_some_and(|holder| holder.from.is_some()) => vec![
+            seg("a adopt it", C::Cyan),
+            seg(" · ! stop it", C::White),
+            seg(format!(" · since {}", clock(ui, row.since)), C::DarkGray),
+        ],
         Holding::Other => {
             vec![seg("! stop it", C::White), seg(format!(" · since {}", clock(ui, row.since)), C::DarkGray)]
         }
@@ -580,7 +596,7 @@ fn bands(controller: &Controller, room: usize) -> Vec<Vec<Seg>> {
 /// The keys, under the header as in the other views - or, while `!` asks, the question: the keys first.
 fn keys(state: &View, picked: Option<&Port>, cells: usize) -> Vec<Vec<Seg>> {
     let Some(row) = picked.filter(|row| state.confirm && row.holding == Holding::Other) else {
-        let keys = " j k move · ! stops the holder · Enter its column · w opens it · r reads again · / filter · y copies \
+        let keys = " j k move · a adopts it (from this repo) · ! stops the holder · Enter its column · w opens it · r reads again · / filter · y copies \
                     the row (a reserved one: what frees it) · Esc closes";
         return super::viewbar::keys(keys, cells);
     };

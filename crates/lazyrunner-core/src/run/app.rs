@@ -49,6 +49,28 @@ impl Status {
     }
 }
 
+/// An app lazyrunner adopted instead of starting it (#52): the process that holds its port, what started it, the log
+/// file it tails, and whether it has gone since.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct External {
+    pub pid: u32,
+    pub name: String,
+    /// What started it: "Visual Studio", "a terminal", else its own name.
+    pub from: String,
+    pub gone: bool,
+    pub log: Option<LogTail>,
+}
+
+/// A log file read as it grows: where it was read to, and a line not yet ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogTail {
+    pub path: std::path::PathBuf,
+    pub offset: u64,
+    pub partial: String,
+    /// Read from the middle of a line: the first one is cut.
+    pub skip_first: bool,
+}
+
 pub struct AppState {
     pub key: String,
     pub status: Status,
@@ -63,6 +85,10 @@ pub struct AppState {
     /// The environment overrides this run started with (the start sheet says when they changed since).
     pub env_at_start: Vec<(String, String)>,
     pub child: Option<Child>,
+    /// Running outside lazyrunner, adopted (#52): no child, no console of its own.
+    pub external: Option<External>,
+    /// When it started here after it had run outside lazyrunner: its column's dashed border fills in (#52).
+    pub taken_over: Option<Instant>,
     pub output: Output,
     pub scroll: usize,
     /// Which of its lines the column shows (`f`), kept for the app between runs.
@@ -172,6 +198,8 @@ impl AppState {
             label: None,
             env_at_start: Vec::new(),
             child: None,
+            external: None,
+            taken_over: None,
             output: Output::new(MAX_PANE_LINES),
             scroll: 0,
             filter: LevelFilter::All,
@@ -466,6 +494,7 @@ impl AppState {
 
     /// Clears the counters and histories for a new run, whose first line comes next.
     pub fn reset_for_start(&mut self) {
+        self.external = None;
         self.generation += 1;
         self.run_from = self.output.total() + 1;
         self.marks.clear();
@@ -564,6 +593,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            log_file: None,
             enabled: true,
         }
     }

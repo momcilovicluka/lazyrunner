@@ -4,8 +4,9 @@ expression: masked(narrow)
 ---
   K  E  H  M  A  T # PORTS   D  ~  d
   Sample  1 conflict  港 湾 封 鎖  BLOCKADE  4 tracked · who really holds each port
- j k move · ! stops the holder · Enter its column · w opens it · r reads again
- / filter · y copies the row (a reserved one: what frees it) · Esc closes
+ j k move · a adopts it (from this repo) · ! stops the holder · Enter its column
+ w opens it · r reads again · / filter
+ y copies the row (a reserved one: what frees it) · Esc closes
 
  ports · 4 tracked · 1 conflict · 0 reserved · read from the system, never guess
   ╱────╲  ╱────╲  ╱────╲  ╱────╲
@@ -22,7 +23,6 @@ expression: masked(narrow)
 
  RESERVED BY WINDOWS   no app can listen in these - y on a port in one copies wh
  ░░░░░░░░░░ 49700-49799
-
 
 
 ─ L O G S  記 録  ────────────────────────────────────────────────────────────────

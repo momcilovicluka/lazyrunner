@@ -205,6 +205,9 @@ pub struct App {
     pub health: Health,
     /// It starts again by itself after a crash (`"restart": "onCrash"`, #99).
     pub restart_on_crash: bool,
+    /// The file its log goes to (`"logFile"`, from the repo root), tailed in its column when it runs outside
+    /// lazyrunner and was adopted (#52).
+    pub log_file: Option<String>,
     /// The team runs it (`"enabled"`, true without it); a machine's `apps.<key>.enabled` wins over it (#115).
     pub enabled: bool,
 }

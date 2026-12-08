@@ -571,6 +571,7 @@ PORT=4100",
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            log_file: None,
             enabled: true,
             kind: AppKind::Dotnet {
                 project: crate::profile::native("tests/Shop.Tests/Shop.Tests.csproj"),

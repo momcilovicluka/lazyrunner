@@ -44,6 +44,8 @@ pub struct Holder {
     pub pid: u32,
     pub name: String,
     pub command: Option<String>,
+    /// What started it, when it runs from this repo: `a` adopts it (#52).
+    pub from: Option<String>,
 }
 
 /// An app's port, as the map shows it.
@@ -70,6 +72,7 @@ pub struct Ports {
     pub rows: Vec<Port>,
     pub reserved: Vec<PortRange>,
     commands: HashMap<u32, String>,
+    from: HashMap<u32, String>,
 }
 
 impl Ports {
@@ -79,7 +82,7 @@ impl Ports {
         if listening.problem.is_some() {
             return;
         }
-        self.remember(&listening.commands);
+        self.remember(listening);
         let mut old: HashMap<(String, u16), Port> =
             self.rows.drain(..).map(|row| ((row.key.clone(), row.port), row)).collect();
         for (key, port, running) in wanted {
@@ -94,6 +97,7 @@ impl Ports {
                 pid: owner.pid,
                 name: owner.name.clone(),
                 command: self.commands.get(&owner.pid).cloned(),
+                from: self.from.get(&owner.pid).cloned(),
             });
             let mut row = match old.remove(&(key.clone(), *port)) {
                 Some(mut row) => {
@@ -131,12 +135,15 @@ impl Ports {
     }
 
     /// The command lines a snapshot read, kept for the processes still holding a port.
-    fn remember(&mut self, read: &HashMap<u32, String>) {
+    fn remember(&mut self, listening: &Listening) {
+        let read = &listening.commands;
         self.commands.extend(read.iter().map(|(pid, command)| (*pid, command.clone())));
+        self.from.extend(listening.from.iter().map(|(pid, from)| (*pid, from.clone())));
         if self.commands.len() > COMMANDS_KEPT {
             let held: Vec<u32> =
                 self.rows.iter().filter_map(|row| row.holder.as_ref().map(|holder| holder.pid)).collect();
             self.commands.retain(|pid, _| held.contains(pid) || read.contains_key(pid));
+            self.from.retain(|pid, _| held.contains(pid) || listening.from.contains_key(pid));
         }
     }
 

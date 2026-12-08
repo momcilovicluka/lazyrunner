@@ -21,6 +21,7 @@ pub enum Run {
     RestartAll,
     BuildAll,
     KillPortUser,
+    Adopt,
     Quit,
     Database,
     NpmCi,
@@ -216,6 +217,10 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
         .safe(),
         action("Run", "B", "Build all", "full build of every app that builds, leaves them stopped", Run::BuildAll),
     ];
+    if controller.conflicts.iter().any(|conflict| conflict.from.is_some()) {
+        let hint = "it runs outside lazyrunner (Visual Studio, a terminal): shown here, s lets it go";
+        list.push(action("Run", "a", "Adopt the app holding its own port", hint, Run::Adopt).safe());
+    }
     if !controller.conflicts.is_empty() {
         list.push(action("Run", "!", "Kill whatever holds a needed port", "", Run::KillPortUser));
     }

@@ -860,6 +860,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::RestartAll => execute(controller, Command::RestartAll),
         Run::BuildAll => execute(controller, Command::BuildAll),
         Run::KillPortUser => execute(controller, Command::KillPortUser),
+        Run::Adopt => execute(controller, Command::Adopt),
         Run::Quit => ui.exit = Some(Exit::Quit),
         Run::Database => open_picker(ui, controller),
         Run::NpmCi => execute(controller, Command::NpmCi(key)),

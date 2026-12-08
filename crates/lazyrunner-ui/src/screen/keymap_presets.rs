@@ -34,6 +34,7 @@ const LAZYGIT: Bindings = &[("open-in-editor", &["e"]), ("start-sheet", &["Alt+e
 
 const MINIMAL: Bindings = &[
     ("start", &["a"]),
+    ("adopt", &["Alt+a"]),
     ("start-all", &["A"]),
     ("repeat", &["Alt+r"]),
     ("repeat-history", &[]),

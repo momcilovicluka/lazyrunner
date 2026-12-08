@@ -29,6 +29,8 @@ pub enum Command {
     NpmInstall(String),
     /// Kill what holds a port an app needs, then start.
     KillPortUser,
+    /// Adopt the apps running outside lazyrunner that hold their own ports (#52), then start the rest.
+    Adopt,
     SetToggle {
         toggle: Toggle,
         on: bool,
@@ -92,6 +94,7 @@ impl Controller {
             Command::NpmCi(key) => self.npm_ci(Some(&key)),
             Command::NpmInstall(key) => self.npm_install(Some(&key)),
             Command::KillPortUser => self.resolve_port_conflicts(),
+            Command::Adopt => self.adopt_conflicts(),
             Command::SetToggle { toggle, on } => self.set_toggle(toggle, on),
         }
         Ok(())

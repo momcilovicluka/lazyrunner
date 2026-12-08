@@ -7,7 +7,7 @@ use crate::run::app::{RUN_HEADER, Status};
 use crate::run::build;
 use crate::run::child::Child;
 use crate::run::net::{self, Listening};
-use crate::run::{Tag, tools};
+use crate::run::{Tag, outside, tools};
 
 /// How long a stopped app's port may stay held.
 const STOP_SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
@@ -252,7 +252,9 @@ impl Controller {
         let now = (self.now)();
         self.end_app_live_levels(key, "it starts again");
         self.remember_run(index);
+        let outside = self.states[index].external.is_some();
         self.states[index].reset_for_start();
+        self.states[index].taken_over = outside.then_some(now);
         self.probes.remove(key);
         let app = self.apps[index].clone();
         let command = self.commands.server(&self.root, &app, &self.apps).map(|command| {
@@ -327,17 +329,40 @@ impl Controller {
             .filter_map(|(key, port)| {
                 let owner = listening.ports.get(&port)?;
                 let docker = self.is_compose(key) && crate::run::compose::is_docker_process(&owner.name);
-                (!docker).then(|| Conflict { key: key.clone(), port, pid: owner.pid, name: owner.name.clone() })
+                (!docker).then(|| Conflict {
+                    key: key.clone(),
+                    port,
+                    pid: owner.pid,
+                    name: owner.name.clone(),
+                    from: None,
+                })
             })
             .collect();
+        if self.conflicts.is_empty() {
+            return false;
+        }
+        self.conflict_keys = keys.to_vec();
+        let pids: Vec<u32> = self.conflicts.iter().map(|conflict| conflict.pid).collect();
+        let from = outside::from_repo(&self.root, &pids);
+        for conflict in &mut self.conflicts {
+            conflict.from = from.get(&conflict.pid).cloned();
+        }
         for conflict in self.conflicts.clone() {
-            let text = format!(
-                "Port {} is already used by {} (PID {}) - press ! to kill it and start",
-                conflict.port, conflict.name, conflict.pid
-            );
+            let text = match &conflict.from {
+                Some(from) => format!(
+                    "{} is running outside lazyrunner ({from}, PID {}) on port {} - press a to adopt it, ! to kill it",
+                    self.names(std::slice::from_ref(&conflict.key)),
+                    conflict.pid,
+                    conflict.port
+                ),
+                None => format!(
+                    "Port {} is already used by {} (PID {}) - press ! to kill it and start",
+                    conflict.port, conflict.name, conflict.pid
+                ),
+            };
             self.add_log(text, Hue::Red);
         }
-        !self.conflicts.is_empty()
+        true
     }
 
     /// !: kills what holds the ports (if it still does), then starts once they are free.
@@ -362,7 +387,7 @@ impl Controller {
             .filter_map(|(key, port)| {
                 let owner = listening.ports.get(&port)?;
                 let docker = crate::run::compose::is_docker_process(&owner.name);
-                (!docker).then(|| Conflict { key, port, pid: owner.pid, name: owner.name.clone() })
+                (!docker).then(|| Conflict { key, port, pid: owner.pid, name: owner.name.clone(), from: None })
             })
             .collect();
         self.kill_conflicts(conflicts);
@@ -385,7 +410,8 @@ impl Controller {
             self.add_log(text, Hue::Yellow);
             return;
         }
-        self.kill_conflicts(vec![Conflict { key: key.to_string(), port, pid: owner.pid, name: owner.name }]);
+        let conflict = Conflict { key: key.to_string(), port, pid: owner.pid, name: owner.name, from: None };
+        self.kill_conflicts(vec![conflict]);
         self.request_listening(true);
     }
 

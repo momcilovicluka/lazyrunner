@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 73] = [
+pub const IDS: [&str; 74] = [
     "toggle",
     "start",
     "stop",
@@ -90,6 +90,7 @@ pub const IDS: [&str; 73] = [
     "repeat",
     "repeat-history",
     "kill-port-holder",
+    "adopt",
     "quit",
     "database",
     "install",
@@ -166,6 +167,7 @@ pub fn id(run: &Run) -> String {
         Run::RestartAll => "restart-all",
         Run::BuildAll => "build-all",
         Run::KillPortUser => "kill-port-holder",
+        Run::Adopt => "adopt",
         Run::Quit => "quit",
         Run::Database => "database",
         Run::NpmCi => "npm-ci",

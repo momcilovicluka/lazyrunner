@@ -40,6 +40,7 @@ pub mod migrations;
 pub mod net;
 pub mod openapi;
 pub mod otlp;
+pub mod outside;
 pub mod ports;
 pub mod profile;
 pub mod pull;

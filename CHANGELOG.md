@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.152.0] - 2026-12-04
+
+### Added
+- An app already running outside lazyrunner - debugged in Visual Studio, started in a terminal - is offered for adoption instead of a kill when its process runs from this repo: `a adopts · ! kills`. An adopted column is dashed with an `ext` chip and shows its probe, CPU and memory, or tails the file its profile names (`"logFile"`); `s` lets it go and it runs on; once it exits it says `gone` and `u` starts it here. The port map offers `a` on such a row too (#52, thanks @momcilovicluka).
+
 ## [1.151.1] - 2026-12-04
 
 ### Security

@@ -594,6 +594,81 @@ pub(super) mod scripted {
         assert!(log(&sample).contains(&format!("Port {CONSOLE_PORT} is already used by")), "{}", log(&sample));
         drop(holder);
     }
+
+    /// A free port this test holds, as the Orders app's: what an app debugged in Visual Studio would hold.
+    fn held(sample: &mut Controller) -> (std::net::TcpListener, u16) {
+        let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = holder.local_addr().unwrap().port();
+        sample.ports.insert("orders".into(), Some(port));
+        (holder, port)
+    }
+
+    fn shown(sample: &Controller) -> Vec<String> {
+        let state = sample.state("orders").unwrap();
+        state.output.newest_first(0).map(|line| line.text.clone()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_port_held_by_a_program_from_elsewhere_can_be_killed_but_not_adopted() {
+        let (_temp, mut sample, _events) = scripted("adopt-elsewhere", Vec::new());
+        let (_holder, _) = held(&mut sample);
+        sample.start(Some(&keys(&["orders"])), false);
+        assert_eq!(sample.conflicts.iter().map(|c| c.from.clone()).collect::<Vec<_>>(), [None], "not from the repo");
+        assert!(log(&sample).contains("press ! to kill it and start"), "{}", log(&sample));
+        sample.adopt_conflicts();
+        assert!(!sample.is_running("orders") && sample.conflicts.len() == 1, "a adopts nothing; ! still can");
+    }
+
+    #[tokio::test]
+    async fn an_app_running_outside_from_this_repo_is_adopted_let_go_and_seen_to_exit() {
+        use crate::run::app::Status;
+        use crate::run::net::Listening;
+        let (temp, mut sample, _events) = scripted("adopt", Vec::new());
+        let (holder, port) = held(&mut sample);
+        sample.root = std::env::current_dir().unwrap(); // the test runs from here: "this repo"
+        let log_file = temp.join("orders.log");
+        std::fs::write(&log_file, "before\n").unwrap();
+        let index = sample.index("orders").unwrap();
+        sample.apps[index].log_file = Some(log_file.to_string_lossy().into_owned());
+
+        sample.start(Some(&keys(&["orders"])), false);
+        assert!(sample.conflicts.first().is_some_and(|c| c.from.is_some()), "{:?}", sample.conflicts);
+        assert!(log(&sample).contains("is running outside lazyrunner ("), "{}", log(&sample));
+        sample.adopt_conflicts();
+        let pid = std::process::id();
+        assert!(sample.is_running("orders") && sample.conflicts.is_empty(), "{}", log(&sample));
+        let external = sample.state("orders").unwrap().external.clone().unwrap();
+        assert_eq!((external.pid, external.gone), (pid, false));
+        assert_eq!(*sample.metric_roots.lock().unwrap(), [("orders".to_string(), pid)], "its CPU and memory");
+        assert!(log(&sample).contains("Adopted "), "{}", log(&sample));
+
+        std::fs::write(&log_file, "before\nGET /orders 200\n").unwrap();
+        sample.tail_external_logs();
+        let lines = shown(&sample);
+        assert!(lines.iter().any(|line| line == "GET /orders 200") && lines.iter().any(|line| line == "before"));
+
+        sample.stop(Some(&keys(&["orders"])), false);
+        let state = sample.state("orders").unwrap();
+        assert!(state.status == Status::Stopped && state.external.is_none(), "let go");
+        assert!(log(&sample).contains("go - running on outside lazyrunner."), "{}", log(&sample));
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "let go, never killed");
+        assert!(sample.metric_roots.lock().unwrap().is_empty());
+
+        sample.start(Some(&keys(&["orders"])), false);
+        sample.adopt_conflicts();
+        assert!(sample.is_running("orders"), "adopted again");
+        let mut still = Listening::default();
+        still.ports.insert(port, crate::run::net::Owner { pid, name: "dotnet.exe".into() });
+        sample.handle(Event::Listening(still));
+        assert!(sample.is_running("orders"), "it still holds its port");
+        sample.handle(Event::Listening(Listening::default()));
+        let state = sample.state("orders").unwrap();
+        assert_eq!((state.status.clone(), state.external.as_ref().map(|e| e.gone)), (Status::Exited(None), Some(true)));
+        assert!(log(&sample).contains("exited outside lazyrunner - u starts it here"), "{}", log(&sample));
+        sample.stop(Some(&keys(&["orders"])), true);
+        assert!(sample.state("orders").unwrap().external.is_none(), "s forgets it once gone");
+        drop(holder);
+    }
 }
 
 /// A command app run for real (by cmd or sh): in its folder, its port in its command, up once its ready line shows,

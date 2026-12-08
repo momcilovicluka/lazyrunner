@@ -394,6 +394,7 @@ fn to_app(app: &Value) -> App {
         depends_on,
         health,
         restart_on_crash: text(field(app, "restart")) == super::RESTART_ON_CRASH,
+        log_file: optional("logFile"),
         enabled: field(app, "enabled").as_bool().unwrap_or(true),
     }
 }

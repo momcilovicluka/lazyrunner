@@ -106,6 +106,10 @@ pub enum Icon {
     Globe,
     JavaScript,
     Link,
+    /// An app running outside lazyrunner, adopted (#52).
+    External,
+    /// The log file an adopted app's column tails.
+    LogFile,
     /// The startup checklist's checks.
     Git,
     Plug,
@@ -280,6 +284,10 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::JavaScript, true) => "\u{e74e}", // JavaScript
         (Icon::Link, false) => "~",
         (Icon::Link, true) => "\u{f0c1}", // link
+        (Icon::External, false) => "◆",
+        (Icon::External, true) => "\u{f08e}", // external link
+        (Icon::LogFile, false) => "~",
+        (Icon::LogFile, true) => "\u{f15c}", // file text
         (Icon::Git, false) => "±",
         (Icon::Git, true) => "\u{e702}", // git
         (Icon::Plug, false) => "#",
@@ -476,6 +484,8 @@ mod tests {
             Icon::Globe,
             Icon::JavaScript,
             Icon::Link,
+            Icon::External,
+            Icon::LogFile,
             Icon::Git,
             Icon::Plug,
             Icon::Folder,
