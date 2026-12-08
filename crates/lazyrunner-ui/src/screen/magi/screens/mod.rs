@@ -23,6 +23,7 @@ pub mod ports;
 pub mod problems;
 pub mod recorder;
 pub mod requests;
+pub mod settings;
 pub mod timeline;
 
 use lazyrunner_core::run::Controller;
