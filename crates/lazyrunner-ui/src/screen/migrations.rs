@@ -71,6 +71,11 @@ pub enum SavePointYes {
     ForgetPassword(Box<lazyrunner_core::profile::sources::DatabaseSource>),
     /// `c` on the requests: every request kept is cleared.
     ClearRequests,
+    /// `Del` on a worktree (#36): `git worktree remove`; `force` only after git refused and a second yes.
+    RemoveWorktree {
+        path: std::path::PathBuf,
+        force: bool,
+    },
 }
 
 /// What a yes risks: nothing much (applying), a revert through Down(), or a step that drops or deletes data.

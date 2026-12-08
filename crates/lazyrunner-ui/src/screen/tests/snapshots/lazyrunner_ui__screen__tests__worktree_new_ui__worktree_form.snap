@@ -1,0 +1,28 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/worktree_new_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
+                             ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+       ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+       │  2 worktrees · 120 GB free on this volume                                                                                            │
+       │                                                                                                                                      │
+       │  ⑂ sample              here  ⎇ main                     ●3    =        1h      …         /work/sample                                │
+       │  ⑂ sample-fix                ⎇ fix/login                      =        1h      …         /work/sample-fix                            │
+      n│  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  │
+       │  ⑂ new worktree                                                                                                                      │
+      p│    branch  fix/new▏                                                                                                                  │
+       │    folder  /work/sample-fix-new                                                                                                      │
+       │            [x] bring my local changes · 3 modified files                                                                             │
+       │    a branch, origin/<branch>, a new name or #123 - fix/new is new, from HEAD                                                         │
+       │ Tab completes · ↑ ↓ fields · Space toggles · Enter makes it · Esc back                                                               │
+       └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings

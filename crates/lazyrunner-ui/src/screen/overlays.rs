@@ -588,7 +588,7 @@ pub fn help(ui: &Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<
     )
 }
 
-fn icon(status: Status, spin: Option<&str>, nerd: bool) -> String {
+pub(super) fn icon(status: Status, spin: Option<&str>, nerd: bool) -> String {
     match status {
         Status::Pending => "·".into(),
         Status::Running => spin.unwrap_or("●").into(),
@@ -620,7 +620,7 @@ fn age_color(freshness: lazyrunner_core::run::session::Freshness) -> C {
     }
 }
 
-fn status_color(status: Status) -> C {
+pub(super) fn status_color(status: Status) -> C {
     match status {
         Status::Pending | Status::Skip => C::DarkGray,
         Status::Running | Status::Warn => C::Yellow,

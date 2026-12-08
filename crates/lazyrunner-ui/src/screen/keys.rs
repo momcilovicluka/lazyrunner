@@ -67,6 +67,7 @@ pub fn prompt(ui: &Ui) -> bool {
         || matches!(&ui.overlay, Some(Overlay::Sheet { typing: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Audit { typing: true, .. }))
         || matches!(&ui.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing)
+        || super::worktree_new::typing(ui)
         || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing || view.form.is_some())
         || matches!(&ui.overlay, Some(Overlay::Timeline(view)) if view.typing)
         || (ui.tests_typing && matches!(ui.overlay, Some(Overlay::Tests { .. })))
@@ -561,7 +562,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::ShareQr { .. }) => super::share::key(ui, controller, name),
         Some(Overlay::Crashes { .. }) => super::crashes::key(ui, controller, name),
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
-        Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name),
+        Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name, key),
         Some(Overlay::Timeline(_)) => {
             if !super::timeline::key(ui, controller, name, key) {
                 from_view(ui, controller, name);

@@ -275,6 +275,8 @@ const KEYS: Keys = &[
 const WORKTREES: Keys = &[
     ("j k", "choose a worktree"),
     ("Enter", "switch lazyrunner to it"),
+    ("n", "a new worktree: branch, folder, changes"),
+    ("Delete", "remove it (asks first)"),
     ("/", "filter"),
     ("y", "copy its path"),
     ("r", "read them again"),

@@ -9,6 +9,9 @@ use sha2::{Digest, Sha256};
 use super::{App, AppKind, Migrations, ProfileDirs, Project, REPO_PROFILE_FILE, Ready, Source, Variant, check, native};
 use crate::json::{self, field, list, text, truthy};
 
+/// The profile's field of the ignored files a new worktree gets a copy of (#36).
+pub const WORKTREE_FILES: &str = "worktreeFiles";
+
 /// A profile lazyrunner knows besides a repo's own.
 #[derive(Clone, Debug)]
 pub struct Known {
@@ -214,6 +217,7 @@ fn to_project(data: &Value, path: &Path) -> Project {
         layers: to_layers(field(data, "layers")),
         tasks: to_tasks(field(data, "tasks")),
         pulling: super::sources::to_pulling(data),
+        worktree_files: field(data, WORKTREE_FILES).as_array().map(|globs| globs.iter().map(text).collect()),
         root: None,
         source: Source::Given,
         file_hash: String::new(),

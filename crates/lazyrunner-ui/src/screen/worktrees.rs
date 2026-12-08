@@ -3,8 +3,10 @@
 //! folder's size (`≥` when the walk ran out of time) and its path, `here` on the one lazyrunner runs; the header says
 //! the free space on the repo's volume. What git and the walk read comes in the background, filling the rows in.
 //!
-//! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile), `/`
-//! filters them, `y` copies the picked one's path, `r` reads them again.
+//! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile), `n`
+//! makes a new one and `Del` removes the picked one (`worktree_new`), `/` filters them, `y` copies the picked one's
+//! path, `r` reads them again. Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
+//! in a worktree, its row says so.
 //!
 //! It moves (not with reduced motion): the bar glides to the picked row; after a switch the columns wipe in from the
 //! left and the panel's rule flashes the worktree's name once. While lazyrunner runs a linked worktree, the rule
@@ -13,9 +15,10 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::database_files::size;
-use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY};
+use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY, below_floor};
 use lazyrunner_core::run::{Controller, format_age};
 use unicode_width::UnicodeWidthStr;
 
@@ -26,12 +29,12 @@ use super::motion::ease;
 use super::overlays::boxed;
 use super::seg::{self, Seg, ellipsis, focus_row, on, pad, seg};
 use super::theme::C;
-use super::{Overlay, Ui};
+use super::{Overlay, Ui, worktree_new};
 
 /// The colours a worktree can have: picked by its path, the same every time.
 pub const ACCENTS: [C; 5] = [C::Cyan, C::Magenta, C::Yellow, C::Green, C::Blue];
 const INNER: usize = 132;
-const FOOTER: &str = "j k pick · Enter switches to it · / filter · y copies its path · r reads again · Esc closes";
+const FOOTER: &str = "j k pick · Enter switches to it · n new · Del removes it · / filter · y copies its path · r reads again · Esc closes";
 const HERE: &str = "here";
 /// What a row shows for what's still being read.
 const READING: &str = "…";
@@ -59,7 +62,7 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
     controller.refresh_worktrees();
     let filter = ListFilter::default();
     let index = shown(controller, &filter).iter().position(|entry| here(controller, entry)).unwrap_or(0);
-    ui.overlay = Some(Overlay::Worktrees { index, filter });
+    ui.overlay = Some(Overlay::Worktrees { index, filter, form: None });
 }
 
 /// The worktrees the filter lets through (`/`: the name, the branch, the path).
@@ -78,8 +81,11 @@ fn here(controller: &Controller, entry: &Entry) -> bool {
     worktrees::same_path(&entry.worktree.path, &controller.root)
 }
 
-pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
-    let Some(Overlay::Worktrees { index, filter }) = &mut ui.overlay else { return };
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
+    if worktree_new::key(ui, controller, name, key) {
+        return;
+    }
+    let Some(Overlay::Worktrees { index, filter, .. }) = &mut ui.overlay else { return };
     if filter.key(name) {
         *index = 0;
         return;
@@ -91,6 +97,12 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) {
         "j" | "DownArrow" => *index = keys::wrapped(*index, 1, count.max(1)),
         "k" | "UpArrow" => *index = keys::wrapped(*index, -1, count.max(1)),
         "r" => controller.refresh_worktrees(),
+        "n" => worktree_new::open(ui),
+        "Delete" => {
+            if let Some(entry) = picked {
+                worktree_new::ask_remove(ui, controller, &entry);
+            }
+        }
         "Escape" | "q" | "Alt+w" => ui.overlay = None,
         "y" => {
             if let Some(entry) = picked {
@@ -134,9 +146,9 @@ fn since_switch(ui: &Ui, length: Duration) -> Option<Duration> {
     (ui.motion.enabled && !ui.reduced_motion && since < length).then_some(since)
 }
 
-/// Whether a switch's wipe or flash is under way.
-pub fn animating(ui: &Ui) -> bool {
-    since_switch(ui, WIPE.max(FLASH)).is_some()
+/// Whether a switch's wipe or flash is under way, or the new worktree's form moves.
+pub fn animating(ui: &Ui, controller: &Controller) -> bool {
+    since_switch(ui, WIPE.max(FLASH)).is_some() || worktree_new::animating(ui, controller)
 }
 
 /// The columns just after a switch: only as much of each row as the wipe has reached, from the left.
@@ -226,7 +238,7 @@ fn branch(ui: &Ui, entry: &Entry) -> Seg {
 
 /// A worktree's row: its icon and name in its colour, `here`, its branch, what's read of it (nothing when its folder
 /// is gone), its path dimmed.
-fn row(ui: &Ui, controller: &Controller, entry: &Entry, inner: usize) -> Vec<Seg> {
+fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usize, Option<&str>)) -> Vec<Seg> {
     let worktree = &entry.worktree;
     let tint = color(&worktree.path);
     let flag = match (worktree.prunable, worktree.locked) {
@@ -249,7 +261,13 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, inner: usize) -> Vec<Seg
         row.extend([age(entry), folder_size(entry)]);
     }
     let room = inner.saturating_sub(seg::width(&row));
-    row.push(seg(ellipsis(&format!("{}{flag}", worktree.path.display()), room), C::DarkGray));
+    let removing =
+        controller.removing_worktree.as_deref().is_some_and(|path| worktrees::same_path(path, &worktree.path));
+    row.push(match conflict {
+        _ if removing => seg(ellipsis(&format!("removing {READING}"), room), C::Yellow),
+        Some(name) if name == worktree.name() => seg(ellipsis(&format!("◂ checked out in {name}"), room), C::Yellow),
+        _ => seg(ellipsis(&format!("{}{flag}", worktree.path.display()), room), C::DarkGray),
+    });
     row
 }
 
@@ -258,8 +276,14 @@ fn header(controller: &Controller, count: usize) -> Vec<Seg> {
     let board = &controller.worktrees;
     let plural = if count == 1 { "" } else { "s" };
     let mut head = vec![seg(format!(" {count} worktree{plural}"), C::White)];
-    if let Some(free) = board.free {
-        head.push(seg(format!(" · {} free on this volume", size(free)), C::Gray));
+    let floor = controller.disk_floor();
+    match board.free {
+        Some(free) if below_floor(Some(free), floor) => {
+            let said = format!(" · {} free on this volume - below diskFloorGb ({})", size(free), size(floor));
+            head.push(seg(said, C::Yellow));
+        }
+        Some(free) => head.push(seg(format!(" · {} free on this volume", size(free)), C::Gray)),
+        None => {}
     }
     if board.reading {
         head.push(seg(format!(" · reading {READING}"), C::DarkGray));
@@ -268,7 +292,7 @@ fn header(controller: &Controller, count: usize) -> Vec<Seg> {
 }
 
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let Some(Overlay::Worktrees { index, filter }) = &ui.overlay else { return Vec::new() };
+    let Some(Overlay::Worktrees { index, filter, .. }) = &ui.overlay else { return Vec::new() };
     let filter = filter.clone();
     let list = shown(controller, &filter);
     let index = (*index).min(list.len().saturating_sub(1));
@@ -284,11 +308,13 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         Some(_) if list.is_empty() => lines.push(vec![seg(" No worktree matches the filter.", C::DarkGray)]),
         Some(_) => {}
     }
+    let conflict = worktree_new::conflict(ui, controller);
     for (at, entry) in list.iter().enumerate() {
-        let line = row(ui, controller, entry, inner);
+        let line = row(ui, controller, entry, (inner, conflict.as_deref()));
         lines.push(if at == bar { focus_row(line, inner) } else { line });
     }
-    let footer = filter.hint().map_or(FOOTER, str::trim_start);
+    lines.extend(worktree_new::rows(ui, controller, inner));
+    let footer = worktree_new::footer(ui, controller).or(filter.hint().map(str::trim_start)).unwrap_or(FOOTER);
     let title = icons::titled(ui.nerd, Icon::Worktree, "Worktrees");
     boxed(&title, lines, footer, cells, rows, inner)
 }

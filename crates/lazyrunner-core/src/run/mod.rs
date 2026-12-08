@@ -57,6 +57,9 @@ pub mod tools;
 pub mod tunnel;
 pub mod watcher;
 pub mod waterfall;
+pub mod worktree_steps;
+#[cfg(test)]
+mod worktree_steps_tests;
 pub mod worktrees;
 
 use std::path::PathBuf;
@@ -213,6 +216,17 @@ pub enum Event {
     Worktrees {
         generation: u64,
         news: worktrees::News,
+    },
+    /// A new worktree's news (#36): a step started, ended or failed, then that it's over.
+    NewWorktree {
+        job: u64,
+        news: worktree_steps::News,
+    },
+    /// `git worktree remove` of the worktree in `path` ended (`force`: with `--force`); git's reason when it refused.
+    WorktreeRemoved {
+        path: PathBuf,
+        force: bool,
+        result: Result<(), String>,
     },
 }
 

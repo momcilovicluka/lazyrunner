@@ -111,6 +111,7 @@ pub mod theme_picker;
 pub mod timeline;
 pub mod timeline_strip;
 pub mod viewbar;
+pub mod worktree_new;
 pub mod worktrees;
 
 use std::cell::RefCell;
@@ -261,10 +262,12 @@ pub enum Overlay {
         index: usize,
         open: bool,
     },
-    /// `Alt+w`: the repo's worktrees (#36); the picked one, and the `/` filter over them.
+    /// `Alt+w`: the repo's worktrees (#36); the picked one, the `/` filter over them, and the new worktree's form
+    /// (`n`).
     Worktrees {
         index: usize,
         filter: list_filter::ListFilter,
+        form: Option<Box<worktree_new::Form>>,
     },
     /// `Alt+.`: the last few repeatable actions; the picked one.
     Repeats {
@@ -1033,7 +1036,7 @@ impl Ui {
             || editor::animating(self)
             || snapshot::animating(self)
             || branch_changes::animating(self)
-            || worktrees::animating(self)
+            || worktrees::animating(self, controller)
             || bookmarks::animating(self)
             || spec::animating(self)
             || phases::animating(self)
@@ -1062,7 +1065,8 @@ impl Ui {
             || self.picker.as_ref().is_some_and(|picker| picker.filtering || picker.new_name.is_some())
             || matches!(&self.overlay, Some(Overlay::Requests(view)) if view.typing)
             || (self.tests_typing && matches!(self.overlay, Some(Overlay::Tests { .. })))
-            || matches!(&self.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing);
+            || matches!(&self.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing)
+            || worktree_new::typing(self);
         typing
             || !self.marquees.borrow().is_empty()
             || self.busy.is_some()

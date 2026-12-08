@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/worktree_new_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
+                             ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
+       ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+       │  2 worktrees · 120 GB free on this volume                                                                                            │
+       │                                                                                                                                      │
+       │  ⑂ sample              here  ⎇ main                     ●3    =        1h      …         /work/sample                                │
+       │  ⑂ sample-fix                ⎇ fix/login                      =        1h      …         /work/sample-fix                            │
+       │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  │
+       │  ⑂ NEW WORKTREE  /work/sample-feature-new                                                                                            │
+      n│   ✓ git worktree add          feature/new · new, from HEAD                                                                     0.4 s │
+       │   ✓ local changes             3 files - changed here too                                                                       0.4 s │
+      p│   ⠋ ignored files                                                                                                              0.5 s │
+       │   · dotnet restore · Orders                                                                                                          │
+       │   · dotnet restore · Billing                                                                                                         │
+       │   · npm ci · Shop                                                                                                                    │
+       │   · npm ci · Docs                                                                                                                    │
+       │   · npm ci · Console                                                                                                                 │
+       │ it carries on in the background · Esc hides it                                                                                       │
+       └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Making a worktree in /work/sample-feature-new…

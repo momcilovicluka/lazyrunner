@@ -100,6 +100,7 @@ What a project is for lazyrunner: the file that marks its repo, the folder whose
 | `afterPull` | array of paths |  | Optional. .sql files from the repo root run in order on a pulled copy, stopping at the first error: point integration URLs at local, reset test logins, mask personal data. GO lines split a file into batches. Example: `["scripts/local-urls.sql","scripts/test-logins.sql"]`. |
 | `keepPulled` | integer |  | Optional. How many pulled copies of a source are kept: after a pull, lazyrunner offers to drop the older ones (never the one in use). The keepPulled setting overrides it on this machine. Example: `2`. |
 | `migrateAfterPull` | boolean |  | Optional. A pull applies the pending EF Core migrations to its copy before switching to it, as the migrations screen does (false without it). The migrateAfterPull setting overrides it on this machine. Example: `true`. |
+| `worktreeFiles` | array of strings |  | Optional. The files git ignores that a new worktree (Alt+w, then n) gets a copy of from the checkout it's made from: globs from the repo root (** any folders, * and ? within a name; one without a / names a file in any folder, as in .gitignore). Only ignored files are copied, never from node_modules, bin or obj. Without it: .env*, **/appsettings.*.local.json and **/environment*.local.ts; [] copies none. Example: `[".env*","**/appsettings.*.local.json","**/environment*.local.ts"]`. |
 
 #### A .NET app ("type": "dotnet")
 

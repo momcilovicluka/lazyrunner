@@ -140,13 +140,13 @@ async fn a_switch_wipes_the_columns_in_and_flashes_the_rule_but_not_with_reduced
     screen.controller.root = PathBuf::from(FIX);
     screen.ui.motion.enabled = true;
     list::switched(&mut screen.ui, &screen.controller);
-    assert!(list::animating(&screen.ui), "drawn every frame while it moves");
+    assert!(list::animating(&screen.ui, &screen.controller), "drawn every frame while it moves");
     let frame = screen.render(WIDE.0, WIDE.1);
     let rule = frame.lines().find(|line| line.starts_with("───")).unwrap_or_default();
     assert!(rule.contains("⑂ sample-fix"), "the rule names it: {frame}");
     assert!(!frame.lines().next().unwrap_or_default().contains("Orders"), "the columns wipe in from nothing: {frame}");
     screen.ui.now += std::time::Duration::from_secs(2);
-    assert!(!list::animating(&screen.ui), "once");
+    assert!(!list::animating(&screen.ui, &screen.controller), "once");
     let frame = screen.render(WIDE.0, WIDE.1);
     assert!(frame.lines().next().unwrap_or_default().contains("Orders"), "the columns are back: {frame}");
 
@@ -154,5 +154,5 @@ async fn a_switch_wipes_the_columns_in_and_flashes_the_rule_but_not_with_reduced
     still.ui.motion.enabled = true;
     still.render(WIDE.0, WIDE.1);
     list::switched(&mut still.ui, &still.controller);
-    assert!(!list::animating(&still.ui), "reduced motion: no wipe, no flash");
+    assert!(!list::animating(&still.ui, &still.controller), "reduced motion: no wipe, no flash");
 }

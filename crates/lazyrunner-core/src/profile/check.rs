@@ -46,6 +46,7 @@ pub const FIELDS: Fields = Fields {
         "afterPull",
         "keepPulled",
         "migrateAfterPull",
+        "worktreeFiles",
     ],
     detect: &["anyFile"],
     dotnet: &[
@@ -264,8 +265,22 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     check_layers(field(data, "layers"), &mut problems);
     check_presets(field(data, "presets"), &mut problems);
     check_tasks(field(data, "tasks"), &mut problems);
+    check_worktree_files(field(data, super::load::WORKTREE_FILES), &mut problems);
     super::sources::check(data, &mut problems);
     problems
+}
+
+/// `worktreeFiles`: globs, each some text.
+fn check_worktree_files(globs: &Value, problems: &mut Vec<String>) {
+    let texts = globs
+        .as_array()
+        .is_some_and(|globs| globs.iter().all(|glob| glob.as_str().is_some_and(|glob| !glob.trim().is_empty())));
+    if !globs.is_null() && !texts {
+        problems.push(format!(
+            "{} must list globs, e.g. [\".env*\", \"**/appsettings.*.local.json\"]",
+            super::load::WORKTREE_FILES
+        ));
+    }
 }
 
 /// `layers`: each a project's name (or a pattern) and the names it must not reference.
