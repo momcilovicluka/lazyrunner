@@ -6,22 +6,22 @@ it updates itself; `,` then `c` shows the whole file. How to release a version: 
 ## [1.154.0] - 2026-12-04
 
 ### Added
-- `n` in the worktree list (`Alt+w`) creates one: a branch - local, remote, new, or `#123` for a pull request through `gh` - and a folder beside the repo, then checklist rows run `git worktree add`, bring your local changes over as a patch (they stay changes there), copy the ignored files the profile's new `"worktreeFiles"` names (`.env*`, local appsettings and environments by default), run the installs and switch lazyrunner there. A branch already checked out in another worktree offers that worktree or a `-2` branch. Below `diskFloorGb` (15 GB) free it's refused, and the free space turns amber. `Del` removes a worktree after a yes - its build output goes with it - and `--force` only after a second yes once git refuses (#36, thanks @momcilovicluka).
+- `n` in the worktree list (`Alt+w`) creates one: a branch - local, remote, new, or `#123` for a pull request through `gh` - and a folder beside the repo, then checklist rows run `git worktree add`, bring your local changes over as a patch (they stay changes there), copy the ignored files the profile's new `"worktreeFiles"` names (`.env*`, local appsettings and environments by default), run the installs and switch lazyrunner there. A branch already checked out in another worktree offers that worktree or a `-2` branch. Below `diskFloorGb` (15 GB) free it's refused, and the free space turns amber. `Del` removes a worktree after a yes - its build output goes with it - and `--force` only after a second yes once git refuses (#36).
 
 ## [1.153.0] - 2026-12-04
 
 ### Added
-- `Alt+w` lists every worktree of the repo - its branch, uncommitted changes (`●3`), ahead/behind its upstream, last commit, size and the free space on the volume, read in the background, each in a colour of its own - and `Enter` switches lazyrunner to one; `/` filters, `y` copies its path, `r` reads again. The columns wipe in and the rule flashes the new name after a switch, and a linked worktree's rule wears its colour. `get_view worktrees` gives agents the same list (#36, thanks @momcilovicluka).
+- `Alt+w` lists every worktree of the repo - its branch, uncommitted changes (`●3`), ahead/behind its upstream, last commit, size and the free space on the volume, read in the background, each in a colour of its own - and `Enter` switches lazyrunner to one; `/` filters, `y` copies its path, `r` reads again. The columns wipe in and the rule flashes the new name after a switch, and a linked worktree's rule wears its colour. `get_view worktrees` gives agents the same list (#36).
 
 ## [1.152.1] - 2026-12-04
 
 ### Fixed
-- An agent working in a checkout of its own inside the repo - a Claude Code worktree in `.claude/worktrees` - is refused with `wrong_repo`, naming that checkout, instead of lazyrunner building and testing the outer one, which never saw its edits; restart on code change ignores files saved in such a checkout too (#36, thanks @momcilovicluka).
+- An agent working in a checkout of its own inside the repo - a Claude Code worktree in `.claude/worktrees` - is refused with `wrong_repo`, naming that checkout, instead of lazyrunner building and testing the outer one, which never saw its edits; restart on code change ignores files saved in such a checkout too (#36).
 
 ## [1.152.0] - 2026-12-04
 
 ### Added
-- An app already running outside lazyrunner - debugged in Visual Studio, started in a terminal - is offered for adoption instead of a kill when its process runs from this repo: `a adopts · ! kills`. An adopted column is dashed with an `ext` chip and shows its probe, CPU and memory, or tails the file its profile names (`"logFile"`); `s` lets it go and it runs on; once it exits it says `gone` and `u` starts it here. The port map offers `a` on such a row too (#52, thanks @momcilovicluka).
+- An app already running outside lazyrunner - debugged in Visual Studio, started in a terminal - is offered for adoption instead of a kill when its process runs from this repo: `a adopts · ! kills`. An adopted column is dashed with an `ext` chip and shows its probe, CPU and memory, or tails the file its profile names (`"logFile"`); `s` lets it go and it runs on; once it exits it says `gone` and `u` starts it here. The port map offers `a` on such a row too (#52).
 
 ## [1.151.1] - 2026-12-04
 
