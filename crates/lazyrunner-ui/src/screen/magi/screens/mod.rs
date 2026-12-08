@@ -21,6 +21,7 @@ pub mod palette;
 pub mod plugs;
 pub mod ports;
 pub mod problems;
+pub mod recorder;
 pub mod requests;
 pub mod timeline;
 
@@ -153,7 +154,8 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
     Some(pair(labels, name))
 }
 
-/// Whether a NERV screen moves this frame: the harmonics running, the BORDER LINE marching, a lost signal's static.
+/// Whether a NERV screen moves this frame: the harmonics running, the BORDER LINE marching, a lost signal's static,
+/// a recorder's dot breathing.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     requests::moving(ui, controller)
         || problems::moving(ui)
@@ -161,4 +163,5 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
         || audit::moving(ui, controller)
         || flame::moving(ui, controller)
         || durations::moving(ui, controller)
+        || recorder::moving(ui, controller)
 }

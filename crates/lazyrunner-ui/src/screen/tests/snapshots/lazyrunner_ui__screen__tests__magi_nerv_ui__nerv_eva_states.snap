@@ -3,7 +3,7 @@ source: crates/lazyrunner-ui/src/screen/tests/magi_nerv_ui.rs
 expression: frame
 ---
 ─ A P P S  機 体  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                                                 ┬
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ● RECORDING ╱┳                                                 ┬
  ▸ ◆ Orders   ⠋ checking…  up in 3s  EXTERNAL ━━━┃ ■ Billing   ✗ exited (code 1)  INTERNAL 05:00 ──│ ■ Shop  ↻ held  ✗ exited (code 1)  暴 走  · BERSERK
 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                                                 │
                                                  ┃                                                 │   dev server · dev
@@ -23,8 +23,8 @@ expression: frame
                                                  ┃                                                 │
 info: Microsoft.Hosting.Lifetime[14]             ┃                                                 │
       Now listening on: http://localhost:47201   ┃                                                 │■ exited with code 1
-warn: an error happened once                     ┃Building...                                      │■ exited with code 1
-info: Application started.                       ┃error: Billing.cs(3,1): something is off         │■ exited with code 1
+警 告  warn: an error happened once                ┃Building...                                      │■ exited with code 1
+info: Application started.                       ┃警 告  error: Billing.cs(3,1): something is off    │■ exited with code 1
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ✗ something failed - see the log   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                MAGI
   r  restart   s  stop   w  open   /  search   S  stop all                                   :  commands   x  menu   ?  keys   ,  settings   q  quit

@@ -20,7 +20,7 @@ use super::Ui;
 use super::icons::{self, Icon};
 use super::magi::{self, nerv};
 use super::mouse::Target;
-use super::seg::{Seg, aim, on, pad, seg, take_cells, width};
+use super::seg::{Seg, aim, on, pad, seg, styled, take_cells, width};
 use super::theme::C;
 
 const ORBIT: [char; 4] = ['◐', '◓', '◑', '◒'];
@@ -227,7 +227,7 @@ fn columns(ui: &mut Ui, controller: &Controller, total: usize, rows: usize, nerv
     if nerv {
         for ((column, &index), &cells) in columns.iter_mut().zip(&keys).zip(&widths) {
             let stripe = nerv::stripe(ui, cells, index == ui.focus);
-            column.insert(0, stripe.clone());
+            column.insert(0, magi::screens::recorder::stripe(ui, &controller.states[index], stripe.clone(), cells));
             column.insert(TITLE_ROW.min(column.len()), stripe);
         }
     }
@@ -1036,6 +1036,9 @@ fn body(
         // A page's error (#112): a globe before its first line.
         let globe = text.starts_with(browser::PREFIX).then(|| format!("{} ", icons::icon(ui.nerd, Icon::Globe)));
         let globe_room = globe.as_ref().map_or(0, |globe| globe.width());
+        // NERV mode: an error's or a warning's mark in the gutter.
+        let alert = (!item.context).then(|| magi::screens::recorder::alert(ui, line.level)).flatten();
+        let alert_room = alert.as_ref().map_or(0, |(word, _)| word.width());
         let line_links = if back.is_none() { links::find_with(text, state.frames()) } else { Vec::new() };
         let ids: Vec<usize> = line_links
             .iter()
@@ -1047,8 +1050,9 @@ fn body(
         let marked = state.marks.binary_search(&number).is_ok();
         let gutter = diff.as_ref().filter(|diff| diff.has_gutter());
         let service_room = service.map_or(0, |_| 1) + named.map_or(0, |name| name.width() + 1);
-        let room =
-            cells.saturating_sub(usize::from(marked) + usize::from(gutter.is_some()) + service_room + globe_room);
+        let room = cells.saturating_sub(
+            usize::from(marked) + usize::from(gutter.is_some()) + service_room + globe_room + alert_room,
+        );
         let chunks = chunk(text, room);
         let starts: Vec<usize> = chunks
             .iter()
@@ -1070,6 +1074,9 @@ fn body(
             };
             if let Some(globe) = &globe {
                 segs.insert(0, seg(if start == 0 { globe.clone() } else { " ".repeat(globe_room) }, color));
+            }
+            if let Some((word, style)) = &alert {
+                segs.insert(0, styled(if start == 0 { word.clone() } else { " ".repeat(alert_room) }, *style));
             }
             if let Some(tone) = tone {
                 let name = named.filter(|_| start == 0).map_or(" ".repeat(service_room - 1), |name| format!("{name} "));
