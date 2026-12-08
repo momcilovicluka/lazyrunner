@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.154.0] - 2026-12-04
+
+### Added
+- `n` in the worktree list (`Alt+w`) creates one: a branch - local, remote, new, or `#123` for a pull request through `gh` - and a folder beside the repo, then checklist rows run `git worktree add`, bring your local changes over as a patch (they stay changes there), copy the ignored files the profile's new `"worktreeFiles"` names (`.env*`, local appsettings and environments by default), run the installs and switch lazyrunner there. A branch already checked out in another worktree offers that worktree or a `-2` branch. Below `diskFloorGb` (15 GB) free it's refused, and the free space turns amber. `Del` removes a worktree after a yes - its build output goes with it - and `--force` only after a second yes once git refuses (#36, thanks @momcilovicluka).
+
 ## [1.153.0] - 2026-12-04
 
 ### Added

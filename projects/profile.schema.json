@@ -82,6 +82,12 @@
       "type": "boolean", "x-section": "Database",
       "description": "Optional. A pull applies the pending EF Core migrations to its copy before switching to it, as the migrations screen does (false without it). The migrateAfterPull setting overrides it on this machine.",
       "examples": [true]
+    },
+    "worktreeFiles": {
+      "type": "array", "x-section": "Project",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Optional. The files git ignores that a new worktree (Alt+w, then n) gets a copy of from the checkout it's made from: globs from the repo root (** any folders, * and ? within a name; one without a / names a file in any folder, as in .gitignore). Only ignored files are copied, never from node_modules, bin or obj. Without it: .env*, **/appsettings.*.local.json and **/environment*.local.ts; [] copies none.",
+      "examples": [[".env*", "**/appsettings.*.local.json", "**/environment*.local.ts"]]
     }
   },
   "allOf": [{

@@ -281,6 +281,8 @@ pub struct Project {
     pub tasks: Vec<Task>,
     /// Where a copy of the database is pulled from, and what runs on it after (#110).
     pub pulling: sources::Pulling,
+    /// The ignored files a new worktree gets a copy of (`"worktreeFiles"`, #36): globs; lazyrunner's when not set.
+    pub worktree_files: Option<Vec<String>>,
     pub root: Option<PathBuf>,
     pub source: Source,
     /// What trust is given to: the file as written.
@@ -307,6 +309,7 @@ impl Project {
             layers: Vec::new(),
             tasks: Vec::new(),
             pulling: sources::Pulling::default(),
+            worktree_files: None,
             root: Some(root.to_path_buf()),
             source: Source::Repo,
             file_hash: String::new(),

@@ -1,0 +1,28 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/worktree_new_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
+                             ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+       ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+       │  2 worktrees · 120 GB free on this volume                                                                                            │
+       │                                                                                                                                      │
+       │  ⑂ sample              here  ⎇ main                     ●3    =        1h      …         /work/sample                                │
+      n│  ⑂ sample-fix                ⎇ fix/login                      =        1h      …         ◂ checked out in sample-fix                 │
+       │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  │
+      p│  ⎇ fix/login is checked out in sample-fix (/work/sample-fix)                                                                         │
+       │    git checks a branch out in one worktree only                                                                                      │
+       │     g  go to that worktree     b  new branch fix/login-2 from it                                                                     │
+       │ g goes to that worktree · b makes a branch of its own from it · Esc back                                                             │
+       └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings

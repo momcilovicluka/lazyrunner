@@ -1,7 +1,9 @@
 //! The repo's worktrees (#36): `git worktree list --porcelain` read into rows, and of each, read in the background,
 //! the tracked files it changed, how far it's ahead of and behind its upstream, how long ago its last commit was and
 //! how big its folder is - a walk that stops after a budget and then says "at least" - with the free space of the
-//! volume the repo is on. Paths compare as Windows compares them there: any case, either slash.
+//! volume the repo is on. Paths compare as Windows compares them there: any case, either slash. The repo's local and
+//! remote branches come along, for a new worktree's branch: which worktree has one checked out, the next free
+//! `<name>-2`, the folder it goes in by default.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -20,6 +22,16 @@ const LOCKED: &str = "locked";
 const PRUNABLE: &str = "prunable";
 const BARE: &str = "bare";
 const HEADS: &str = "refs/heads/";
+const REMOTES: &str = "refs/remotes/";
+/// A remote's own pointer to its default branch: not a branch to check out.
+const REMOTE_HEAD: &str = "/HEAD";
+/// What a pull request's number is typed after.
+const PULL_MARK: char = '#';
+/// A pull request's worktree folder is called after it: `<repo>-pr-123`.
+const PULL_SLUG: &str = "pr-";
+/// `diskFloorGb` when it isn't set: below this much free, no new worktree.
+pub const DISK_FLOOR_GB: u64 = 15;
+const GB: u64 = 1024 * 1024 * 1024;
 /// The folder git keeps a linked worktree's own git folder in, under the repo's.
 const LINKED_PARENT: &str = "worktrees";
 /// FNV-1a's start and prime: a path's stamp is the same on every run and machine.
@@ -78,21 +90,56 @@ pub struct Entry {
     pub size: Option<Size>,
 }
 
-/// The list as read: its worktrees (none when git couldn't list them), the free space on the repo's volume, whether a
-/// read is under way, and which read is the latest (an older one's news is dropped).
+/// The repo's branches: its own (`fix/login`) and its remotes' (`origin/fix/login`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Branches {
+    pub local: Vec<String>,
+    pub remote: Vec<String>,
+}
+
+impl Branches {
+    /// The local branch `typed` checks out: itself, or a remote branch's name without its remote's.
+    pub fn local_name<'a>(&self, typed: &'a str) -> &'a str {
+        if self.local.iter().any(|branch| branch == typed) || !self.remote.iter().any(|branch| branch == typed) {
+            return typed;
+        }
+        typed.split_once('/').map_or(typed, |(_, name)| name)
+    }
+
+    /// Every branch, local ones first, that starts with `typed` (any case): what `Tab` completes to.
+    pub fn completing(&self, typed: &str) -> Vec<String> {
+        let typed = typed.to_lowercase();
+        let all = self.local.iter().chain(&self.remote);
+        all.filter(|branch| branch.to_lowercase().starts_with(&typed)).cloned().collect()
+    }
+
+    /// `<name>-2`, else the next number no local or remote branch has.
+    pub fn free(&self, name: &str) -> String {
+        let taken = |candidate: &str| {
+            self.local.iter().any(|branch| branch == candidate)
+                || self.remote.iter().any(|branch| branch.split_once('/').is_some_and(|(_, rest)| rest == candidate))
+        };
+        (2..).map(|n| format!("{name}-{n}")).find(|candidate| !taken(candidate)).unwrap_or_default()
+    }
+}
+
+/// The list as read: its worktrees (none when git couldn't list them), the repo's branches, the free space on the
+/// repo's volume, whether a read is under way, and which read is the latest (an older one's news is dropped).
 #[derive(Clone, Debug, Default)]
 pub struct Board {
     pub entries: Option<Vec<Entry>>,
+    pub branches: Option<Branches>,
     pub free: Option<u64>,
     pub reading: bool,
     pub generation: u64,
 }
 
-/// What a read in the background says as it goes: the worktrees and the free space first, then each one's details,
-/// then each one's size, then that it's done.
+/// What a read in the background says as it goes: the worktrees and the free space first, then the branches, then
+/// each one's details, then each one's size, then that it's done.
 #[derive(Debug)]
 pub enum News {
     Listed { worktrees: Option<Vec<Worktree>>, free: Option<u64> },
+    Branches(Option<Branches>),
     Details { path: PathBuf, details: Details },
     Size { path: PathBuf, size: Size },
     Done,
@@ -114,6 +161,7 @@ impl Board {
                 self.entries = worktrees.map(|worktrees| worktrees.into_iter().map(entry).collect());
                 self.free = free;
             }
+            News::Branches(branches) => self.branches = branches,
             News::Details { path, details } => {
                 if let Some(entry) = self.entry_mut(&path) {
                     entry.details = Some(details);
@@ -136,6 +184,70 @@ impl Board {
     fn entry_mut(&mut self, path: &Path) -> Option<&mut Entry> {
         self.entries.as_mut()?.iter_mut().find(|entry| same_path(&entry.worktree.path, path))
     }
+
+    /// The worktree that has the local branch `branch` checked out, if one does.
+    pub fn checked_out(&self, branch: &str) -> Option<&Entry> {
+        self.entries.as_ref()?.iter().find(|entry| entry.worktree.branch.as_deref() == Some(branch))
+    }
+
+    /// The repo's main checkout: the first one git lists.
+    pub fn main(&self) -> Option<&Worktree> {
+        self.entries.as_ref()?.first().map(|entry| &entry.worktree)
+    }
+}
+
+/// `git for-each-ref --format=%(refname) refs/heads refs/remotes`'s branches, a remote's `HEAD` left out.
+pub fn parse_branches(text: &str) -> Branches {
+    let mut branches = Branches::default();
+    for line in text.lines().map(str::trim) {
+        if let Some(local) = line.strip_prefix(HEADS) {
+            branches.local.push(local.to_string());
+        } else if let Some(remote) = line.strip_prefix(REMOTES).filter(|remote| !remote.ends_with(REMOTE_HEAD)) {
+            branches.remote.push(remote.to_string());
+        }
+    }
+    branches
+}
+
+/// The local and remote branches of the repo `root` is in.
+pub fn branches(root: &Path) -> Option<Branches> {
+    let text = tools::git(root, &["for-each-ref", "--format=%(refname)", HEADS, REMOTES])?;
+    Some(parse_branches(&text))
+}
+
+/// The pull request `#123` names.
+pub fn pull_number(typed: &str) -> Option<u32> {
+    typed.trim().strip_prefix(PULL_MARK)?.parse().ok().filter(|number| *number > 0)
+}
+
+/// A branch as part of a folder's name: `fix/login` is `fix-login`, `#123` is `pr-123`.
+pub fn slug(branch: &str) -> String {
+    if let Some(number) = pull_number(branch) {
+        return format!("{PULL_SLUG}{number}");
+    }
+    let dashed: String = branch.trim().chars().map(|c| if c.is_alphanumeric() || c == '.' { c } else { '-' }).collect();
+    dashed.split('-').filter(|part| !part.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+/// Where a new worktree goes unless another folder is typed: beside the main checkout, its name and the branch's
+/// (`C:\work\shop` and `fix/login`: `C:\work\shop-fix-login`).
+pub fn default_folder(main: &Path, branch: &str) -> String {
+    let main = main.display().to_string();
+    let main = main.trim_end_matches(['/', '\\']);
+    match slug(branch) {
+        slug if slug.is_empty() => String::new(),
+        slug => format!("{main}-{slug}"),
+    }
+}
+
+/// `diskFloorGb` in bytes.
+pub fn floor_bytes(gb: u64) -> u64 {
+    gb.saturating_mul(GB)
+}
+
+/// Whether `free` (unknown: no) is below the floor of `floor` bytes.
+pub fn below_floor(free: Option<u64>, floor: u64) -> bool {
+    free.is_some_and(|free| free < floor)
 }
 
 /// `git worktree list --porcelain`'s worktrees, in its order (the main one first).
@@ -231,12 +343,13 @@ pub fn volume_free(path: &Path, mounts: &[(PathBuf, u64)]) -> Option<u64> {
 }
 
 /// Reads the worktrees of the repo `root` is in, saying each step to `send`: the list and the free space, every
-/// worktree's details, then every one's size (none of a worktree whose folder is gone).
+/// worktree's details, then every one's size (none of a worktree whose folder is gone); the branches after the list.
 pub fn read(root: &Path, send: impl Fn(News)) {
     let worktrees = list(root);
     let there = worktrees.iter().flatten().filter(|worktree| !worktree.prunable);
     let paths: Vec<PathBuf> = there.map(|worktree| worktree.path.clone()).collect();
     send(News::Listed { worktrees, free: free_space(root) });
+    send(News::Branches(branches(root)));
     for path in &paths {
         send(News::Details { path: path.clone(), details: details(path, SystemTime::now()) });
     }
@@ -359,6 +472,60 @@ mod tests {
         let entry = board.entry(Path::new("/work/shop")).unwrap();
         assert_eq!((entry.details, entry.size.map(|size| size.bytes)), (Some(details), Some(7)));
         assert!(!board.reading && board.free == Some(5));
+    }
+
+    #[test]
+    fn the_branches_read_into_local_and_remote_ones_and_a_remote_one_checks_out_its_local_name() {
+        let text = "refs/heads/main\nrefs/heads/fix/login\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/main\n\
+                    refs/remotes/origin/feature/cart\n";
+        let branches = parse_branches(text);
+        assert_eq!(branches.local, ["main", "fix/login"]);
+        assert_eq!(branches.remote, ["origin/main", "origin/feature/cart"], "the remote's HEAD left out");
+        assert_eq!(branches.local_name("origin/feature/cart"), "feature/cart");
+        assert_eq!(branches.local_name("fix/login"), "fix/login", "a local branch with a slash is itself");
+        assert_eq!(branches.local_name("origin/new"), "origin/new", "no such remote branch: a new name");
+        assert_eq!(branches.completing("F"), ["fix/login"]);
+        assert_eq!(branches.completing("origin/f"), ["origin/feature/cart"]);
+    }
+
+    #[test]
+    fn a_branch_checked_out_twice_gets_the_next_free_suffix() {
+        let branches = Branches {
+            local: vec!["fix".into(), "fix-2".into()],
+            remote: vec!["origin/fix-3".into(), "origin/main".into()],
+        };
+        assert_eq!(branches.free("fix"), "fix-4", "a remote's fix-3 is taken too");
+        assert_eq!(branches.free("main"), "main-2");
+        let mut board = Board::default();
+        let fix = Worktree { path: "/work/shop-fix".into(), branch: Some("fix".into()), ..Worktree::default() };
+        let main = Worktree { path: "/work/shop".into(), branch: Some("main".into()), ..Worktree::default() };
+        board.apply(0, News::Listed { worktrees: Some(vec![main, fix]), free: None });
+        assert_eq!(board.checked_out("fix").map(|entry| entry.worktree.name()), Some("shop-fix".into()));
+        assert!(board.checked_out("fix-2").is_none());
+        assert_eq!(board.main().map(Worktree::name), Some("shop".into()));
+    }
+
+    #[test]
+    fn a_new_worktree_s_folder_is_beside_the_main_checkout_and_called_after_its_branch() {
+        assert_eq!(slug("fix/Login page"), "fix-Login-page");
+        assert_eq!(slug("#123"), "pr-123");
+        assert_eq!(slug("release/1.2"), "release-1.2");
+        assert_eq!(default_folder(Path::new("/work/shop"), "fix/login"), "/work/shop-fix-login");
+        assert_eq!(default_folder(Path::new("C:\\work\\shop\\"), "#7"), "C:\\work\\shop-pr-7");
+        assert_eq!(default_folder(Path::new("/work/shop"), "  "), "");
+        assert_eq!(
+            (pull_number("#42"), pull_number("#0"), pull_number("42"), pull_number("#x")),
+            (Some(42), None, None, None)
+        );
+    }
+
+    #[test]
+    fn below_the_disk_floor_is_refused_and_an_unknown_free_space_is_not() {
+        let floor = floor_bytes(DISK_FLOOR_GB);
+        assert_eq!(floor, 15 * 1024 * 1024 * 1024);
+        assert!(below_floor(Some(floor - 1), floor));
+        assert!(!below_floor(Some(floor), floor));
+        assert!(!below_floor(None, floor));
     }
 
     #[test]

@@ -409,6 +409,10 @@ pub fn yes(ui: &mut Ui, controller: &mut Controller, yes: SavePointYes) {
             Ok(())
         }
         SavePointYes::ForgetPassword(source) => controller.forget_password_of(&source).map(|_| ()),
+        SavePointYes::RemoveWorktree { path, force } => {
+            controller.remove_worktree(path, force);
+            Ok(())
+        }
         SavePointYes::ClearRequests => {
             super::requests::clear(ui, controller);
             Ok(())

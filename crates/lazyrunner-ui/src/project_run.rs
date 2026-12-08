@@ -304,6 +304,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 screen::repeat::tick(&mut ui, &mut controller);
                 screen::magi::nerv::tick(&mut ui, &mut controller);
                 screen::branch_changes::tick(&mut ui, &controller);
+                screen::worktree_new::tick(&mut ui, &mut controller);
                 if let Some(version) = screen::about::poll_update(&mut ui, &mut controller) {
                     after_update(&mut ui, &mut controller, &version, true, false);
                 }

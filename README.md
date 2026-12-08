@@ -267,7 +267,7 @@ at once while the palette wipes away.
 | `p` | Run the focused app on another launch profile (a .NET app's, from its `launchSettings.json`, with their URLs) or npm variant: `Enter` restarts it on the one picked (`●` marks the one it runs), remembered for this branch in lazyrunner's state, not the shared profile. Its column's title says so (`Orders · Orders-Https`); picking the profile's own forgets the choice |
 | `Alt+l` | A .NET app's **log levels**: the default, EF Core's SQL (`Microsoft.EntityFrameworkCore.Database.Command`), HttpClient's calls, ASP.NET Core and its own namespace, each at Trace, Debug, Information or Warning. `j` `k` pick a category, `h` `l` a level, `Enter` sets it - restarting the app when it runs - `x` gives the category back to its own settings, `r` all of them, `s` keeps them on this machine (else they're for this session). They go after lazyrunner's own `--Logging` arguments, so they win; the column's title says `Debug` (or `log*`) while they differ. Each category says how many lines it logged the last minute, the loudest ones show under them, and the levels are a slider whose knob snaps as `Enter` sets one. `t` sets the picked level live instead, for 10 minutes and without a restart, as an agent's `set_log_level` does |
 | `Alt+g` | **What changed for running** on the last branch switch (or a click on the branch in the status line): of what git says changed, what makes the apps run differently rather than their code - the profile, an app's `appsettings*.json` (the keys whose values changed, never the values), `launchSettings.json` and project file, an npm app's `package.json` / lock, migrations added or removed, `.env` files. Each with its fix - `Enter` runs `npm ci`, opens `M` or reloads the profile. On a switch the log sums it up (`main → feature/x: Orders appsettings (2 keys), web package-lock, 1 migration`) and the status line says `· 3 changed`; opened on another branch than the session it closed on, the checklist's Branch row says what changed since. `d` shows a settings file's keys that changed (`+` `-` `~`, never their values); a change whose fix ran is ticked off once it's done |
-| `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - and switching lazyrunner to another (below) |
+| `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - switching lazyrunner to another, `n` a new one, `Del` removing one (below) |
 | `Alt+s` / `Alt+S` | **Share the focused app through a tunnel** - `devtunnel` (Microsoft Dev Tunnels) or `ngrok`, whichever is installed (`"tunnelTool"` picks one) - for a phone, a webhook or a teammate. lazyrunner runs the tool beside the app on its port and copies its public URL as it comes; the column's title shows it (`⇄ k3x9-47201.euw.devtunnels.ms`). `Alt+s` keeps the tool's own login required (devtunnel's default), `Alt+S` lets anyone with the link in (ngrok is public either way). Again stops it; it stops too when the app has been down 10 s (a restart keeps it) and with lazyrunner. Requests that came through it show `⇄` in `H`. The title spins while the tool connects, then says how many requests came since (`⇄ k3x9-47201.euw.devtunnels.ms · 12 requests`) |
 | `Alt+q` | The shared app's public URL as a **QR code**, for a phone; `y` copies it |
 | `Alt+x` | The focused app's **crashes** this session: a timeline, then each one's time, exit code and the last error it printed. `y` copies that error, `u` starts a held app |
@@ -873,6 +873,49 @@ here and, if any was running, start there. With another profile lazyrunner reope
 left and the rule above the panel flashes the worktree's name once; while lazyrunner runs a linked worktree, that rule
 carries its name in its colour. `/` filters the rows, `y` copies the picked one's path, `r` reads them again and `Esc`
 closes. An agent reads the same list with `get_view` `worktrees`.
+
+`n` makes a new worktree. A small form slides up under the list:
+
+- **Branch**: a local branch, a remote one (`origin/fix-login` makes a local `fix-login` that tracks it), a new name
+  (a new branch from the current HEAD), or `#123`: that pull request's branch, which `gh pr view` names and lazyrunner
+  fetches first. `#123` needs [gh](https://cli.github.com) on PATH; without it the form says so. `Tab` completes from
+  the local and remote branches.
+- **Folder**: beside the main checkout, its name and the branch's (`C:\work\shop` and `fix/login`:
+  `C:\work\shop-fix-login`) until you type another. A folder that's there and isn't empty is refused.
+- **Bring my local changes**: on when the checkout lazyrunner runs has changed tracked files (the form says how many);
+  `Space` toggles it. `↑` `↓` move between the fields, `Enter` makes it, `Esc` goes back.
+
+git checks a branch out in one worktree only. When another worktree has the branch, the form says where (and that
+worktree's row says so too), and `Enter` offers two ways round it: `g` goes to that worktree, as `Enter` on its row
+does, and `b` makes a branch of its own, `<branch>-2` (or the next free number), from it.
+
+The steps then run as rows in the startup checklist's look - a spinner and the time while one runs, a tick or a cross
+once it's done - in the background, so lazyrunner stays live:
+
+1. `git worktree add` (`-b` for a new branch, `--track -b <name> <path> origin/<name>` for a remote one). If it fails,
+   nothing is left behind: not the folder, not a branch it made.
+2. Your local changes, when toggled: `git diff --binary HEAD` of the tracked files (staged or not, binary ones too),
+   applied there with `git apply`, so they're changes there as well, not commits. Untracked files stay behind.
+3. The files git ignores that the profile's `"worktreeFiles"` globs name, copied to the same place: by default
+   `.env*`, `**/appsettings.*.local.json` and `**/environment*.local.ts`. Only ignored files are copied (`git ls-files
+   --others --ignored --exclude-standard`), never from `node_modules`, `bin` or `obj`. User secrets need no copy:
+   they're kept by `UserSecretsId`, outside the repo, so every worktree shares them.
+4. The installs the apps need to start: `dotnet restore` of each .NET app's project and `npm ci` once per npm app's
+   folder, run in the new worktree. A command app's install says "run it there": `i` installs it once lazyrunner is in
+   the new worktree.
+
+Once every step is done lazyrunner switches to the new worktree, as `Enter` does. A failed step stops the rest and
+says why on its row; after `git worktree add` the worktree stays (`Del` removes it), and `Esc` closes the rows.
+`Esc` while they run hides them: the steps carry on, and the switch still comes.
+
+Below `diskFloorGb` (15 GB unless you set it) of free space on the repo's volume, a new worktree is refused with the
+free space and the floor, and the list's header shows the free space in amber.
+
+`Del` removes the picked worktree after a yes - not the one lazyrunner runs, nor the main checkout; a locked one
+says so and stays. It runs `git worktree remove`, which deletes the folder with what git ignores in it - build output
+(`bin`, `obj`) and `node_modules` included - and keeps the branch. A worktree with changed or untracked files is
+refused by git: the box shows git's reason and asks a second, separate yes before `--force`, which deletes those
+changes too.
 
 ## Migrations (`M`)
 
@@ -1885,6 +1928,7 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 | `auditParallelism` | `2` | How many apps the audit view (`A`) scans at once, 1 to 8 (`+` / `-` there) |
 | `migrationParallelism` | `3` | How many DbContexts the migrations view (`M`) checks at once, 1 to 8 (`+` / `-` there); a migration runs alone |
 | `profileSeconds` | `10` | How long a CPU capture samples, in seconds (`+` / `-` in the flame chart) |
+| `diskFloorGb` | `15` | The least free space, in GB, a new worktree (`Alt+w`, then `n`) leaves on the repo's volume: below it one is refused, and the worktree list shows the free space in amber |
 | `theme` | `"default"` | A theme's id (a built-in one, or a file in `themes` without `.json`) |
 | `layout` | `"auto"` | `columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`\|`) |
 | `frameRate` | `"auto"` | Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480 |

@@ -361,6 +361,12 @@ pub struct Controller {
     pub branch_changes: Option<(String, String, Vec<crate::run::branch_changes::Change>)>,
     /// The repo's worktrees as last read (#36).
     pub worktrees: crate::run::worktrees::Board,
+    /// A new worktree being made (#36), its steps as they went.
+    pub new_worktree: Option<crate::run::worktree_steps::Creation>,
+    /// The worktree `git worktree remove` is removing.
+    pub removing_worktree: Option<PathBuf>,
+    /// A removal git refused that `--force` would do: the worktree and git's reason, for a second yes.
+    pub worktree_refusal: Option<(PathBuf, String)>,
     /// The apps shared through a tunnel (#102).
     tunnels: tunnels::Tunnels,
     /// The faults set on the calls between apps (#105).
@@ -586,6 +592,9 @@ impl Controller {
             log_levels: kept_levels,
             branch_changes: None,
             worktrees: Default::default(),
+            new_worktree: None,
+            removing_worktree: None,
+            worktree_refusal: None,
             tunnels: Default::default(),
             faults: Default::default(),
             traces: Default::default(),
@@ -886,6 +895,8 @@ impl Controller {
             Event::Pull { job, news } => self.pull_news(job, news),
             Event::Sources(news) => self.sources_news(news),
             Event::Worktrees { generation, news } => self.worktrees.apply(generation, news),
+            Event::NewWorktree { job, news } => self.new_worktree_news(job, news),
+            Event::WorktreeRemoved { path, force, result } => self.worktree_removed(path, force, result),
         }
     }
 

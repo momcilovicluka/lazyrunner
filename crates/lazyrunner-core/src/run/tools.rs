@@ -192,6 +192,11 @@ pub trait Commands: Send + Sync {
     fn test_build(&self, project: &Path) -> Spec {
         test_build_command(project)
     }
+
+    /// `dotnet restore` of the project `project` (in `root`).
+    fn restore(&self, root: &Path, project: &str) -> Spec {
+        restore_command(root, project)
+    }
 }
 
 /// The real tools: dotnet and npm.
@@ -279,6 +284,15 @@ pub fn build_command(root: &Path, project: &str) -> Spec {
     let mut args: Vec<OsString> = vec!["build".into(), path.into_os_string()];
     args.extend(["-nologo", "-v", "m", "-tl:off", "-clp:NoSummary"].map(OsString::from));
     Spec { program: find_on_path("dotnet").unwrap_or_else(|| "dotnet".into()), args, dir, env: Vec::new() }
+}
+
+/// `dotnet restore` of an app's project: its packages, before a first build in a new worktree.
+pub fn restore_command(root: &Path, project: &str) -> Spec {
+    let path = root.join(project);
+    let dir = path.parent().map_or_else(|| root.to_path_buf(), Path::to_path_buf);
+    let mut args: Vec<OsString> = vec!["restore".into(), path.into_os_string()];
+    args.extend(["-nologo", "-v", "q", "-tl:off"].map(OsString::from));
+    Spec { program: dotnet(), args, dir, env: Vec::new() }
 }
 
 /// `npm ci` in an npm app's folder.
