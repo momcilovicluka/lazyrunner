@@ -3921,6 +3921,25 @@ async fn an_agents_actions_say_so_in_the_log_and_another_folders_are_refused() {
     assert_eq!(reading_elsewhere["ok"], true, "questions are answered from anywhere");
 }
 
+#[tokio::test]
+async fn an_agent_in_a_worktree_inside_the_repo_is_refused_not_served_the_repo() {
+    let mut screen = screen("agent-worktree", json!({}));
+    let repo = screen.temp.join("repo");
+    let worktree = repo.join(".claude/worktrees/fix");
+    lazyrunner_core::testing::write(worktree.join(".git"), "gitdir: ../../../.git/worktrees/fix");
+    std::fs::create_dir_all(worktree.join("services")).unwrap();
+    screen.controller.root = repo.clone();
+    let refused = agent(&mut screen, "build", json!({ "app": "all" }), Some(&worktree.join("services")));
+    assert_eq!(refused["code"], "wrong_repo", "{refused}");
+    let why = refused["error"].as_str().or(refused["message"].as_str()).unwrap_or_default();
+    assert!(why.contains("worktrees") && why.contains("checkout of its own"), "{refused}");
+    let reading = agent(&mut screen, "status", json!({}), Some(&worktree));
+    assert_eq!(reading["ok"], true, "questions are still answered");
+    std::fs::create_dir_all(repo.join("services")).unwrap();
+    let own = agent(&mut screen, "stop", json!({ "app": "all" }), Some(&repo.join("services")));
+    assert_eq!(own["result"]["accepted"], true, "the repo's own folders: {own}");
+}
+
 // ---------------------------------------------------------------- motion
 
 #[tokio::test]

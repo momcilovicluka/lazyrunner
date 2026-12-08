@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.152.1] - 2026-12-04
+
+### Fixed
+- An agent working in a checkout of its own inside the repo - a Claude Code worktree in `.claude/worktrees` - is refused with `wrong_repo`, naming that checkout, instead of lazyrunner building and testing the outer one, which never saw its edits; restart on code change ignores files saved in such a checkout too (#36, thanks @momcilovicluka).
+
 ## [1.152.0] - 2026-12-04
 
 ### Added
