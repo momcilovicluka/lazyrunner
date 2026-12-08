@@ -543,12 +543,7 @@ impl Map {
             return;
         }
         let start = path[path.len() - run].0 + 1 + (room - edge.label.width()) / 2;
-        for (offset, grapheme) in edge.label.graphemes(true).enumerate() {
-            if let Some(cell) = self.cell(start + offset, y) {
-                cell.text = Some(grapheme.into());
-                cell.color = color;
-            }
-        }
+        self.line(&[seg(edge.label.as_str(), color)], (start, y), None);
     }
 
     fn put(&mut self, x: usize, y: usize, text: &str, color: C, bg: Option<C>, target: Option<Target>) {
@@ -664,11 +659,14 @@ impl Map {
             .map(|row| {
                 let mut segs: Vec<Seg> = Vec::new();
                 let mut used = 0;
+                let mut covered = false;
                 for cell in row.iter().skip(from) {
                     let text = cell.text.as_deref().unwrap_or_else(|| glyph(cell.mask, cell.dashed, cell.double));
-                    if text.is_empty() {
+                    if std::mem::take(&mut covered) {
                         continue;
                     }
+                    covered = text.width() > 1;
+                    let text = if text.is_empty() { " " } else { text };
                     if used + text.width() > cells {
                         break;
                     }
@@ -736,6 +734,18 @@ mod tests {
             "            ╰───────────────────────╯",
         ];
         assert_eq!(drawn.trim_end(), expected.join("\n"), "Shop to Billing goes around Orders, never behind it");
+    }
+
+    #[test]
+    fn a_wide_label_keeps_the_boxes_after_it_in_their_columns() {
+        let nodes = [node("Shop"), node("Orders")];
+        let width = |label: &str| {
+            let map = Map::draw(&nodes, &[edge(0, 1, label)], &[]);
+            map.rows(0, 200).iter().map(|row| super::super::seg::width(row)).collect::<Vec<_>>()
+        };
+        assert_eq!(width("✗ 循環 · CYCLE"), width("✗ xxxx · CYCLE"), "every row as wide as with a narrow label");
+        let drawn = text(&Map::draw(&nodes, &[edge(0, 1, "✗ 循環 · CYCLE")], &[]));
+        assert!(drawn.contains("✗ 循環 · CYCLE─"), "the label whole: {drawn}");
     }
 
     #[test]
