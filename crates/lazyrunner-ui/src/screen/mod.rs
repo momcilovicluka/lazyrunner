@@ -22,6 +22,7 @@ pub mod database_jobs;
 pub mod db_rows;
 pub mod db_sync;
 pub mod diff;
+pub mod dive;
 pub mod divergence;
 pub mod durations;
 pub mod editor;
@@ -513,6 +514,8 @@ pub struct Ui {
     pub stack_dots: stack::Dots,
     /// The Stack screen's tab used last: `K` opens on it.
     pub stack_tab: stack::Tab,
+    /// The word typed whole in the palette: the stack map as a wireframe.
+    pub dive: bool,
     /// The Health tab's cards across, as last drawn (j k move a row).
     pub health_columns: usize,
     /// What the Health tab's cards chart (`v`), by its place in `health_draw::Chart::ALL`.
@@ -706,6 +709,7 @@ impl Ui {
             tests_impact: suite_impact::Seen::default(),
             stack_dots: stack::Dots::default(),
             stack_tab: stack::Tab::default(),
+            dive: false,
             health_columns: 1,
             health_chart: 0,
             health_sort: 0,

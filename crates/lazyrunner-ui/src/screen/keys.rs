@@ -994,6 +994,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::About => super::about::open(ui, controller),
         Run::Magi => super::magi::toggle(ui, controller),
         Run::Divergence => super::divergence::open(ui, controller),
+        Run::Dive => super::dive::toggle(ui, controller),
         Run::OpenProfile => {
             let profile = controller.project.path.clone();
             super::links::open_file(ui, controller, &profile, None, None);
