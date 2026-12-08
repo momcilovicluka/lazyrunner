@@ -116,3 +116,53 @@ async fn a_capture_under_way_shows_its_sight_in_the_column() {
     let frame = screen.render(320, 40);
     assert!(frame.contains(&shown("⌖ 捕捉 CAPTURE ⢎⡱")) && frame.contains("6 s"), "{frame}");
 }
+
+/// A build over the code map in NERV mode: every project an entry plug, full once built, empty while queued; the
+/// critical path the ACTIVITY LIMIT; none of it once the build is over, nor plainly.
+#[tokio::test]
+async fn a_build_fills_entry_plugs_in_nerv_mode() {
+    use lazyrunner_core::run::build_map::{BuildRun, ProjectRun};
+    use std::path::PathBuf;
+    let mut screen = screen("nerv-plugs", json!({ "layout": "stacked" }));
+    with_code(&mut screen);
+    let project = |name: &str, references: Vec<usize>, done_at: Option<f64>| ProjectRun {
+        name: name.into(),
+        path: PathBuf::from(format!("/work/sample/src/{name}/{name}.csproj")),
+        references,
+        done_at,
+        failed: false,
+    };
+    let run = BuildRun {
+        key: "orders".into(),
+        app: "Orders".into(),
+        at: "2026-11-10T09:41:07+01:00".into(),
+        projects: vec![
+            project("Orders.Api", vec![1], None),
+            project("Orders.Core", vec![2], None),
+            project("Shared.Kernel", Vec::new(), Some(4.0)),
+        ],
+        seconds: None,
+        ok: None,
+    };
+    screen.controller.build_runs.insert("orders".into(), run);
+    screen.press("Alt+b");
+    nerv(&mut screen, false);
+    let plain = screen.frame();
+    nerv(&mut screen, true);
+    let frame = screen.frame();
+    no_new_pixels(&plain, &frame);
+    assert!(!plain.contains("ENTRY PLUG") && plain.contains("· queued"), "{plain}");
+    assert!(frame.contains(&shown("挿入 · ENTRY PLUG ▱▱▱▱▱▱ · queued")), "{frame}");
+    assert!(frame.lines().any(|line| line.contains("▱▱▱▱▱▱") && line.contains("building")), "{frame}");
+    screen.controller.build_runs.get_mut("orders").unwrap().built("Orders.Core", 9.0);
+    let frame = screen.frame();
+    assert!(frame.contains(&shown("挿入 · ENTRY PLUG ▰▰▰▰▰▰ ✓ 5.0s")), "built, the plug's full: {frame}");
+    let built = screen.controller.build_runs.get_mut("orders").unwrap();
+    built.built("Orders.Api", 11.0);
+    built.finish(12.0, true);
+    let frame = screen.frame();
+    assert!(!frame.contains("ENTRY PLUG"), "the plugs go with the build: {frame}");
+    assert!(frame.contains(&shown("活動限界 · ACTIVITY LIMIT")) && !frame.contains("critical path"), "{frame}");
+    screen.ui.magi.labels = Some(Labels { english: true });
+    assert!(screen.frame().contains("ACTIVITY LIMIT"), "{}", screen.frame());
+}

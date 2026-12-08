@@ -19,6 +19,7 @@ use super::Ui;
 use super::code::{PULSE, Scale, Shown, View, Zoom, distances, moving, progress, since};
 use super::graph::{self, Map, Motion, Rect};
 use super::icons::{self, Icon};
+use super::magi::screens::plugs as plug;
 use super::mouse::Target;
 use super::seg::{Seg, on, seg};
 use super::theme::C;
@@ -31,6 +32,8 @@ const OUTWARD_MOST: usize = 6;
 pub(super) const ZOOM: Duration = Duration::from_millis(240);
 const ZOOM_PAD: f64 = 3.0;
 const PULSE_STEP: u128 = 200;
+/// What the build's longest chain of references is called.
+const CRITICAL: &str = "critical path";
 /// The most a box says.
 const DETAIL_MOST: usize = 3;
 /// The longest name a box shows when the map doesn't fit, compact, and in the overview; the picked box's is whole.
@@ -135,6 +138,8 @@ pub(super) struct Layer<'a> {
     pub run: &'a BuildRun,
     pub critical: Vec<usize>,
     pub spinner: &'a str,
+    /// NERV mode while it runs: how full each project's entry plug is.
+    pub plugs: Vec<Option<f64>>,
 }
 
 /// A time as the build map says it: tenths under ten seconds.
@@ -175,8 +180,8 @@ pub(super) fn build_summary(ui: &Ui, run: &BuildRun, view: &super::code::View) -
 fn summary_of(ui: &Ui, run: &BuildRun) -> Vec<Seg> {
     let hammer = icons::icon(ui.nerd, Icon::Hammer);
     let (total, done) = (run.projects.len(), run.done());
-    let critical =
-        run.critical_seconds().map_or(String::new(), |seconds| format!(" · critical path {}", took(seconds)));
+    let called = plug::limit(ui).unwrap_or_else(|| CRITICAL.into());
+    let critical = run.critical_seconds().map_or(String::new(), |seconds| format!(" · {called} {}", took(seconds)));
     match (run.seconds, run.ok) {
         (None, _) => vec![seg(format!(" {hammer} building {} {done}/{total}{critical}", run.app), C::Yellow)],
         (Some(seconds), Some(true)) => {
@@ -193,7 +198,13 @@ fn summary_of(ui: &Ui, run: &BuildRun) -> Vec<Seg> {
 }
 
 /// Under the map, the picked project in the build: its own time against its usual, or how it failed.
-pub(super) fn build_details(controller: &Controller, layer: &Layer, part: &Part, width: usize) -> Vec<Vec<Seg>> {
+pub(super) fn build_details(
+    ui: &Ui,
+    controller: &Controller,
+    layer: &Layer,
+    part: &Part,
+    width: usize,
+) -> Vec<Vec<Seg>> {
     let Some(at) = layer.run.at_path(&part.path) else {
         let text = format!(" {} isn't in {}'s build", part.name, layer.run.app);
         return vec![super::columns::fit(vec![seg(text, C::DarkGray)], width)];
@@ -212,7 +223,7 @@ pub(super) fn build_details(controller: &Controller, layer: &Layer, part: &Part,
         text.push_str(&format!(" · usual {}{mark}", took(usual)));
     }
     if layer.critical.contains(&at) {
-        text.push_str(" · on the critical path");
+        text.push_str(&format!(" · on the {}", plug::limit(ui).unwrap_or_else(|| CRITICAL.into())));
     }
     vec![super::columns::fit(vec![seg(text, color)], width)]
 }
@@ -253,7 +264,8 @@ fn node(ui: &Ui, map: &CodeMap, at: usize, marks: Marks, look: Look, layer: Opti
     };
     let state = built.and_then(|(layer, place)| Some((layer, place?))).map(|(layer, place)| {
         let (mark, said, color) = build_state(layer, place);
-        (mark, said, color, layer.critical.contains(&place))
+        let plug = layer.plugs.get(place).copied().flatten().and_then(|fill| plug::line(ui, fill, &said));
+        (mark, said, color, layer.critical.contains(&place), plug)
     });
     let text = match (&state, look.bare) {
         (Some((mark, ..)), true) => format!("{mark} {} {name}", icon(ui.nerd, part)),
@@ -297,8 +309,8 @@ fn node(ui: &Ui, map: &CodeMap, at: usize, marks: Marks, look: Look, layer: Opti
         lines.push(vec![seg(format!("uses {uses} · used by {used}"), C::DarkGray)]);
     }
     let mut border = border;
-    if let Some((_, said, color, critical)) = state {
-        lines.insert(1, vec![seg(said, color)]);
+    if let Some((_, said, color, critical, plug)) = state {
+        lines.insert(1, plug.unwrap_or_else(|| vec![seg(said, color)]));
         border = match () {
             _ if marks.picked => border,
             _ if color == C::Red || color == C::Yellow => color,

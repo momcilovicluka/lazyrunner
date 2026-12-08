@@ -939,11 +939,15 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         lines.push(Vec::new());
     }
     let run = current.build.as_deref().and_then(|key| controller.build_run(key));
-    let layer =
-        run.map(|run| code_draw::Layer { run, critical: run.critical_path(), spinner: super::columns::spinner(ui) });
+    let layer = run.map(|run| code_draw::Layer {
+        run,
+        critical: run.critical_path(),
+        spinner: super::columns::spinner(ui),
+        plugs: super::magi::screens::plugs::plugs(ui, controller, run),
+    });
     let mut below = details(ui, controller, map, &shown, width);
     if let (Some(layer), Some(at)) = (&layer, shown.picked) {
-        below.splice(0..0, code_draw::build_details(controller, layer, &map.parts[at], width));
+        below.splice(0..0, code_draw::build_details(ui, controller, layer, &map.parts[at], width));
     }
     let room = width.saturating_sub(2);
     let map_rows = rows.saturating_sub(lines.len() + below.len() + 1).max(3);
