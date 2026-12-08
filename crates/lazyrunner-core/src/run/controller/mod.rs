@@ -3,6 +3,7 @@
 //! [`Event`]s; `tick` does the timed things. Nothing here blocks for long: builds, probes and port snapshots run
 //! in tasks of their own, so keys and output keep flowing during a build.
 
+mod adopt;
 mod audit;
 mod bookmarks;
 mod builds;
@@ -119,6 +120,8 @@ pub struct Conflict {
     pub port: u16,
     pub pid: u32,
     pub name: String,
+    /// What started it, when it runs from this repo: a adopts it instead (#52).
+    pub from: Option<String>,
 }
 
 /// A running build (one at a time) or npm ci (one at a time, next to a build).
@@ -175,6 +178,8 @@ pub struct Controller {
     pub log: VecDeque<LogEntry>,
     pub listening: Listening,
     pub conflicts: Vec<Conflict>,
+    /// The apps that were starting when the conflicts stopped them: a starts the rest once it adopted its own.
+    conflict_keys: Vec<String>,
     pub building: Option<ToolJob>,
     pub build_queue: Vec<String>,
     pub npm_ci: Option<ToolJob>,
@@ -501,6 +506,7 @@ impl Controller {
             log: VecDeque::new(),
             listening: Listening::default(),
             conflicts: Vec::new(),
+            conflict_keys: Vec::new(),
             building: None,
             build_queue: Vec::new(),
             npm_ci: None,
@@ -826,6 +832,7 @@ impl Controller {
                     self.add_log(text, Hue::Yellow);
                 }
                 self.listening = listening;
+                self.watch_external();
                 let wanted: Vec<(String, u16, bool)> = self
                     .apps
                     .iter()
@@ -882,6 +889,9 @@ impl Controller {
     /// Stops one app's process tree; false when it wasn't running.
     fn stop_app(&mut self, key: &str, reason: &str) -> bool {
         let Some(index) = self.index(key) else { return false };
+        if self.states[index].child.is_none() && self.states[index].external.is_some() {
+            return self.let_go(index);
+        }
         let Some(child) = self.states[index].child.take() else { return false };
         child.kill();
         drop(child);
@@ -921,16 +931,25 @@ impl Controller {
         for key in &keys {
             self.probes.remove(key); // results in flight belong to the old servers
         }
-        let stopped: Vec<String> = keys.iter().filter(|key| self.stop_app(key, "stopped")).cloned().collect();
+        let adopted =
+            |key: &String| self.state(key).is_some_and(|state| state.external.is_some() && state.is_running());
+        let (outside, owned): (Vec<String>, Vec<String>) = keys.iter().cloned().partition(adopted);
+        let stopped: Vec<String> = owned.iter().filter(|key| self.stop_app(key, "stopped")).cloned().collect();
+        let let_go: Vec<String> = outside.iter().filter(|key| self.stop_app(key, "let go")).cloned().collect();
         self.request_listening(true);
         if quiet {
             return;
         }
-        if stopped.is_empty() {
+        if stopped.is_empty() && let_go.is_empty() {
             self.add_log("Nothing was running.", Hue::Gray);
-        } else {
+        }
+        if !stopped.is_empty() {
             let names = self.names(&stopped);
             self.add_log(format!("Stopped {names}."), Hue::Gray);
+        }
+        if !let_go.is_empty() {
+            let names = self.names(&let_go);
+            self.add_log(format!("Let {names} go - running on outside lazyrunner."), Hue::Gray);
         }
     }
 

@@ -274,6 +274,9 @@ fn with_keys<'a>(ui: &Ui, wanted: Vec<(Run, &str, &'a str, C)>) -> Vec<(String, 
 fn hints(ui: &Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
     let repeat = super::repeat::said(ui, controller);
     let mut wanted: Vec<(Run, &str, &str, C)> = Vec::new();
+    if controller.conflicts.iter().any(|conflict| conflict.from.is_some()) {
+        wanted.push((Run::Adopt, "a", "adopt", C::Cyan));
+    }
     if !controller.conflicts.is_empty() {
         wanted.push((Run::KillPortUser, "!", "kill port user", C::Red));
     }
@@ -347,6 +350,8 @@ fn focused_hints(ui: &Ui, controller: &Controller) -> Vec<(Run, &'static str, &'
     let mut hints = Vec::new();
     match &state.status {
         _ if busy => hints.push((Run::StopFocused, "s", "cancel", C::Gray)),
+        AppStatus::Running if state.external.is_some() => hints.push((Run::StopFocused, "s", "let go", C::Gray)),
+        AppStatus::Exited(_) if state.external.is_some() => hints.push((Run::StartFocused, "u", "start here", C::Gray)),
         AppStatus::Stopped => {
             hints.push((Run::StartFocused, "u", "start", C::Gray));
             if app.traits().builds {
@@ -418,6 +423,9 @@ fn notice(ui: &Ui, controller: &Controller) -> Vec<Seg> {
             seg(format!(" /{}", search.query), C::Cyan),
             seg(format!("   {place} · n older · N newer · Esc clears"), if no_match { C::Yellow } else { C::DarkGray }),
         ];
+    }
+    if let Some(offer) = super::adopted::offer(ui, controller) {
+        return offer;
     }
     if !controller.conflicts.is_empty() {
         let owners: Vec<String> = controller

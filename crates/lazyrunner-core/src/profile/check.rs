@@ -65,6 +65,7 @@ pub const FIELDS: Fields = Fields {
         "dependsOn",
         "health",
         "restart",
+        "logFile",
     ],
     npm: &[
         "key",
@@ -80,6 +81,7 @@ pub const FIELDS: Fields = Fields {
         "dependsOn",
         "health",
         "restart",
+        "logFile",
     ],
     command: &[
         "key",
@@ -107,6 +109,7 @@ pub const FIELDS: Fields = Fields {
         "dependsOn",
         "health",
         "restart",
+        "logFile",
     ],
     compose: &["key", "name", "icon", "nerdIcon", "type", "enabled", "file", "cwd", "services", "env", "dependsOn"],
     command_ready: &["port", "line", "http", "orPort"],

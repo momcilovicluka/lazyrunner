@@ -319,6 +319,7 @@ fn rest_entry(project: String) -> App {
         depends_on: Vec::new(),
         health: Health::default(),
         restart_on_crash: false,
+        log_file: None,
         enabled: true,
     }
 }
@@ -893,6 +894,7 @@ mod tests {
             depends_on: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
+            log_file: None,
             enabled: true,
         }
     }

@@ -251,6 +251,7 @@ at once while the palette wipes away.
 | `.` | Repeat the last action that changed something, as in vim: a start, stop, restart or build (on the apps it acted on then, not on what has the focus now), `npm ci` or install, a task, a test run (the same suites or test), a request sent again (`p` in `H`), applying the pending migrations (asking again). Not views, scrolling, searches or settings. The hints say what it would do (`. restart Orders`) and the palette lists it first; with nothing to repeat it shakes the hints. A count first repeats a test run that many times, one after another (`3.`) |
 | `Alt+.` | Pick one of the **last 5 repeatable actions** to do again (it's then what `.` repeats) |
 | `b` / `B` | Build the focused app / every app that builds (but the ones `S` leaves running): a full build, never skipped, that leaves them **stopped** (a running one is stopped first - it locks its build output). `u` / `U` then start them without building again. npm apps have no separate build step |
+| `a` | **Adopt** an app already running outside lazyrunner - debugged in Visual Studio, started in a terminal - that holds its own port (offered instead of a kill when the process runs from this repo; below) |
 | `!` | Kill whatever holds a port the apps need (offered when a port is taken); with no port in the way, the port map (`P`) |
 | `q` / `Ctrl+C` | Quit: stop everything, back to the prompt |
 
@@ -1000,7 +1001,8 @@ The keys sit under the header, as in the other views, and a status line under th
 under the table, the apps' ports in them marked.
 
 `!` stops what holds the picked port (after a yes; never the app itself): its row dims and spins until the port is
-free. `Enter` goes to its app's column, `w` opens the port in the browser, `r` reads the ports again, `/` filters the
+free. When what holds it is the app itself, running outside lazyrunner from this repo, the row says
+`a adopt it · ! stop it` and `a` adopts it (below). `Enter` goes to its app's column, `w` opens the port in the browser, `r` reads the ports again, `/` filters the
 rows (the port, the app, what holds it) and `y` copies the picked row - on a reserved port, what frees the reserved
 ranges (`net stop winnat; net start winnat`, in an elevated terminal). `Esc`, `q` or `P` closes it. The ports come from the snapshots lazyrunner takes anyway, once a second; nothing else is sampled. With no
 port in the way, `!` anywhere opens it too.
@@ -1011,6 +1013,22 @@ header - `! 5001 taken`, lighting up once as it appears - so the clash is known 
 it opens; a port that changes flashes its state and its cells; a new conflict slides in with a red edge that pulses
 twice, and pulses while `!` asks about it; a freed port wipes out what held it while `● freed` draws in, then flashes
 green.
+
+### Apps running outside lazyrunner
+
+Debugging one API in Visual Studio while lazyrunner runs the rest: when an app's port is held by a process that runs
+from this repo (its program or its working folder is in it), the start doesn't stop at a kill. The panel says
+`Orders is running outside lazyrunner (Visual Studio, PID 4120) · a adopts · ! kills` - `a` first - and names what
+started it: Visual Studio, VS Code, Rider, a terminal, or the process itself. `a` adopts it and starts the rest of what
+was starting; in the port map, `a` on its row does the same at any time.
+
+An adopted app's column has a dashed border (`┄ ┆`) and an `ext` chip. Its probe, CPU, memory and health work as for
+an app lazyrunner started; its console doesn't - nobody can read the output of a process they didn't start - so its
+column shows the probe's response time, CPU and memory as charts instead, or tails the file its profile names
+(`"logFile"`, from the repo root: `~ orders.log` in its title), whose lines are read as its own. `s` lets it go:
+lazyrunner forgets it and it runs on; `!` stays the kill. When it exits, the chip turns `gone` and the border dims; `u`
+starts it in lazyrunner, and the dashes fill in to a solid border. It moves (not with reduced motion): the dashes wipe
+in as it's adopted and the chip flashes once.
 
 ## Stack (`K`)
 
@@ -1924,7 +1942,7 @@ try them.
 - **A build was skipped but you want a clean one:** `b` (focused app) or `B` (everything) builds in full; `u` / `U`
   then start without building again.
 - **Port already in use:** something else runs the app (an IDE, say). The panel names the process; `!` kills it and
-  starts.
+  starts - or, when it's the app itself running from this repo, `a` adopts it as it runs.
 - **A port reserved by Windows:** Hyper-V, WSL and Docker reserve blocks of the dynamic range (49152-65535) at boot;
   nothing holds such a port, yet no app can listen on it ("access forbidden"). lazyrunner doesn't start that app, says
   so in the log and the startup checklist, and the others start. `net stop winnat`, then `net start winnat`, in an

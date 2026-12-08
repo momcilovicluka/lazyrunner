@@ -174,6 +174,7 @@ const TESTS: Keys = &[
 ];
 const PORTS: Keys = &[
     ("j k", "move"),
+    ("a", "adopt it, when it runs from this repo"),
     ("!", "stop what holds it"),
     ("Enter", "its column"),
     ("w", "open it"),

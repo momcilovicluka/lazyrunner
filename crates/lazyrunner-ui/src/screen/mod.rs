@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod actions;
+pub mod adopted;
 pub mod audit;
 pub mod bookmarks;
 pub mod branch_changes;
@@ -1013,6 +1014,7 @@ impl Ui {
             || problems::animating(self)
             || share::animating(self, controller)
             || crashes::animating(self, controller)
+            || adopted::animating(self, controller)
             || ghost::animating(self)
             || editor::animating(self)
             || snapshot::animating(self)

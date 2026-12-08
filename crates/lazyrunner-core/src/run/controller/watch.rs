@@ -14,7 +14,7 @@ use crate::profile::{self, AppKind, Ready, trust};
 use crate::run::app::{Status, push_history};
 use crate::run::history::Kind;
 use crate::run::net::{self, Listening, ProbeResult};
-use crate::run::{Event, format_duration, secrets, tools};
+use crate::run::{Event, format_duration, outside, secrets, tools};
 
 const LISTENING_EVERY: Duration = Duration::from_secs(1);
 /// A port snapshot that hasn't come back by then never will (its task died): ask again.
@@ -83,8 +83,12 @@ pub(super) fn spawn_metrics(roots: Arc<Mutex<Vec<(String, u32)>>>, events: Unbou
 impl Controller {
     /// The process trees to sample.
     pub(super) fn update_metric_roots(&mut self) {
+        let pid = |state: &crate::run::app::AppState| {
+            let outside = state.external.as_ref().filter(|external| !external.gone).map(|external| external.pid);
+            state.child.as_ref().map(|child| child.pid).or(outside)
+        };
         let roots: Vec<(String, u32)> =
-            self.states.iter().filter_map(|state| Some((state.key.clone(), state.child.as_ref()?.pid))).collect();
+            self.states.iter().filter_map(|state| Some((state.key.clone(), pid(state)?))).collect();
         if let Ok(mut shared) = self.metric_roots.lock() {
             *shared = roots;
         }
@@ -129,6 +133,7 @@ impl Controller {
         let events = self.events.clone();
         let wanted: Vec<u16> = self.apps.iter().filter_map(|app| self.port(&app.key)).collect();
         let known = self.port_map.known();
+        let root = self.root.clone();
         tokio::task::spawn_blocking(move || {
             let mut listening = Listening::now();
             // The port map shows who holds an app's port: their command lines, read once per process.
@@ -138,6 +143,7 @@ impl Controller {
                 .filter(|pid| *pid > 4 && !known.contains(pid))
                 .collect();
             listening.commands = net::command_lines(&pids);
+            listening.from = outside::from_repo(&root, &pids);
             let _ = events.send(Event::Listening(listening));
         });
     }
@@ -153,6 +159,7 @@ impl Controller {
         self.request_listening(false);
         self.watch_states();
         self.schedule_probes(now);
+        self.tail_external_logs();
         if !self.test_queue.is_empty() {
             self.pump_tests(); // what waited for a build or npm ci
         }

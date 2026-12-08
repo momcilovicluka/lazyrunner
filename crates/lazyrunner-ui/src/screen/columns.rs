@@ -137,6 +137,7 @@ pub fn border(controller: &Controller, index: usize) -> C {
     match state.status {
         Status::Running if state.is_up() => C::DarkGreen,
         Status::Running => C::DarkYellow,
+        Status::Exited(_) if state.external.is_some() => C::DarkGray,
         Status::Exited(_) | Status::Error(_) => C::DarkRed,
         Status::Stopped => C::DarkGray,
     }
@@ -235,13 +236,15 @@ fn columns(ui: &mut Ui, controller: &Controller, total: usize, rows: usize, nerv
     // lines in the theme's focus colour. In NERV mode the others are dim orange.
     let separators: Vec<(Seg, Seg)> = (0..keys.len().saturating_sub(1))
         .map(|i| {
-            if ui.focus == keys[i] || ui.focus == keys[i + 1] {
-                (seg("┃", C::FocusBorder), seg("┳", C::FocusBorder))
+            let focused = ui.focus == keys[i] || ui.focus == keys[i + 1];
+            let dashed = super::adopted::side(ui, controller, (keys[i], keys[i + 1]), focused);
+            if focused {
+                (seg(dashed.unwrap_or("┃"), C::FocusBorder), seg("┳", C::FocusBorder))
             } else if nerv {
-                (nerv::border(ui, "│"), nerv::border(ui, "┬"))
+                (nerv::border(ui, dashed.unwrap_or("│")), nerv::border(ui, "┬"))
             } else {
                 let color = super::crashes::border(ui, controller, keys[i]);
-                (seg("│", color), seg("┬", color))
+                (seg(dashed.unwrap_or("│"), color), seg("┬", color))
             }
         })
         .collect();
@@ -381,6 +384,7 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
         segs.push(recovery_chip(ui, recovery));
     }
     segs.extend(live_chip(ui, controller, &app.key));
+    segs.extend(super::adopted::chip(ui, controller, index));
     if let Some(tunnel) = controller.tunnel(&app.key) {
         segs.extend(super::share::chip(ui, controller, &app.key, tunnel));
     }
@@ -403,7 +407,10 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
         Some(lit) => {
             segs.extend([seg(format!(" {}", rule.repeat(lit)), C::Yellow), seg(rule.repeat(length - lit), C::DarkGray)])
         }
-        None => segs.push(seg(format!(" {}", rule.repeat(length)), super::crashes::border(ui, controller, index))),
+        None => {
+            let rule = super::adopted::rule(ui, &controller.states[index], focused, length);
+            segs.push(seg(format!(" {rule}"), super::crashes::border(ui, controller, index)));
+        }
     }
     if focused {
         // The focused pane's whole title bar takes the theme's focus colours (the state chip and a draining rule keep
@@ -848,9 +855,12 @@ fn last_runs(controller: &Controller, index: usize) -> Vec<String> {
     }
     if let Some(port) = controller.port(key) {
         let row = controller.port_map().rows.iter().find(|row| row.port == port);
-        let holder = row.and_then(|row| row.holder.as_ref()).map(|holder| format!("{} ({})", holder.name, holder.pid));
+        let holder = row.and_then(|row| row.holder.as_ref());
         lines.push(match holder {
-            Some(holder) => format!("port {port} · held by {holder} - ! in P frees it"),
+            Some(holder) if let Some(from) = &holder.from => {
+                format!("port {port} · held by {} ({from}, {}) - a in P adopts it", holder.name, holder.pid)
+            }
+            Some(holder) => format!("port {port} · held by {} ({}) - ! in P frees it", holder.name, holder.pid),
             None => format!("port {port} · free"),
         });
     }
@@ -945,6 +955,9 @@ fn body(
     found: &mut Vec<links::Target>,
     base: usize,
 ) -> Vec<Vec<Seg>> {
+    if let Some(known) = super::adopted::body(controller, index, column, rows) {
+        return known;
+    }
     let state = &controller.states[index];
     let search = ui.search.as_ref().filter(|search| !search.query.is_empty() && search.key == state.key);
     let total = state.output.len();

@@ -23,6 +23,8 @@ pub struct Listening {
     pub problem: Option<String>,
     /// The command lines of some of the processes in `ports` (those the port map asked for), by PID.
     pub commands: HashMap<u32, String>,
+    /// Of those, the ones that run from this repo, with what started them (#52): adopted rather than killed.
+    pub from: HashMap<u32, String>,
 }
 
 impl Listening {
