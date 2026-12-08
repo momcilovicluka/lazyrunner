@@ -18,6 +18,7 @@ pub mod health;
 pub mod map;
 pub mod migrations;
 pub mod palette;
+pub mod plugs;
 pub mod ports;
 pub mod problems;
 pub mod requests;

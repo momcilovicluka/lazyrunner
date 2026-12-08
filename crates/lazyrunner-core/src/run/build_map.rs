@@ -142,7 +142,7 @@ impl BuildRun {
     }
 
     /// When the last of the projects it references was done: when it could start.
-    fn ready_at(&self, at: usize) -> f64 {
+    pub fn ready_at(&self, at: usize) -> f64 {
         let done = self.projects[at].references.iter().filter_map(|&reference| self.projects[reference].done_at);
         done.fold(0.0, f64::max)
     }
