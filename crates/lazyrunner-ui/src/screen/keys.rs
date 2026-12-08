@@ -547,6 +547,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::Help) => super::overlays::help_key(ui, name, key),
         Some(Overlay::Themes { .. }) => super::theme_picker::key(ui, controller, name, key),
         Some(Overlay::About { .. }) => super::about::key(ui, controller, name),
+        Some(Overlay::Divergence { .. }) => super::divergence::key(ui, name),
         Some(Overlay::Changelog { top, .. }) => match name {
             "Escape" | "q" | "c" => ui.overlay = None,
             _ => scroll_box(top, name),
@@ -992,6 +993,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         }
         Run::About => super::about::open(ui, controller),
         Run::Magi => super::magi::toggle(ui, controller),
+        Run::Divergence => super::divergence::open(ui, controller),
         Run::OpenProfile => {
             let profile = controller.project.path.clone();
             super::links::open_file(ui, controller, &profile, None, None);

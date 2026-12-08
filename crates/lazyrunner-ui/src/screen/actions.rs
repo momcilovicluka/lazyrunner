@@ -111,6 +111,8 @@ pub enum Run {
     OpenProfile,
     /// `Alt+3`: MAGI mode on or off - in no list, the palette finds it typed whole.
     Magi,
+    /// The divergence meter - in no list, the palette finds it typed whole.
+    Divergence,
     /// One of the profile's tasks, by its key.
     Task(String),
 }
@@ -675,6 +677,9 @@ pub fn palette(ui: &Ui, controller: &Controller, query: &str) -> Vec<Action> {
     }));
     if query.trim().eq_ignore_ascii_case(super::magi::labels::WORD) {
         return vec![magi_action(ui)];
+    }
+    if query.trim().eq_ignore_ascii_case(super::divergence::WORD) {
+        return vec![action("", "", super::divergence::NAME, "", Run::Divergence)];
     }
     ranked(ui, all, query)
 }

@@ -231,6 +231,7 @@ pub fn id(run: &Run) -> String {
         Run::Changelog => "changelog",
         Run::About => "about",
         Run::Magi => "magi",
+        Run::Divergence => "divergence",
         Run::ReloadProfile => "reload-profile",
         Run::OpenProfile => "open-profile",
         Run::Task(key) => return format!("{TASK_KEY}{key}"),

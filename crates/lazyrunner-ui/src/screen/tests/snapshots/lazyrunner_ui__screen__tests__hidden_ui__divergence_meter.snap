@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/hidden_ui.rs
+expression: settled
+---
+
+
+
+
+
+
+                                W O R L D   L I N E
+
+                                ╭───╮     ╭───╮ ╭───╮ ╭───╮ ╭───╮ ╭───╮ ╭───╮
+                                │  ╷│     │┌─┐│ │╷ ╷│ │┌─┐│ │┌─╴│ │╶─┐│ │┌─╴│
+                                │  ││     ││ ││ │└─┤│ │├─┤│ │└─┐│ │  ││ │├─┐│
+                                │  ╵│  •  │└─┘│ │  ╵│ │└─┘│ │╶─┘│ │  ╵│ │└─┘│
+                                ╰───╯     ╰───╯ ╰───╯ ╰───╯ ╰───╯ ╰───╯ ╰───╯
+
+                                1 behind main · 4 ahead · HEAD 2180abc
+
+                                Esc closes
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                 :  commands   x  menu   ?  keys   ,  settings   q  quit

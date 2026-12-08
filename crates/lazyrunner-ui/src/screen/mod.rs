@@ -22,6 +22,7 @@ pub mod database_jobs;
 pub mod db_rows;
 pub mod db_sync;
 pub mod diff;
+pub mod divergence;
 pub mod durations;
 pub mod editor;
 pub mod faults;
@@ -373,6 +374,11 @@ pub enum Overlay {
     About {
         index: usize,
     },
+    /// The word typed whole in the palette: how far the checkout has drifted, and when the meter opened.
+    Divergence {
+        reading: Option<lazyrunner_core::run::divergence::Divergence>,
+        opened: Instant,
+    },
 }
 
 impl Overlay {
@@ -413,6 +419,7 @@ impl Overlay {
             Self::Pull(_) => "pull",
             Self::Themes { .. } => "themes",
             Self::About { .. } => "about",
+            Self::Divergence { .. } => "divergence",
         }
     }
 }
@@ -993,6 +1000,7 @@ impl Ui {
             || sources::animating(self, controller)
             || session::animating(self)
             || durations::animating(self)
+            || divergence::animating(self)
             || magi::animating(self, controller)
             || fold::animating(self)
             || settings_view::animating(self)
@@ -1325,6 +1333,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::AllSettings(_)) => return settings_draw::rows(ui, controller, width, rows),
         Some(Overlay::Themes { .. }) => return with_theme_picker(ui, controller, width, rows),
         Some(Overlay::About { .. }) => return about::rows(ui, controller, width, rows),
+        Some(Overlay::Divergence { .. }) => return divergence::rows(ui, controller, width, rows),
         _ => {}
     }
     columns::rows(ui, controller, width, rows)

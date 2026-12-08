@@ -6746,6 +6746,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 }
 
 mod folds_ui;
+mod hidden_ui;
 mod keymap_ui;
 mod keys_ui;
 mod magi_audit_ui;
