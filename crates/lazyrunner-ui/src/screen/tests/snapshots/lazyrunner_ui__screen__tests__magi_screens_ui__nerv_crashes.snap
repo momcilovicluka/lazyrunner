@@ -3,7 +3,7 @@ source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
 expression: masked(frame)
 ---
 ─ A P P S  機 体  ──────────────────────────────────────────────────────────────────────────────────────────────
-╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                                        ┬         ┬         ┬
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                           ● RECORDING  ┬         ┬         ┬
  ▸ ◆ Orders   ✗ exited (code 1)  INTER…┃ ■ Billing   ● starting 0s  主 電 源  · MA…│ ■  ─────│ ■  ─────│ ■  ─────
 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                                        │         │         │
                                        ┃                                        │         │         │
@@ -22,9 +22,9 @@ expression: masked(frame)
 inf└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
       Now listening on: http://        ┃                                        │         │         │
 localhost:47201                        ┃                                        │         │         │○ stopped
-warn: an error happened once           ┃                                        │         │         │ :47303
-info: Application started.             ┃Building...                             │         │         │
-■ exited with code 1                   ┃error: Billing.cs(3,1): something is off│         │         │
+警 告  warn: an error happened once      ┃Building...                             │         │         │ :47303
+info: Application started.             ┃警 告  error: Billing.cs(3,1): something  │         │         │
+■ exited with code 1                   ┃     is off                             │         │         │
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ✗ something failed - see the log   ⎇ main   DB ShopLocal @ localhost   /work/sample        MAGI
   r  restart   y  copy   o  log   /  search   S  stop all      :  commands   x  menu   ?  keys   ,  settings

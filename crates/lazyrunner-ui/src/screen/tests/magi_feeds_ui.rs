@@ -1,11 +1,14 @@
 //! NERV mode beyond its screens: a screen change switches feeds - a scanline sweeping the new screen in - where the
-//! plain screens slide, and never with reduced motion.
+//! plain screens slide, and never with reduced motion; the apps' panes record, an error or a warning marked in the
+//! gutter.
 
 use std::time::Duration;
 
+use lazyrunner_core::run::app::Status as AppStatus;
 use serde_json::json;
 
-use super::magi_screens_ui::nerv;
+use super::super::magi::{self, labels::Labels};
+use super::magi_screens_ui::{nerv, shown};
 use super::{Screen, screen};
 
 /// Problems open, then Requests asked for: the change starts on the next frame.
@@ -52,4 +55,29 @@ async fn plainly_the_screens_slide_and_with_reduced_motion_nothing_moves() {
     nerv(&mut still, true);
     still.ui.now += Duration::from_millis(100);
     assert_eq!(scanlines(&still.frame()), 0, "no feed switching with reduced motion");
+}
+
+#[tokio::test]
+async fn in_nerv_mode_the_panes_record_with_their_alerts_in_the_gutter() {
+    let mut screen = screen("nerv-recorder", json!({}));
+    let now = screen.ui.now;
+    let state = &mut screen.controller.states[0];
+    state.status = AppStatus::Running;
+    for line in ["12:00:00.000 ERR  boom", "12:00:00.000 WRN  slow", "12:00:00.000 INF  GET /"] {
+        state.output.push(line, now);
+    }
+    let plain = screen.frame();
+    assert!(!plain.contains("RECORDING") && plain.contains("12:00:00.000 ERR  boom"), "{plain}");
+    nerv(&mut screen, true);
+    let frame = screen.frame();
+    assert!(frame.contains("● RECORDING"), "{frame}");
+    for said in ["警告 12:00:00.000 ERR  boom", "注意 12:00:00.000 WRN  slow"] {
+        assert!(frame.contains(&shown(said)), "{said}: {frame}");
+    }
+    assert!(!frame.contains(&shown("警告 12:00:00.000 INF")), "info isn't marked: {frame}");
+    assert!(magi::screens::animating(&screen.ui, &screen.controller), "the dot breathes while lines arrive");
+    screen.ui.now += Duration::from_secs(3);
+    assert!(!magi::screens::animating(&screen.ui, &screen.controller), "and rests when they stop");
+    screen.ui.magi.labels = Some(Labels { english: true });
+    assert!(screen.frame().contains("ALERT 12:00:00.000 ERR  boom"), "{}", screen.frame());
 }
