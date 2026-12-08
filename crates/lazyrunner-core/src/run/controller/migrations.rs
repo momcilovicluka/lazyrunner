@@ -117,7 +117,7 @@ impl Controller {
     }
 
     fn saved_checks_path(&self) -> PathBuf {
-        self.state_dir.join(SAVED_CHECKS)
+        self.own_dir.join(SAVED_CHECKS)
     }
 
     /// The database the checks are of, as the log and the view name it.

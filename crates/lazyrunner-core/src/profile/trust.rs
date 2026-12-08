@@ -1,6 +1,7 @@
 //! Trusting a repo's own profile. It says what lazyrunner runs, and a clone or a branch can bring one you haven't
 //! seen, so it is used only once you trust it, and again after its file changes: the trust store keeps the hash you
-//! trusted per file. Bundled profiles and your own come with lazyrunner or from you.
+//! trusted per file. Bundled profiles and your own come with lazyrunner or from you. A new worktree's profile, the
+//! same file as one you trusted in another worktree of that repo, is trusted as it is (#36): nothing new runs.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -8,28 +9,59 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::{AppKind, Project, Source};
+use crate::run::tools::git_common_dir;
+use crate::run::worktrees::same_path;
 
 fn store_key(project: &Project) -> String {
     project.path.display().to_string()
 }
 
+/// Whether the profile may run as it is: trusted with this hash, or - not in the store yet - [`carried_over`] from
+/// another worktree of its repo, which records it.
 pub fn is_trusted(project: &Project, store: &Path) -> bool {
     if project.source != Source::Repo {
         return true;
     }
-    read_store(store).get(&store_key(project)).and_then(Value::as_str) == Some(project.file_hash.as_str())
+    let trusted = read_store(store);
+    if let Some(hash) = trusted.get(&store_key(project)) {
+        return hash.as_str() == Some(project.file_hash.as_str());
+    }
+    let carried = carried_over(project, &trusted);
+    if carried {
+        let _ = approve(project, store);
+    }
+    carried
+}
+
+/// Whether the store trusts this same file (its hash) at another path whose checkout shares this one's git folder
+/// (`git rev-parse --git-common-dir`): another worktree of the repo, so nothing new runs.
+fn carried_over(project: &Project, trusted: &Map<String, Value>) -> bool {
+    let hash = project.file_hash.as_str();
+    let others: Vec<&String> =
+        trusted.iter().filter(|(_, trusted)| trusted.as_str() == Some(hash)).map(|(path, _)| path).collect();
+    if others.is_empty() {
+        return false;
+    }
+    let Some(common) = project.path.parent().and_then(git_common_dir) else { return false };
+    let checkout = |path: &&String| Path::new(path.as_str()).parent().and_then(git_common_dir);
+    others.iter().filter_map(checkout).any(|other| same_path(&other, &common))
 }
 
 /// Trusts the profile as it is now. A store that's there but can't be read is left alone (an error), so the other
 /// trusted files aren't forgotten.
 pub fn approve(project: &Project, store: &Path) -> io::Result<()> {
-    let mut trusted = match crate::json::read_for_update(store)? {
-        Some(Value::Object(trusted)) => trusted,
-        None => Map::new(),
-        Some(_) => return Err(io::Error::new(io::ErrorKind::InvalidData, "the trust store must hold one JSON object")),
-    };
-    trusted.insert(store_key(project), Value::String(project.file_hash.clone()));
-    crate::config::write(store, &Value::Object(trusted)).map_err(io::Error::other)
+    let (key, hash) = (store_key(project), Value::String(project.file_hash.clone()));
+    let approved = crate::config::update(store, |trusted| {
+        if trusted.is_null() {
+            *trusted = Value::Object(Map::new());
+        }
+        let Value::Object(trusted) = trusted else {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "the trust store must hold one JSON object"));
+        };
+        trusted.insert(key, hash);
+        Ok(())
+    });
+    approved.map_err(io::Error::other)?
 }
 
 /// The trusted files and their hashes; a missing or broken store trusts nothing.

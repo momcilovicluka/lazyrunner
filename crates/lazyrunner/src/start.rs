@@ -13,6 +13,9 @@ use lazyrunner_core::paths::Paths;
 use lazyrunner_core::profile::{self, Project, REPO_PROFILE_FILE, trust};
 use lazyrunner_core::run::child::Guard;
 use lazyrunner_core::run::controller::Passed;
+use lazyrunner_core::run::instances::{self, Instance};
+use lazyrunner_core::run::tools::git_common_dir;
+use lazyrunner_core::run::worktrees::same_path;
 use lazyrunner_ui::project_run::{FIELD, Finished, ProjectOptions, ProjectRun, SETTINGS_ACTION, run_project};
 use lazyrunner_ui::screen::Exit;
 use lazyrunner_ui::terminal::Surface;
@@ -20,49 +23,85 @@ use lazyrunner_ui::theme::ColorMode;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use crate::profile_cli::install_dir;
 
-/// The control channel of the lazyrunner open on this machine (one per state folder).
-pub(crate) fn control_name(paths: &Paths) -> String {
-    let digest = Sha256::digest(paths.state_dir.display().to_string().to_lowercase().as_bytes());
-    let short: String = digest.iter().take(6).map(|byte| format!("{byte:02x}")).collect();
-    format!("ctl-{short}")
+/// The control channel of the lazyrunner open for `folder` (#36): the one whose checkout is the deepest that holds
+/// it, else the only one open (it says itself when the folder isn't its own). With none registered, the channel an
+/// older lazyrunner listens on, if one is still open. Else what to say: none open for the folder, and which are.
+pub(crate) fn channel_for(paths: &Paths, folder: &Path) -> Result<String, String> {
+    let open = instances::read(&paths.state_dir);
+    if open.is_empty() {
+        return Ok(instances::legacy_channel(&paths.state_dir));
+    }
+    instances::resolve(open, folder).map(|found| found.channel).map_err(|open| instances::none_for(folder, &open))
+}
+
+/// The control channel for the folder lazyrunner was started in.
+pub(crate) fn channel_here(paths: &Paths) -> Result<String, String> {
+    let here = std::env::current_dir().map_err(|error| error.to_string())?;
+    channel_for(paths, &here)
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime> {
     Ok(tokio::runtime::Builder::new_multi_thread().enable_all().build()?)
 }
 
-/// Asks the open lazyrunner to do `action` (on `root`: another worktree switches, another project reopens);
-/// false when none is open.
-fn send_to_open(paths: &Paths, action: &str, root: Option<&Path>) -> bool {
+/// Asks the lazyrunner on `channel` to do `action` (on `root`: another worktree switches, another project reopens);
+/// false when it doesn't answer.
+fn send_to(channel: &str, action: &str, root: Option<&Path>) -> bool {
     let Ok(runtime) = runtime() else { return false };
     let mut request = json!({ "action": action });
     if let Some(root) = root {
         request["root"] = json!(root.display().to_string());
     }
-    runtime.block_on(ipc::request(&control_name(paths), &request)).is_ok_and(|answer| answer["ok"] == true)
+    runtime.block_on(ipc::request(channel, &request)).is_ok_and(|answer| answer["ok"] == true)
 }
 
-/// Whether a lazyrunner is open on this machine (it answers on its control channel).
+/// Whether a lazyrunner is open on this machine: one in the registry, or an older one answering on its channel.
 pub fn is_open(paths: &Paths) -> bool {
+    if !instances::read(&paths.state_dir).is_empty() {
+        return true;
+    }
     let Ok(runtime) = runtime() else { return false };
     runtime
-        .block_on(ipc::request(&control_name(paths), &json!({ "state": true })))
+        .block_on(ipc::request(&instances::legacy_channel(&paths.state_dir), &json!({ "state": true })))
         .is_ok_and(|answer| answer["ok"] == true)
 }
 
-/// `lazyrunner stop` and `lazyrunner restart`.
+/// `lazyrunner stop` and `lazyrunner restart`: to the lazyrunner open for this folder.
 pub fn send(action: &str) -> Result<()> {
     let paths = Paths::from_env(&install_dir());
-    if send_to_open(&paths, action, None) {
-        println!("lazyrunner is open in another terminal - sent it '{action}'.");
-    } else {
-        println!("lazyrunner is not running.");
+    match channel_here(&paths) {
+        Ok(channel) if send_to(&channel, action, None) => {
+            println!("lazyrunner is open in another terminal - sent it '{action}'.")
+        }
+        Ok(_) => println!("{}", instances::NOT_RUNNING),
+        Err(none) => println!("{none}"),
     }
     Ok(())
+}
+
+/// Where `lazyrunner start` in `root` goes (#36): to the lazyrunner that runs this checkout already; to a new one
+/// beside those that run other worktrees of its repo; to the only one open when it runs another project (it
+/// reopens on this one, as before). None: a new lazyrunner opens here.
+fn start_goes_to(paths: &Paths, root: &Path) -> Option<String> {
+    let open = instances::read(&paths.state_dir);
+    if open.is_empty() {
+        return Some(instances::legacy_channel(&paths.state_dir));
+    }
+    if let Some(running) = open.iter().find(|instance| instance.runs(root)) {
+        return Some(running.channel.clone());
+    }
+    let repo = git_common_dir(root);
+    let same_repo = |instance: &&Instance| {
+        repo.as_deref()
+            .is_some_and(|repo| git_common_dir(Path::new(&instance.root)).is_some_and(|other| same_path(&other, repo)))
+    };
+    match open.as_slice() {
+        [only] if !same_repo(&only) => Some(only.channel.clone()),
+        _ => None,
+    }
 }
 
 /// The project this folder belongs to, else the configured repoRoot's.
@@ -117,11 +156,11 @@ pub fn settings(field: Option<String>, fresh: bool) -> Result<()> {
     let paths = Paths::from_env(&install_dir());
     let field = field.unwrap_or_default();
     let request = json!({ ACTION: SETTINGS_ACTION, FIELD: field });
-    let sent = runtime()
-        .map(|runtime| {
-            runtime.block_on(ipc::request(&control_name(&paths), &request)).is_ok_and(|answer| answer["ok"] == true)
-        })
-        .unwrap_or(false);
+    let sent = channel_here(&paths).is_ok_and(|channel| {
+        runtime()
+            .map(|runtime| runtime.block_on(ipc::request(&channel, &request)).is_ok_and(|answer| answer["ok"] == true))
+            .unwrap_or(false)
+    });
     if sent {
         println!(
             "lazyrunner is open in another terminal - its settings editor shows {}.",
@@ -144,7 +183,9 @@ fn open(explicit: bool, fresh: bool, setting: Option<String>) -> Result<()> {
     if profiled && !confirm_trust(&project, &paths)? {
         std::process::exit(1);
     }
-    if setting.is_none() && send_to_open(&paths, "start", project.root.as_deref()) {
+    let root = project.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    let open = setting.is_none().then(|| start_goes_to(&paths, &root)).flatten();
+    if open.is_some_and(|channel| send_to(&channel, "start", project.root.as_deref())) {
         println!("lazyrunner is open in another terminal - sent it 'start'.");
         return Ok(());
     }
@@ -349,10 +390,8 @@ fn run_once(
             None
         }
     };
-    let mut names = vec![control_name(&paths)];
-    names.extend(ipc);
     let options = ProjectOptions {
-        ipc: names,
+        ipc: ipc.into_iter().collect(),
         frame_dump: std::env::var_os("LAZYRUNNER_FRAME_DUMP").map(PathBuf::from),
         colors: ColorMode::detect(),
         headless: headless.is_some(),
@@ -389,4 +428,45 @@ fn run_once(
     };
     runtime.shutdown_timeout(std::time::Duration::from_millis(500));
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use lazyrunner_core::profile::ProfileDirs;
+    use lazyrunner_core::testing::{TempDir, other_lazyrunner, write};
+
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let done = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .output();
+        assert!(done.is_ok_and(|done| done.status.success()), "git {args:?}");
+    }
+
+    fn repo(dir: &Path) {
+        write(dir.join("README.md"), "sample\n");
+        git(dir, &["init", "-q"]);
+        git(dir, &["add", "."]);
+        git(dir, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "first"]);
+    }
+
+    #[test]
+    fn a_start_goes_to_the_lazyrunner_of_its_checkout_and_beside_the_one_of_another_worktree() {
+        let temp = TempDir::new("start-goes-to");
+        let profiles = ProfileDirs { user: temp.join("profiles"), bundled: temp.join("bundled"), only: None };
+        let paths = Paths { config_file: temp.join("config.json"), state_dir: temp.join("state"), profiles };
+        let (main, fix, other) = (temp.join("shop"), temp.join("shop-fix"), temp.join("other"));
+        repo(&main);
+        repo(&other);
+        git(&main, &["worktree", "add", "-q", "-b", "fix", &fix.display().to_string()]);
+        let legacy = instances::legacy_channel(&paths.state_dir);
+        assert_eq!(start_goes_to(&paths, &fix), Some(legacy), "none registered: an older lazyrunner, if one is open");
+        let open = other_lazyrunner(&paths.state_dir, (&main.display().to_string(), "shop", "1.155.0"), &[]);
+        assert_eq!(start_goes_to(&paths, &main), Some(open.channel.clone()), "its own checkout: told to start");
+        assert_eq!(start_goes_to(&paths, &fix), None, "another worktree's: a new one opens beside it");
+        assert_eq!(start_goes_to(&paths, &other), Some(open.channel), "another project, the only one open: as before");
+    }
 }

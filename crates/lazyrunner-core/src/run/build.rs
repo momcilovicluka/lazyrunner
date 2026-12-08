@@ -247,6 +247,18 @@ pub fn errors(lines: &[String]) -> Vec<String> {
     lines.iter().filter(|line| line.contains(": error ")).filter(|line| seen.insert(line.as_str())).cloned().collect()
 }
 
+/// Adds a run's `seconds` to `kind`'s `key` in `table`, which keeps the last few.
+fn record(table: &mut Map<String, Value>, kind: &str, key: &str, seconds: f64) {
+    let kinds = table.entry(kind).or_insert_with(|| json!({}));
+    if !kinds.is_object() {
+        *kinds = json!({});
+    }
+    let mut recent: Vec<f64> = json::list(&kinds[key]).into_iter().filter_map(Value::as_f64).collect();
+    recent.push(seconds);
+    let start = recent.len().saturating_sub(RECENT_RUNS);
+    kinds[key] = json!(recent[start..]);
+}
+
 /// How long builds, starts and npm ci took the last few times, per app: the progress bars' estimates.
 #[derive(Debug, Default)]
 pub struct Timings {
@@ -266,16 +278,19 @@ impl Timings {
         Self { path, table }
     }
 
+    /// Records a run, in the file too - read again under its lock, so the other worktrees' lazyrunners' runs stay.
     pub fn add(&mut self, kind: &str, key: &str, seconds: f64) {
-        let kinds = self.table.entry(kind).or_insert_with(|| json!({}));
-        if !kinds.is_object() {
-            *kinds = json!({});
+        let seconds = (seconds * 10.0).round() / 10.0;
+        let saved = crate::config::update(&self.path, |file| {
+            let mut table = file.as_object().cloned().unwrap_or_default();
+            record(&mut table, kind, key, seconds);
+            *file = Value::Object(table.clone());
+            table
+        });
+        match saved {
+            Ok(table) => self.table = table,
+            Err(_) => record(&mut self.table, kind, key, seconds),
         }
-        let mut recent: Vec<f64> = json::list(&kinds[key]).into_iter().filter_map(Value::as_f64).collect();
-        recent.push((seconds * 10.0).round() / 10.0);
-        let start = recent.len().saturating_sub(RECENT_RUNS);
-        kinds[key] = json!(recent[start..]);
-        let _ = crate::config::write(&self.path, &Value::Object(self.table.clone()));
     }
 
     /// The median of the last runs, in seconds.

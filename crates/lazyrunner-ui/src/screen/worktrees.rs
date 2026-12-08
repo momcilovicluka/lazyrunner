@@ -1,9 +1,12 @@
 //! `Alt+w`: the repo's worktrees (#36), a row each - its folder's name in a colour of its own, its branch, the tracked
 //! files it changed (`●3`), how far it's ahead of and behind its upstream (`↑2 ↓1`), its last commit's age, its
 //! folder's size (`≥` when the walk ran out of time) and its path, `here` on the one lazyrunner runs; the header says
-//! the free space on the repo's volume. What git and the walk read comes in the background, filling the rows in.
+//! the free space on the repo's volume. What git and the walk read comes in the background, filling the rows in. A
+//! worktree another lazyrunner runs says so, with a dot for each of its apps in its state's colour (`lazyrunner ●●○`),
+//! from the registry of those open - read again every second while the list shows.
 //!
-//! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile), `n`
+//! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile; on a
+//! worktree another lazyrunner runs it says where that one is instead), `n`
 //! makes a new one and `Del` removes the picked one (`worktree_new`), `/` filters them, `y` copies the picked one's
 //! path, `r` reads them again. Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
 //! in a worktree, its row says so.
@@ -18,6 +21,7 @@ use std::time::Duration;
 use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::database_files::size;
+use lazyrunner_core::run::instances::{self, Instance};
 use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY, below_floor};
 use lazyrunner_core::run::{Controller, format_age};
 use unicode_width::UnicodeWidthStr;
@@ -51,6 +55,10 @@ const AGE_CELLS: usize = 8;
 const SIZE_CELLS: usize = 10;
 /// The rule's cells before the worktree's name.
 const RULE_LEAD: usize = 3;
+/// While the list shows, the registry of the lazyrunners open is read again this often.
+const INSTANCES_EVERY: Duration = Duration::from_secs(1);
+/// What a row says before the dots of the apps of the lazyrunner that runs it.
+const RUNS_THERE: &str = "lazyrunner";
 
 /// A worktree's colour, by its path.
 pub fn color(path: &Path) -> C {
@@ -60,6 +68,7 @@ pub fn color(path: &Path) -> C {
 /// `Alt+w`: the list, on the worktree lazyrunner runs; the worktrees are read again.
 pub fn open(ui: &mut Ui, controller: &mut Controller) {
     controller.refresh_worktrees();
+    controller.read_instances(Duration::ZERO);
     let filter = ListFilter::default();
     let index = shown(controller, &filter).iter().position(|entry| here(controller, entry)).unwrap_or(0);
     ui.overlay = Some(Overlay::Worktrees { index, filter, form: None });
@@ -74,6 +83,13 @@ fn shown<'a>(controller: &'a Controller, filter: &ListFilter) -> Vec<&'a Entry> 
 fn words(entry: &Entry) -> String {
     let worktree = &entry.worktree;
     format!("{} {} {}", worktree.name(), worktree.branch.as_deref().unwrap_or_default(), worktree.path.display())
+}
+
+/// On the tick, while the list shows: the lazyrunners open are read again, at most once a second.
+pub fn tick(ui: &Ui, controller: &mut Controller) {
+    if matches!(ui.overlay, Some(Overlay::Worktrees { .. })) {
+        controller.read_instances(INSTANCES_EVERY);
+    }
 }
 
 /// Whether it's the worktree lazyrunner runs.
@@ -127,6 +143,16 @@ fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
     }
     if entry.worktree.prunable {
         let said = format!("{}'s folder is gone - git worktree prune forgets it", entry.worktree.name());
+        controller.add_log(said, Hue::Yellow);
+        return;
+    }
+    if let Some(there) = controller.instance_at(&entry.worktree.path) {
+        let said = format!(
+            "{} has a lazyrunner of its own (PID {}, in {}) - switch to its terminal",
+            entry.worktree.name(),
+            there.pid,
+            there.root
+        );
         controller.add_log(said, Hue::Yellow);
         return;
     }
@@ -223,6 +249,27 @@ fn folder_size(entry: &Entry) -> Seg {
     seg(pad(&text, SIZE_CELLS), C::Gray)
 }
 
+/// The colour of an app's dot in the list, by its state in a word.
+fn state_color(state: &str) -> C {
+    match state {
+        "up" => C::Green,
+        "starting" | "building" => C::Yellow,
+        instances::CRASHED => C::Red,
+        _ => C::DarkGray,
+    }
+}
+
+/// `lazyrunner ●●○`: another lazyrunner runs this worktree, an app each - filled while it runs, hollow stopped.
+fn runs_there(there: &Instance) -> Vec<Seg> {
+    let mut segs = vec![seg(format!("{RUNS_THERE} "), C::Cyan)];
+    segs.extend(there.apps.iter().map(|app| {
+        let dot = if app.state == instances::STOPPED { "○" } else { "●" };
+        seg(dot, state_color(&app.state))
+    }));
+    segs.push(seg(" ", C::Gray));
+    segs
+}
+
 /// A worktree's branch, after the branch icon; detached, its commit.
 fn branch(ui: &Ui, entry: &Entry) -> Seg {
     let worktree = &entry.worktree;
@@ -259,6 +306,9 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
         row.push(dirty(entry));
         row.extend(ahead_behind(entry));
         row.extend([age(entry), folder_size(entry)]);
+    }
+    if let Some(there) = controller.instance_at(&worktree.path) {
+        row.extend(runs_there(there));
     }
     let room = inner.saturating_sub(seg::width(&row));
     let removing =

@@ -1098,8 +1098,8 @@ fn in_repo(controller: &Controller, repo: Option<&str>) -> Result<(), Refusal> {
         return Ok(());
     }
     let why = format!(
-        "lazyrunner runs {} but you work in {} - ask the user to run lazyrunner in your folder (the open one \
-         switches to it)",
+        "lazyrunner runs {} but you work in {} - ask the user to run lazyrunner in a terminal in your folder \
+         (a worktree of the same repo gets a lazyrunner of its own)",
         shown(&root),
         shown(&repo)
     );

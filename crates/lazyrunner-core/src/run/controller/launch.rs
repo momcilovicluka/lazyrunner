@@ -74,16 +74,22 @@ impl Controller {
     /// runs.
     pub fn choose_launch(&mut self, key: &str, name: &str) {
         let Some(choice) = self.launch_choices(key).into_iter().find(|choice| choice.name == name) else { return };
-        let mut all = self.saved_launch_choices();
-        let branch = all.entry(self.branch.clone()).or_insert_with(|| json!({}));
-        if let Some(apps) = branch.as_object_mut() {
-            if choice.default {
-                apps.remove(key);
-            } else {
-                apps.insert(key.to_string(), json!(name));
+        let branch = self.branch.clone();
+        let saved = crate::config::update(&self.state_dir.join(FILE), |all| {
+            if !all.is_object() {
+                *all = json!({});
             }
-        }
-        if let Err(error) = crate::config::write(&self.state_dir.join(FILE), &Value::Object(all)) {
+            if let Some(apps) = all[&branch].as_object_mut() {
+                if choice.default {
+                    apps.remove(key);
+                } else {
+                    apps.insert(key.to_string(), json!(name));
+                }
+            } else if !choice.default {
+                all[&branch] = json!({ key: name });
+            }
+        });
+        if let Err(error) = saved {
             self.add_log(format!("✗ Couldn't remember the choice: {error}"), Hue::Red);
         }
         self.apply_launch_choices();

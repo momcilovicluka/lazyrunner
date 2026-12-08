@@ -118,13 +118,16 @@ impl Controller {
 
     /// Changes app `key`'s overrides for every branch and for this one, and keeps them.
     fn edit_overrides(&mut self, key: &str, edit: impl FnOnce(&mut Map<String, Value>, &mut Map<String, Value>)) {
-        let mut all = self.saved_overrides();
         let (every_path, here_path) = ([EVERY_BRANCH, key], [BRANCHES, self.branch.as_str(), key]);
-        let (mut every, mut here) = (scope(&all, &every_path), scope(&all, &here_path));
-        edit(&mut every, &mut here);
-        put(&mut all, &every_path, every);
-        put(&mut all, &here_path, here);
-        if let Err(error) = crate::config::write(&self.state_dir.join(FILE), &Value::Object(all)) {
+        let saved = crate::config::update(&self.state_dir.join(FILE), |file| {
+            let mut all = file.as_object().cloned().unwrap_or_default();
+            let (mut every, mut here) = (scope(&all, &every_path), scope(&all, &here_path));
+            edit(&mut every, &mut here);
+            put(&mut all, &every_path, every);
+            put(&mut all, &here_path, here);
+            *file = Value::Object(all);
+        });
+        if let Err(error) = saved {
             self.add_log(format!("✗ Couldn't keep the override: {error}"), Hue::Red);
         }
         self.load_env_overrides();

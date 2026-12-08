@@ -5,6 +5,7 @@ pub mod dump;
 pub mod git_tool;
 pub mod keys;
 pub mod panics;
+pub mod presence;
 pub mod project_run;
 pub mod screen;
 pub mod svg;

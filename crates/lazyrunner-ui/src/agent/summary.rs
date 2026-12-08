@@ -3,7 +3,6 @@
 //! few seconds: it doesn't start following, and nothing in it is slow to work out.
 
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::app::Status;
 use lazyrunner_core::run::calls::p95;
 use lazyrunner_core::run::history::Kind;
 use lazyrunner_core::run::requests::endpoints;
@@ -13,18 +12,6 @@ use serde_json::{Value, json};
 const RECENT: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
 const SERVER_ERROR: u16 = 500;
 
-/// App `index`'s state in a word: up, starting, building, stopped or crashed.
-fn state(controller: &Controller, index: usize) -> &'static str {
-    let state = &controller.states[index];
-    match &state.status {
-        _ if controller.building.as_ref().is_some_and(|job| job.key == controller.apps[index].key) => "building",
-        Status::Running if state.is_up() => "up",
-        Status::Running => "starting",
-        Status::Stopped | Status::Exited(Some(0)) => "stopped",
-        Status::Exited(_) | Status::Error(_) => "crashed",
-    }
-}
-
 fn apps(controller: &Controller) -> Vec<Value> {
     (0..controller.apps.len())
         .map(|index| {
@@ -32,7 +19,7 @@ fn apps(controller: &Controller) -> Vec<Value> {
             json!({
                 "key": app.key,
                 "name": app.name,
-                "state": state(controller, index),
+                "state": controller.app_state_word(index),
                 "port": controller.port(&app.key),
                 "errors": run.errors,
             })
@@ -106,6 +93,7 @@ pub fn summary(controller: &Controller) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lazyrunner_core::run::app::Status;
 
     #[tokio::test]
     async fn a_glance_says_each_apps_state_in_a_word_and_the_branchs_ticket() {

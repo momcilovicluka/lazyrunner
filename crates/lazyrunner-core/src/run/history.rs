@@ -115,12 +115,7 @@ impl Durations {
         let why = match json::read_for_update(&durations.path) {
             Ok(None) => return durations,
             Ok(Some(Value::Array(entries))) => {
-                for entry in entries {
-                    match serde_json::from_value(entry.clone()) {
-                        Ok(item) => durations.items.push(item),
-                        Err(_) => durations.kept.push(entry),
-                    }
-                }
+                (durations.items, durations.kept) = split(entries);
                 return durations;
             }
             Ok(Some(_)) => "it isn't a list".to_string(),
@@ -170,20 +165,13 @@ impl Durations {
 
     /// Records a finished run and saves the history. Returns why it couldn't be saved, the first time it can't.
     pub fn add(&mut self, kind: Kind, key: &str, label: &str, seconds: f64, ok: bool) -> Option<String> {
-        let at = self.items.iter().position(|item| item.kind == kind && item.key == key).unwrap_or_else(|| {
-            self.items.push(Item { kind, key: key.to_string(), label: String::new(), runs: Vec::new() });
-            self.items.len() - 1
-        });
-        let item = &mut self.items[at];
-        item.label = label.to_string();
         let sec = (seconds.max(0.0) * 10.0).round() / 10.0;
-        item.runs.push(Timed { at: crate::time::now_rfc3339(), sec, ok });
-        let extra = item.runs.len().saturating_sub(RUNS_KEPT);
-        item.runs.drain(..extra);
+        let run = Timed { at: crate::time::now_rfc3339(), sec, ok };
+        record(&mut self.items, (kind, key, label), run.clone());
         if self.read_only {
             return None;
         }
-        match self.save() {
+        match self.save((kind, key, label), run) {
             Ok(()) => {
                 self.warned = false;
                 None
@@ -196,26 +184,23 @@ impl Durations {
         }
     }
 
-    /// Writes the file whole or not at all, once (no retries: it's written on the controller's thread).
-    fn save(&self) -> Result<(), String> {
-        let mut entries: Vec<Value> = Vec::new();
-        for item in &self.items {
-            entries.push(serde_json::to_value(item).map_err(|error| error.to_string())?);
-        }
-        // An unreadable entry for an item recorded again since is replaced by it.
-        let recorded = |entry: &&Value| {
-            self.items.iter().any(|item| {
-                serde_json::to_value(item.kind).is_ok_and(|kind| entry["kind"] == kind) && entry["key"] == item.key
-            })
-        };
-        entries.extend(self.kept.iter().filter(|entry| !recorded(entry)).cloned());
-        let text = serde_json::to_string_pretty(&Value::Array(entries)).map_err(|error| error.to_string())? + "\n";
-        let temp = self.path.with_extension(format!("json.{}.tmp", std::process::id()));
-        let written = std::fs::write(&temp, text).and_then(|()| std::fs::rename(&temp, &self.path));
-        if written.is_err() {
-            let _ = std::fs::remove_file(&temp);
-        }
-        written.map_err(|error| format!("couldn't write {} - {error}", self.path.display()))
+    /// Records `run` in the file as it is now, under its lock - the runs the other worktrees' lazyrunners recorded
+    /// stay - and takes what it holds then. A file that isn't a list is left as it is.
+    fn save(&mut self, (kind, key, label): (Kind, &str, &str), run: Timed) -> Result<(), String> {
+        let saved = crate::config::update(&self.path, |file| {
+            let entries = match file {
+                Value::Null => Vec::new(),
+                Value::Array(entries) => entries.clone(),
+                _ => return Err(format!("{} isn't a list", self.path.display())),
+            };
+            let (mut items, kept) = split(entries);
+            record(&mut items, (kind, key, label), run);
+            *file = Value::Array(joined(&items, &kept)?);
+            Ok((items, kept))
+        });
+        let (items, kept) = saved.map_err(|error| error.to_string())??;
+        (self.items, self.kept) = (items, kept);
+        Ok(())
     }
 
     /// How long a run of it usually takes: the median of its last successful ones, once it has one.
@@ -233,6 +218,46 @@ impl Durations {
         let word = if change > 0.0 { "slower" } else { "faster" };
         format!(" · {}% {word} than usual ({})", (change.abs() * 100.0).round(), format_duration(usual))
     }
+}
+
+/// A history file's entries: the items this lazyrunner reads, and the ones it can't (a newer kind, a hand edit).
+fn split(entries: Vec<Value>) -> (Vec<Item>, Vec<Value>) {
+    let (mut items, mut kept) = (Vec::new(), Vec::new());
+    for entry in entries {
+        match serde_json::from_value(entry.clone()) {
+            Ok(item) => items.push(item),
+            Err(_) => kept.push(entry),
+        }
+    }
+    (items, kept)
+}
+
+/// The entries to write: the items, then the unreadable ones - but those of an item recorded again since.
+fn joined(items: &[Item], kept: &[Value]) -> Result<Vec<Value>, String> {
+    let mut entries: Vec<Value> = Vec::new();
+    for item in items {
+        entries.push(serde_json::to_value(item).map_err(|error| error.to_string())?);
+    }
+    let recorded = |entry: &&Value| {
+        items.iter().any(|item| {
+            serde_json::to_value(item.kind).is_ok_and(|kind| entry["kind"] == kind) && entry["key"] == item.key
+        })
+    };
+    entries.extend(kept.iter().filter(|entry| !recorded(entry)).cloned());
+    Ok(entries)
+}
+
+/// Adds `run` to the item of `kind` and `key` (named `label` now), which keeps the last few runs.
+fn record(items: &mut Vec<Item>, (kind, key, label): (Kind, &str, &str), run: Timed) {
+    let at = items.iter().position(|item| item.kind == kind && item.key == key).unwrap_or_else(|| {
+        items.push(Item { kind, key: key.to_string(), label: String::new(), runs: Vec::new() });
+        items.len() - 1
+    });
+    let item = &mut items[at];
+    item.label = label.to_string();
+    item.runs.push(run);
+    let extra = item.runs.len().saturating_sub(RUNS_KEPT);
+    item.runs.drain(..extra);
 }
 
 /// The latest run against the median of the up to 10 successful runs before it (once there are 3).
@@ -392,8 +417,9 @@ mod tests {
     #[test]
     fn a_history_it_cant_save_warns_once() {
         let dir = TempDir::new("durations-unwritable");
-        let mut durations = Durations::load(&dir.join("missing-folder"));
-        assert!(durations.add(Kind::Build, "api", "Api", 4.0, true).is_some_and(|why| why.contains("couldn't write")));
+        let mut durations = Durations::load(dir.path());
+        std::fs::create_dir_all(dir.join("history.json")).unwrap();
+        assert!(durations.add(Kind::Build, "api", "Api", 4.0, true).is_some_and(|why| why.contains("history.json")));
         assert_eq!(durations.add(Kind::Build, "api", "Api", 4.0, true), None, "said once");
         assert_eq!(durations.item(Kind::Build, "api").unwrap().runs.len(), 2, "still shown in D");
     }

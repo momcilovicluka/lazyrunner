@@ -127,7 +127,7 @@ impl Controller {
                 apps.insert(key.clone(), Value::Object(kept));
             }
         }
-        if let Err(error) = crate::config::write(&self.state_dir.join(FILE), &Value::Object(apps)) {
+        if let Err(error) = crate::config::write(&self.own_dir.join(FILE), &Value::Object(apps)) {
             self.add_log(format!("✗ Couldn't keep the log levels: {error}"), Hue::Red);
         }
     }

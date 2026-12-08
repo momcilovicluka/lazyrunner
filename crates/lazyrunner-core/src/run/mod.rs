@@ -35,6 +35,7 @@ pub mod health;
 pub mod history;
 pub mod hooks;
 pub mod impact;
+pub mod instances;
 pub mod live_level;
 pub mod migrations;
 pub mod net;

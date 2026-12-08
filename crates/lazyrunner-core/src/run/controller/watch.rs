@@ -175,6 +175,7 @@ impl Controller {
         self.tick_faults();
         self.tick_live_levels(now);
         self.tick_pull();
+        self.tick_instances();
         if self.slow_tick_due.is_none_or(|due| now >= due) {
             self.slow_tick_due = Some(now + SLOW_TICK_EVERY);
             if self.building.is_none() {

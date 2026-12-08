@@ -1,8 +1,14 @@
 //! The worktrees (`Alt+w`, #36): each row with its branch, changed files, ahead/behind, age, size and `here`, the bar
 //! picking with `j` `k`, `Enter` asking the loop to switch (nothing on `here`, a log line on a folder that's gone), the
-//! `/` filter, `y` copying the path, `get_view worktrees`, and the switch's motion - none with reduced motion.
+//! `/` filter, `y` copying the path, `get_view worktrees`, and the switch's motion - none with reduced motion. A
+//! worktree another lazyrunner runs shows its apps' dots, and `Enter` there says where that one runs; one on a newer
+//! version puts "restart to update" in the panel.
 
 use std::path::PathBuf;
+use std::time::Duration;
+
+use lazyrunner_core::changelog::VERSION;
+use lazyrunner_core::testing::other_lazyrunner;
 
 use lazyrunner_core::run::Event;
 use lazyrunner_core::run::worktrees::{Details, News, Size, Worktree};
@@ -103,6 +109,34 @@ async fn enter_elsewhere_asks_the_loop_to_switch_and_a_gone_folder_says_so() {
     screen.press("k Enter");
     assert_eq!(screen.ui.switch_root, Some(PathBuf::from(FIX)));
     assert!(screen.ui.overlay.is_none(), "it closes for the switch");
+}
+
+#[tokio::test]
+async fn a_worktree_another_lazyrunner_runs_shows_its_apps_and_enter_there_says_where_it_runs() {
+    let mut screen = opened("worktrees-instance");
+    let state_dir = screen.controller.paths().state_dir.clone();
+    let apps = [("orders", "up", 47201), ("shop", "starting", 47301), ("billing", "stopped", 47202)];
+    let there = other_lazyrunner(&state_dir, (FIX, "sample", VERSION), &apps);
+    screen.controller.read_instances(Duration::ZERO);
+    let frame = screen.render(WIDE.0, WIDE.1);
+    let row = frame.lines().find(|line| line.contains("sample-fix")).unwrap_or_default();
+    assert!(row.contains("lazyrunner ●●○"), "{row}");
+    assert!(!frame.contains("restart to update"), "the same version: {frame}");
+    screen.press("j Enter");
+    assert!(screen.ui.switch_root.is_none(), "it doesn't take that worktree over");
+    let said = screen.last_log();
+    assert!(said.contains("a lazyrunner of its own") && said.contains(&format!("PID {}", there.pid)), "{said}");
+    insta::assert_snapshot!("worktrees_instance", frame);
+}
+
+#[tokio::test]
+async fn another_lazyrunner_on_a_newer_version_says_restart_to_update() {
+    let mut screen = screen("worktrees-newer", json!({}));
+    let state_dir = screen.controller.paths().state_dir.clone();
+    other_lazyrunner(&state_dir, (FIX, "sample", "999.0.0"), &[]);
+    screen.controller.read_instances(Duration::ZERO);
+    let frame = screen.render(WIDE.0, WIDE.1);
+    assert!(frame.contains("v999.0.0 · restart to update"), "{frame}");
 }
 
 #[tokio::test]

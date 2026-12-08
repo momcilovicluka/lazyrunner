@@ -29,6 +29,7 @@ use tokio::time::sleep_until;
 
 use crate::git_tool::{self, GitTool};
 use crate::keys;
+use crate::presence::Presence;
 use crate::screen::checklist::{Checklist, StillChecking};
 use crate::screen::{self, Exit, Overlay, Ui, status};
 use crate::terminal::{MouseCapture, Surface, TimerResolution};
@@ -53,7 +54,8 @@ const TITLE_COMPARED_EVERY: Duration = Duration::from_millis(500);
 const WHATS_NEW_LOG_LINES: usize = 5;
 
 pub struct ProjectOptions {
-    /// Control channel names to listen on: the tests' own, and the one `lazyrunner stop` uses.
+    /// Control channels to listen on besides the checkout's own (which `lazyrunner stop`, `do` and `mcp` find in
+    /// the registry): the tests' own.
     pub ipc: Vec<String>,
     pub frame_dump: Option<PathBuf>,
     pub colors: ColorMode,
@@ -101,16 +103,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
     if !options.fresh {
         controller.load_session();
     }
-    let (control_tx, mut control_rx) = mpsc::unbounded_channel::<ipc::Request>();
-    for name in &options.ipc {
-        match ipc::listen(name) {
-            Ok(listener) => {
-                tokio::spawn(ipc::serve(listener, control_tx.clone()));
-            }
-            Err(error) => controller.add_log(format!("Control channel '{name}' unavailable: {error}"), Hue::Yellow),
-        }
-    }
-    drop(control_tx);
+    let (mut presence, mut control_rx) = Presence::open(&mut controller, state_dir.clone(), &options.ipc);
     let mut terminal_events = terminal_input(options.headless);
 
     let started = Instant::now();
@@ -224,6 +217,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 if control(request, &mut ui, &mut controller, &profiles, (&mut dumps, &mut watchers)) {
                     tokio::time::sleep(ANSWER_GRACE).await;
                 }
+                presence.follow(&mut controller);
                 dirty = true;
             }
             done = async {
@@ -305,6 +299,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 screen::magi::nerv::tick(&mut ui, &mut controller);
                 screen::branch_changes::tick(&mut ui, &controller);
                 screen::worktree_new::tick(&mut ui, &mut controller);
+                screen::worktrees::tick(&ui, &mut controller);
                 if let Some(version) = screen::about::poll_update(&mut ui, &mut controller) {
                     after_update(&mut ui, &mut controller, &version, true, false);
                 }
@@ -347,6 +342,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
         if let Some(root) = ui.switch_root.take() {
             let start = controller.states.iter().any(|state| state.is_running());
             switch_root(&mut ui, &mut controller, &profiles, root, (start, "its profile differs"));
+            presence.follow(&mut controller);
             dirty = true;
         }
         if std::mem::take(&mut ui.reset_terminal) && git_tool.is_none() {

@@ -60,6 +60,10 @@ impl Controller {
             self.add_log(format!("Port {port} is free now"), Hue::DarkGray);
             return;
         };
+        if let Some(held_by) = self.held_elsewhere(owner.pid, port) {
+            self.add_log(format!("Port {port} is in use: {held_by} - ! stops it"), Hue::Yellow);
+            return;
+        }
         let Some(from) = outside::from_repo(&self.root, &[owner.pid]).remove(&owner.pid) else {
             let text = format!("{} (PID {}) doesn't run from this repo - ! stops it", owner.name, owner.pid);
             self.add_log(text, Hue::Yellow);

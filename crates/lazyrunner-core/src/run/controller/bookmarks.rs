@@ -64,7 +64,7 @@ impl Controller {
             branch: self.branch.clone(),
             found: None,
         });
-        self.save_bookmarks();
+        self.save_bookmarks(None);
         Some(id)
     }
 
@@ -80,7 +80,7 @@ impl Controller {
                 state.marks.retain(|mark| *mark != number);
             }
         }
-        self.save_bookmarks();
+        self.save_bookmarks(Some(id));
         Some(deleted)
     }
 
@@ -88,7 +88,7 @@ impl Controller {
     pub fn set_bookmark_note(&mut self, id: &str, note: &str) {
         if let Some(bookmark) = self.bookmarks.iter_mut().find(|bookmark| bookmark.id == id) {
             bookmark.note = note.to_string();
-            self.save_bookmarks();
+            self.save_bookmarks(None);
         }
     }
 
@@ -149,12 +149,14 @@ impl Controller {
             self.bookmarks[at].name
         );
         self.add_log(said, Hue::Cyan);
-        self.save_bookmarks();
+        self.save_bookmarks(None);
     }
 
-    fn save_bookmarks(&mut self) {
-        if let Err(error) = bookmarks::save(&self.state_dir, &self.bookmarks) {
-            self.add_log(format!("✗ Couldn't keep the bookmarks: {error}"), Hue::Red);
+    /// Keeps the bookmarks (`dropped`: the one deleted here), with those another worktree's lazyrunner kept since.
+    fn save_bookmarks(&mut self, dropped: Option<&str>) {
+        match bookmarks::save(&self.state_dir, &self.bookmarks, dropped) {
+            Ok(all) => self.bookmarks = all,
+            Err(error) => self.add_log(format!("✗ Couldn't keep the bookmarks: {error}"), Hue::Red),
         }
     }
 }

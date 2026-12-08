@@ -267,13 +267,15 @@ pub fn hook_path(state_dir: &Path, framework: &str) -> PathBuf {
     state_dir.join(HOOK_FOLDER).join(framework).join("out").join(format!("{HOOK_NAME}.dll"))
 }
 
-/// Builds the startup hook for `framework` with dotnet (once: a built one is kept); where it is, or why it isn't.
+/// Builds the startup hook for `framework` with dotnet (once: a built one is kept); where it is, or why it isn't. The
+/// project's other worktrees share it: one builds it at a time, the others wait and take it.
 pub fn build_hook(state_dir: &Path, framework: &str) -> Result<PathBuf, String> {
     let built = hook_path(state_dir, framework);
+    let dir = state_dir.join(HOOK_FOLDER).join(framework);
+    let _building = crate::config::Lock::take(&dir).map_err(|error| error.to_string())?;
     if built.is_file() {
         return Ok(built);
     }
-    let dir = state_dir.join(HOOK_FOLDER).join(framework);
     let project = format!(
         "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>{framework}</TargetFramework>\n    \
          <Nullable>enable</Nullable>\n    <AssemblyName>{HOOK_NAME}</AssemblyName>\n    <ImplicitUsings>disable</ImplicitUsings>\n  \

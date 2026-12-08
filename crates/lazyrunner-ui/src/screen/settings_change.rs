@@ -525,7 +525,7 @@ pub fn save(ui: &mut Ui, controller: &mut Controller) {
         Ok(written) => (written, draft.file_name()),
         Err(why) => return controller.add_log(format!("✗ {why}"), Hue::Red),
     };
-    if let Err(why) = controller.write_profile(&written) {
+    if let Err(why) = controller.write_profile(&written, &draft.text) {
         controller.add_log(format!("✗ Not saved: {why}"), Hue::Red);
         return;
     }

@@ -275,6 +275,8 @@ pub struct Keymap {
     claimed: HashMap<String, String>,
     /// What was reported in the log already (once each).
     said: HashSet<String>,
+    /// The file as this keymap last read or wrote it: a save writes what changed since, into the file as it is then.
+    saved: Map<String, Value>,
 }
 
 impl Keymap {
@@ -287,7 +289,10 @@ impl Keymap {
             None => {}
             Some(Err(why)) => problems.push(format!("{FILE} can't be read ({why}) - lazyrunner's own keys for now")),
             Some(Ok(text)) => match serde_json::from_str::<Value>(&text) {
-                Ok(Value::Object(file)) => keymap.read(file, &mut problems),
+                Ok(Value::Object(file)) => {
+                    keymap.saved = file.clone();
+                    keymap.read(file, &mut problems);
+                }
                 Ok(_) => problems.push(format!("{FILE} isn't a JSON object - lazyrunner's own keys for now")),
                 Err(why) => problems.push(format!("{FILE} isn't JSON ({why}) - lazyrunner's own keys for now")),
             },
@@ -536,10 +541,29 @@ impl Keymap {
         Value::Object(out)
     }
 
-    /// Writes the file (the editor's every change).
-    pub fn save(&self) -> Result<(), String> {
-        let Some(path) = &self.path else { return Ok(()) };
-        lazyrunner_core::config::write(path, &self.to_json()).map_err(|why| why.to_string())
+    /// Writes the file (the editor's every change): what changed here since it was read, into the file as it is
+    /// then, under its lock - what another lazyrunner changed in it meanwhile stays.
+    pub fn save(&mut self) -> Result<(), String> {
+        let Some(path) = self.path.clone() else { return Ok(()) };
+        let Value::Object(ours) = self.to_json() else { return Ok(()) };
+        let saved = lazyrunner_core::config::update(&path, |file| {
+            let mut now = file.as_object().cloned().unwrap_or_default();
+            for name in self.saved.keys().chain(ours.keys()) {
+                match ours.get(name) {
+                    _ if self.saved.get(name) == ours.get(name) => {}
+                    Some(value) => {
+                        now.insert(name.clone(), value.clone());
+                    }
+                    None => {
+                        now.shift_remove(name);
+                    }
+                }
+            }
+            *file = Value::Object(now);
+        });
+        saved.map_err(|why| why.to_string())?;
+        self.saved = ours;
+        Ok(())
     }
 }
 
@@ -637,5 +661,19 @@ mod tests {
         assert_eq!(read.keys("zoom", &["z"]).0, ["z"]);
         read.reset_all();
         assert!(read.mine.is_empty() && read.preset == Preset::Minimal, "the preset stays");
+    }
+
+    #[test]
+    fn a_save_keeps_what_another_lazyrunner_changed_meanwhile() {
+        let temp = lazyrunner_core::testing::TempDir::new("keymap-two");
+        let path = temp.join(FILE);
+        let (mut here, _) = Keymap::load(Some(path.clone()), Place::default());
+        let (mut there, _) = Keymap::load(Some(path.clone()), Place::default());
+        there.set("theme", vec!["Alt+t".into()]);
+        there.save().unwrap();
+        here.set("zoom", vec!["Alt+z".into()]);
+        here.save().unwrap();
+        let (read, _) = Keymap::load(Some(path), Place::default());
+        assert_eq!(read.to_json(), json!({ "theme": "Alt+t", "zoom": "Alt+z" }));
     }
 }

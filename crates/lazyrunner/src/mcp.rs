@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,7 @@ use anyhow::Result;
 use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::ipc;
 use lazyrunner_core::paths::Paths;
+use lazyrunner_core::run::instances;
 use lazyrunner_ui::agent::PROTOCOL;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -48,6 +50,9 @@ const WAITS: [&str; 9] = [
 ];
 const NOT_OPEN: &str = "not_running: lazyrunner isn't open - ask the user to open it in the project's folder (run \
                         lazyrunner in a terminal there), then try again.";
+/// Before and after the folders: lazyrunners are open, but none for the agent's folder.
+const NOT_OPEN_HERE: &str = "not_running: ";
+const OPEN_IT_HERE: &str = " - ask the user to open lazyrunner in a terminal in this folder, then try again.";
 const ELEVATED: &str = "elevated: lazyrunner runs as Administrator and this agent doesn't, and Windows doesn't let a \
                         program that isn't elevated drive one that is - ask the user to quit lazyrunner (q) and open \
                         it again in a terminal that isn't \"Run as administrator\"";
@@ -75,14 +80,40 @@ pub trait Channel: Send + Sync + 'static {
     fn ask(&self, body: Value) -> impl Future<Output = io::Result<Value>> + Send;
 }
 
-/// The control channel of the lazyrunner open on this machine.
-struct ControlChannel(String);
+/// The control channel of the lazyrunner open for the agent's folder (#36), found in the registry again on every
+/// call - it may have opened, closed or switched worktrees since; or a channel named on the command line.
+enum ControlChannel {
+    Found { paths: Paths, folder: PathBuf },
+    Named(String),
+}
+
+impl ControlChannel {
+    fn name(&self) -> io::Result<String> {
+        match self {
+            Self::Named(name) => Ok(name.clone()),
+            Self::Found { paths, folder } => crate::start::channel_for(paths, folder)
+                .map_err(|none| io::Error::new(io::ErrorKind::NotFound, NoneHere(none))),
+        }
+    }
+}
+
+/// Lazyrunners are open, but none for the agent's folder: which are.
+#[derive(Debug)]
+struct NoneHere(String);
+
+impl std::fmt::Display for NoneHere {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoneHere {}
 
 impl Channel for ControlChannel {
     fn ask(&self, body: Value) -> impl Future<Output = io::Result<Value>> + Send {
-        let name = self.0.clone();
+        let name = self.name();
         async move {
-            match tokio::time::timeout(ASK_TIMEOUT, ipc::request(&name, &body)).await {
+            match tokio::time::timeout(ASK_TIMEOUT, ipc::request(&name?, &body)).await {
                 Ok(answer) => answer,
                 Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "no answer")),
             }
@@ -100,9 +131,16 @@ pub struct Server<C> {
 
 /// `lazyrunner mcp` (`ipc`: another control channel, for the tests).
 pub fn run(ipc: Option<String>) -> Result<()> {
-    let name = ipc.unwrap_or_else(|| crate::start::control_name(&Paths::from_env(&install_dir())));
-    let repo = std::env::current_dir().ok().map(|dir| dir.display().to_string());
-    let server = Arc::new(Server::new(ControlChannel(name), repo));
+    let here = std::env::current_dir().ok();
+    let channel = match (ipc, &here) {
+        (Some(name), _) => ControlChannel::Named(name),
+        (None, Some(folder)) => {
+            ControlChannel::Found { paths: Paths::from_env(&install_dir()), folder: folder.clone() }
+        }
+        (None, None) => ControlChannel::Named(instances::legacy_channel(&Paths::from_env(&install_dir()).state_dir)),
+    };
+    let repo = here.map(|dir| dir.display().to_string());
+    let server = Arc::new(Server::new(channel, repo));
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve(server))
 }
 
@@ -187,6 +225,9 @@ fn tool_result(text: String, failed: bool) -> Value {
 /// a program that isn't elevated from driving one that is), or the channel failing (it may be closing).
 fn unreachable(error: &io::Error) -> String {
     match error.kind() {
+        io::ErrorKind::NotFound if error.get_ref().is_some_and(|inner| inner.is::<NoneHere>()) => {
+            format!("{NOT_OPEN_HERE}{error}{OPEN_IT_HERE}")
+        }
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => NOT_OPEN.into(),
         io::ErrorKind::TimedOut => NOT_ANSWERING.into(),
         io::ErrorKind::PermissionDenied => ELEVATED.into(),
@@ -579,6 +620,31 @@ mod tests {
             self.asked.lock().unwrap().push(body);
             async move { answer }
         }
+    }
+
+    #[test]
+    fn each_call_finds_the_lazyrunner_open_for_the_agents_folder_or_says_which_are_open() {
+        use lazyrunner_core::testing::{TempDir, other_lazyrunner};
+        let temp = TempDir::new("mcp-resolve");
+        let profiles = lazyrunner_core::profile::ProfileDirs {
+            user: temp.join("profiles"),
+            bundled: temp.join("bundled"),
+            only: None,
+        };
+        let paths = Paths { config_file: temp.join("config.json"), state_dir: temp.join("state"), profiles };
+        let found = |folder: &str| ControlChannel::Found { paths: paths.clone(), folder: folder.into() }.name();
+        assert_eq!(found("C:/work/shop").unwrap(), instances::legacy_channel(&paths.state_dir), "none registered");
+        let shop = other_lazyrunner(&paths.state_dir, ("C:/work/shop", "shop", VERSION), &[]);
+        assert_eq!(found("C:/work/elsewhere").unwrap(), shop.channel, "the only one open");
+        let mut fix = shop.clone();
+        (fix.root, fix.pid, fix.channel) = ("C:/work/shop-fix".into(), std::process::id(), "ctl-fix".into());
+        instances::register(&paths.state_dir, fix).unwrap();
+        assert_eq!(found("C:/work/shop-fix/web").unwrap(), "ctl-fix");
+        assert_eq!(found("C:/work/shop").unwrap(), shop.channel);
+        let none = found("C:/work/other").unwrap_err();
+        let said = unreachable(&none);
+        assert!(said.starts_with("not_running: No lazyrunner is open for C:/work/other"), "{said}");
+        assert!(said.contains("C:/work/shop-fix") && said.ends_with(OPEN_IT_HERE), "{said}");
     }
 
     fn server(answer: impl Fn(&Value, usize) -> io::Result<Value> + Send + Sync + 'static) -> Server<Fake> {
