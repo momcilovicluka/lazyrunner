@@ -12,7 +12,8 @@ use super::coverage;
 use super::suites::{Runner, dotnet_filter, name_pattern};
 use crate::apptypes::{self, Mode};
 use crate::profile::{
-    App, AppKind, CWD_PLACEHOLDER, Command as AppCommand, HOME_PREFIX, PORT_PLACEHOLDER, Task, join, native,
+    App, AppKind, CWD_PLACEHOLDER, Command as AppCommand, HOME_PREFIX, HOST_PLACEHOLDER, PORT_PLACEHOLDER, Task, join,
+    native,
 };
 
 /// What a program's file name may end with: on Windows its extensions (.exe, .cmd, ...), elsewhere nothing.
@@ -87,7 +88,8 @@ pub fn lacks_own_folders(root: &Path, command: &AppCommand) -> bool {
 }
 
 /// A command to start: its program found in `dir` or its `folders`, or on PATH (a PowerShell script run by
-/// PowerShell); `{cwd}` in it and in `env` the folder, `{port}` the port; the folders first on PATH.
+/// PowerShell); `{cwd}` in it and in `env` the folder, `{port}` the port, `{host}` the main checkout's host (a slot's
+/// is filled before); the folders first on PATH.
 fn spec_in(
     dir: PathBuf,
     folders: &[PathBuf],
@@ -98,7 +100,7 @@ fn spec_in(
     let port = port.map(|port| port.to_string());
     let folder = dir.display().to_string();
     let fill = |word: &str| {
-        let word = word.replace(CWD_PLACEHOLDER, &folder);
+        let word = word.replace(CWD_PLACEHOLDER, &folder).replace(HOST_PLACEHOLDER, crate::run::slots::MAIN_HOST);
         port.as_ref().map_or_else(|| word.clone(), |port| word.replace(PORT_PLACEHOLDER, port))
     };
     let Some((first, rest)) = words.split_first() else { bail!("there is no command to run") };

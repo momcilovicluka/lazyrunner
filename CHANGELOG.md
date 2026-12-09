@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.157.0] - 2026-12-04
+
+### Added
+- Two worktrees' stacks run at once: a linked worktree takes a slot (`worktreeSlots`, 3) - its own host, `wt1.localhost`, and its apps' ports moved by 100 (`:5000` becomes `:5100`, the column's port chip rolling over to it). .NET apps get `--urls`, Angular and Vite dev servers `--port`, Next `-p`, CRA `PORT`, command apps `{port}` and the new `{host}`; an app whose port can't move doesn't start there, and the checklist says why. The calls between the apps follow: settings naming another app become variables, lazyrunner's .NET hosting startup moves `IHttpClientFactory` calls and shows the app's CORS the main checkout's origins, the Node hook moves the dev server's own calls and the browser script a page's `fetch`, XHR, WebSocket and EventSource. Each slot's cookies are its own; a sign-in through an identity provider needs its redirect registered, which the checklist names (#36).
+
 ## [1.156.0] - 2026-12-04
 
 ### Added

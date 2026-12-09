@@ -291,6 +291,13 @@ pub fn mode(root: &Path, app: &App, active: &[App]) -> Option<Mode> {
     None
 }
 
+/// What an npm app's `script` runs, as its package.json says on this checkout.
+pub fn script_text(root: &Path, app: &App, script: &str) -> Option<String> {
+    let AppKind::Npm { dir, .. } = &app.kind else { return None };
+    let package = json::read(&root.join(package_path(dir)))?;
+    field_ci(&scripts_of(&package), script).map(json::text)
+}
+
 /// Why an app has no variant on this checkout, for the log.
 pub fn no_mode_reason(root: &Path, app: &App, active: &[App]) -> String {
     let AppKind::Npm { dir, variants } = &app.kind else { return String::new() };

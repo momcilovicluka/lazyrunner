@@ -28,6 +28,8 @@ const SQLCMD_VERSION: [&str; 1] = ["-?"];
 const SQLPACKAGE_VERSION: [&str; 1] = ["/version"];
 /// The session's row (#85).
 pub const SESSION_CHECK: &str = "Session";
+/// The worktree's slot's row (#36).
+pub const SLOT_CHECK: &str = "Slot";
 /// SqlPackage's row.
 pub const SQLPACKAGE_CHECK: &str = "SqlPackage";
 
@@ -75,6 +77,8 @@ pub enum Kind {
     Session(crate::run::session::Freshness),
     /// What collecting code coverage needs, with the `coverage` setting on (#33).
     Coverage,
+    /// A linked worktree's slot (#36), and what about each app doesn't follow it.
+    Slot,
 }
 
 /// The checklist's groups, in its order.
@@ -91,7 +95,7 @@ impl Kind {
     pub fn group(&self) -> Group {
         match self {
             Self::Version | Self::Tool => Group::Environment,
-            Self::Project | Self::Ports | Self::Branch | Self::Session(_) => Group::Project,
+            Self::Project | Self::Ports | Self::Slot | Self::Branch | Self::Session(_) => Group::Project,
             Self::Database => Group::Database,
             Self::Packages(_) | Self::Audit | Self::Coverage => Group::Packages,
             Self::Update => Group::Update,
@@ -104,7 +108,7 @@ impl Kind {
             Self::Version => 0,
             Self::Tool => 1,
             Self::Project => 2,
-            Self::Ports => 3,
+            Self::Ports | Self::Slot => 3,
             Self::Branch => 4,
             Self::Session(_) => 5,
             Self::Database => 5,
@@ -244,6 +248,7 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
         }));
     }
     checks.push(ports_check(controller));
+    checks.extend(slot_checks(controller));
     if controller.apps.iter().any(|app| app.traits().uses_secrets) {
         checks.push(database_check(controller));
         checks.push(sqlcmd_check());
@@ -300,6 +305,28 @@ fn ports_check(controller: &Controller) -> Check {
         .collect();
     check(Kind::Ports, "Ports", move || ports_report(&wanted, &Listening::now(), &super::net::reserved_ranges()))
 }
+
+/// On a linked worktree, its slot - or that every one is held - and a row for each app that doesn't follow it: one
+/// that can't run twice, a sign-in to register, an environment file no variable moves (#36).
+fn slot_checks(controller: &Controller) -> Vec<Check> {
+    let slot = controller.slot();
+    let mut checks = Vec::new();
+    if let Some(why) = controller.slot_refusal() {
+        let why = format!("no slot - nothing starts here: {why}");
+        checks.push(check(Kind::Slot, SLOT_CHECK, move || (Status::Fail, why)));
+    }
+    let Some(name) = slot.name() else { return checks };
+    let said = format!("{name} · http://{} · ports +{}", slot.host(), slot.offset);
+    checks.push(check(Kind::Slot, SLOT_CHECK, move || (Status::Ok, said)));
+    for (app, note) in controller.slot_notes() {
+        let status = if note.starts_with(SLOT_FIXED) { Status::Warn } else { Status::Skip };
+        checks.push(check(Kind::Slot, format!("{app} in {name}"), move || (status, note)));
+    }
+    checks
+}
+
+/// How a slot's note on an app that can't move begins.
+pub const SLOT_FIXED: &str = "can't run twice";
 
 /// The apps' ports (and whether each app runs): free, held by another process (! frees those at start), or reserved
 /// by Windows - which no app can listen on.

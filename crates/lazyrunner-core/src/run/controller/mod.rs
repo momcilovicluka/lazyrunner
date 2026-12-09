@@ -47,6 +47,7 @@ mod queries;
 pub mod save_points;
 mod session;
 pub mod settings;
+mod slots;
 pub mod sources;
 #[cfg(test)]
 mod sources_tests;
@@ -329,6 +330,8 @@ pub struct Controller {
     slow_tick_due: Option<Instant>,
     /// This lazyrunner in the registry of those open, and the others there (#36).
     registry: instances::Registry,
+    /// The slot this worktree runs in, and each app's ports in it (#36).
+    slotted: slots::Slotted,
     /// Its lifetime and the agents that called it lately (#36).
     agents: headless::Agents,
     db_due: Option<Instant>,
@@ -575,6 +578,7 @@ impl Controller {
             next_job: 0,
             slow_tick_due: None,
             registry: instances::Registry::default(),
+            slotted: slots::Slotted::default(),
             agents: headless::Agents::default(),
             db_due: None,
             code: watch::CodeChanges::default(),
@@ -685,6 +689,7 @@ impl Controller {
             }
         }
         self.refresh_db_label();
+        self.take_slot();
     }
 
     // ---------------------------------------------------------------- lookups
@@ -728,9 +733,14 @@ impl Controller {
         self.state(key).is_some_and(AppState::is_running)
     }
 
-    /// The port an app listens on in this checkout (its variant's, for an npm app).
+    /// The port an app listens on in this checkout (its variant's, for an npm app), moved into this worktree's slot
+    /// (#36) when it moves.
     pub fn port(&self, key: &str) -> Option<u16> {
-        self.ports.get(key).copied().flatten()
+        let port = self.base_port(key)?;
+        if !self.moves(key) {
+            return Some(port);
+        }
+        self.slot().shift(port).or(Some(port))
     }
 
     /// The port map (P): each app's port and who holds it, as the last snapshot had it.

@@ -37,9 +37,11 @@ pub const TYPE_COMMAND: &str = "command";
 pub const RESTART_ON_CRASH: &str = "onCrash";
 pub const RESTARTS: [&str; 2] = ["never", RESTART_ON_CRASH];
 pub const TYPE_COMPOSE: &str = "compose";
-/// In a command app's commands and env, its port; and its folder.
+/// In a command app's commands and env, its port; its folder; the host its worktree's browser pages are on
+/// (`localhost`, `wt1.localhost` in a worktree's slot - #36).
 pub const PORT_PLACEHOLDER: &str = "{port}";
 pub const CWD_PLACEHOLDER: &str = "{cwd}";
+pub const HOST_PLACEHOLDER: &str = "{host}";
 /// A `path` folder from the home folder (`~/.cargo/bin`) instead of the app's.
 pub const HOME_PREFIX: &str = "~/";
 

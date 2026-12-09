@@ -391,10 +391,14 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
     let status = status(ui, controller, index);
     let status = magi::eva::dressed(ui, controller, index, status);
     segs.extend(services(ui, controller, &app.key, cells.saturating_sub(width(&segs) + width(&status) + 2)));
-    let port = seg(controller.port(&app.key).map_or("  ".into(), |port| format!(" :{port}  ")), C::DarkGray);
+    let port = super::slot_chip::chip(ui, controller, &app.key);
     // A title that doesn't fit drops its port before its state is cut.
-    let fits = width(&segs) + port.text.width() + width(&status) <= cells;
-    segs.push(if fits { port } else { seg("  ", C::DarkGray) });
+    let fits = width(&segs) + width(&port) + width(&status) <= cells;
+    if fits {
+        segs.extend(port);
+    } else {
+        segs.push(seg("  ", C::DarkGray));
+    }
     segs.extend(status);
     let mut segs = ui.scrolling_row(segs, chip_parts + 1, cells);
     let used = width(&segs);

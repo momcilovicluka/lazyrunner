@@ -192,7 +192,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         }
         "w" => {
             if let Some(row) = &picked {
-                super::links::open_url(ui, controller, &format!("http://localhost:{}", row.port));
+                super::links::open_url(ui, controller, &controller.browser_url(row.port));
             }
         }
         "r" => controller.rescan_ports(),

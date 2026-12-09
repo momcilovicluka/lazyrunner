@@ -5,6 +5,9 @@
 // browser app (their Origin or Referer is that app's port): a hosting startup (ASPNETCORE_HOSTINGSTARTUPASSEMBLIES)
 // puts a middleware first in its pipeline that waits, drops the connection, or answers with the fault server's answer
 // and the CORS headers a browser needs to see it. The app's own code doesn't change.
+// In a worktree's slot (#36) every .NET app gets it, with LAZYRUNNER_PORT_MAP: each IHttpClientFactory client's calls
+// to another app's port go to that app's moved port, and the middleware shows the app's CORS the main checkout's origin
+// for a page on the slot's host, and the page its own origin in what the app allows.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -17,6 +20,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 
 [assembly: HostingStartup(typeof(Arrivals))]
 
@@ -72,7 +76,7 @@ internal static class Faults
     }
 
     public static bool Local(string host) =>
-        host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]";
+        host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]" || PortMap.Slotted(host);
 
     public static string Answering(JsonElement fault) =>
         $"http://127.0.0.1:{Port}/__lazyrunner_fault/{fault.GetProperty("id").GetInt64()}";
@@ -103,6 +107,138 @@ internal static class Faults
         }
         catch
         {
+        }
+    }
+}
+
+/// LAZYRUNNER_PORT_MAP, a worktree's slot (#36): where each app port moved ("localhost:5000=wt1.localhost:5100,...").
+/// None in the main checkout.
+internal static class PortMap
+{
+    private const string Loopback = "127.0.0.1";
+    private const string MainHost = "localhost";
+    private static readonly Dictionary<int, (string Host, int Port)> Moves = Read();
+
+    public static bool Active => Moves.Count > 0;
+
+    /// A slot's host: wt1.localhost.
+    public static bool Slotted(string host) =>
+        host.EndsWith("." + MainHost, StringComparison.OrdinalIgnoreCase);
+
+    private static bool Plain(string host) =>
+        host == MainHost || host == Loopback || host == "::1" || host == "[::1]";
+
+    private static Dictionary<int, (string Host, int Port)> Read()
+    {
+        var moves = new Dictionary<int, (string Host, int Port)>();
+        var text = Environment.GetEnvironmentVariable("LAZYRUNNER_PORT_MAP") ?? "";
+        foreach (var pair in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var sides = pair.Split('=');
+            if (sides.Length == 2 && Split(sides[0], out _, out var from) && Split(sides[1], out var host, out var to))
+            {
+                moves[from] = (host, to);
+            }
+        }
+        return moves;
+    }
+
+    private static bool Split(string hostPort, out string host, out int port)
+    {
+        var at = hostPort.LastIndexOf(':');
+        host = at > 0 ? hostPort.Substring(0, at) : "";
+        port = 0;
+        return at > 0 && int.TryParse(hostPort.Substring(at + 1), out port);
+    }
+
+    /// Where an app's own call goes: another app's port on this machine moved, a slot's host on 127.0.0.1 (.NET
+    /// doesn't resolve *.localhost); null when it goes where it was going.
+    public static Uri? Outgoing(Uri uri)
+    {
+        if (!uri.IsAbsoluteUri)
+        {
+            return null;
+        }
+        if (Plain(uri.Host) && Moves.TryGetValue(uri.Port, out var to))
+        {
+            return With(uri, to.Port);
+        }
+        return Slotted(uri.Host) ? With(uri, uri.Port) : null;
+    }
+
+    private static Uri With(Uri uri, int port) => new UriBuilder(uri) { Host = Loopback, Port = port }.Uri;
+
+    /// A page's origin on the slot's host as the main checkout's (what the app's CORS was written for); null when it
+    /// isn't one.
+    public static string? Back(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+        foreach (var move in Moves)
+        {
+            if (move.Value.Port == uri.Port && string.Equals(move.Value.Host, uri.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{uri.Scheme}://{MainHost}:{move.Key}";
+            }
+        }
+        return null;
+    }
+
+    /// A whole address (a Referer) with its origin as the main checkout's.
+    public static string? BackUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+        var back = Back(uri.GetLeftPart(UriPartial.Authority));
+        return back == null ? null : back + uri.PathAndQuery;
+    }
+
+    /// The main checkout's origin as the slot's; null when it isn't an app's.
+    public static string? Forward(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || !Plain(uri.Host))
+        {
+            return null;
+        }
+        return Moves.TryGetValue(uri.Port, out var to) ? $"{uri.Scheme}://{to.Host}:{to.Port}" : null;
+    }
+}
+
+/// In a slot: every IHttpClientFactory client's calls go through Moved.
+internal sealed class MovedCalls : IHttpMessageHandlerBuilderFilter
+{
+    public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
+    {
+        next(builder);
+        builder.AdditionalHandlers.Insert(0, new Moved());
+    };
+}
+
+/// A call to another app's port sent to where it moved.
+internal sealed class Moved : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        Move(request);
+        return base.SendAsync(request, token);
+    }
+
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken token)
+    {
+        Move(request);
+        return base.Send(request, token);
+    }
+
+    private static void Move(HttpRequestMessage request)
+    {
+        var moved = request.RequestUri == null ? null : PortMap.Outgoing(request.RequestUri);
+        if (moved != null)
+        {
+            request.RequestUri = moved;
         }
     }
 }
@@ -201,13 +337,52 @@ internal sealed class Arrivals : IHostingStartup, IStartupFilter
     private static readonly HttpClient Client = new HttpClient();
 
     public void Configure(IWebHostBuilder builder) =>
-        builder.ConfigureServices(services => services.Insert(0, ServiceDescriptor.Transient<IStartupFilter, Arrivals>()));
+        builder.ConfigureServices(services =>
+        {
+            services.Insert(0, ServiceDescriptor.Transient<IStartupFilter, Arrivals>());
+            if (PortMap.Active)
+            {
+                services.AddSingleton<IHttpMessageHandlerBuilderFilter, MovedCalls>();
+            }
+        });
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
         app.Use(Arrive);
+        if (PortMap.Active)
+        {
+            app.Use(Translate);
+        }
         next(app);
     };
+
+    /// In a slot: a page on the slot's host calls with its own Origin (and Referer); the app's CORS, written for the
+    /// main checkout, sees that one's, and the origin it allows goes back to the page as the page's.
+    private static Task Translate(HttpContext context, Func<Task> next)
+    {
+        var headers = context.Request.Headers;
+        var back = PortMap.Back(headers["Origin"].ToString());
+        if (back != null)
+        {
+            headers["Origin"] = back;
+            var response = context.Response;
+            response.OnStarting(() =>
+            {
+                var forward = PortMap.Forward(response.Headers["Access-Control-Allow-Origin"].ToString());
+                if (forward != null)
+                {
+                    response.Headers["Access-Control-Allow-Origin"] = forward;
+                }
+                return Task.CompletedTask;
+            });
+        }
+        var referer = PortMap.BackUrl(headers["Referer"].ToString());
+        if (referer != null)
+        {
+            headers["Referer"] = referer;
+        }
+        return next();
+    }
 
     private static async Task Arrive(HttpContext context, Func<Task> next)
     {

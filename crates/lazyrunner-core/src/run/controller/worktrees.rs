@@ -19,6 +19,7 @@ const RUN_IT_THERE: &str = "run it there: i installs it once lazyrunner is in th
 impl Controller {
     /// Reads the worktrees again in the background; what an earlier read still says is dropped.
     pub fn refresh_worktrees(&mut self) {
+        self.read_leases();
         self.worktrees.generation += 1;
         self.worktrees.reading = true;
         let (root, events, generation) = (self.root.clone(), self.events.clone(), self.worktrees.generation);
@@ -149,7 +150,12 @@ impl Controller {
         self.removing_worktree = None;
         let shown = path.display().to_string();
         match result {
-            Ok(()) => self.add_log(format!("✓ Removed the worktree in {shown}, its folder with it"), Hue::Green),
+            Ok(()) => {
+                let freed = crate::run::slots::release(&self.config_file.path, &path).unwrap_or(false);
+                self.read_leases();
+                let slot = if freed { " and freed its slot" } else { "" };
+                self.add_log(format!("✓ Removed the worktree in {shown}, its folder with it{slot}"), Hue::Green);
+            }
             Err(why) if !force && worktree_steps::needs_force(&why) => {
                 self.add_log(format!("git won't remove {shown}: {why}"), Hue::Yellow);
                 self.worktree_refusal = Some((path, why));

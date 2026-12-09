@@ -140,6 +140,7 @@ impl Controller {
             }
         }
         self.load_env_overrides();
+        self.find_own_ports();
     }
 
     fn saved_launch_choices(&self) -> Map<String, Value> {

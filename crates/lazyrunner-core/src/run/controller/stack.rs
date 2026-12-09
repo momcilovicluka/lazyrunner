@@ -122,10 +122,11 @@ impl Controller {
             .map(|app| app.key.clone())
             .collect();
         let ports: Vec<(String, u16)> =
-            self.apps.iter().filter_map(|app| Some((app.key.clone(), self.port(&app.key)?))).collect();
+            self.apps.iter().filter_map(|app| Some((app.key.clone(), self.base_port(&app.key)?))).collect();
         let mut found = Vec::new();
         for app in &self.apps {
-            // A .NET app's calls are in its log; its settings name ports for other reasons too (links, CORS).
+            // A .NET app's calls are in its log; its settings name ports for other reasons too (links, CORS). Config
+            // names the ports as the main checkout has them, whatever slot this one runs in.
             let AppKind::Npm { dir, .. } = &app.kind else { continue };
             let dir = self.root.join(dir);
             for (port, file) in calls::configured(&dir) {
@@ -139,8 +140,9 @@ impl Controller {
 
     /// Who calls whom: declared first (`dependsOn`, then the apps' config), then as the calls came.
     pub fn stack_edges(&self) -> Vec<Edge> {
-        let ports: Vec<(String, Option<u16>)> =
-            self.apps.iter().map(|app| (app.key.clone(), self.port(&app.key))).collect();
+        let moved = self.apps.iter().map(|app| (app.key.clone(), self.port(&app.key)));
+        let own = self.apps.iter().map(|app| (app.key.clone(), self.base_port(&app.key)));
+        let ports: Vec<(String, Option<u16>)> = moved.chain(own).collect();
         let key_of =
             |wanted: &str| self.apps.iter().find(|app| app.key.eq_ignore_ascii_case(wanted)).map(|app| &app.key);
         let mut declared: Vec<(String, String, String)> = self

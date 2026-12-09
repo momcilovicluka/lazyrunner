@@ -218,7 +218,7 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `errors` | array of strings |  | Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes). Example: `["^ERROR","Traceback"]`. |
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
-| `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder. Example: `{"APP_ENV":"dev"}`. |
+| `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed. Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
@@ -274,7 +274,7 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `detect.anyFile` | array of strings |  | Example: `["pyproject.toml"]`. |
 | `tools` | array of strings |  | Optional. Programs the startup checklist shows with their versions. Example: `["python","uv"]`. |
 | `path` | array of strings |  | Optional. Folders from the app's cwd put first on PATH when they exist, and where its programs are looked for first. Example: `[".venv/Scripts",".venv/bin"]`. |
-| `env` | object |  | Optional. Variables for the app, under its own; {cwd} is its folder, {port} its port. Example: `{"PYTHONUNBUFFERED":"1"}`. |
+| `env` | object |  | Optional. Variables for the app, under its own; {cwd} is its folder, {port} its port, {host} its host. Example: `{"PYTHONUNBUFFERED":"1"}`. |
 | `run` | text or list |  | Optional. What runs it. |
 | `build` | text or list |  | Optional. Its build. |
 | `install` | text or list |  | Optional. Its install. |

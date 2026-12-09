@@ -92,6 +92,7 @@ pub mod settings_view;
 pub mod share;
 pub mod sheet;
 pub mod slim;
+pub mod slot_chip;
 pub mod snapshot;
 pub mod source_form;
 pub mod sources;
@@ -579,6 +580,8 @@ pub struct Ui {
     /// The branch changes whose fix ran (`Alt+g`), and the branch whose changes the status chip slid in for, when.
     pub branch_fixes: std::collections::HashSet<String>,
     pub branch_chip: Option<(String, Instant)>,
+    /// The worktree's slot whose port chips rolled in (#36), and when they started to.
+    pub slot_chip: Option<(u16, Instant)>,
     /// The last few repeatable actions (`Alt+.`), a count's digit and when, and a counted test run's runs left.
     pub again_history: Vec<repeat::Again>,
     pub count_prefix: Option<(u32, Instant)>,
@@ -757,6 +760,7 @@ impl Ui {
             again: None,
             branch_fixes: std::collections::HashSet::new(),
             branch_chip: None,
+            slot_chip: None,
             again_history: Vec::new(),
             count_prefix: None,
             repeat_left: None,
@@ -1039,6 +1043,7 @@ impl Ui {
             || editor::animating(self)
             || snapshot::animating(self)
             || branch_changes::animating(self)
+            || slot_chip::animating(self)
             || worktrees::animating(self, controller)
             || bookmarks::animating(self)
             || spec::animating(self)

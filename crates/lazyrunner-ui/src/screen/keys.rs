@@ -1066,7 +1066,7 @@ fn app_url(controller: &Controller, key: &str) -> String {
     let port = controller.port(key).or_else(|| {
         controller.mode(key).and_then(|mode| mode.served_by.as_deref()).and_then(|server| controller.port(server))
     });
-    format!("http://localhost:{}", port.map_or(String::new(), |port| port.to_string()))
+    port.map_or_else(|| format!("http://{}:", controller.slot().host()), |port| controller.browser_url(port))
 }
 
 fn open_app_page(ui: &Ui, controller: &mut Controller, key: &str) {

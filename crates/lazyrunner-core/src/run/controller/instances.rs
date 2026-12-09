@@ -57,6 +57,7 @@ impl Controller {
             headless: self.is_headless(),
             lifetime: self.lifetime(),
             started: instances::now_secs(),
+            slot: self.slot().number,
             apps: apps.clone(),
             agents: Vec::new(),
         };
@@ -70,7 +71,8 @@ impl Controller {
     /// After a switch to another worktree in place: the registry says where this lazyrunner runs now.
     pub fn instance_moved(&mut self) {
         if self.registry.registered {
-            let _ = instances::moved(&self.paths.state_dir, std::process::id(), &self.root, &self.control_channel());
+            let (state_dir, root, channel) = (&self.paths.state_dir, &self.root, self.control_channel());
+            let _ = instances::moved(state_dir, std::process::id(), root, &channel, self.slot().number);
         }
     }
 

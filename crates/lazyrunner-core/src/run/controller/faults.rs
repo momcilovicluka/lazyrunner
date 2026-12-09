@@ -161,6 +161,16 @@ impl Controller {
         }
     }
 
+    /// A .NET app in a slot has the hook (#36): the one built on an earlier run taken as it is, else built now.
+    pub(super) fn want_hook(&mut self, key: &str, framework: &str) {
+        let built = faults::hook_path(&self.state_dir, framework);
+        if !self.faults.built.contains_key(framework) && built.is_file() {
+            self.faults.built.insert(framework.to_string(), (built, (self.now)()));
+            return;
+        }
+        self.hook_for(key, framework);
+    }
+
     /// A .NET caller has its hook: built already (it starts again when it started before), or built now.
     fn hook_for(&mut self, caller: &str, framework: &str) {
         if let Some((_, ready)) = self.faults.built.get(framework) {
@@ -223,9 +233,9 @@ impl Controller {
         }
     }
 
-    /// `command` with what the hooks need: an npm app its key (its call hook reads the faults beside it); a .NET app,
-    /// once its framework's hook is built, the hook (also as a hosting startup, for the calls that come to it), the
-    /// faults file and its key.
+    /// `command` with what the hooks need: an npm app its key and this worktree's faults file (its call hook reads
+    /// it); a .NET app, once its framework's hook is built, the hook (also as a hosting startup, for the calls that come
+    /// to it - and in a slot to move its calls and translate origins), the faults file and its key.
     pub(super) fn with_fault_hook(&self, key: &str, mut command: ServerCommand) -> ServerCommand {
         let Some(app) = self.app(key) else { return command };
         let hook = match &app.kind {
@@ -238,6 +248,9 @@ impl Controller {
             AppKind::Command(_) => return command,
         };
         command.spec.env.push((OsString::from(faults::ENV_APP), OsString::from(key)));
+        if hook.is_none() {
+            command.spec.env.push((OsString::from(faults::ENV_FILE), self.faults_file().into_os_string()));
+        }
         if let Some(hook) = hook {
             let separator = if cfg!(windows) { ";" } else { ":" };
             let hooks = joined(faults::ENV_HOOKS, hook.as_os_str(), separator);

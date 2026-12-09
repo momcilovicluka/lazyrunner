@@ -42,7 +42,7 @@ fn watcher(kind: &Kind) -> usize {
     match kind {
         Kind::Version | Kind::Tool | Kind::Update => 2,
         Kind::Project | Kind::Branch | Kind::Session(_) | Kind::Packages(_) | Kind::Audit | Kind::Coverage => 1,
-        Kind::Ports | Kind::Database => 0,
+        Kind::Ports | Kind::Slot | Kind::Database => 0,
     }
 }
 
