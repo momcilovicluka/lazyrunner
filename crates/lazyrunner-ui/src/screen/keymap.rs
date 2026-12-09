@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 75] = [
+pub const IDS: [&str; 77] = [
     "toggle",
     "start",
     "stop",
@@ -105,6 +105,8 @@ pub const IDS: [&str; 75] = [
     "log-levels",
     "branch-changes",
     "worktrees",
+    "worktree-database-copy",
+    "worktree-database-shared",
     "share",
     "share-public",
     "share-qr",
@@ -210,6 +212,8 @@ pub fn id(run: &Run) -> String {
         Run::LogLevels => "log-levels",
         Run::BranchChanges => "branch-changes",
         Run::Worktrees => "worktrees",
+        Run::WorktreeDatabaseCopy => "worktree-database-copy",
+        Run::WorktreeDatabaseShared => "worktree-database-shared",
         Run::Share(false) => "share",
         Run::Share(true) => "share-public",
         Run::ShareQr => "share-qr",

@@ -223,7 +223,7 @@ impl Controller {
     }
 
     /// The job starts: what it is, on which database, its size as the total it counts towards.
-    fn start_chore(&mut self, job: u64, chore: Chore, server: &str, database: &str) {
+    pub(super) fn start_chore(&mut self, job: u64, chore: Chore, server: &str, database: &str) {
         let total = self.size_of(server, database);
         let mut work = self.work(job, Doing::Database(chore), server, database);
         work.progress.total = total;
@@ -484,6 +484,7 @@ impl Controller {
             work.share = Some((before, share, now));
         }
         work.progress = work.progress.merged(progress);
+        self.worktree_copy_progressed();
     }
 
     fn keep_made_files(&mut self) {
@@ -494,6 +495,10 @@ impl Controller {
 
     fn chore_done(&mut self, job: u64, result: Result<Done, String>) {
         let Some(work) = self.finish_work(job, result.is_ok()) else { return };
+        self.worktree_drop_ended(job, result.is_ok());
+        if self.worktree_copy_ended(job, &result) {
+            return;
+        }
         let Doing::Database(chore) = &work.doing else { return };
         let took = crate::run::format_duration((self.now)().saturating_duration_since(work.started).as_secs_f64());
         let (server, database) = (work.server.clone(), work.database.clone());

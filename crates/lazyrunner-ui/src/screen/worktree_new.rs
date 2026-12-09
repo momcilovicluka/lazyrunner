@@ -6,6 +6,8 @@
 //! refused. Then the steps run as the startup checklist's rows - a spinner and the time while one runs, a tick or a
 //! cross once it's done - and lazyrunner switches to it; a failed step says why on its row and `Esc` closes. `Del` on
 //! a worktree asks first, and asks again before `--force` once git refuses. None of it moves with reduced motion.
+//! While the apps use a database, a row says whether the new worktree shares it or gets a copy of its own (shares, until
+//! `Space` says copy): the copy is made once the worktree is ([`super::worktree_db`]).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -47,6 +49,7 @@ pub enum Field {
     Branch,
     Folder,
     Bring,
+    Database,
 }
 
 /// A branch another worktree has: its name, that worktree's folder and name (none: the one lazyrunner runs), and the
@@ -59,14 +62,15 @@ pub struct Offer {
 }
 
 /// The form: what's typed, whether the folder was typed (else it follows the branch), the changes toggle (none: as
-/// there are changes), the field typed in, `Tab`'s completion (what was typed, the next match), the same-branch offer,
-/// why it can't go ahead, when it opened, and the creation it started.
+/// there are changes), whether it gets a copy of the database, the field typed in, `Tab`'s completion (what was typed,
+/// the next match), the same-branch offer, why it can't go ahead, when it opened, and the creation it started.
 #[derive(Clone, Debug)]
 pub struct Form {
     pub branch: String,
     pub folder: String,
     folder_typed: bool,
     pub bring: Option<bool>,
+    pub copy_database: bool,
     pub field: Field,
     completion: Option<(String, usize)>,
     pub offer: Option<Offer>,
@@ -82,6 +86,7 @@ impl Form {
             folder: String::new(),
             folder_typed: false,
             bring: None,
+            copy_database: false,
             field: Field::Branch,
             completion: None,
             offer: None,
@@ -194,14 +199,16 @@ fn edit_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent
     let main = main_checkout(controller);
     let branches = controller.worktrees.branches.clone().unwrap_or_default();
     let changes = changed(controller).is_some_and(|count| count > 0);
+    let database = has_database(controller);
     let Some(form) = form_mut(ui) else { return };
     match (name, form.field) {
         ("Tab", Field::Branch) if !branches.completing(&completion_base(form)).is_empty() => {
             complete(form, &branches.completing(&completion_base(form)));
         }
-        ("Tab" | "DownArrow", _) => form.field = step(form.field, true),
-        ("Shift+Tab" | "UpArrow", _) => form.field = step(form.field, false),
+        ("Tab" | "DownArrow", _) => form.field = step(form.field, true, database),
+        ("Shift+Tab" | "UpArrow", _) => form.field = step(form.field, false, database),
         ("Space", Field::Bring) => form.bring = Some(!form.bring.unwrap_or(changes)),
+        ("Space", Field::Database) => form.copy_database = !form.copy_database,
         ("Backspace", Field::Branch) => {
             form.branch.pop();
         }
@@ -242,13 +249,21 @@ fn complete(form: &mut Form, matches: &[String]) {
     form.completion = Some((typed, next + 1));
 }
 
-fn step(field: Field, forward: bool) -> Field {
+/// The field `Tab` (`forward`) or `Shift+Tab` goes to, round and round; the database's only while there's one.
+fn step(field: Field, forward: bool, database: bool) -> Field {
+    let last = if database { Field::Database } else { Field::Bring };
     match (field, forward) {
         (Field::Branch, true) | (Field::Bring, false) => Field::Folder,
-        (Field::Folder, true) => Field::Bring,
-        (Field::Folder, false) | (Field::Bring, true) => Field::Branch,
-        (Field::Branch, false) => Field::Bring,
+        (Field::Folder, true) | (Field::Database, false) => Field::Bring,
+        (Field::Bring, true) if database => Field::Database,
+        (Field::Folder, false) | (Field::Bring | Field::Database, true) => Field::Branch,
+        (Field::Branch, false) => last,
     }
+}
+
+/// Whether the apps use a database a new worktree could share or copy.
+fn has_database(controller: &Controller) -> bool {
+    !controller.used_databases().is_empty()
 }
 
 /// `Enter`: what's typed is checked - a branch, `gh` for a pull request's, a branch no other worktree has (else the
@@ -395,9 +410,20 @@ pub fn tick(ui: &mut Ui, controller: &mut Controller) {
         return;
     };
     creation.switched = true;
-    ui.switch_root = Some(creation.folder.clone());
+    let (job, folder) = (creation.job, creation.folder.clone());
+    ui.switch_root = Some(folder.clone());
+    if form(ui).is_some_and(|form| form.creating == Some(job) && form.copy_database) {
+        copy_for_new(controller, &folder);
+    }
     if matches!(ui.overlay, Some(Overlay::Worktrees { .. })) {
         ui.overlay = None;
+    }
+}
+
+/// The new worktree made with "copy" picked: its own copy of the database, made in the background.
+fn copy_for_new(controller: &mut Controller, folder: &Path) {
+    if let Err(why) = controller.copy_database_for(folder) {
+        controller.add_log(format!("No copy of the database for the new worktree: {why}"), Hue::Yellow);
     }
 }
 
@@ -467,8 +493,17 @@ fn fields(ui: &Ui, controller: &Controller, form: &Form, inner: usize) -> Vec<Ve
     };
     let toggle = format!("{} bring my local changes{count}", if bring { "[x]" } else { "[ ]" });
     rows.push(field_row(ui, ("", &toggle), form.field == Field::Bring, inner));
+    if has_database(controller) {
+        rows.push(field_row(ui, ("", &database_choice(form)), form.field == Field::Database, inner));
+    }
     rows.push(hint(controller, form, inner));
     rows
+}
+
+/// The database row's choice: main's shared, or a copy of its own.
+fn database_choice(form: &Form) -> String {
+    let (share, copy) = if form.copy_database { ("( )", "(•)") } else { ("(•)", "( )") };
+    format!("database: {share} share main's   {copy} copy")
 }
 
 fn hint(controller: &Controller, form: &Form, inner: usize) -> Vec<Seg> {

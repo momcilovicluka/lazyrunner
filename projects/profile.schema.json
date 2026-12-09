@@ -88,6 +88,12 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "Optional. The files git ignores that a new worktree (Alt+w, then n) gets a copy of from the checkout it's made from: globs from the repo root (** any folders, * and ? within a name; one without a / names a file in any folder, as in .gitignore). Only ignored files are copied, never from node_modules, bin or obj. Without it: .env*, **/appsettings.*.local.json and **/environment*.local.ts; [] copies none.",
       "examples": [[".env*", "**/appsettings.*.local.json", "**/environment*.local.ts"]]
+    },
+    "worktreeEnv": {
+      "type": "object", "x-section": "Project",
+      "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } },
+      "description": "Optional. Environment variables the apps get only in a linked worktree, never in the main checkout: by an app's key, or * for every app (an app's own win over *'s). {slot} in a value is the worktree's slot number, {worktree} its folder's name. They come after the slot's moved ports and before the start sheet's overrides (x then e), which still win - e.g. to keep a second copy of the stack from running the background jobs.",
+      "examples": [{ "*": { "Jobs__Enabled": "false" }, "api": { "Cache__Prefix": "{worktree}" } }]
     }
   },
   "allOf": [{

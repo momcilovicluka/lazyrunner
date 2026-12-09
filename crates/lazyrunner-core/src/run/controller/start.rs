@@ -252,7 +252,8 @@ impl Controller {
         let slot = if self.moves(key) { self.slot() } else { crate::run::slots::Slot::MAIN };
         let app = crate::run::slots::in_slot(app, slot);
         self.commands.server(&self.root, &app, &self.apps).map(|command| {
-            let command = self.with_call_hook(key, self.with_overrides(key, self.with_slot(key, command)));
+            let command = self.with_worktree(key, self.with_slot(key, command));
+            let command = self.with_call_hook(key, self.with_overrides(key, command));
             self.with_fault_hook(key, self.with_log_levels(key, self.with_otlp(key, command)))
         })
     }

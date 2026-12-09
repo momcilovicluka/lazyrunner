@@ -3,153 +3,158 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
-## [1.158.0] - 2026-12-04
+## [1.159.0] - 2026-12-09
+
+### Added
+- A database per worktree: when two worktrees' apps use the same database, the worktree list says so (`shares Shop with main`, and `migrations differ` when their migrations do), the checklist warns, and applying migrations there asks first. `c` in the worktree list - or the new-worktree form, the palette, or an agent's `run_action` - copies the database for that worktree (SQL Server), its progress filling the row and settling into a `⧉ copy` chip; its apps use the copy until `Use main's database again`, and removing the worktree offers to drop it. The profile's `worktreeEnv` sets variables only in worktrees, for every app or one (`{"*": {"Jobs__Enabled": "false"}}`, with `{slot}` and `{worktree}`) (#36).
+
+## [1.158.0] - 2026-12-09
 
 ### Added
 - Agents work together: builds and test runs across every open lazyrunner share a gate (`parallelRuns`, 2), and one that waits says who it's queued behind (`queued behind fix-login (claude-code)`), the column's top rule pulsing when its turn comes. Follow mode follows one agent and `F` hands the lead to the next; the others' calls never move the screen. `get_test_results` and `wait` answer the caller's own run (`run`: `mine`, `latest` or an id; `who`). Each agent that calls gets a chip in the panel - its last call, a dot that pulses while it works, its calls in an overlay - and the worktree list shows what each agent is doing (`testing 41/120`) and the gate. Starting a stack that would leave less free memory than `memoryFloorGb` (2 GB), estimated from each app's last peak, asks first; removing or leaving a worktree an agent works in asks first too (#36).
 
-## [1.157.0] - 2026-12-04
+## [1.157.0] - 2026-12-09
 
 ### Added
 - Two worktrees' stacks run at once: a linked worktree takes a slot (`worktreeSlots`, 3) - its own host, `wt1.localhost`, and its apps' ports moved by 100 (`:5000` becomes `:5100`, the column's port chip rolling over to it). .NET apps get `--urls`, Angular and Vite dev servers `--port`, Next `-p`, CRA `PORT`, command apps `{port}` and the new `{host}`; an app whose port can't move doesn't start there, and the checklist says why. The calls between the apps follow: settings naming another app become variables, lazyrunner's .NET hosting startup moves `IHttpClientFactory` calls and shows the app's CORS the main checkout's origins, the Node hook moves the dev server's own calls and the browser script a page's `fetch`, XHR, WebSocket and EventSource. Each slot's cookies are its own; a sign-in through an identity provider needs its redirect registered, which the checklist names (#36).
 
-## [1.156.0] - 2026-12-04
+## [1.156.0] - 2026-12-09
 
 ### Added
 - Agents get a lazyrunner of their own: every MCP tool takes `wt`, the agent's folder, so subagents sharing one server reach the lazyrunner of the worktree they edit, and when none runs there (a trusted profile) the MCP starts a headless one - its apps stopped until asked - that quits after `headlessIdleMinutes` (10) without calls or when its worktree is removed; `lazyrunner release` stops one sooner. The log names each call's agent and worktree (`▸ claude-code · fix-login: build Orders`, with `LAZYRUNNER_AGENT` as a label), confirm tokens hold for that agent only, and `get_status` says which lazyrunner answered. `lazyrunner` started in that worktree, or `Enter` on its row in the worktree list, takes the headless one over with its apps still running (#36).
 
-## [1.155.0] - 2026-12-04
+## [1.155.0] - 2026-12-08
 
 ### Added
 - One lazyrunner per worktree: lazyrunner started in another worktree of the repo opens beside the one already running instead of switching it, and the MCP, `stop`, `restart`, `do` and `settings` reach the one whose checkout holds their folder. Each worktree keeps its own runs, builds, test history, session, log levels, faults and migrations state (the main checkout's stays where it was), a worktree whose profile is the same as one you trusted needs no second yes, and settings written by several lazyrunners no longer lose each other's changes. A port held by another worktree's app says so (`Orders runs in worktree fix-login`) and is never offered for adoption; the worktree list shows each other lazyrunner's apps as dots (`●●○`), and a newer lazyrunner open elsewhere shows `restart to update` (#36).
 
-## [1.154.0] - 2026-12-04
+## [1.154.0] - 2026-12-08
 
 ### Added
 - `n` in the worktree list (`Alt+w`) creates one: a branch - local, remote, new, or `#123` for a pull request through `gh` - and a folder beside the repo, then checklist rows run `git worktree add`, bring your local changes over as a patch (they stay changes there), copy the ignored files the profile's new `"worktreeFiles"` names (`.env*`, local appsettings and environments by default), run the installs and switch lazyrunner there. A branch already checked out in another worktree offers that worktree or a `-2` branch. Below `diskFloorGb` (15 GB) free it's refused, and the free space turns amber. `Del` removes a worktree after a yes - its build output goes with it - and `--force` only after a second yes once git refuses (#36).
 
-## [1.153.0] - 2026-12-04
+## [1.153.0] - 2026-12-08
 
 ### Added
 - `Alt+w` lists every worktree of the repo - its branch, uncommitted changes (`●3`), ahead/behind its upstream, last commit, size and the free space on the volume, read in the background, each in a colour of its own - and `Enter` switches lazyrunner to one; `/` filters, `y` copies its path, `r` reads again. The columns wipe in and the rule flashes the new name after a switch, and a linked worktree's rule wears its colour. `get_view worktrees` gives agents the same list (#36).
 
-## [1.152.1] - 2026-12-04
+## [1.152.1] - 2026-12-08
 
 ### Fixed
 - An agent working in a checkout of its own inside the repo - a Claude Code worktree in `.claude/worktrees` - is refused with `wrong_repo`, naming that checkout, instead of lazyrunner building and testing the outer one, which never saw its edits; restart on code change ignores files saved in such a checkout too (#36).
 
-## [1.152.0] - 2026-12-04
+## [1.152.0] - 2026-12-08
 
 ### Added
 - An app already running outside lazyrunner - debugged in Visual Studio, started in a terminal - is offered for adoption instead of a kill when its process runs from this repo: `a adopts · ! kills`. An adopted column is dashed with an `ext` chip and shows its probe, CPU and memory, or tails the file its profile names (`"logFile"`); `s` lets it go and it runs on; once it exits it says `gone` and `u` starts it here. The port map offers `a` on such a row too (#52).
 
-## [1.151.1] - 2026-12-04
+## [1.151.1] - 2026-12-08
 
 ### Security
 - serde_json is now 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; pin-project-lite moves off a yanked version.
 
-## [1.151.0] - 2026-12-04
+## [1.151.0] - 2026-12-08
 
 ### Added
 - One more word, typed whole, dives into the network.
 
-## [1.150.2] - 2026-12-04
+## [1.150.2] - 2026-12-08
 
 ### Fixed
 - Picking a theme with `t` keeps the screen you're on beside the picker - any screen, and that mode too - instead of going back to the three columns; Esc leaves you where you were.
 
-## [1.150.1] - 2026-12-04
+## [1.150.1] - 2026-12-08
 
 ### Fixed
 - On the code map, an edge label with wide characters no longer pushes the boxes and lines after it out of their columns.
 
-## [1.150.0] - 2026-12-04
+## [1.150.0] - 2026-12-08
 
 ### Added
 - One more word, typed whole, measures how far you have drifted.
 
-## [1.149.0] - 2026-12-04
+## [1.149.0] - 2026-12-08
 
 ### Changed
 - In that mode, the settings are the operational parameters.
 
-## [1.148.0] - 2026-12-04
+## [1.148.0] - 2026-12-08
 
 ### Changed
 - In that mode, the panes record, and what goes wrong is marked in the gutter.
 
-## [1.147.0] - 2026-12-04
+## [1.147.0] - 2026-12-08
 
 ### Changed
 - In that mode, a build fills its entry plugs, and the longest chain is the activity limit.
 
-## [1.146.0] - 2026-12-04
+## [1.146.0] - 2026-12-07
 
 ### Changed
 - In that mode, a change of screen switches feeds.
 
-## [1.145.0] - 2026-12-04
+## [1.145.0] - 2026-12-07
 
 ### Changed
 - Durations count what's under way - a build, an app starting, npm ci or install, a test suite, a task - up against its usual: `◉ running 12s · usual 9s`.
 
-## [1.144.0] - 2026-12-04
+## [1.144.0] - 2026-12-07
 
 ### Changed
 - The Health tab's side panel shows an app's alerts before its slowest endpoints, so a short screen no longer cuts them off.
 
-## [1.143.0] - 2026-12-04
+## [1.143.0] - 2026-12-07
 
 ### Changed
 - In that mode, the levels are gauged, the lift is a danger, the reserves and the living are measured, the polluted are named, time runs, and the lost are missing.
 
-## [1.142.0] - 2026-12-04
+## [1.142.0] - 2026-12-07
 
 ### Changed
 - In that mode, the schematic lights its path and the heat is analysed.
 
-## [1.141.1] - 2026-12-04
+## [1.141.1] - 2026-12-07
 
 ### Fixed
 - The README's Scripts section says a script that only reads in the background, like a dashboard, sends `"follow": false` beside `"op"`, so the screen doesn't follow its calls.
 
-## [1.141.0] - 2026-12-04
+## [1.141.0] - 2026-12-07
 
 ### Changed
 - In that mode, the scan reads blood types, and experiments are marked.
 
-## [1.140.0] - 2026-12-04
+## [1.140.0] - 2026-12-07
 
 ### Changed
 - In that mode, the data banks keep their own records.
 
-## [1.139.0] - 2026-12-04
+## [1.139.0] - 2026-12-07
 
 ### Added
 - Three more Evangelion themes: `asuka` (Unit-02 red), `rei` (a light one) and `misato` (red and gold on indigo) - and one more for those who know where to look.
 
-## [1.138.0] - 2026-12-04
+## [1.138.0] - 2026-12-07
 
 ### Changed
 - The three old computers, and what they leave on the rest of the screen, wear your theme's colours instead of their own.
 
-## [1.137.1] - 2026-12-04
+## [1.137.1] - 2026-12-07
 
 ### Fixed
 - "The port snapshot didn't come back" is logged once per stall, not every 10 seconds, until one comes back.
 - The README says what `{"state": true}` answers, and that away means the git tool holds the terminal, not that you're away.
 
-## [1.137.0] - 2026-12-04
+## [1.137.0] - 2026-12-07
 
 ### Added
 - A request that needs confirming is refused with a prompt that says what it would do, and a token: the same request with `"confirm": "<token>"` goes ahead, once, within a minute, for that op and its arguments only. `"confirm": true` works as before; `lazyrunner do` prints the prompt and the `--confirm` to go ahead with.
 
-## [1.136.0] - 2026-12-04
+## [1.136.0] - 2026-12-07
 
 ### Added
 - `lazyrunner do <action>` runs one of the open lazyrunner's actions from a script, a shortcut or a button; without an action it lists them. `--app` picks the app, `--confirm` goes ahead with one that needs confirming, `--json` prints the answer as it came. Exit codes: 0 done, 1 refused, 3 no lazyrunner open, 4 needs confirming first.
 
-## [1.135.0] - 2026-12-04
+## [1.135.0] - 2026-12-07
 
 ### Added
 - A `run` action for `run_action`: it restarts the apps when any of them runs, else starts them all.

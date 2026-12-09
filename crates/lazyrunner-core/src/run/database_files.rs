@@ -28,7 +28,7 @@ const COPY_SUFFIX: &str = "_copy";
 /// The server's own databases: never dropped.
 pub const SYSTEM: [&str; 4] = ["master", "model", "msdb", "tempdb"];
 /// A new database's name: at most this long, none of these (they'd break a connection string, a path or the SQL).
-const NAME_MOST: usize = 100;
+pub const NAME_MOST: usize = 100;
 const NOT_IN_NAMES: [char; 14] = [';', '"', '\\', '=', '/', ':', '*', '?', '<', '>', '|', '[', ']', '\''];
 /// Sizes in steps of this, with these units.
 const STEP: f64 = 1024.0;

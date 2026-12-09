@@ -60,8 +60,8 @@ pub fn list(apps: &str) -> Vec<Value> {
     vec![
         tool(
             "get_status",
-            "What lazyrunner runs now: each app's state, port, url and errors; what's busy; the test totals; the \
-             settings; what the user looks at; its newest log lines. Call it first in every turn.",
+            "What lazyrunner runs now: each app's state, port, url, errors and databases; what's busy; the test \
+             totals; the settings; what the user looks at; its newest log lines. Call it first in every turn.",
             json!({}),
             &[],
             true,
@@ -249,8 +249,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         destructive(tool(
             "switch_database",
             "Makes a SQL connection string in the APIs' secrets.json the one in use (as d does), by its database or \
-             label; the running APIs restart on it. Needs confirm: true - ask the user first. Without name, lists \
-             them.",
+             label, or the worktree's copy; the running APIs restart on it. Needs confirm: true - ask the user \
+             first. Without name, lists them.",
             json!({
                 "name": { "type": "string" },
                 "key": { "type": "string", "description": "Picks between ones of one name, e.g. ConnectionStrings:Default" },
@@ -365,7 +365,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         destructive(tool(
             "apply_migrations",
             "Applies a DbContext's pending migrations, or moves it to the migration `to` (id or name): back reverts \
-             the newer ones and needs confirm: true. check_migrations first. Then wait for migrations_checked.",
+             the newer ones and needs confirm: true, as shared_database (another worktree uses it) does. \
+             check_migrations first. Then wait for migrations_checked.",
             json!({
                 "context": { "type": "string", "description": "A context's key or name (get_migrations)" },
                 "to": { "type": "string" },
@@ -575,7 +576,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_362;
+    const BUDGET: usize = 25_449;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

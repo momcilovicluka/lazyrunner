@@ -11,7 +11,7 @@ use super::Controller;
 use crate::changelog::VERSION;
 use crate::run::app::Status;
 use crate::run::gate::{self, Gate};
-use crate::run::instances::{self, Instance, InstanceApp};
+use crate::run::instances::{self, Instance, InstanceApp, InstanceDatabase};
 
 /// How often the other lazyrunners are read while nothing shows them.
 pub const READ_EVERY: Duration = Duration::from_secs(10);
@@ -23,6 +23,8 @@ pub struct Registry {
     registered: bool,
     /// Its apps as it last wrote them.
     published: Vec<InstanceApp>,
+    /// Its databases and its migrations' hash as it last wrote them.
+    databases: Option<(Vec<InstanceDatabase>, Option<String>)>,
     /// The other lazyrunners open, as last read.
     pub others: Vec<Instance>,
     /// The run gate's slots held and runs waiting, as last read.
@@ -51,6 +53,9 @@ impl Controller {
     /// Puts this lazyrunner in the registry.
     pub fn register_instance(&mut self) -> anyhow::Result<()> {
         let apps = self.instance_apps();
+        self.migrations_hash_due();
+        self.refresh_databases();
+        let (databases, migrations) = (self.worktree_db.ids.clone(), self.worktree_db.fingerprint.clone());
         let instance = Instance {
             root: self.root.display().to_string(),
             project: self.project.id.clone(),
@@ -63,10 +68,13 @@ impl Controller {
             slot: self.slot().number,
             apps: apps.clone(),
             agents: Vec::new(),
+            databases: databases.clone(),
+            migrations: migrations.clone(),
         };
         instances::register(&self.paths.state_dir, instance)?;
         self.registry.registered = true;
         self.registry.published = apps;
+        self.registry.databases = Some((databases, migrations));
         self.read_instances(Duration::ZERO);
         Ok(())
     }
@@ -86,6 +94,18 @@ impl Controller {
             && instances::set_apps(&self.paths.state_dir, std::process::id(), apps.clone()).is_ok()
         {
             self.registry.published = apps;
+        }
+    }
+
+    /// Writes its databases and its migrations' hash to the registry when they changed since.
+    pub(super) fn publish_databases(&mut self) {
+        let now = (self.worktree_db.ids.clone(), self.worktree_db.fingerprint.clone());
+        if !self.registry.registered || self.registry.databases.as_ref() == Some(&now) {
+            return;
+        }
+        let (databases, migrations) = now.clone();
+        if instances::set_databases(&self.paths.state_dir, std::process::id(), databases, migrations).is_ok() {
+            self.registry.databases = Some(now);
         }
     }
 
@@ -109,6 +129,7 @@ impl Controller {
         self.registry.others =
             instances::read(&self.paths.state_dir).into_iter().filter(|other| other.pid != own).collect();
         self.registry.gate = gate::read(&self.paths.state_dir);
+        self.refresh_databases();
     }
 
     /// The run gate's slots held and runs waiting, as last read with the other lazyrunners.

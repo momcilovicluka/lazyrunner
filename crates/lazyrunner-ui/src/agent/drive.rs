@@ -11,6 +11,7 @@ use lazyrunner_core::profile::AppKind;
 use lazyrunner_core::run::app::Status as AppStatus;
 use lazyrunner_core::run::migrations::Status;
 use lazyrunner_core::run::secrets::{self, Entry};
+use lazyrunner_core::run::worktree_db::Record;
 use lazyrunner_core::run::{Command, Controller, Origin};
 use serde_json::{Value, json};
 
@@ -30,6 +31,9 @@ const RUN_GROUP: &str = "Run";
 fn needs_confirm(run: &Run) -> bool {
     matches!(run, Run::Quit | Run::KillPortUser | Run::Clear | Run::Reload | Run::ReloadProfile | Run::GitTool)
 }
+
+/// What `apply_migrations` answers while another checkout's lazyrunner shares the database (#36).
+pub const SHARED_DATABASE: &str = "shared_database";
 
 pub(super) fn confirmed(args: &Value) -> bool {
     args["confirm"].as_bool() == Some(true)
@@ -140,6 +144,9 @@ pub fn run_action(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
     if controller.building.is_some() && !action.safe {
         ui.focus = before;
         return Err(("busy", format!("an app is building - wait for build_done, then {}", action.label)));
+    }
+    if let Some(done) = crate::screen::worktree_db::act(controller, &action.run) {
+        return done.map(|said| format!("{} ({key}): {said}", action.label)).map_err(|why| ("refused", why));
     }
     keys::run(ui, controller, &action.run);
     Ok(format!("{} ({key})", action.label))
@@ -286,18 +293,40 @@ fn find_entry(entries: &[Entry], wanted: &str, key: Option<&str>) -> Result<Entr
 /// Makes a SQL connection string in the APIs' secrets.json the active one, as `d` does; the APIs restart on it.
 pub fn switch_database(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     let entries = connections_at(&secrets_file(controller)?)?;
+    let copy = controller.database_copy();
     let Some(wanted) = args["name"].as_str() else {
-        return Err(("bad_args", format!("which database? (\"name\"): {}", choices(&entries))));
+        let copy = copy.map_or_else(String::new, |record| format!(", {} (this worktree's copy)", record.copy));
+        return Err(("bad_args", format!("which database? (\"name\"): {}{copy}", choices(&entries))));
     };
+    if let Some(record) = copy.as_ref().filter(|record| record.copy.eq_ignore_ascii_case(wanted)) {
+        return switch_to_copy(controller, record, args);
+    }
     let entry = find_entry(&entries, wanted, args["key"].as_str())?;
-    if entry.active {
+    let on_copy = copy.as_ref().is_some_and(|record| record.covers(&entry.key));
+    if entry.active && !on_copy {
         return Ok(format!("keep {} (already in use)", entry.label));
     }
     if !confirmed(args) {
         return Err(confirm_first(&format!("switching the database to {} (the APIs restart on it)", entry.label)));
     }
-    controller.switch_database(&entry);
+    if on_copy {
+        controller.use_shared_database().map_err(|why| ("refused", why))?;
+    }
+    if !entry.active {
+        controller.switch_database(&entry);
+    }
     Ok(format!("switch the database to {}", entry.label))
+}
+
+/// `switch_database` to the worktree's own copy (#36): kept when it's in use, else in use again after `confirm`.
+fn switch_to_copy(controller: &mut Controller, record: &Record, args: &Value) -> Result<String, Refusal> {
+    if record.active {
+        return Ok(format!("keep {} (already in use)", record.copy));
+    }
+    if !confirmed(args) {
+        return Err(confirm_first(&format!("switching the database to {} (the APIs restart on it)", record.copy)));
+    }
+    controller.use_database_copy().map_err(|why| ("refused", why))
 }
 
 /// Adds a SQL connection string as `n` on the database screen does: a copy of one there (`from`; the one in use when
@@ -408,6 +437,9 @@ pub fn apply_migrations(controller: &mut Controller, args: &Value) -> Result<Str
     };
     if back && !confirmed(args) {
         return Err(confirm_first("reverting migrations runs their Down(), which can drop tables and their data -"));
+    }
+    if let Some(note) = controller.shared_database_note().filter(|_| !confirmed(args)) {
+        return Err((SHARED_DATABASE, format!("{note} Ask the user, then call again with \"confirm\": true")));
     }
     let (key, name) = (context.key(), context.name.clone());
     controller.migrate(&key, target, what.clone());

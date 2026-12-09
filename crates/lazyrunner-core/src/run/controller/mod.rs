@@ -67,6 +67,9 @@ mod tests;
 mod under_way;
 mod update;
 mod watch;
+pub mod worktree_db;
+#[cfg(test)]
+mod worktree_db_tests;
 mod worktrees;
 
 use std::collections::{HashMap, VecDeque};
@@ -388,6 +391,8 @@ pub struct Controller {
     pub branch_changes: Option<(String, String, Vec<crate::run::branch_changes::Change>)>,
     /// The repo's worktrees as last read (#36).
     pub worktrees: crate::run::worktrees::Board,
+    /// The databases this checkout uses, as the registry has them, and the worktrees' copies (#36, 1.159.0).
+    pub worktree_db: worktree_db::WorktreeDb,
     /// A new worktree being made (#36), its steps as they went.
     pub new_worktree: Option<crate::run::worktree_steps::Creation>,
     /// The worktree `git worktree remove` is removing.
@@ -626,6 +631,7 @@ impl Controller {
             log_levels: kept_levels,
             branch_changes: None,
             worktrees: Default::default(),
+            worktree_db: Default::default(),
             new_worktree: None,
             removing_worktree: None,
             worktree_refusal: None,
@@ -712,6 +718,8 @@ impl Controller {
         }
         self.refresh_db_label();
         self.take_slot();
+        self.migrations_hash_due();
+        self.refresh_databases();
     }
 
     // ---------------------------------------------------------------- lookups

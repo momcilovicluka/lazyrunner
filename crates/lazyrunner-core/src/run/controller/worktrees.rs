@@ -155,6 +155,7 @@ impl Controller {
                 self.read_leases();
                 let slot = if freed { " and freed its slot" } else { "" };
                 self.add_log(format!("✓ Removed the worktree in {shown}, its folder with it{slot}"), Hue::Green);
+                self.copy_left_behind(&path);
             }
             Err(why) if !force && worktree_steps::needs_force(&why) => {
                 self.add_log(format!("git won't remove {shown}: {why}"), Hue::Yellow);

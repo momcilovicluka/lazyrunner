@@ -80,6 +80,27 @@ pub enum SavePointYes {
     LowMemory(super::low_memory::Asked),
     /// `Del` or `Enter` on a worktree an agent called lately (#36): the removal or switch asked for, anyway.
     AgentWorking(super::worktrees::Anyway),
+    /// A removed worktree's database copy, left on its server (#36): dropped too - `y` only, never `Enter`.
+    DropWorktreeCopy(std::path::PathBuf),
+}
+
+/// What a migration's yes begins with while another checkout's lazyrunner shares the database (#36).
+const SHARED: &str = "Shared:";
+
+/// While another checkout's lazyrunner uses the same database, a migration's yes names it, in amber.
+fn shared(controller: &Controller, mut confirm: Confirm) -> Confirm {
+    if let Some(note) = controller.shared_database_note() {
+        confirm.lines.insert(1, format!("{SHARED} {note}"));
+        if confirm.risk == Risk::Apply {
+            confirm.risk = Risk::Revert;
+        }
+    }
+    confirm
+}
+
+/// Whether a yes on `confirm` is never the default: `Enter` doesn't give it.
+fn enter_says_no(confirm: &Confirm) -> bool {
+    matches!(confirm.save_point, Some(SavePointYes::DropWorktreeCopy(_)))
 }
 
 /// What a yes risks: nothing much (applying), a revert through Down(), or a step that drops or deletes data.
@@ -288,7 +309,7 @@ pub(super) fn apply_pending(ui: &mut Ui, controller: &mut Controller, keys: &[St
         controller.add_log(text, Hue::DarkGray);
         return;
     }
-    ask(ui, Confirm { lines, jobs, risk, save_point: None });
+    ask(ui, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
 }
 
 /// m: moves a context to the chosen migration (`at`, oldest first) - forward applies up to it, back reverts the
@@ -344,12 +365,14 @@ fn migrate_to(ui: &mut Ui, controller: &mut Controller, context: &Context, at: u
         false => Risk::Revert,
     };
     let jobs = vec![(context.key(), Some(migration.id.clone()), what)];
-    ask(ui, Confirm { lines, jobs, risk, save_point: None });
+    ask(ui, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
 }
 
 /// The y/n box: y / Enter does it, n / Esc doesn't.
 pub fn confirm_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
+    let never_default = matches!(&ui.overlay, Some(Overlay::Confirm(confirm)) if enter_says_no(confirm));
     match name {
+        "Enter" if never_default => ui.overlay = None,
         "y" | "Enter" => {
             if let Some(Overlay::Confirm(confirm)) = ui.overlay.take() {
                 if let Some(yes) = confirm.save_point {
@@ -636,7 +659,10 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let mut lines: Vec<Vec<Seg>> = confirm
         .lines
         .iter()
-        .map(|line| vec![seg(line.clone(), if line.contains("Down() runs") { C::Yellow } else { C::White })])
+        .map(|line| {
+            let warns = line.contains("Down() runs") || line.starts_with(SHARED);
+            vec![seg(line.clone(), if warns { C::Yellow } else { C::White })]
+        })
         .collect();
     let forward = !confirm.jobs.iter().any(|(_, _, what)| what.starts_with(REVERTED));
     let telegraph = match &confirm.save_point {
@@ -652,9 +678,11 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
         lines.extend(super::low_memory::bar(ui, asked, CONFIRM_INNER.min(width.saturating_sub(8)).saturating_sub(2)));
     }
     let mut keys = keycaps("y", C::Black, border);
-    keys.push(seg(" / Enter yes   ", C::DarkGray));
+    let (yes, no) =
+        if enter_says_no(confirm) { (" yes   ", " / Enter / Esc no") } else { (" / Enter yes   ", " / Esc no") };
+    keys.push(seg(yes, C::DarkGray));
     keys.extend(keycaps("n", C::White, C::DarkGray));
-    keys.push(seg(" / Esc no", C::DarkGray));
+    keys.push(seg(no, C::DarkGray));
     lines.extend([Vec::new(), keys]);
     boxed_in(border, &icons::titled(ui.nerd, Icon::Help, "Confirm"), lines, "", width, rows, CONFIRM_INNER)
 }

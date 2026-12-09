@@ -53,7 +53,7 @@ pub struct EfJob {
 
 impl Controller {
     /// The project with an app's migrations and its startup project (the app's own), when it has `"migrations"`.
-    fn ef_projects(&self, app: &str) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    pub(super) fn ef_projects(&self, app: &str) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
         let app = self.app(app)?;
         let (AppKind::Dotnet { project: startup, .. }, Some(setup)) = (&app.kind, &app.migrations) else { return None };
         let startup = self.root.join(startup);
@@ -258,6 +258,7 @@ impl Controller {
     /// The database was switched or the branch changed: what is applied, and which migrations exist, may differ -
     /// the contexts show their last check on this database, and are checked again with `checkMigrationsOnOpen`.
     pub(super) fn migrations_changed(&mut self) {
+        self.migrations_hash_due();
         if self.contexts.is_none() {
             return;
         }
@@ -325,7 +326,9 @@ impl Controller {
                 command
             }
         };
-        let spec = self.commands.ef(&self.root, migrations::ef_args(&command, context.as_deref(), &project, &startup));
+        let mut spec =
+            self.commands.ef(&self.root, migrations::ef_args(&command, context.as_deref(), &project, &startup));
+        spec.env.extend(self.worktree_vars(&app).into_iter().map(|(name, value)| (name.into(), value.into())));
         if let Work::List { context: key } | Work::Update { context: key, .. } = &work
             && let Some(found) = self.context_mut(key)
         {

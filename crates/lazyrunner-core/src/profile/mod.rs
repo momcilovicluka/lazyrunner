@@ -267,6 +267,9 @@ pub struct Task {
     pub env: Vec<(String, String)>,
 }
 
+/// `worktreeEnv`: by an app's key (or `*`), its variables and their values.
+pub type WorktreeEnv = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
 /// A loaded profile: checked and turned into what lazyrunner runs. Paths use this OS's separators.
 #[derive(Clone, Debug)]
 pub struct Project {
@@ -285,6 +288,9 @@ pub struct Project {
     pub pulling: sources::Pulling,
     /// The ignored files a new worktree gets a copy of (`"worktreeFiles"`, #36): globs; lazyrunner's when not set.
     pub worktree_files: Option<Vec<String>>,
+    /// What only the linked worktrees' apps get (`"worktreeEnv"`, #36): by an app's key or `*` for every app, each
+    /// variable's value with `{slot}` and `{worktree}` in it.
+    pub worktree_env: WorktreeEnv,
     pub root: Option<PathBuf>,
     pub source: Source,
     /// What trust is given to: the file as written.
@@ -312,6 +318,7 @@ impl Project {
             tasks: Vec::new(),
             pulling: sources::Pulling::default(),
             worktree_files: None,
+            worktree_env: WorktreeEnv::new(),
             root: Some(root.to_path_buf()),
             source: Source::Repo,
             file_hash: String::new(),

@@ -47,6 +47,7 @@ pub const FIELDS: Fields = Fields {
         "keepPulled",
         "migrateAfterPull",
         "worktreeFiles",
+        "worktreeEnv",
     ],
     detect: &["anyFile"],
     dotnet: &[
@@ -266,8 +267,32 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     check_presets(field(data, "presets"), &mut problems);
     check_tasks(field(data, "tasks"), &mut problems);
     check_worktree_files(field(data, super::load::WORKTREE_FILES), &mut problems);
+    check_worktree_env(field(data, super::load::WORKTREE_ENV), &keys, &mut problems);
     super::sources::check(data, &mut problems);
     problems
+}
+
+/// What `worktreeEnv`'s apps are named by besides their keys: every app.
+const EVERY_APP: &str = "*";
+
+/// `worktreeEnv`: by an app's key or `*`, variables with text values.
+fn check_worktree_env(env: &Value, keys: &HashMap<String, &Value>, problems: &mut Vec<String>) {
+    let name = super::load::WORKTREE_ENV;
+    if env.is_null() {
+        return;
+    }
+    let Some(apps) = env.as_object() else {
+        problems.push(format!("{name} must be an object, e.g. {{ \"*\": {{ \"Jobs__Enabled\": \"false\" }} }}"));
+        return;
+    };
+    for (app, vars) in apps {
+        if app != EVERY_APP && !keys.contains_key(&app.to_lowercase()) {
+            problems.push(format!("{name}.{app} is no app's key (or * for every app)"));
+        }
+        if !vars.as_object().is_some_and(|vars| vars.values().all(Value::is_string)) {
+            problems.push(format!("{name}.{app} must name text values, e.g. {{ \"Jobs__Enabled\": \"false\" }}"));
+        }
+    }
 }
 
 /// `worktreeFiles`: globs, each some text.
@@ -796,6 +821,23 @@ mod tests {
             "expectedStatus",
             "p59Ms",
         ] {
+            assert!(problems.iter().any(|problem| problem.contains(said)), "{said}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn worktree_env_names_apps_or_every_app_and_text_values() {
+        let orders = serde_json::json!({ "key": "orders" });
+        let keys: HashMap<String, &Value> = HashMap::from([("orders".to_string(), &orders)]);
+        let mut problems = Vec::new();
+        let good =
+            serde_json::json!({ "*": { "Jobs__Enabled": "false" }, "Orders": { "Cache__Prefix": "{worktree}" } });
+        check_worktree_env(&good, &keys, &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        check_worktree_env(&serde_json::json!({ "web": { "A": "1" }, "*": { "B": 2 } }), &keys, &mut problems);
+        check_worktree_env(&serde_json::json!(["A=1"]), &keys, &mut problems);
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        for said in ["worktreeEnv.* must name text values", "worktreeEnv.web is no app's key", "must be an object"] {
             assert!(problems.iter().any(|problem| problem.contains(said)), "{said}: {problems:?}");
         }
     }

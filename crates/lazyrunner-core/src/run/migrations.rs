@@ -358,6 +358,30 @@ pub fn snapshot_contexts(project: &Path) -> Vec<String> {
     names.into_iter().collect()
 }
 
+/// The migrations a project has as files - `20240101120000_Init.cs`, not its `.Designer.cs` - by their ids, sorted:
+/// what two checkouts compare to tell whether their migrations differ, without dotnet ef.
+pub fn migration_ids(project: &Path) -> Vec<String> {
+    static MIGRATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{14}_\w+)\.cs$").expect("a valid pattern"));
+    let mut ids = BTreeSet::new();
+    let mut folders = vec![(project.parent().unwrap_or(Path::new(".")).to_path_buf(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                let skipped = SKIPPED.iter().any(|skip| name.eq_ignore_ascii_case(skip));
+                if depth < SNAPSHOT_DEPTH && !skipped && !has_project(&path) {
+                    folders.push((path, depth + 1));
+                }
+            } else if let Some(found) = MIGRATION.captures(&name) {
+                ids.insert(found[1].to_string());
+            }
+        }
+    }
+    ids.into_iter().collect()
+}
+
 fn has_project(folder: &Path) -> bool {
     std::fs::read_dir(folder).is_ok_and(|entries| {
         entries.flatten().any(|entry| entry.path().extension().is_some_and(|extension| extension == "csproj"))

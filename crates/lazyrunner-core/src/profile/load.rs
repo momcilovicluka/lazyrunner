@@ -11,6 +11,8 @@ use crate::json::{self, field, list, text, truthy};
 
 /// The profile's field of the ignored files a new worktree gets a copy of (#36).
 pub const WORKTREE_FILES: &str = "worktreeFiles";
+/// The profile's field of what only the linked worktrees' apps get (#36, 1.159.0).
+pub const WORKTREE_ENV: &str = "worktreeEnv";
 
 /// A profile lazyrunner knows besides a repo's own.
 #[derive(Clone, Debug)]
@@ -218,11 +220,24 @@ fn to_project(data: &Value, path: &Path) -> Project {
         tasks: to_tasks(field(data, "tasks")),
         pulling: super::sources::to_pulling(data),
         worktree_files: field(data, WORKTREE_FILES).as_array().map(|globs| globs.iter().map(text).collect()),
+        worktree_env: to_worktree_env(field(data, WORKTREE_ENV)),
         root: None,
         source: Source::Given,
         file_hash: String::new(),
         hash: String::new(),
     }
+}
+
+/// `"worktreeEnv": { "*": { "Jobs__Enabled": "false" } }`: each app's (or every app's) variables, text values only.
+fn to_worktree_env(env: &Value) -> super::WorktreeEnv {
+    let Some(apps) = env.as_object() else { return super::WorktreeEnv::new() };
+    apps.iter()
+        .map(|(app, vars)| {
+            let vars = vars.as_object().into_iter().flatten();
+            let vars = vars.filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string())));
+            (app.clone(), vars.collect())
+        })
+        .collect()
 }
 
 /// `"tasks": [{ "key": "seed", "name": "Seed the database", "run": "python seed.py" }]`.

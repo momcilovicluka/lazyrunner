@@ -13,7 +13,7 @@
 //! when nothing runs here (the loop switches here to it and pulls its running apps over); otherwise it says to open
 //! lazyrunner in that worktree, which takes it over as it starts. `n`
 //! makes a new one and `Del` removes the picked one (`worktree_new`), `/` filters them, `y` copies the picked one's
-//! path, `r` reads them again. Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
+//! path, `r` reads them again, `c` copies the database it uses for it - and what each shares ([`worktree_db`]). Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
 //! in a worktree, its row says so. `Del` on a worktree an agent called in the last 10 minutes, or `Enter` switching
 //! this lazyrunner away from one, asks first: `an agent (claude-code · reviewer) is working here - y to do it anyway`.
 //!
@@ -40,12 +40,12 @@ use super::motion::ease;
 use super::overlays::boxed;
 use super::seg::{self, Seg, ellipsis, focus_row, on, pad, seg};
 use super::theme::C;
-use super::{Overlay, Ui, worktree_board, worktree_new};
+use super::{Overlay, Ui, worktree_board, worktree_db, worktree_new};
 
 /// The colours a worktree can have: picked by its path, the same every time.
 pub const ACCENTS: [C; 5] = [C::Cyan, C::Magenta, C::Yellow, C::Green, C::Blue];
 const INNER: usize = 132;
-const FOOTER: &str = "j k pick · Enter switches to it · n new · Del removes it · / filter · y copies its path · r reads again · Esc closes";
+const FOOTER: &str = "j k pick · Enter switches to it · n new · Del removes it · c db copy · / filter · y copies its path · r reads again · Esc closes";
 const HERE: &str = "here";
 /// What a row shows for what's still being read.
 const READING: &str = "…";
@@ -124,6 +124,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "k" | "UpArrow" => *index = keys::wrapped(*index, -1, count.max(1)),
         "r" => controller.refresh_worktrees(),
         "n" => worktree_new::open(ui),
+        "c" => {
+            if let Some(entry) = picked {
+                worktree_db::copy(controller, &entry);
+            }
+        }
         "Delete" => {
             if let Some(entry) = picked {
                 let working = agent_there(controller, &entry).filter(|_| !here(controller, &entry));
@@ -254,7 +259,9 @@ fn since_switch(ui: &Ui, length: Duration) -> Option<Duration> {
 
 /// Whether a switch's wipe or flash is under way, or the new worktree's form moves.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
-    since_switch(ui, WIPE.max(FLASH)).is_some() || worktree_new::animating(ui, controller)
+    since_switch(ui, WIPE.max(FLASH)).is_some()
+        || worktree_new::animating(ui, controller)
+        || worktree_db::animating(ui, controller)
 }
 
 /// The columns just after a switch: only as much of each row as the wipe has reached, from the left.
@@ -419,9 +426,14 @@ fn branch(ui: &Ui, entry: &Entry) -> Seg {
     }
 }
 
-/// A worktree's row: its icon and name in its colour, `here`, its branch, what's read of it (nothing when its folder
-/// is gone), its path dimmed.
-fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usize, Option<&str>)) -> Vec<Seg> {
+/// A worktree's row: the sharing line's cell or a space, its icon and name in its colour, `here`, its branch, what's
+/// read of it (nothing when its folder is gone), its database's part, its path dimmed.
+fn row(
+    ui: &Ui,
+    controller: &Controller,
+    entry: &Entry,
+    (inner, conflict, line): (usize, Option<&str>, Option<Seg>),
+) -> Vec<Seg> {
     let worktree = &entry.worktree;
     let tint = color(&worktree.path);
     let flag = match (worktree.prunable, worktree.locked) {
@@ -430,7 +442,8 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
         _ => "",
     };
     let mut row = vec![
-        seg(format!(" {} ", icons::icon(ui.nerd, Icon::Worktree)), tint),
+        line.unwrap_or_else(|| seg(" ", tint)),
+        seg(format!("{} ", icons::icon(ui.nerd, Icon::Worktree)), tint),
         seg(ellipsis(&worktree.name(), NAME_CELLS), tint),
         seg(pad(if here(controller, entry) { HERE } else { "" }, HERE_CELLS), C::Green),
         branch(ui, entry),
@@ -447,6 +460,7 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
         row.extend(runs_there(there));
     }
     row.extend(agents(ui, controller, entry));
+    row.extend(worktree_db::status(ui, controller, entry));
     let room = inner.saturating_sub(seg::width(&row));
     let removing =
         controller.removing_worktree.as_deref().is_some_and(|path| worktrees::same_path(path, &worktree.path));
@@ -494,7 +508,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     note_agents(ui, controller, &list);
     let index = index.min(list.len().saturating_sub(1));
     let bar = ui.motion.bar(index, ui.now);
-    let inner = cells.saturating_sub(8).clamp(20, INNER);
+    let inner = cells.saturating_sub(8).clamp(20, INNER + worktree_db::cells(ui, controller, &list));
     let total = controller.worktrees.entries.as_ref().map_or(0, Vec::len);
     let mut lines = vec![header(controller, total)];
     lines.extend(filter.line(ui.cursor()));
@@ -506,8 +520,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         Some(_) => {}
     }
     let conflict = worktree_new::conflict(ui, controller);
-    for (at, entry) in list.iter().enumerate() {
-        let line = row(ui, controller, entry, (inner, conflict.as_deref()));
+    let gutters = worktree_db::gutters(ui, controller, &list);
+    for (at, (entry, gutter)) in list.iter().zip(gutters).enumerate() {
+        let line = row(ui, controller, entry, (inner, conflict.as_deref(), gutter));
         lines.push(if at == bar { focus_row(line, inner) } else { line });
     }
     lines.extend(worktree_new::rows(ui, controller, inner));
