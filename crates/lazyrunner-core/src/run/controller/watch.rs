@@ -586,6 +586,9 @@ impl Controller {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(_) => Some("secrets.json unreadable".into()),
             });
+        if let Some(copy) = self.copy_label() {
+            self.db_label = Some(copy);
+        }
     }
 
     /// d: makes `entry` the active connection string, then restarts the APIs that read it.
@@ -606,6 +609,7 @@ impl Controller {
         }
         self.refresh_db_label();
         self.migrations_changed();
+        self.refresh_databases();
         self.add_log(
             format!(
                 "Database → {}  ({}; previous file saved as secrets.json.lazyrunner-backup)",

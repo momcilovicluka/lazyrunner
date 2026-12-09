@@ -116,6 +116,7 @@ pub mod timeline;
 pub mod timeline_strip;
 pub mod viewbar;
 pub mod worktree_board;
+pub mod worktree_db;
 pub mod worktree_new;
 pub mod worktrees;
 
@@ -595,6 +596,8 @@ pub struct Ui {
     pub agent_chips: agent_chips::Chips,
     /// What each agent in the worktree list was doing as a row last showed it, and since when (it cross-fades).
     pub board: worktree_board::Board,
+    /// What moves in the worktree list's databases: chips coming and going, the sharing line's pulse (#36).
+    pub worktree_db: worktree_db::Motion,
     /// The last few repeatable actions (`Alt+.`), a count's digit and when, and a counted test run's runs left.
     pub again_history: Vec<repeat::Again>,
     pub count_prefix: Option<(u32, Instant)>,
@@ -776,6 +779,7 @@ impl Ui {
             slot_chip: None,
             agent_chips: agent_chips::Chips::default(),
             board: worktree_board::Board::default(),
+            worktree_db: worktree_db::Motion::default(),
             again_history: Vec::new(),
             count_prefix: None,
             repeat_left: None,

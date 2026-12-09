@@ -403,6 +403,11 @@ pub fn state_folder(project_state: &Path, root: &Path, git_dir: Option<&Path>) -
     if !git_dir.is_some_and(linked) {
         return project_state.to_path_buf();
     }
+    linked_state_folder(project_state, root)
+}
+
+/// The own state folder of the linked worktree in `root`: `<project_state>/worktrees/<folder>-<hash>`.
+pub fn linked_state_folder(project_state: &Path, root: &Path) -> PathBuf {
     project_state.join(STATE_PARENT).join(state_slug(root))
 }
 

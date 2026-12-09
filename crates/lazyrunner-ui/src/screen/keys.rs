@@ -922,6 +922,9 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::LogLevels => super::log_levels::open(ui, controller),
         Run::BranchChanges => super::branch_changes::open(ui),
         Run::Worktrees => super::worktrees::open(ui, controller),
+        database @ (Run::WorktreeDatabaseCopy | Run::WorktreeDatabaseShared) => {
+            super::worktree_db::run(controller, database)
+        }
         Run::Share(anonymous) => {
             if let Some(key) = controller.apps.get(ui.focus).map(|app| app.key.clone()) {
                 controller.share(&key, *anonymous);

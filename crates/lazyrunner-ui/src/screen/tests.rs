@@ -6784,6 +6784,7 @@ mod settings_reach_ui;
 mod settings_ui;
 mod sources_ui;
 mod theme_keep_ui;
+mod worktree_db_ui;
 mod worktree_new_ui;
 mod worktrees_ui;
 

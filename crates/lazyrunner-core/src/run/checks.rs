@@ -32,6 +32,8 @@ pub const SESSION_CHECK: &str = "Session";
 pub const SLOT_CHECK: &str = "Slot";
 /// SqlPackage's row.
 pub const SQLPACKAGE_CHECK: &str = "SqlPackage";
+/// The row of a database another checkout's lazyrunner uses too (#36).
+pub const SHARED_CHECK: &str = "Shared database";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -251,6 +253,9 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
     checks.extend(slot_checks(controller));
     if controller.apps.iter().any(|app| app.traits().uses_secrets) {
         checks.push(database_check(controller));
+        if let Some(note) = controller.shared_database_note() {
+            checks.push(check(Kind::Database, SHARED_CHECK, move || (Status::Warn, note)));
+        }
         checks.push(sqlcmd_check());
         checks.push(sqlpackage_check());
     }

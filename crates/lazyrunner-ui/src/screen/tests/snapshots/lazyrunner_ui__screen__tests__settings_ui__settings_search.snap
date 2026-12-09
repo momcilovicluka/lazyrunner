@@ -13,10 +13,10 @@ expression: frame
          │ Include in all  lazyrunner › This project › shop  `false` keeps that app running on Stop…│
          │ Include in all  lazyrunner › This project › docs  `false` keeps that app running on Stop…│
          │ Include in all  lazyrunner › This project › console  `false` keeps that app running on S…│
+         │ Worktree env  Project › Project  Optional. Environment variables the apps get only in a …│
          │ Worktree slots  lazyrunner › Running  How many linked worktrees run side by side: each t…│
          │ Worktree leases  lazyrunner › Running  The slot each linked worktree holds, by its folde…│
          │ Apps  lazyrunner › This project  Each app's own settings on this machine, by its key; th…│
-         │ Key  Project › Apps › Orders (dotnet)  Short name, unique in the profile. Used in settin…│
          └ Enter goes to it · ↑ ↓ · Esc ────────────────────────────────────────────────────────────┘
 
 

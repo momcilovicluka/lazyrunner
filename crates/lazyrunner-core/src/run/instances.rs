@@ -53,6 +53,27 @@ pub struct Instance {
     /// The agents that called it lately, the latest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<AgentCall>,
+    /// The databases its apps use (1.159.0): each its server and name, never how it signs in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub databases: Vec<InstanceDatabase>,
+    /// A short hash of the migrations its checkout has: two that differ have different migrations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migrations: Option<String>,
+}
+
+/// A database an open lazyrunner's apps use: its server as [`crate::run::worktree_db::server_identity`] writes it,
+/// and its name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceDatabase {
+    pub server: String,
+    pub name: String,
+}
+
+impl InstanceDatabase {
+    /// Whether it's the same database as `other`: one server, one name (in any case).
+    pub fn same(&self, other: &Self) -> bool {
+        self.server == other.server && self.name.eq_ignore_ascii_case(&other.name)
+    }
 }
 
 /// How long a lazyrunner lives: `interactive` on its terminal; a headless one started for an agent `detached` (on
@@ -203,6 +224,21 @@ pub fn set_agents(state_dir: &Path, pid: u32, agents: Vec<AgentCall>) -> Result<
     change(state_dir, |all| {
         if let Some(entry) = all.iter_mut().find(|entry| entry.pid == pid) {
             entry.agents = agents;
+        }
+    })
+    .map(drop)
+}
+
+/// The databases the apps of the lazyrunner in process `pid` use, and its migrations' hash.
+pub fn set_databases(
+    state_dir: &Path,
+    pid: u32,
+    databases: Vec<InstanceDatabase>,
+    migrations: Option<String>,
+) -> Result<()> {
+    change(state_dir, |all| {
+        if let Some(entry) = all.iter_mut().find(|entry| entry.pid == pid) {
+            (entry.databases, entry.migrations) = (databases, migrations);
         }
     })
     .map(drop)

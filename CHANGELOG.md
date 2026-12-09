@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.159.0] - 2026-12-09
+
+### Added
+- A database per worktree: when two worktrees' apps use the same database, the worktree list says so (`shares Shop with main`, and `migrations differ` when their migrations do), the checklist warns, and applying migrations there asks first. `c` in the worktree list - or the new-worktree form, the palette, or an agent's `run_action` - copies the database for that worktree (SQL Server), its progress filling the row and settling into a `⧉ copy` chip; its apps use the copy until `Use main's database again`, and removing the worktree offers to drop it. The profile's `worktreeEnv` sets variables only in worktrees, for every app or one (`{"*": {"Jobs__Enabled": "false"}}`, with `{slot}` and `{worktree}`) (#36).
+
 ## [1.158.0] - 2026-12-09
 
 ### Added

@@ -45,7 +45,7 @@ fn backup_folder(sql: &dyn Sql, connection: &str) -> Result<String, String> {
 }
 
 /// Where the server puts new data and log files.
-fn data_folders(sql: &dyn Sql, connection: &str) -> Result<(String, String), String> {
+pub(super) fn data_folders(sql: &dyn Sql, connection: &str) -> Result<(String, String), String> {
     let rows = sql::query(sql, connection, Some(MASTER), files::DATA_FOLDERS_SQL, 2)?;
     let [data, log] = rows.into_iter().next().unwrap_or_default().try_into().unwrap_or_default();
     if data.is_empty() || data == "NULL" {

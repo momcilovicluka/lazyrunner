@@ -11,7 +11,7 @@ expression: frame
       n│  ⑂ sample              here  ⎇ main                           =        2h      3.0 GB    /work/sample                                │
        │  ⑂ sample-fix                ⎇ fix/login                ●3    ↑2 ↓1    4d      ≥12 GB    /work/sample-fix                            │
       p│  ⑂ sample-old                ⎇ 1a2b3c4d (detached)                                       /work/sample-old (folder gone)              │
-       │ j k pick · Enter switches to it · n new · Del removes it · / filter · y copies its path · r reads again · Esc closes                 │
+       │ j k pick · Enter switches to it · n new · Del removes it · c db copy · / filter · y copies its path · r reads again · Esc closes     │
        └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
        b  builds it          ┃                             │                             │                             │
        U  starts all         ┃                             │                             │                             │

@@ -872,8 +872,8 @@ read in the background and fills the rows in as it comes; a walk that runs out o
 `j` `k` pick one and `Enter` switches lazyrunner to it. With the same profile it switches in place: the apps stop
 here and, if any was running, start there. With another profile lazyrunner reopens on it. The columns wipe in from the
 left and the rule above the panel flashes the worktree's name once; while lazyrunner runs a linked worktree, that rule
-carries its name in its colour. `/` filters the rows, `y` copies the picked one's path, `r` reads them again and `Esc`
-closes. An agent reads the same list with `get_view` `worktrees`.
+carries its name in its colour. `/` filters the rows, `y` copies the picked one's path, `c` copies the database it
+uses for it (Databases, below), `r` reads them again and `Esc` closes. An agent reads the same list with `get_view` `worktrees`.
 
 Each worktree can have a lazyrunner of its own. Run `lazyrunner` in another worktree of the repo while one is open and
 a second one opens there, beside the first; run it in a checkout that has one already and that one is told to start,
@@ -919,6 +919,8 @@ others are open leaves them on their version until they restart, and says how ma
   `C:\work\shop-fix-login`) until you type another. A folder that's there and isn't empty is refused.
 - **Bring my local changes**: on when the checkout lazyrunner runs has changed tracked files (the form says how many);
   `Space` toggles it. `↑` `↓` move between the fields, `Enter` makes it, `Esc` goes back.
+- **Database**: while the apps use a SQL Server database, whether the new worktree shares it (the default) or gets a
+  copy of its own, made once the worktree is (Databases, below). `Space` toggles it.
 
 git checks a branch out in one worktree only. When another worktree has the branch, the form says where (and that
 worktree's row says so too), and `Enter` offers two ways round it: `g` goes to that worktree, as `Enter` on its row
@@ -950,7 +952,8 @@ free space and the floor, and the list's header shows the free space in amber.
 says so and stays. It runs `git worktree remove`, which deletes the folder with what git ignores in it - build output
 (`bin`, `obj`) and `node_modules` included - and keeps the branch. A worktree with changed or untracked files is
 refused by git: the box shows git's reason and asks a second, separate yes before `--force`, which deletes those
-changes too.
+changes too. A worktree that had a copy of the database leaves it on its server; once it's removed, another box asks
+whether to drop the copy too - only `y` drops it, `Enter` keeps it.
 
 #### Slots: ports and hosts per worktree
 
@@ -1002,8 +1005,47 @@ check - use the app's local login, or sign in on the main checkout.
 What follows the slot: the column titles (`wt1 :5100 +100`, in the worktree's colour; the port rolls to its moved one as
 the slot is taken), the ports view, `w` (which opens `http://wt1.localhost:<port>`), the requests' links, the health
 probes, tunnels, faults and the stack map. lazyrunner's own listeners (the trace collector, the fault server) take a
-free port each, so two lazyrunners never share one. What doesn't: a database, a queue or anything else outside the
-apps the profile runs stays shared.
+free port each, so two lazyrunners never share one. What doesn't: a queue or anything else outside the apps the
+profile runs stays shared, and so does the database unless a worktree gets a copy (below).
+
+#### Databases
+
+A new worktree uses the database its connection strings name, as the main checkout does - so two worktrees usually
+share one. Each lazyrunner puts the databases its apps use in the registry: the server and the database's name, the
+server's spelling evened out (`.`, `(local)` and `127.0.0.1` are all `localhost`), never a user or a password. When
+two lazyrunners open on the same project use one, the worktree list says so on both rows (`shares Shop with main`) and
+draws a thin amber line down the side between them, and the startup checklist warns in each: `Shop with main -
+migrations and test data here change main's database too`. When their migration files differ, the row adds `·
+migrations differ` in amber and the warning says so. Applying or reverting migrations in a worktree that shares asks
+first, naming the other one, and an agent's `apply_migrations` answers `shared_database` until it's called with
+`confirm`.
+
+A worktree can have a copy of its own, made only when you ask: `c` on its row in the list, "Copy the database for this
+worktree" in the palette (`run_action` for an agent), or **Database: copy** in the new worktree's form. It's the
+database screen's copy - `BACKUP … TO DISK` of the one in use, then `RESTORE … WITH MOVE` under a new name,
+`<database>_<worktree folder>` (other characters become `-`, the whole cut to 100) - and runs in the background: the
+log says how far it got, and the row shows the copy filling a bar, then a `⧉ copy` chip once it's made. A local
+server's free space is checked first against the database's size plus `diskFloorGb`. Only SQL Server is copied: for
+another kind of connection string the action says so. The main checkout never gets a copy.
+
+The copy lives in the worktree's state (`database-copy.json`), not in `secrets.json`, which stays as the main checkout
+has it. Its apps get it through environment variables - `ConnectionStrings__Shop=…` for each connection string that
+named the copied database - after the slot's moved ports and before the start sheet's overrides, which still win. The
+header, `get_status` (each app's `databases`: its name, `copy`, `shared_with`) and the migrations screen name the copy;
+running APIs restart on it once it's made. "Use main's database again" in the palette goes back to the shared one and
+keeps the copy ("Use this worktree's copy again" returns to it); `switch_database` takes the copy's name too.
+
+`worktreeEnv` in the profile gives the apps variables in linked worktrees only, never in the main checkout - for every
+app (`*`) or one app by its key, the app's own winning over `*`'s. `{slot}` is the worktree's slot, `{worktree}` its
+folder's name. They come after the slot's ports and before the start sheet's overrides. It's how a second copy of the
+stack stays out of the way, for example by turning its background jobs off:
+
+```json
+"worktreeEnv": {
+  "*": { "Jobs__Enabled": "false" },
+  "api": { "Cache__Prefix": "{worktree}" }
+}
+```
 
 ## Migrations (`M`)
 

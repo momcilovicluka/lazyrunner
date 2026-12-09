@@ -278,13 +278,14 @@ fn env_overrides(controller: &Controller, key: &str) -> Value {
 }
 
 pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
+    let databases = databases_used(controller);
     let apps: Vec<Value> = controller
         .apps
         .iter()
         .zip(&controller.states)
         .map(|(app, state)| {
             let port = controller.port(&app.key);
-            json!({
+            let mut entry = json!({
                 "key": app.key,
                 "name": app.name,
                 "kind": app.traits().name,
@@ -304,7 +305,11 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
                         .map(|service| json!({ "name": service.name, "state": service.detail, "ports": service.ports }))
                         .collect::<Vec<_>>()
                 }),
-            })
+            });
+            if app.traits().uses_secrets && !databases.is_empty() {
+                entry["databases"] = json!(databases);
+            }
+            entry
         })
         .collect();
     let getting_ready: Vec<String> = controller
@@ -356,6 +361,24 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
         status["live_log_levels"] = live_levels(controller);
     }
     status
+}
+
+/// The databases the apps that read the connection strings use (#36): each its connection string's key, its name,
+/// whether it's this worktree's own copy, and the other checkouts open on it too.
+fn databases_used(controller: &Controller) -> Vec<Value> {
+    let sharing = controller.sharing();
+    controller
+        .used_databases()
+        .iter()
+        .map(|used| {
+            let shared: Vec<&str> = sharing
+                .iter()
+                .filter(|sharer| sharer.database.eq_ignore_ascii_case(&used.database))
+                .map(|sharer| sharer.name.as_str())
+                .collect();
+            json!({ "key": used.key, "name": used.database, "copy": used.copy, "shared_with": shared })
+        })
+        .collect()
 }
 
 /// The log categories at another level for a while (set_log_level): "Orders: Default at Debug, 9 min left".

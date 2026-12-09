@@ -62,6 +62,7 @@ pub mod tools;
 pub mod tunnel;
 pub mod watcher;
 pub mod waterfall;
+pub mod worktree_db;
 pub mod worktree_steps;
 #[cfg(test)]
 mod worktree_steps_tests;

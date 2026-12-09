@@ -76,6 +76,10 @@ pub enum Run {
     BranchChanges,
     /// `Alt+w`: the repo's worktrees, to switch to another (#36).
     Worktrees,
+    /// In a linked worktree: a copy of the database for it - or its copy in use again (#36).
+    WorktreeDatabaseCopy,
+    /// In a linked worktree using its copy: main's database again (#36).
+    WorktreeDatabaseShared,
     /// `Alt+s` / `Alt+S`: share the focused app through a tunnel - anyone with the link may open it - or stop (#102).
     Share(bool),
     /// `Alt+q`: the shared app's public URL as a QR code.
@@ -146,7 +150,7 @@ pub struct Action {
     pub recent: bool,
 }
 
-fn action(group: &'static str, key: &str, label: &str, hint: &str, run: Run) -> Action {
+pub(super) fn action(group: &'static str, key: &str, label: &str, hint: &str, run: Run) -> Action {
     Action {
         id: keymap::id(&run),
         group,
@@ -228,6 +232,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
     }
     list.push(action("Run", "q", "Quit", "stop everything and exit", Run::Quit).alt(&["Q"]));
     list.push(action("Tools", "d", "Switch database", "connection strings in secrets.json", Run::Database).safe());
+    list.extend(super::worktree_db::actions(controller));
     if installs {
         list.push(
             action("Tools", "i", "Install packages: npm ci or npm install", "the focused npm app's", Run::Install)
