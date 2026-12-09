@@ -187,6 +187,7 @@ impl Controller {
                 state.flush_log();
             }
             self.tick_health(now);
+            self.tick_headless(now);
         }
         if self.db_due.is_none_or(|due| now >= due) {
             self.db_due = Some(now + DB_LABEL_EVERY);

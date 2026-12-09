@@ -3258,7 +3258,7 @@ async fn set_log_level_raises_a_category_live_its_title_says_so_and_it_goes_back
     let set = agent(&mut screen, "set_log_level", json!({ "app": "orders", "category": EF, "level": "debug" }), None);
     assert_eq!(set["result"]["doing"], format!("Orders logs {EF} at Debug for 10 min"), "{set}");
     assert!(set["result"]["note"].as_str().unwrap_or_default().starts_with("Billing reads the same"), "{set}");
-    assert_eq!(screen.last_log(), format!("▸ claude-code: Orders logs {EF} at Debug for 10 min"));
+    assert_eq!(screen.last_log(), format!("▸ claude-code · sample: Orders logs {EF} at Debug for 10 min"));
     assert!(std::fs::read_to_string(&path).unwrap().contains(&format!("\"Logging:LogLevel:{EF}\": \"Debug\"")));
     screen.ui.now = Instant::now(); // the controller's clock
     let frame = screen.render(240, 30);
@@ -3549,7 +3549,7 @@ async fn query_database_reads_the_database_in_use_and_the_log_says_what_it_reads
     assert_eq!(started["result"]["database"], "Shop @ localhost", "{started}");
     assert_eq!(
         screen.last_log(),
-        "▸ claude-code: queries Shop (read-only): SELECT TOP 5 Customer FROM Orders ORDER BY Id DESC"
+        "▸ claude-code · sample: queries Shop (read-only): SELECT TOP 5 Customer FROM Orders ORDER BY Id DESC"
     );
     let id = started["result"]["id"].clone();
     let answer = (0..200)
@@ -3718,13 +3718,13 @@ async fn an_agent_sends_a_request_again_to_its_running_app_asking_first_when_it_
     let get = agent(&mut screen, "replay", json!({ "id": 1, "headers": ["Authorization"] }), None);
     assert_eq!(get["result"]["url"], "http://localhost:47201/api/orders/42", "{get}");
     assert_eq!((get["result"]["method"].as_str(), get["result"]["since"].as_u64()), (Some("GET"), Some(4)));
-    assert_eq!(screen.last_log(), "▸ claude-code: send GET /api/orders/42 again (headers Authorization)");
+    assert_eq!(screen.last_log(), "▸ claude-code · sample: send GET /api/orders/42 again (headers Authorization)");
     let post = agent(&mut screen, "replay", json!({ "id": 2, "body_bytes": 9 }), None);
     assert_eq!(post["code"], "needs_confirm", "a POST repeats what it changed: {post}");
     assert!(post["error"].as_str().unwrap().starts_with("sending POST /api/orders again"), "{post}");
     let confirmed = agent(&mut screen, "replay", json!({ "id": 2, "confirm": true, "body_bytes": 9 }), None);
     assert_eq!(confirmed["result"]["method"], "POST", "{confirmed}");
-    assert_eq!(screen.last_log(), "▸ claude-code: send POST /api/orders again (a 9-byte body)");
+    assert_eq!(screen.last_log(), "▸ claude-code · sample: send POST /api/orders again (a 9-byte body)");
 
     screen.press("F");
     let waiting = agent(&mut screen, "replayed", json!({ "id": 1, "since": 4 }), None);
@@ -3751,7 +3751,7 @@ async fn an_agent_waits_for_the_next_request_its_filters_let_through_and_only_on
     assert_eq!(start["result"]["next"], 4, "{start}");
     assert_eq!(
         screen.last_log(),
-        "▸ claude-code: waits for your next failing request to /api/orders - reproduce it now"
+        "▸ claude-code · sample: waits for your next failing request to /api/orders - reproduce it now"
     );
     assert!(matches!(&screen.ui.overlay, Some(Overlay::Requests(view)) if view.errors_only), "following, the requests");
     let mut since = wanted.clone();
@@ -3799,7 +3799,7 @@ async fn an_agent_waits_for_the_next_error_in_any_app_or_one() {
     let start = agent(&mut screen, "next_error", json!({}), None);
     let since = start["result"]["next"].clone();
     assert_eq!(since["orders"], screen.controller.states[0].output.total(), "{start}");
-    assert_eq!(screen.last_log(), "▸ claude-code: waits for the next error in any app - reproduce it now");
+    assert_eq!(screen.last_log(), "▸ claude-code · sample: waits for the next error in any app - reproduce it now");
     let asked = json!({ "since": since });
     assert_eq!(agent(&mut screen, "next_error", asked.clone(), None)["result"]["error"], Value::Null, "not one before");
 
@@ -3822,7 +3822,7 @@ async fn an_agent_waits_for_the_next_error_in_any_app_or_one() {
     assert_eq!(one["result"]["more"], 0);
     let start = agent(&mut screen, "next_error", json!({ "app": "Billing" }), None);
     assert_eq!(start["result"]["next"].as_object().map(|next| next.len()), Some(1), "{start}");
-    assert_eq!(screen.last_log(), "▸ claude-code: waits for the next error in Billing - reproduce it now");
+    assert_eq!(screen.last_log(), "▸ claude-code · sample: waits for the next error in Billing - reproduce it now");
 }
 
 #[tokio::test]
@@ -3910,7 +3910,7 @@ async fn an_agents_actions_say_so_in_the_log_and_another_folders_are_refused() {
     let stopped = agent(&mut screen, "stop", json!({ "app": "all" }), Some(&repo.join("services")));
     assert_eq!(stopped["result"]["accepted"], true, "{stopped}");
     assert_eq!(stopped["result"]["ui"]["view"], "columns");
-    assert!(screen.controller.log.iter().any(|entry| entry.text == "▸ claude-code: stop every app"));
+    assert!(screen.controller.log.iter().any(|entry| entry.text == "▸ claude-code · repo: stop every app"));
 
     let outside = screen.temp.path().to_path_buf();
     let typo = agent(&mut screen, "stop", json!({ "app": ["orders"] }), Some(&repo));

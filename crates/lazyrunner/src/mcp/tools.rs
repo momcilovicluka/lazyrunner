@@ -545,7 +545,17 @@ fn destructive(mut tool: Value) -> Value {
 
 /// A tool as `tools/list` says it, without what a client assumes anyway: no empty `required`, and no
 /// `destructiveHint` on a read-only tool (MCP reads it only when `readOnlyHint` is false).
+/// The argument every tool takes (#36): the agent's folder when it isn't where this server started (a worktree).
+pub const WT: &str = "wt";
+
+/// `properties` with [`WT`] added.
+fn with_wt(mut properties: Value) -> Value {
+    properties[WT] = json!({ "type": "string" });
+    properties
+}
+
 fn tool(name: &str, description: &str, properties: Value, required: &[&str], read_only: bool) -> Value {
+    let properties = with_wt(properties);
     let mut schema = json!({ "type": "object", "properties": properties, "additionalProperties": false });
     if !required.is_empty() {
         schema["required"] = json!(required);
@@ -562,7 +572,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 24_140;
+    const BUDGET: usize = 25_166;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

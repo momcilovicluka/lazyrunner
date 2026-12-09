@@ -130,6 +130,97 @@ async fn wrong_handles_are_refused_and_a_discarded_tree_ends() {
     assert!(!alive(pid), "discarding killed the tree");
 }
 
+/// Makes this test binary process A of the pull handover below: the file it writes its pid and handles to.
+#[cfg(windows)]
+const PULL_FILE: &str = "LAZYRUNNER_TEST_PULL_FILE";
+/// The pull handover test's own name, as process A is started on it.
+#[cfg(windows)]
+const PULL_TEST: &str = "run::child::tests::an_unrelated_process_pulls_a_tree_over_and_it_outlives_the_first";
+/// How long either side waits for the other.
+#[cfg(windows)]
+const PULL_WAIT: Duration = Duration::from_secs(30);
+
+/// Process A, which never ends on its own: killed with whatever it still holds (its job then kills the tree it
+/// started, unless it was pulled over).
+#[cfg(windows)]
+struct Killed(std::process::Child);
+
+#[cfg(windows)]
+impl Drop for Killed {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A pull handover (#36): process A starts a tree and releases it, writing its pid and handle values; this process,
+/// not A's parent in any way that matters, duplicates them out of A, checks and adopts them, and A exits. The tree
+/// keeps running, and its output comes here.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unrelated_process_pulls_a_tree_over_and_it_outlives_the_first() {
+    if let Some(file) = std::env::var_os(PULL_FILE) {
+        return release_and_wait(std::path::Path::new(&file)).await;
+    }
+    let temp = crate::testing::TempDir::new("child-pull");
+    let file = temp.join("handles.json");
+    let a = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", PULL_TEST, "--nocapture", "--test-threads=1"])
+        .env(PULL_FILE, &file)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut a = Killed(a);
+    let deadline = std::time::Instant::now() + PULL_WAIT;
+    while !file.with_extension("ready").exists() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let from = u32::try_from(written["from"].as_u64().unwrap()).unwrap();
+    let handles: Handles = serde_json::from_value(written["handles"].clone()).unwrap();
+    let wrong = Handles { pid: handles.pid + 1, ..handles };
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    assert!(Child::pull(from, &wrong, tag(), tx.clone()).is_err(), "copies that don't match are refused");
+    let pulled = Tag::App { key: "pulled".into(), generation: 1 };
+    let child = Child::pull(from, &handles, pulled.clone(), tx).unwrap();
+    assert_eq!(child.pid, handles.pid);
+    std::fs::write(file.with_extension("done"), "").unwrap();
+    let deadline = std::time::Instant::now() + PULL_WAIT;
+    while a.0.try_wait().unwrap().is_none() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(a.0.try_wait().unwrap().is_some(), "A exited");
+    assert!(alive(handles.pid), "the tree outlived A");
+    assert!(line_from(&mut rx, &pulled).await.contains("tick"), "its output comes here");
+    assert!(line_from(&mut rx, &pulled).await.contains("tick"), "and keeps coming");
+    drop(child);
+    let deadline = std::time::Instant::now() + PULL_WAIT;
+    while alive(handles.pid) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!alive(handles.pid), "dropping it here, its last owner, killed it");
+}
+
+/// Process A: starts a tree printing a line a second, releases it once it prints, writes where its handles are,
+/// and exits - without stopping it - once the other side says it has them (or after a while).
+#[cfg(windows)]
+async fn release_and_wait(file: &std::path::Path) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let script = "for /L %i in (1,1,600) do @(echo tick %i & ping -n 2 127.0.0.1 > nul)";
+    let child = Child::spawn(&shell(script), tag(), tx, None).unwrap();
+    line_from(&mut rx, &tag()).await;
+    let released = child.release().unwrap();
+    let written = serde_json::json!({ "from": std::process::id(), "handles": released.handles });
+    std::fs::write(file, written.to_string()).unwrap();
+    std::fs::write(file.with_extension("ready"), "").unwrap();
+    let deadline = std::time::Instant::now() + PULL_WAIT;
+    while !file.with_extension("done").exists() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(released);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn no_grandchild_survives_the_kill() {

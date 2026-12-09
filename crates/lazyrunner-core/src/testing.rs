@@ -73,12 +73,30 @@ pub fn other_lazyrunner(
         pid: older_process(),
         channel: instances::channel(state_dir, Path::new(root)),
         version: version.into(),
-        headless: false,
         started: instances::now_secs(),
         apps,
+        ..Instance::default()
     };
     instances::register(state_dir, instance.clone()).expect("the registry");
     instance
+}
+
+/// A headless lazyrunner started for an agent, open in the registry of `state_dir` as process `pid` (one that runs:
+/// this one, or [`older_process`]), running `root`; its channel.
+pub fn headless_lazyrunner(state_dir: &Path, root: &str, pid: u32) -> String {
+    use crate::run::instances::{self, Instance, Lifetime};
+    let instance = Instance {
+        root: root.into(),
+        project: "sample".into(),
+        pid,
+        channel: instances::channel(state_dir, Path::new(root)),
+        started: instances::now_secs(),
+        headless: true,
+        lifetime: Lifetime::Detached,
+        ..Instance::default()
+    };
+    instances::register(state_dir, instance.clone()).expect("the registry");
+    instance.channel
 }
 
 /// Writes a file, making its folders.

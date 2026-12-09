@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.156.0] - 2026-12-04
+
+### Added
+- Agents get a lazyrunner of their own: every MCP tool takes `wt`, the agent's folder, so subagents sharing one server reach the lazyrunner of the worktree they edit, and when none runs there (a trusted profile) the MCP starts a headless one - its apps stopped until asked - that quits after `headlessIdleMinutes` (10) without calls or when its worktree is removed; `lazyrunner release` stops one sooner. The log names each call's agent and worktree (`▸ claude-code · fix-login: build Orders`, with `LAZYRUNNER_AGENT` as a label), confirm tokens hold for that agent only, and `get_status` says which lazyrunner answered. `lazyrunner` started in that worktree, or `Enter` on its row in the worktree list, takes the headless one over with its apps still running (#36).
+
 ## [1.155.0] - 2026-12-04
 
 ### Added

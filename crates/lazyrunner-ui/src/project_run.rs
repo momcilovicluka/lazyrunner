@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use crossterm::event::{Event, EventStream};
 use futures_util::{Stream, StreamExt};
 use lazyrunner_core::changelog;
@@ -20,6 +20,8 @@ use lazyrunner_core::paths::Paths;
 use lazyrunner_core::profile::{self, ProfileDirs, Project};
 use lazyrunner_core::run::child::Guard;
 use lazyrunner_core::run::controller::{MOST_FRAME_RATE, Passed, Setup, read_handover};
+use lazyrunner_core::run::headless::{self, RELEASE_REQUEST, SPAWN_REQUEST};
+use lazyrunner_core::run::instances::Lifetime;
 use lazyrunner_core::run::worktrees::same_path;
 use lazyrunner_core::run::{Command, Controller, Origin};
 use lazyrunner_core::update;
@@ -32,6 +34,7 @@ use crate::keys;
 use crate::presence::Presence;
 use crate::screen::checklist::{Checklist, StillChecking};
 use crate::screen::{self, Exit, Overlay, Ui, status};
+use crate::takeover;
 use crate::terminal::{MouseCapture, Surface, TimerResolution};
 use crate::theme::{ColorMode, downsample};
 
@@ -74,6 +77,10 @@ pub struct ProjectOptions {
     /// Every handle value it passed on (on the command line too): closed if the file can't be read, so the apps
     /// stop instead of running on with nobody reading their output.
     pub handover_handles: Vec<u64>,
+    /// How long it lives (#36): interactive, or headless for an agent - detached, or for the agent's session.
+    pub lifetime: Lifetime,
+    /// The control channel of the headless lazyrunner of this checkout, which this one takes over as it opens (#36).
+    pub pull: Option<String>,
 }
 
 /// How a run ended: how to go on, and the running apps handed over to the next lazyrunner, if they were.
@@ -100,9 +107,17 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
     let state_dir = paths.state_dir.clone();
     let profiles = paths.profiles.clone();
     let mut controller = Controller::new(Setup { project, root, paths, events, guard })?;
+    controller.set_lifetime(options.lifetime);
     if !options.fresh {
         controller.load_session();
     }
+    let pulled = match &options.pull {
+        Some(channel) => Some(takeover::fetch(channel).await.map_err(|why| {
+            controller.shutdown();
+            anyhow!("lazyrunner: couldn't take over the headless lazyrunner here ({why}) - it runs on")
+        })?),
+        None => None,
+    };
     let (mut presence, mut control_rx) = Presence::open(&mut controller, state_dir.clone(), &options.ipc);
     let mut terminal_events = terminal_input(options.headless);
 
@@ -130,6 +145,14 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
         take_over(&mut controller, file, &options.handover_handles);
         screen::session::restore(&mut ui, &mut controller, true);
         quiet = None;
+    } else if let Some(handover) = pulled {
+        log_whats_new(&mut controller, &whats_new);
+        takeover::adopt(&mut controller, handover);
+        screen::session::restore(&mut ui, &mut controller, true);
+        quiet = None;
+    } else if controller.is_headless() {
+        quiet = None;
+        begin(&mut ui, &mut controller, options.start_now, false);
     } else if let Some(field) = options.setting.clone() {
         // `lazyrunner settings`: no checklist in the way of the editor.
         log_whats_new(&mut controller, &whats_new);
@@ -165,6 +188,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
     let mut git_tool: Option<(String, tokio::task::JoinHandle<io::Result<std::process::ExitStatus>>)> = None;
     // When L last opened it in a pane beside lazyrunner.
     let mut opened_beside: Option<Instant> = None;
+    let mut handed: Option<Passed> = None;
 
     loop {
         let mut dirty = false;
@@ -214,7 +238,12 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
             },
             Some(request) = control_rx.recv() => {
                 ui.now = Instant::now();
-                if control(request, &mut ui, &mut controller, &profiles, (&mut dumps, &mut watchers)) {
+                if request.body.get(takeover::HAND_OVER).is_some() {
+                    handed = takeover::hand_over(request, &mut controller, &mut event_rx, &mut control_rx).await;
+                    if handed.is_some() {
+                        ui.exit = Some(Exit::Quit);
+                    }
+                } else if control(request, &mut ui, &mut controller, &profiles, (&mut dumps, &mut watchers)) {
                     tokio::time::sleep(ANSWER_GRACE).await;
                 }
                 presence.follow(&mut controller);
@@ -308,6 +337,9 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                     controller.add_log(format!("✗ Internal error in {panic} - lazyrunner carries on"), Hue::Red);
                 }
                 switch_when_idle(&mut ui, &mut controller);
+                if controller.headless_ended().is_some() {
+                    ui.exit = Some(Exit::Quit);
+                }
                 dirty = true;
             }
             Some(event) = event_rx.recv() => {
@@ -345,6 +377,11 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
             presence.follow(&mut controller);
             dirty = true;
         }
+        if let Some((root, channel)) = ui.take_over.take() {
+            take_over_in_place(&mut ui, &mut controller, &profiles, (root, &channel)).await;
+            presence.follow(&mut controller);
+            dirty = true;
+        }
         if std::mem::take(&mut ui.reset_terminal) && git_tool.is_none() {
             if let Err(error) = surface.reset() {
                 controller.add_log(format!("✗ Couldn't set the terminal up again: {error}"), Hue::Red);
@@ -363,7 +400,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
         }
         if let Some(mut exit) = ui.exit.clone().filter(|_| git_tool.is_none()) {
             controller.save_session(screen::session::snapshot(&ui, &controller));
-            let mut handover = None;
+            let mut handover = handed.take();
             let mut notes = Vec::new();
             if let Exit::Reopen { root, .. } = &exit
                 && hands_over_to(&controller, &profiles, root)
@@ -387,7 +424,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                     }
                 }
             }
-            if exit == Exit::Quit {
+            if exit == Exit::Quit && handover.is_none() {
                 controller.add_log("Quitting - stopping everything", Hue::DarkGray);
             }
             controller.shutdown();
@@ -801,6 +838,64 @@ fn switch_root(
     false
 }
 
+/// `Enter` on a headless lazyrunner's worktree while nothing runs here (#36): this one switches to that worktree
+/// in place and takes its running apps over; that one quits. Another profile there can't switch in place: the log says
+/// to open lazyrunner in it instead.
+async fn take_over_in_place(
+    ui: &mut Ui,
+    controller: &mut Controller,
+    profiles: &ProfileDirs,
+    (root, channel): (PathBuf, &str),
+) {
+    if !same_project(controller, profiles, &root) {
+        let said = format!("{}'s profile differs - open lazyrunner in it to take it over", root.display());
+        controller.add_log(said, Hue::Yellow);
+        return;
+    }
+    controller.add_log(format!("Taking over the headless lazyrunner of {}", root.display()), Hue::Cyan);
+    match takeover::fetch(channel).await {
+        Ok(handover) => {
+            controller.shutdown();
+            controller.set_root(&root);
+            screen::worktrees::switched(ui, controller);
+            takeover::adopt(controller, handover);
+        }
+        Err(why) => controller.add_log(format!("✗ Couldn't take it over ({why}) - it runs on"), Hue::Red),
+    }
+}
+
+/// `{"spawn_headless": "<root>"}` (#36): an interactive lazyrunner starts a headless one for an agent - outside the
+/// agent's session, so it lives on its own.
+fn spawn_headless(controller: &mut Controller, root: &Path) -> Value {
+    if controller.is_headless() {
+        return json!({ "ok": false, "error": "a headless lazyrunner doesn't start others" });
+    }
+    let spawned = std::env::current_exe().and_then(|exe| headless::spawn(&exe, root));
+    match spawned {
+        Ok((lifetime, _)) => {
+            let said = format!("Started a headless lazyrunner for an agent in {}", root.display());
+            controller.add_log(said, Hue::DarkGray);
+            json!({ "ok": true, "lifetime": lifetime.name() })
+        }
+        Err(error) => json!({ "ok": false, "error": format!("couldn't start one - {error}") }),
+    }
+}
+
+/// `{"release": true}` (`lazyrunner release`, #36): a headless lazyrunner stops its apps and quits; an interactive
+/// one isn't closed from outside. True when it quits.
+fn release(ui: &mut Ui, controller: &Controller, reply: oneshot::Sender<Value>) -> bool {
+    if !controller.is_headless() {
+        let pid = std::process::id();
+        let why =
+            format!("the lazyrunner in {} runs in a terminal - close it there (PID {pid})", controller.root.display());
+        let _ = reply.send(json!({ "ok": false, "code": "interactive", "pid": pid, "error": why }));
+        return false;
+    }
+    let _ = reply.send(json!({ "ok": true }));
+    ui.exit = Some(Exit::Quit);
+    true
+}
+
 /// `{"keys": "U"}`, `{"click": [x, y]}`, `{"wheel": [x, y, 1 | -1]}`, `{"dump": true}` (answered after the next
 /// frame), `{"state": true}`, `{"agent": {...}}` (crate::agent: what `lazyrunner mcp` asks), `{"command": <Command>}`
 /// (lazyrunner_core::run::Command, e.g. `{"command": {"restart": "orders"}}`), `{"action": "start" | "stop"
@@ -888,6 +983,14 @@ fn control(
         state["theme"] = json!(ui.theme.id);
         let _ = request.reply.send(json!({ "ok": true, "state": state }));
         return false;
+    }
+    if let Some(root) = body.get(SPAWN_REQUEST).and_then(Value::as_str) {
+        let answer = spawn_headless(controller, Path::new(root));
+        let _ = request.reply.send(answer);
+        return false;
+    }
+    if body.get(RELEASE_REQUEST).is_some() {
+        return release(ui, controller, request.reply);
     }
     let action = body.get("action").and_then(Value::as_str).or_else(|| body.get("quit").map(|_| "quit"));
     let root = body.get("root").and_then(Value::as_str).map(PathBuf::from);

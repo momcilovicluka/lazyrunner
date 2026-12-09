@@ -54,9 +54,11 @@ impl Controller {
             pid: std::process::id(),
             channel: self.control_channel(),
             version: VERSION.to_string(),
-            headless: false,
+            headless: self.is_headless(),
+            lifetime: self.lifetime(),
             started: instances::now_secs(),
             apps: apps.clone(),
+            agents: Vec::new(),
         };
         instances::register(&self.paths.state_dir, instance)?;
         self.registry.registered = true;
@@ -82,10 +84,11 @@ impl Controller {
         }
     }
 
-    /// On the tick: its apps written when one changed, the others read again now and then.
+    /// On the tick: its apps and its agents written when they changed, the others read again now and then.
     pub(super) fn tick_instances(&mut self) {
         if self.registry.registered {
             self.publish_instance_apps();
+            self.publish_agents();
             self.read_instances(READ_EVERY);
         }
     }

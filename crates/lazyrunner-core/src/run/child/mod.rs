@@ -8,7 +8,8 @@
 //!
 //! A handover (Windows): one lazyrunner lets go of a tree without stopping it ([`Child::release`]) and the next
 //! one, which inherits the handles, takes it over ([`Child::adopt`]); the app never notices. A taken-over tree can
-//! be handed over again, as often as lazyrunner reopens.
+//! be handed over again, as often as lazyrunner reopens. A pull handover (#36) needs no parent: a lazyrunner that
+//! didn't start the one that let go copies the handles out of it ([`pull_handles`]) and adopts the copies.
 
 use std::ffi::OsString;
 use std::io;
@@ -78,6 +79,26 @@ pub struct Released {
     pub handles: Handles,
     #[cfg(windows)]
     _open: Vec<std::os::windows::io::OwnedHandle>,
+}
+
+impl Released {
+    /// Takes the tree back when nobody took it over (a pull handover the other side gave up on): this lazyrunner
+    /// reads its output and owns its job again, as `Child::adopt` does.
+    #[cfg(windows)]
+    pub fn take_back(self, tag: Tag, events: UnboundedSender<Event>) -> io::Result<Child> {
+        use std::os::windows::io::IntoRawHandle;
+        let handles = self.handles;
+        for open in self._open {
+            let _ = open.into_raw_handle();
+        }
+        // SAFETY: this process's own copies, let go of just above; adopt owns them from here.
+        unsafe { Child::adopt(handles, tag, events) }
+    }
+
+    #[cfg(not(windows))]
+    pub fn take_back(self, _tag: Tag, _events: UnboundedSender<Event>) -> io::Result<Child> {
+        Err(unsupported())
+    }
 }
 
 impl Child {
@@ -175,6 +196,34 @@ impl Child {
     pub unsafe fn adopt(_handles: Handles, _tag: Tag, _events: UnboundedSender<Event>) -> io::Result<Self> {
         Err(unsupported())
     }
+
+    /// Takes over a tree that the lazyrunner in process `from` released, from outside it (a pull handover, #36):
+    /// copies of its `handles` (its values) are made in this process, checked as `adopt` checks them, then adopted.
+    /// When the copies can't be made or don't match, they are closed and the tree runs on in `from`, untouched.
+    pub fn pull(from: u32, handles: &Handles, tag: Tag, events: UnboundedSender<Event>) -> io::Result<Self> {
+        let pulled = pull_handles(from, handles)?;
+        // SAFETY: copies made in this process just now, owned by nothing else; adopt owns them from here.
+        unsafe { Self::adopt(pulled, tag, events) }
+    }
+}
+
+/// Copies, in this process, of the handles to a tree that the lazyrunner in process `from` released (a pull
+/// handover, #36), checked as `Child::adopt` checks them: the caller owns them (`Child::adopt` takes them, or
+/// [`close_inherited`] lets go). When they can't be made or don't match, none are kept.
+#[cfg(windows)]
+pub fn pull_handles(from: u32, handles: &Handles) -> io::Result<Handles> {
+    let pulled = windows::pull(from, handles)?;
+    if let Err(error) = windows::check(&pulled) {
+        // SAFETY: the copies were made in this process just now, and nothing else owns them.
+        unsafe { close_inherited(&pulled.values()) };
+        return Err(error);
+    }
+    Ok(pulled)
+}
+
+#[cfg(not(windows))]
+pub fn pull_handles(_from: u32, _handles: &Handles) -> io::Result<Handles> {
+    Err(unsupported())
 }
 
 #[cfg(not(windows))]
@@ -211,10 +260,11 @@ pub fn handles_match(handles: &Handles) -> bool {
 }
 
 /// Closes inherited handle values a handover file that couldn't be read was meant to explain: the jobs close, so
-/// their trees stop (rather than run on with nobody reading their output).
+/// their trees stop (rather than run on with nobody reading their output). Closes pulled copies too: a tree stops
+/// then only when nobody else holds its job.
 ///
 /// # Safety
-/// The values must be handles this process inherited for a handover, owned by nothing else in it.
+/// The values must be handles this process inherited or pulled for a handover, owned by nothing else in it.
 pub unsafe fn close_inherited(values: &[u64]) {
     #[cfg(windows)]
     for &value in values {

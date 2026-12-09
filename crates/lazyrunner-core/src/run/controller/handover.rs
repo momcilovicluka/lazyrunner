@@ -34,6 +34,8 @@ pub struct Handover {
     pub version: u32,
     /// The version of lazyrunner that handed over.
     pub from: String,
+    /// Its process: a lazyrunner that didn't start it copies the apps' handles out of it (a pull handover, #36).
+    pub pid: u32,
     pub project: String,
     pub root: String,
     pub apps: Vec<HandedApp>,
@@ -69,12 +71,12 @@ pub struct Releasing {
 }
 
 /// A handover on its way: the file for the next lazyrunner, every handle value it inherits (also given on its
-/// command line, so it can close them if the file is unreadable), and the released apps, whose handles stay open in
-/// this process until it has started.
+/// command line, so it can close them if the file is unreadable), and the released apps (by their index), whose
+/// handles stay open in this process until it has started - or taken them over - or this one takes them back.
 pub struct Passed {
     pub file: PathBuf,
     pub handles: Vec<u64>,
-    _released: Vec<Released>,
+    released: Vec<(usize, Released)>,
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -89,6 +91,29 @@ pub fn read(path: &Path) -> Result<Handover, String> {
         serde_json::from_str(&text?).map_err(|error| format!("the handover file is broken - {error}"))?;
     if handover.version > HANDOVER_VERSION {
         return Err(format!("it comes from a newer lazyrunner (v{}), which this one can't read", handover.from));
+    }
+    Ok(handover)
+}
+
+/// The handover with its apps' handles copied into this process out of the lazyrunner that wrote it (a pull
+/// handover, #36), each checked as `Child::adopt` checks it: all of them, or none (the copies made are closed again,
+/// and the apps run on there untouched).
+pub fn pull(mut handover: Handover) -> Result<Handover, String> {
+    let mut pulled: Vec<Handles> = Vec::new();
+    for app in &handover.apps {
+        match child::pull_handles(handover.pid, &app.handles) {
+            Ok(handles) => pulled.push(handles),
+            Err(error) => {
+                for made in &pulled {
+                    // SAFETY: copies made in this process just above, owned by nothing else.
+                    unsafe { child::close_inherited(&made.values()) };
+                }
+                return Err(format!("couldn't take {} over - {error}", app.key));
+            }
+        }
+    }
+    for (app, handles) in handover.apps.iter_mut().zip(pulled) {
+        app.handles = handles;
     }
     Ok(handover)
 }
@@ -170,7 +195,7 @@ impl Controller {
                 lines,
             });
             state.status = Status::Stopped;
-            released.push(done);
+            released.push((index, done));
         }
         let log = self
             .log
@@ -184,6 +209,7 @@ impl Controller {
         let handover = Handover {
             version: HANDOVER_VERSION,
             from: changelog::VERSION.to_string(),
+            pid: std::process::id(),
             project: self.project.id.clone(),
             root: self.root.display().to_string(),
             apps,
@@ -193,7 +219,29 @@ impl Controller {
         let file = self.state_dir.join(format!("handover-{}.json", std::process::id()));
         let text = serde_json::to_string(&handover).map_err(|error| error.to_string())?;
         std::fs::write(&file, text).map_err(|error| format!("couldn't write {} - {error}", file.display()))?;
-        Ok(Passed { file, handles, _released: released })
+        Ok(Passed { file, handles, released })
+    }
+
+    /// Takes back the apps it handed over when nobody took them (a takeover that failed, #36): it reads their output
+    /// again, and they never stopped. One that can't be taken back stops; U starts it again.
+    pub fn take_back(&mut self, passed: Passed, why: &str) {
+        let _ = std::fs::remove_file(&passed.file);
+        for (index, released) in passed.released {
+            let state = &mut self.states[index];
+            let tag = Tag::App { key: state.key.clone(), generation: state.generation };
+            match released.take_back(tag, self.events.clone()) {
+                Ok(child) => {
+                    state.child = Some(child);
+                    state.status = Status::Running;
+                }
+                Err(error) => {
+                    let name = self.apps[index].name.clone();
+                    self.add_log(format!("✗ Couldn't take {name} back ({error}) - it stopped"), Hue::Red);
+                }
+            }
+        }
+        self.update_metric_roots();
+        self.add_log(format!("Not taken over ({why}) - the apps run on here"), Hue::Yellow);
     }
 
     /// Takes over what the previous lazyrunner handed over. Returns the apps to start again: the ones whose command

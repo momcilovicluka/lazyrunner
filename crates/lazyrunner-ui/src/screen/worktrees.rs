@@ -3,10 +3,15 @@
 //! folder's size (`≥` when the walk ran out of time) and its path, `here` on the one lazyrunner runs; the header says
 //! the free space on the repo's volume. What git and the walk read comes in the background, filling the rows in. A
 //! worktree another lazyrunner runs says so, with a dot for each of its apps in its state's colour (`lazyrunner ●●○`),
-//! from the registry of those open - read again every second while the list shows.
+//! from the registry of those open - read again every second while the list shows. One started headless for an agent
+//! says `headless` (`headless · ends with the session` when it lives only as long as the agent's session), and every
+//! row names the agents that called its lazyrunner in the last 10 minutes, with what each did last (`▸ claude-code:
+//! build`).
 //!
 //! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile; on a
-//! worktree another lazyrunner runs it says where that one is instead), `n`
+//! worktree another lazyrunner runs it says where that one is instead). On a headless one's, `Enter` takes it over
+//! when nothing runs here (the loop switches here to it and pulls its running apps over); otherwise it says to open
+//! lazyrunner in that worktree, which takes it over as it starts. `n`
 //! makes a new one and `Del` removes the picked one (`worktree_new`), `/` filters them, `y` copies the picked one's
 //! path, `r` reads them again. Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
 //! in a worktree, its row says so.
@@ -21,7 +26,7 @@ use std::time::Duration;
 use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::database_files::size;
-use lazyrunner_core::run::instances::{self, Instance};
+use lazyrunner_core::run::instances::{self, AgentCall, Instance, Lifetime};
 use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY, below_floor};
 use lazyrunner_core::run::{Controller, format_age};
 use unicode_width::UnicodeWidthStr;
@@ -57,8 +62,11 @@ const SIZE_CELLS: usize = 10;
 const RULE_LEAD: usize = 3;
 /// While the list shows, the registry of the lazyrunners open is read again this often.
 const INSTANCES_EVERY: Duration = Duration::from_secs(1);
-/// What a row says before the dots of the apps of the lazyrunner that runs it.
+/// What a row says before the dots of the apps of the lazyrunner that runs it: interactive, headless, or headless
+/// for the agent's session only.
 const RUNS_THERE: &str = "lazyrunner";
+const HEADLESS: &str = "headless";
+const SESSION_BOUND: &str = "headless · ends with the session";
 
 /// A worktree's colour, by its path.
 pub fn color(path: &Path) -> C {
@@ -146,6 +154,10 @@ fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
         controller.add_log(said, Hue::Yellow);
         return;
     }
+    if let Some(there) = controller.instance_at(&entry.worktree.path).filter(|there| there.headless) {
+        take_over(ui, controller, entry, there.channel.clone());
+        return;
+    }
     if let Some(there) = controller.instance_at(&entry.worktree.path) {
         let said = format!(
             "{} has a lazyrunner of its own (PID {}, in {}) - switch to its terminal",
@@ -157,6 +169,22 @@ fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
         return;
     }
     ui.switch_root = Some(entry.worktree.path.clone());
+    ui.overlay = None;
+}
+
+/// `Enter` on a headless lazyrunner's worktree: the loop takes it over in place when nothing runs here; else the log
+/// says to open lazyrunner there (this one would run two stacks).
+fn take_over(ui: &mut Ui, controller: &mut Controller, entry: &Entry, channel: String) {
+    if controller.states.iter().any(|state| state.is_running()) {
+        let said = format!(
+            "{} runs headless - open lazyrunner in {} to take it over (apps run here)",
+            entry.worktree.name(),
+            entry.worktree.path.display()
+        );
+        controller.add_log(said, Hue::Yellow);
+        return;
+    }
+    ui.take_over = Some((entry.worktree.path.clone(), channel));
     ui.overlay = None;
 }
 
@@ -259,15 +287,33 @@ fn state_color(state: &str) -> C {
     }
 }
 
-/// `lazyrunner ●●○`: another lazyrunner runs this worktree, an app each - filled while it runs, hollow stopped.
+/// `lazyrunner ●●○`: another lazyrunner runs this worktree, an app each - filled while it runs, hollow stopped;
+/// `headless` when it was started for an agent.
 fn runs_there(there: &Instance) -> Vec<Seg> {
-    let mut segs = vec![seg(format!("{RUNS_THERE} "), C::Cyan)];
+    let label = match (there.headless, there.lifetime) {
+        (false, _) => RUNS_THERE,
+        (true, Lifetime::Session) => SESSION_BOUND,
+        (true, _) => HEADLESS,
+    };
+    let mut segs = vec![seg(format!("{label} "), if there.headless { C::Magenta } else { C::Cyan })];
     segs.extend(there.apps.iter().map(|app| {
         let dot = if app.state == instances::STOPPED { "○" } else { "●" };
         seg(dot, state_color(&app.state))
     }));
     segs.push(seg(" ", C::Gray));
     segs
+}
+
+/// `▸ claude-code: build`: the agents that called the lazyrunner of the worktree in `folder` lately, each with what it
+/// did last (its identity without the worktree, which the row names).
+fn agents<'a>(calls: impl Iterator<Item = &'a AgentCall>, folder: &str) -> Vec<Seg> {
+    let worktree = format!(" · {folder}");
+    calls
+        .map(|call| {
+            let who = call.identity.replacen(&worktree, "", 1);
+            seg(format!("▸ {who}: {} ", call.op), C::Magenta)
+        })
+        .collect()
 }
 
 /// A worktree's branch, after the branch icon; detached, its commit.
@@ -307,8 +353,13 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
         row.extend(ahead_behind(entry));
         row.extend([age(entry), folder_size(entry)]);
     }
+    let now = instances::now_secs();
+    let recent = |call: &&AgentCall| now.saturating_sub(call.at) < instances::RECENT_AGENT_SECS;
     if let Some(there) = controller.instance_at(&worktree.path) {
         row.extend(runs_there(there));
+        row.extend(agents(there.recent_agents(now), &worktree.name()));
+    } else if here(controller, entry) {
+        row.extend(agents(controller.agent_calls().iter().filter(recent), &worktree.name()));
     }
     let room = inner.saturating_sub(seg::width(&row));
     let removing =

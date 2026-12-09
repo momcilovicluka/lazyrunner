@@ -9,5 +9,6 @@ pub mod presence;
 pub mod project_run;
 pub mod screen;
 pub mod svg;
+pub mod takeover;
 pub mod terminal;
 pub mod theme;
