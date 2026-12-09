@@ -1,12 +1,13 @@
 //! `lazyrunner mcp`: an MCP server on stdin and stdout (JSON-RPC 2.0, one message per line) for an agent such as
 //! Claude Code. It keeps nothing of its own: each tool asks the open lazyrunner over its control channel
 //! (lazyrunner_ui::agent), so what the agent does happens in the lazyrunner the user watches. stdout carries only the
-//! protocol.
+//! protocol. Every tool takes `wt`, the agent's folder when it works elsewhere than where the server started (a
+//! worktree): the call goes to the lazyrunner of that folder, which may be a headless one started for it (`reach`).
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,7 @@ use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::ipc;
 use lazyrunner_core::paths::Paths;
 use lazyrunner_core::run::instances;
-use lazyrunner_ui::agent::PROTOCOL;
+use lazyrunner_ui::agent::{AGENT_LABEL, PROTOCOL};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::{self, UnboundedSender};
@@ -25,8 +26,14 @@ use crate::profile_cli::install_dir;
 
 mod next;
 mod query;
+mod reach;
 mod replay;
 mod tools;
+
+tokio::task_local! {
+    /// The `wt` of the call being answered: the folder it's for, when not where the server started.
+    static WT: Option<String>;
+}
 
 /// The MCP versions this server speaks, newest first; a client asking for another gets the newest.
 const MCP_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -73,26 +80,34 @@ reach for them and get_screen only when no dedicated tool does it, and ask the u
 confirm. The user follows your work on lazyrunner's screen - it goes to the view each call is about, as if they \
 pressed its keys - so do things through lazyrunner's tools rather than by hand: database (op add) and \
 switch_database rather than editing secrets.json, apply_migrations rather than dotnet ef, run_action or press_keys \
-for the rest.";
+for the rest. Working in a git worktree or a folder other than where this server started? Pass `wt` with your \
+folder.";
+/// Names the agent in lazyrunner's log beside its client and worktree (`claude-code · fix-login · reviewer`).
+const AGENT_ENV: &str = "LAZYRUNNER_AGENT";
 
-/// How the server reaches the open lazyrunner (the tests use a fake).
+/// How the server reaches the lazyrunner of a folder (the tests use a fake).
 pub trait Channel: Send + Sync + 'static {
-    fn ask(&self, body: Value) -> impl Future<Output = io::Result<Value>> + Send;
+    /// Asks the lazyrunner of `folder` (none: where the server started).
+    fn ask(&self, folder: Option<String>, body: Value) -> impl Future<Output = io::Result<Value>> + Send;
 }
 
-/// The control channel of the lazyrunner open for the agent's folder (#36), found in the registry again on every
-/// call - it may have opened, closed or switched worktrees since; or a channel named on the command line.
+/// The control channel of the lazyrunner for the call's folder (#36), found again on every call - it may have
+/// opened, closed or switched worktrees since, or be started for a tool call (`reach`; the tool list doesn't start
+/// one); or a channel named on the command line.
 enum ControlChannel {
-    Found { paths: Paths, folder: PathBuf },
+    Found { paths: Box<Paths>, folder: PathBuf, spawning: tokio::sync::Mutex<()> },
     Named(String),
 }
 
 impl ControlChannel {
-    fn name(&self) -> io::Result<String> {
+    async fn name(&self, folder: Option<String>) -> io::Result<String> {
         match self {
             Self::Named(name) => Ok(name.clone()),
-            Self::Found { paths, folder } => crate::start::channel_for(paths, folder)
-                .map_err(|none| io::Error::new(io::ErrorKind::NotFound, NoneHere(none))),
+            Self::Found { paths, folder: here, spawning } => {
+                let folder = folder.map_or_else(|| here.clone(), PathBuf::from);
+                let in_a_call = WT.try_with(|_| ()).is_ok();
+                reach::channel(paths, &folder, in_a_call.then_some(spawning)).await
+            }
         }
     }
 }
@@ -110,13 +125,11 @@ impl std::fmt::Display for NoneHere {
 impl std::error::Error for NoneHere {}
 
 impl Channel for ControlChannel {
-    fn ask(&self, body: Value) -> impl Future<Output = io::Result<Value>> + Send {
-        let name = self.name();
-        async move {
-            match tokio::time::timeout(ASK_TIMEOUT, ipc::request(&name?, &body)).await {
-                Ok(answer) => answer,
-                Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "no answer")),
-            }
+    async fn ask(&self, folder: Option<String>, body: Value) -> io::Result<Value> {
+        let name = self.name(folder).await?;
+        match tokio::time::timeout(ASK_TIMEOUT, ipc::request(&name, &body)).await {
+            Ok(answer) => answer,
+            Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "no answer")),
         }
     }
 }
@@ -127,6 +140,8 @@ pub struct Server<C> {
     repo: Option<String>,
     /// The client's name, from `initialize`: the log names it.
     client: Mutex<String>,
+    /// The agent's own name ([`AGENT_ENV`]), when it has one: the log names it too.
+    label: Option<String>,
 }
 
 /// `lazyrunner mcp` (`ipc`: another control channel, for the tests).
@@ -134,13 +149,17 @@ pub fn run(ipc: Option<String>) -> Result<()> {
     let here = std::env::current_dir().ok();
     let channel = match (ipc, &here) {
         (Some(name), _) => ControlChannel::Named(name),
-        (None, Some(folder)) => {
-            ControlChannel::Found { paths: Paths::from_env(&install_dir()), folder: folder.clone() }
-        }
+        (None, Some(folder)) => ControlChannel::Found {
+            paths: Box::new(Paths::from_env(&install_dir())),
+            folder: folder.clone(),
+            spawning: tokio::sync::Mutex::new(()),
+        },
         (None, None) => ControlChannel::Named(instances::legacy_channel(&Paths::from_env(&install_dir()).state_dir)),
     };
     let repo = here.map(|dir| dir.display().to_string());
-    let server = Arc::new(Server::new(channel, repo));
+    let mut server = Server::new(channel, repo);
+    server.label = std::env::var(AGENT_ENV).ok().filter(|label| !label.trim().is_empty());
+    let server = Arc::new(server);
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve(server))
 }
 
@@ -225,6 +244,7 @@ fn tool_result(text: String, failed: bool) -> Value {
 /// a program that isn't elevated from driving one that is), or the channel failing (it may be closing).
 fn unreachable(error: &io::Error) -> String {
     match error.kind() {
+        _ if error.get_ref().is_some_and(|inner| inner.is::<reach::Said>()) => error.to_string(),
         io::ErrorKind::NotFound if error.get_ref().is_some_and(|inner| inner.is::<NoneHere>()) => {
             format!("{NOT_OPEN_HERE}{error}{OPEN_IT_HERE}")
         }
@@ -237,7 +257,18 @@ fn unreachable(error: &io::Error) -> String {
 
 impl<C: Channel> Server<C> {
     pub fn new(channel: C, repo: Option<String>) -> Self {
-        Self { channel, repo, client: Mutex::new("agent".into()) }
+        Self { channel, repo, client: Mutex::new("agent".into()), label: None }
+    }
+
+    /// The folder of the call being answered: its `wt` (against where the server started, when relative), else
+    /// where the server started.
+    fn folder(&self) -> Option<String> {
+        let wt = WT.try_with(Clone::clone).ok().flatten();
+        match (wt, &self.repo) {
+            (Some(wt), Some(repo)) => Some(Path::new(repo).join(wt).display().to_string()),
+            (Some(wt), None) => Some(wt),
+            (None, repo) => repo.clone(),
+        }
     }
 
     /// The answer to one message; none for a notification or a response.
@@ -287,12 +318,17 @@ impl<C: Channel> Server<C> {
     /// Asks the open lazyrunner; its refusal (or its absence) is the error.
     async fn agent(&self, op: &str, args: Value) -> Result<Value, String> {
         let client = self.client.lock().map(|client| client.clone()).unwrap_or_default();
-        let body = json!({ "agent": { "v": PROTOCOL, "op": op, "args": args, "client": client, "repo": self.repo } });
-        let answer = self.channel.ask(body).await.map_err(|error| unreachable(&error))?;
+        let folder = self.folder();
+        let mut body = json!({ "agent": { "v": PROTOCOL, "op": op, "args": args, "client": client, "repo": folder } });
+        if let Some(label) = &self.label {
+            body["agent"][AGENT_LABEL] = json!(label);
+        }
+        let answer = self.channel.ask(folder, body).await.map_err(|error| unreachable(&error))?;
         if answer["ok"] == true {
             return Ok(answer["result"].clone());
         }
         let why = answer["error"].as_str().unwrap_or("lazyrunner refused");
+        let why = format!("{why}{}", answered_by(&answer["instance"]));
         match answer["code"].as_str() {
             Some(code) => Err(format!("{code}: {why}")),
             // Older than the agent channel: it doesn't know the request at all.
@@ -319,9 +355,15 @@ impl<C: Channel> Server<C> {
         tools::list(&apps)
     }
 
-    /// A tool's result; none for a tool this server doesn't have.
+    /// A tool's result, asked of the lazyrunner of its `wt`; none for a tool this server doesn't have.
     async fn call(&self, params: &Value, out: &UnboundedSender<Value>) -> Option<Value> {
-        let args = params.get("arguments").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+        let mut args = params.get("arguments").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+        let wt = args.as_object_mut().and_then(|args| args.remove(tools::WT));
+        let wt = wt.as_ref().and_then(Value::as_str).map(str::trim).filter(|wt| !wt.is_empty()).map(String::from);
+        WT.scope(wt, self.answer(params, args, out)).await
+    }
+
+    async fn answer(&self, params: &Value, args: Value, out: &UnboundedSender<Value>) -> Option<Value> {
         let outcome = match params["name"].as_str().unwrap_or_default() {
             "get_status" => self.agent("status", json!({})).await,
             "get_logs" => self.agent("logs", args).await,
@@ -410,7 +452,8 @@ impl<C: Channel> Server<C> {
 
     /// The frame the open lazyrunner draws next.
     async fn screen(&self) -> Result<Value, String> {
-        let answer = self.channel.ask(json!({ "dump": true })).await.map_err(|error| unreachable(&error))?;
+        let asked = self.channel.ask(self.folder(), json!({ "dump": true })).await;
+        let answer = asked.map_err(|error| unreachable(&error))?;
         answer["frame"].as_str().map(|frame| Value::String(frame.to_string())).ok_or_else(|| {
             format!("lazyrunner couldn't show its screen: {}", answer["error"].as_str().unwrap_or("no frame"))
         })
@@ -454,6 +497,20 @@ impl<C: Channel> Server<C> {
             tokio::time::sleep(WAIT_POLL).await;
         }
     }
+}
+
+/// Who answered a refusal (#36): the lazyrunner of which worktree, its checkout, branch, and whether it's headless.
+fn answered_by(instance: &Value) -> String {
+    let Some(worktree) = instance["worktree"].as_str() else { return String::new() };
+    let mut said = format!(" (answered by the lazyrunner of {worktree} - {}", instance["root"].as_str().unwrap_or("?"));
+    if let Some(branch) = instance["branch"].as_str() {
+        said.push_str(&format!(", branch {branch}"));
+    }
+    if instance["headless"] == true {
+        said.push_str(&format!(", headless, {}", instance["lifetime"].as_str().unwrap_or("detached")));
+    }
+    said.push(')');
+    said
 }
 
 /// Tells a client that asked for progress (`token`) what a wait waits for.
@@ -614,7 +671,7 @@ mod tests {
     }
 
     impl Channel for Fake {
-        fn ask(&self, body: Value) -> impl Future<Output = io::Result<Value>> + Send {
+        fn ask(&self, _folder: Option<String>, body: Value) -> impl Future<Output = io::Result<Value>> + Send {
             let call = self.calls.fetch_add(1, Ordering::SeqCst);
             let answer = (self.answer)(&body, call);
             self.asked.lock().unwrap().push(body);
@@ -622,8 +679,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn each_call_finds_the_lazyrunner_open_for_the_agents_folder_or_says_which_are_open() {
+    #[tokio::test]
+    async fn each_call_finds_the_lazyrunner_open_for_the_agents_folder_or_says_which_are_open() {
         use lazyrunner_core::testing::{TempDir, other_lazyrunner};
         let temp = TempDir::new("mcp-resolve");
         let profiles = lazyrunner_core::profile::ProfileDirs {
@@ -632,16 +689,18 @@ mod tests {
             only: None,
         };
         let paths = Paths { config_file: temp.join("config.json"), state_dir: temp.join("state"), profiles };
-        let found = |folder: &str| ControlChannel::Found { paths: paths.clone(), folder: folder.into() }.name();
-        assert_eq!(found("C:/work/shop").unwrap(), instances::legacy_channel(&paths.state_dir), "none registered");
+        let spawning = tokio::sync::Mutex::new(());
+        let channel = ControlChannel::Found { paths: Box::new(paths.clone()), folder: "C:/work/shop".into(), spawning };
+        let found = |folder: &str| channel.name(Some(folder.into()));
+        assert_eq!(channel.name(None).await.unwrap(), instances::legacy_channel(&paths.state_dir), "none registered");
         let shop = other_lazyrunner(&paths.state_dir, ("C:/work/shop", "shop", VERSION), &[]);
-        assert_eq!(found("C:/work/elsewhere").unwrap(), shop.channel, "the only one open");
+        assert_eq!(found("C:/work/elsewhere").await.unwrap(), shop.channel, "the only one open");
         let mut fix = shop.clone();
         (fix.root, fix.pid, fix.channel) = ("C:/work/shop-fix".into(), std::process::id(), "ctl-fix".into());
         instances::register(&paths.state_dir, fix).unwrap();
-        assert_eq!(found("C:/work/shop-fix/web").unwrap(), "ctl-fix");
-        assert_eq!(found("C:/work/shop").unwrap(), shop.channel);
-        let none = found("C:/work/other").unwrap_err();
+        assert_eq!(found("C:/work/shop-fix/web").await.unwrap(), "ctl-fix", "its wt");
+        assert_eq!(channel.name(None).await.unwrap(), shop.channel, "where the server started");
+        let none = found("C:/work/other").await.unwrap_err();
         let said = unreachable(&none);
         assert!(said.starts_with("not_running: No lazyrunner is open for C:/work/other"), "{said}");
         assert!(said.contains("C:/work/shop-fix") && said.ends_with(OPEN_IT_HERE), "{said}");
@@ -766,6 +825,40 @@ mod tests {
         assert!(text(&ask(&older, status_call.clone()).await.0.unwrap()).starts_with("protocol_mismatch:"));
         let closing = server(|_, _| Ok(json!({ "ok": false, "error": "lazyrunner is closing" })));
         assert_eq!(text(&ask(&closing, status_call).await.0.unwrap()), "refused: lazyrunner is closing");
+    }
+
+    #[tokio::test]
+    async fn wt_sends_a_call_to_the_lazyrunner_of_that_folder_and_a_refusal_says_which_answered() {
+        let mut server = server(|body, _| match body["agent"]["op"].as_str() {
+            Some("build") => Ok(json!({ "ok": false, "code": "busy", "error": "Orders is building", "instance": {
+                "worktree": "shop-fix", "root": "C:/work/shop-fix", "branch": "fix", "headless": true,
+                "lifetime": "session" } })),
+            _ => open(json!({ "ok": true })),
+        });
+        server.label = Some("reviewer".into());
+        let asked =
+            |server: &Server<Fake>| server.channel.asked.lock().unwrap().last().cloned().unwrap()["agent"].clone();
+        ask(&server, call(1, "start_apps", json!({ "app": "orders", "wt": "C:/work/shop-fix" }))).await;
+        let agent = asked(&server);
+        assert_eq!(
+            (agent["repo"].clone(), agent["args"].clone()),
+            (json!("C:/work/shop-fix"), json!({ "app": "orders" }))
+        );
+        assert_eq!(agent[AGENT_LABEL], "reviewer", "LAZYRUNNER_AGENT names the agent");
+        ask(&server, call(2, "start_apps", json!({ "wt": "../shop-fix" }))).await;
+        let relative = asked(&server)["repo"].as_str().unwrap_or_default().replace('\\', "/");
+        assert_eq!(relative, "C:/work/shop/../shop-fix", "against where the server started");
+        ask(&server, call(3, "get_status", json!({}))).await;
+        assert_eq!(asked(&server)["repo"], "C:/work/shop", "no wt: where the server started");
+        let refused = text(&ask(&server, call(4, "build", json!({ "wt": "C:/work/shop-fix" }))).await.0.unwrap());
+        let by = " (answered by the lazyrunner of shop-fix - C:/work/shop-fix, branch fix, headless, session)";
+        assert_eq!(refused, format!("busy: Orders is building{by}"));
+    }
+
+    #[test]
+    fn a_refusal_said_by_the_server_itself_goes_to_the_agent_as_it_is() {
+        let said = "needs_trust: ask the user to open lazyrunner in C:/work/shop-fix once and trust its profile";
+        assert_eq!(unreachable(&io::Error::other(reach::Said(said.into()))), said);
     }
 
     #[tokio::test]

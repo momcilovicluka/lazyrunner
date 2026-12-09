@@ -212,6 +212,7 @@ lazyrunner --fresh    either of them, without resuming the last session (below)
 lazyrunner stop       stop everything in the lazyrunner open for this folder (also cancels a running build)
 lazyrunner restart    stop, rebuild if anything changed, run again
 lazyrunner do [action]  run one of the open lazyrunner's actions, for a script or a button (Scripts, below)
+lazyrunner release [dir]  end the headless lazyrunner an agent got for this folder: it stops its apps and quits (Agents, below)
 lazyrunner profile …  init / check a project profile (above)
 lazyrunner settings [field]  the settings editor on a field - a setting (frameRate) or a profile field (apps[0].launchProfile)
 lazyrunner update     update lazyrunner now (also when auto-update is off)
@@ -688,7 +689,7 @@ anything but one `SELECT` (or `WITH ... SELECT`) before it runs - `INSERT`, `UPD
 `NEXT VALUE FOR` and a second statement after `;`, wherever they stand outside strings, `[names]` and comments. What
 passes runs in a transaction that's always rolled back, waits 5 s at most for a lock and 30 s for its rows, and stops
 after `max_rows` rows (100 by default, 1000 at most); a value over 500 characters is cut, and the answer says so. The
-log says what it reads - `▸ claude-code: queries Shop (read-only): SELECT TOP 5 ...` - and never the connection string.
+log says what it reads - `▸ claude-code · shop: queries Shop (read-only): SELECT TOP 5 ...` - and never the connection string.
 
 ### Copies, backups, exports and imports
 
@@ -880,6 +881,15 @@ as before. (In another project, with only one lazyrunner open, that one reopens 
 worktrees another lazyrunner runs: `lazyrunner` and a dot for each of its apps in its state's colour - green up, amber
 starting or building, red crashed, hollow grey stopped (`lazyrunner ●●○`) - read again every second while the list is
 open. `Enter` on such a row doesn't switch: the log says where that lazyrunner runs (its PID and folder).
+
+A worktree an agent got a lazyrunner of its own for (Agents, below) says `headless` instead (`headless · ends with the
+session` when it lives only as long as the agent's session), with the same dots. Every row also names the agents that
+called its lazyrunner in the last 10 minutes and what each did last (`▸ claude-code: build`). You can take a headless
+one over - its apps keep running, now in a terminal you see: `Enter` on its row while nothing runs here switches this
+lazyrunner to that worktree in place and pulls the running apps over (with another profile there, or apps running here,
+the log says to open lazyrunner in that worktree instead); or run `lazyrunner` in that worktree. The headless one hands
+over its apps' jobs and output pipes, the new one checks them and says so, and the headless one quits without stopping
+anything. If anything fails on the way, the headless one takes its apps back and carries on, and the new one says why.
 
 A linked worktree keeps its own state in a folder of its own under the project's state folder
 (`worktrees/<folder>-<hash>`): the session lazyrunner resumes, the apps' last runs and log files, build stamps and
@@ -1545,7 +1555,7 @@ an agent's tools still read the whole list (`get_screen` shows the screen as it 
 ## Agents (MCP)
 
 `lazyrunner mcp` is an MCP server for an agent such as Claude Code. The agent reads and drives the lazyrunner you have
-open, and you watch it happen there: each of its actions shows in the log, as `▸ claude-code: build Orders`.
+open, and you watch it happen there: each of its actions shows in the log, as `▸ claude-code · shop: build Orders`.
 Register it once:
 
 ```bash
@@ -1595,7 +1605,7 @@ when its time is up, when the app stops, exits or starts again, and when lazyrun
 again, or its old value back - and only while the file still says what lazyrunner wrote, so a value you changed
 meanwhile stays. While one lasts, `live-log-levels.json` in the project's state folder says what to put back, so what
 a crash left goes back when lazyrunner opens next. The column's title says `± log Debug 9m` meanwhile, `get_status`
-lists them, and the log says when each is set - `▸ claude-code: Orders logs ... at Debug for 10 min` - and when it's
+lists them, and the log says when each is set - `▸ claude-code · shop: Orders logs ... at Debug for 10 min` - and when it's
 back. A category the app's command line sets (lazyrunner's own `--Logging` arguments, an `Alt+l` level, the profile's
 `args`) wins over its user secrets, so it's refused; pick a narrower one. An app that logs through Serilog (its
 project or appsettings name it) gets `Serilog:MinimumLevel:Override:<category>` too, which Serilog reads live only
@@ -1626,11 +1636,10 @@ away says so again.
 
 It asks the lazyrunner open for its folder - with one per worktree, the one whose checkout holds the folder the agent
 works in (the deepest, for a worktree inside the repo), found again on every call, so it follows one that opens,
-closes or switches. With only one open it asks that one; with several and none for its folder, the tools say which
-are open. It acts only in the checkout lazyrunner runs (or a folder in it): an agent working in another
-worktree is told to have you open lazyrunner there - also one inside the repo, such as a Claude Code worktree in
-`.claude/worktrees`, whose edits lazyrunner's builds and tests wouldn't see. Restart on code change ignores files saved
-in such a checkout too. Its actions follow the keys' rules while an app builds. Applying
+closes or switches. With none for its folder, it gets one of its own (below). In a folder of no project lazyrunner
+knows, with only one open it asks that one; with several, the tools say which are open. It acts only in the checkout
+lazyrunner runs (or a folder in it). Restart on code change ignores files saved in another checkout inside it (such as a
+Claude Code worktree in `.claude/worktrees`). Its actions follow the keys' rules while an app builds. Applying
 or rolling back migrations, switching the database and killing what holds a port stay yours. When lazyrunner isn't
 open, the tools say so; open it and the agent carries on. Run lazyrunner and the agent at the same level: Windows
 doesn't let an agent that isn't elevated drive a lazyrunner opened with "Run as administrator". After an update, restart lazyrunner (`q`, then
@@ -1641,6 +1650,36 @@ allow `mcp__lazyrunner__get_status`, `mcp__lazyrunner__get_logs`, `mcp__lazyrunn
 `mcp__lazyrunner__get_migrations`, `mcp__lazyrunner__get_view`,
 `mcp__lazyrunner__get_stack`, `mcp__lazyrunner__get_dependencies` and `mcp__lazyrunner__wait` in its
 permissions.
+
+### An agent's own lazyrunner
+
+Agents working in parallel, each in a worktree of its own, each get a lazyrunner of their own. Every tool takes `wt`,
+the folder the agent works in, for an agent whose MCP server started elsewhere (Claude Code starts it where the session
+started; a subagent in a worktree passes `wt`); without it, the call goes by where the server started. The call goes to
+the lazyrunner that runs that folder's checkout.
+
+When none runs it, the folder is in a project lazyrunner has a profile for, and no older lazyrunner answers, the agent
+gets a **headless** lazyrunner: no terminal and no screen of its own, the same apps, builds, tests, log and tools,
+registered like any other (`Alt+w` shows it), and the call that needed it waits for it to open (30 s at most) and is
+answered there. An open lazyrunner in a terminal starts it when there is one, so it lives on its own; else the MCP
+server starts it, out of the agent's job where Windows lets it (it lives on its own too), or, where it can't leave
+the job, as part of the agent's session: it ends with the session (`get_status` says `"lifetime": "session"`). A
+profile that isn't trusted yet isn't run for an agent: the tools answer `needs_trust` - you open lazyrunner in that
+folder once and trust it.
+
+A headless lazyrunner doesn't restart apps on code changes (the agent builds when it means to). It stops its apps and
+quits by itself after `headlessIdleMinutes` (10 unless you set it) without an agent's call, at once when its folder is
+gone or its worktree is pruned, and when you run `lazyrunner release` in its folder (or `lazyrunner release <dir>`).
+`release` doesn't close a lazyrunner open in a terminal: it says which one (its PID), to close there. It exits 0 when
+released, 1 when refused and 3 when no lazyrunner is open for the folder. Run `lazyrunner` in a headless one's
+worktree, or `Enter` on its row in `Alt+w`, and you take it over with its apps running (Worktrees, above).
+
+The log names each call's agent by its client, its worktree's folder and, when it has one, its own name, which the
+`LAZYRUNNER_AGENT` environment variable of its MCP server gives: `▸ claude-code · fix-login · reviewer: build Orders`.
+A `confirm` token works only for the agent it was given to. `get_status` says which lazyrunner answered - `instance`:
+the worktree's folder, its checkout, its branch, `headless`, and `lifetime` (`interactive`, `detached` or `session`) -
+and so does every refusal: `busy: Orders is building (answered by the lazyrunner of fix-login - C:\work\shop-fix-login,
+branch fix/login, headless, detached)`.
 
 ## Scripts
 
@@ -1951,6 +1990,7 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 | `migrationParallelism` | `3` | How many DbContexts the migrations view (`M`) checks at once, 1 to 8 (`+` / `-` there); a migration runs alone |
 | `profileSeconds` | `10` | How long a CPU capture samples, in seconds (`+` / `-` in the flame chart) |
 | `diskFloorGb` | `15` | The least free space, in GB, a new worktree (`Alt+w`, then `n`) leaves on the repo's volume: below it one is refused, and the worktree list shows the free space in amber |
+| `headlessIdleMinutes` | `10` | How long a headless lazyrunner (started for an agent with no lazyrunner open in its folder) waits for an agent's call: then it stops its apps and quits |
 | `theme` | `"default"` | A theme's id (a built-in one, or a file in `themes` without `.json`) |
 | `layout` | `"auto"` | `columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`\|`) |
 | `frameRate` | `"auto"` | Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480 |

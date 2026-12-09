@@ -386,6 +386,17 @@ pub fn linked(git_dir: &Path) -> bool {
     git_dir.parent().and_then(Path::file_name).is_some_and(|name| name == LINKED_PARENT)
 }
 
+/// Whether the checkout in `root` is gone (#36): its folder, or - its own git folder `git_dir` gone too - its
+/// worktree from the repo's list. Cheap while both are there.
+pub fn gone(root: &Path, git_dir: Option<&Path>) -> bool {
+    if !root.is_dir() {
+        return true;
+    }
+    let Some(git_dir) = git_dir.filter(|dir| !dir.join(HEAD).is_file()) else { return false };
+    let common = if linked(git_dir) { git_dir.parent().and_then(Path::parent) } else { Some(git_dir) };
+    common.and_then(list).is_some_and(|all| !all.iter().any(|worktree| same_path(&worktree.path, root)))
+}
+
 /// The folder for the own state of the checkout in `root` (`git_dir` its own git folder): `project_state` itself on
 /// the main checkout, as before worktrees had their own; `<project_state>/worktrees/<folder>-<hash>` on a linked one.
 pub fn state_folder(project_state: &Path, root: &Path, git_dir: Option<&Path>) -> PathBuf {

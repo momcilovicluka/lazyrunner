@@ -12,6 +12,8 @@ mod code_map;
 pub mod compose;
 mod coverage;
 mod handover;
+mod headless;
+pub use headless::{IDLE_MINUTES, IDLE_MINUTES_DEFAULT};
 mod health;
 pub use health::TARGETS;
 mod crashes;
@@ -87,7 +89,7 @@ use crate::paths::Paths;
 use crate::profile::{App, Project};
 
 pub use causes::LikelyCause;
-pub use handover::{HANDOVER_VERSION, Handover, Passed, Releasing, read as read_handover};
+pub use handover::{HANDOVER_VERSION, Handover, Passed, Releasing, pull as pull_handover, read as read_handover};
 pub use launch::Choice;
 pub use live_levels::{LiveLevel, LiveSet};
 pub use migrations::{EfJob, Work};
@@ -327,6 +329,8 @@ pub struct Controller {
     slow_tick_due: Option<Instant>,
     /// This lazyrunner in the registry of those open, and the others there (#36).
     registry: instances::Registry,
+    /// Its lifetime and the agents that called it lately (#36).
+    agents: headless::Agents,
     db_due: Option<Instant>,
     code: watch::CodeChanges,
     /// The code changes seen when the current start's builds began.
@@ -571,6 +575,7 @@ impl Controller {
             next_job: 0,
             slow_tick_due: None,
             registry: instances::Registry::default(),
+            agents: headless::Agents::default(),
             db_due: None,
             code: watch::CodeChanges::default(),
             code_at_start: 0,
@@ -1208,9 +1213,9 @@ impl Controller {
         Some(u32::try_from(rate).unwrap_or(MOST_FRAME_RATE).clamp(LEAST_FRAME_RATE, MOST_FRAME_RATE))
     }
 
-    /// An on/off setting.
+    /// An on/off setting; restart on code change is off in a headless lazyrunner (#36).
     pub fn setting(&self, toggle: Toggle) -> bool {
-        toggle.read(&self.config)
+        toggle.read(&self.config) && !(toggle == Toggle::RestartOnCodeChange && self.is_headless())
     }
 
     /// Turns an on/off setting on or off (saved).

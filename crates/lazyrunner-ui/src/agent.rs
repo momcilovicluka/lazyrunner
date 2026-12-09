@@ -1,6 +1,7 @@
 //! What an agent asks the open lazyrunner (`lazyrunner mcp` passes it on): `{"agent": {"v": 1, "op": "...", "args":
-//! {...}, "client": "...", "repo": "..."}}` on the control channel. Questions are answered at once and change nothing;
-//! actions run as the keys would - while an app builds, only what the keys allow then - and the log says who did what.
+//! {...}, "client": "...", "repo": "...", "agent"?: "..."}}` on the control channel. Questions are answered at once and
+//! change nothing; actions run as the keys would - while an app builds, only what the keys allow then - and the log
+//! says who did what: the client, its worktree and its label (#36). A refusal names the lazyrunner that refused.
 //! An action from a folder lazyrunner doesn't run is refused, since building one checkout while the agent edits
 //! another misleads it. A client that only watches - a dashboard polling the status every few seconds - sends
 //! `"follow": false`: the screen doesn't follow its calls, so it never takes your keys or the screen.
@@ -69,6 +70,8 @@ const N_PLUS_ONE_ENDPOINTS: &str =
 const TRUNCATED: &str = "older matching lines didn't fit: raise limit, or narrow it with since or grep";
 const MIXED: &str = "other requests ran meanwhile, so some of these lines may be theirs";
 
+/// The envelope's field for the label an agent gives itself, so two in one worktree tell themselves apart (#36).
+pub const AGENT_LABEL: &str = "agent";
 /// What a dashboard asks again and again: follow mode doesn't go after it, and the log doesn't say it.
 const QUIET: [&str; 2] = [WATCH, SUMMARY];
 /// The refusal of what needs the user's yes first; it carries a token for the same request again.
@@ -77,7 +80,16 @@ pub(crate) const NEEDS_CONFIRM: &str = "needs_confirm";
 type Refusal = (&'static str, String);
 type Answer = Result<Value, Refusal>;
 
+/// The answer to an agent's request; a refusal names the lazyrunner that refused (#36).
 pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
+    let mut answer = respond(ui, controller, request);
+    if answer["ok"] != true {
+        answer["instance"] = instance(controller);
+    }
+    answer
+}
+
+fn respond(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
     if request["v"].as_u64() != Some(PROTOCOL) {
         let why = format!(
             "this lazyrunner ({VERSION}) speaks agent protocol {PROTOCOL} - ask the user to restart lazyrunner (q, \
@@ -86,13 +98,17 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         return refusal("protocol_mismatch", &why);
     }
     let op = request["op"].as_str().unwrap_or_default();
-    let args = match confirm::redeem(op, &request["args"]) {
+    let client = clean(request["client"].as_str().unwrap_or_default(), CLIENT_CHARS);
+    let client = if client.is_empty() { "agent".to_string() } else { client };
+    let identity = identity(controller, &client, request[AGENT_LABEL].as_str().unwrap_or_default());
+    let args = match confirm::redeem(op, &request["args"], &identity) {
         Ok(args) => args,
         Err((code, why)) => return refusal(code, &why),
     };
     let args = &args;
-    let client = clean(request["client"].as_str().unwrap_or_default(), CLIENT_CHARS);
-    let client = if client.is_empty() { "agent".to_string() } else { client };
+    if !QUIET.contains(&op) {
+        controller.agent_called(&identity, op);
+    }
     let answer = match op {
         "status" => Ok(status(ui, controller)),
         "snapshot" => Ok(crate::screen::snapshot::data(ui, controller)),
@@ -111,8 +127,8 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         "requests" => requests(controller, args),
         "request" => one_request(controller, args),
         "replayed" => replay::replayed(controller, args),
-        "next_request" => waits::next_request(controller, args, &client),
-        "next_error" => waits::next_error(ui.now, controller, args, &client),
+        "next_request" => waits::next_request(controller, args, &identity),
+        "next_error" => waits::next_error(ui.now, controller, args, &identity),
         "actions" => Ok(drive::actions(ui, controller)),
         "durations" => Ok(views::durations(controller, args)),
         "health" => Ok(views::health(controller)),
@@ -132,13 +148,13 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         "database_files" => Ok(databases::files(controller)),
         "database_sources" => sources::sources(controller, args),
         "sync_databases" if args["apply"].is_null() => db_sync::read(ui, controller),
-        "query_database" => query::start(controller, args, &client),
+        "query_database" => query::start(controller, args, &identity),
         "query_result" => query::answer(controller, args),
         "set_log_level" => {
-            in_repo(controller, request["repo"].as_str()).and_then(|()| levels::set(controller, args, &client))
+            in_repo(controller, request["repo"].as_str()).and_then(|()| levels::set(controller, args, &identity))
         }
         "replay" => {
-            in_repo(controller, request["repo"].as_str()).and_then(|()| replay::plan(controller, args, &client))
+            in_repo(controller, request["repo"].as_str()).and_then(|()| replay::plan(controller, args, &identity))
         }
         op @ ("start" | "stop" | "restart" | "build" | "run_tests" | "stop_tests" | "check_migrations"
         | "run_action" | "press_keys" | "switch_database" | "add_database" | "install_packages"
@@ -146,7 +162,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
         | "save_point" | "rewind" | "copy_database" | "backup_database" | "export_database"
         | "import_database" | "drop_database" | "pull_database" | "update_database" | "link_database"
         | "sync_databases") => {
-            in_repo(controller, request["repo"].as_str()).and_then(|()| act(ui, controller, op, args, &client))
+            in_repo(controller, request["repo"].as_str()).and_then(|()| act(ui, controller, op, args, &identity))
         }
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
     };
@@ -167,7 +183,7 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
                 crate::screen::follow::agent_call(ui, controller, op, args, &asking, &client);
             }
             let mut refused = refusal(code, &why);
-            refused["token"] = json!(confirm::issue(op, args));
+            refused["token"] = json!(confirm::issue(op, args, &identity));
             refused["prompt"] = json!(what);
             refused
         }
@@ -177,6 +193,31 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Valu
 
 fn refusal(code: &str, why: &str) -> Value {
     json!({ "ok": false, "code": code, "error": why })
+}
+
+/// Who calls (#36): the client, the worktree - this lazyrunner's checkout's folder - and the label an agent gave
+/// itself, if it did ("claude-code · fix-login · reviewer"). The log names it, and a confirm token is bound to it.
+fn identity(controller: &Controller, client: &str, label: &str) -> String {
+    let worktree = controller.root.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let label = clean(label, CLIENT_CHARS);
+    [client, worktree.as_str(), label.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Which lazyrunner answers (#36): its worktree, checkout and branch, whether it's headless and how long it lives
+/// (interactive, detached, or ending with the agent's session).
+pub(crate) fn instance(controller: &Controller) -> Value {
+    let root = &controller.root;
+    json!({
+        "worktree": root.file_name().map(|name| name.to_string_lossy().into_owned()),
+        "root": root.display().to_string(),
+        "branch": controller.branch,
+        "headless": controller.is_headless(),
+        "lifetime": controller.lifetime().name(),
+    })
 }
 
 /// An agent's text without control characters (they'd break the screen and the log file), at most `cells` long.
@@ -245,6 +286,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
     let mut status = json!({
         "branch_changes": branch_changes,
         "version": VERSION,
+        "instance": instance(controller),
         "project": controller.project.name,
         "root": controller.root.display().to_string(),
         "branch": controller.branch,

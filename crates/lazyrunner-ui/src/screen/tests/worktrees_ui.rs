@@ -2,13 +2,16 @@
 //! picking with `j` `k`, `Enter` asking the loop to switch (nothing on `here`, a log line on a folder that's gone), the
 //! `/` filter, `y` copying the path, `get_view worktrees`, and the switch's motion - none with reduced motion. A
 //! worktree another lazyrunner runs shows its apps' dots, and `Enter` there says where that one runs; one on a newer
-//! version puts "restart to update" in the panel.
+//! version puts "restart to update" in the panel. A headless one's row says so and names the agents that called it
+//! lately; `Enter` there takes it over, or says to open lazyrunner there while apps run here.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use lazyrunner_core::changelog::VERSION;
-use lazyrunner_core::testing::other_lazyrunner;
+use lazyrunner_core::run::app::Status;
+use lazyrunner_core::run::instances::{self, AgentCall};
+use lazyrunner_core::testing::{headless_lazyrunner, older_process, other_lazyrunner};
 
 use lazyrunner_core::run::Event;
 use lazyrunner_core::run::worktrees::{Details, News, Size, Worktree};
@@ -127,6 +130,32 @@ async fn a_worktree_another_lazyrunner_runs_shows_its_apps_and_enter_there_says_
     let said = screen.last_log();
     assert!(said.contains("a lazyrunner of its own") && said.contains(&format!("PID {}", there.pid)), "{said}");
     insta::assert_snapshot!("worktrees_instance", frame);
+}
+
+#[tokio::test]
+async fn a_headless_lazyrunners_worktree_says_so_names_its_agents_and_enter_takes_it_over() {
+    let mut screen = opened("worktrees-headless");
+    let state_dir = screen.controller.paths().state_dir.clone();
+    let channel = headless_lazyrunner(&state_dir, FIX, older_process());
+    let now = instances::now_secs();
+    let calls =
+        [("claude-code · sample-fix · reviewer", now - 30, "build"), ("cursor · sample-fix", now - 3600, "logs")];
+    let calls = calls.map(|(identity, at, op)| AgentCall { identity: identity.into(), at, op: op.into() });
+    instances::set_agents(&state_dir, older_process(), calls.to_vec()).unwrap();
+    screen.controller.read_instances(Duration::ZERO);
+    let frame = screen.render(WIDE.0, WIDE.1);
+    let row = frame.lines().find(|line| line.contains("sample-fix")).unwrap_or_default();
+    assert!(row.contains("headless ") && row.contains("▸ claude-code · reviewer: build"), "{row}");
+    assert!(!row.contains("cursor"), "an hour ago isn't lately: {row}");
+    screen.controller.states[0].status = Status::Running;
+    screen.press("j Enter");
+    assert!(screen.ui.take_over.is_none(), "apps run here: not in place");
+    assert!(screen.last_log().contains("open lazyrunner in /work/sample-fix to take it over"), "{}", screen.last_log());
+    screen.controller.states[0].status = Status::Stopped;
+    screen.press("Enter");
+    assert_eq!(screen.ui.take_over, Some((PathBuf::from(FIX), channel)), "nothing runs here: taken over in place");
+    assert!(screen.ui.overlay.is_none());
+    insta::assert_snapshot!("worktrees_headless", frame);
 }
 
 #[tokio::test]

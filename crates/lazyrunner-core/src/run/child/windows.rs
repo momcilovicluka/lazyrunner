@@ -14,8 +14,8 @@ use windows_sys::Win32::Storage::FileSystem::{FILE_TYPE_PIPE, GetFileType, ReadF
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::JobObjects::{IsProcessInJob, TerminateJobObject};
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, GetExitCodeProcess, GetProcessId, INFINITE, SetEvent, WaitForMultipleObjects,
-    WaitForSingleObject,
+    CreateEventW, GetCurrentProcess, GetExitCodeProcess, GetProcessId, INFINITE, OpenProcess, PROCESS_DUP_HANDLE,
+    SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 
 use super::*;
@@ -184,6 +184,51 @@ pub(super) unsafe fn discard(handles: &Handles, kill: bool) {
             CloseHandle(value as usize as HANDLE);
         }
     }
+}
+
+/// Copies, in this process, of the handles lazyrunner `from` released (a pull handover): `from` opened for
+/// duplicating, each of its handles duplicated here, not inheritable. Owned by the caller; none when one fails.
+pub(super) fn pull(from: u32, handles: &Handles) -> io::Result<Handles> {
+    // SAFETY: opens a process for duplicating its handles only; the handle is owned by the OwnedHandle below.
+    let source = unsafe { OpenProcess(PROCESS_DUP_HANDLE, 0, from) };
+    if source.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `source` was just opened and nothing else owns it.
+    let source = unsafe { OwnedHandle::from_raw_handle(source) };
+    let copy = |value: u64| -> io::Result<OwnedHandle> {
+        let mut copy: HANDLE = std::ptr::null_mut();
+        // SAFETY: duplicates a handle of `source` into this process; `copy` receives the new handle, which the
+        // OwnedHandle below then owns. A value that isn't a handle there makes the call fail.
+        let done = unsafe {
+            DuplicateHandle(
+                source.as_raw_handle(),
+                value as usize as HANDLE,
+                GetCurrentProcess(),
+                &mut copy,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            )
+        };
+        if done == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `copy` is a fresh handle owned by nobody else.
+        Ok(unsafe { OwnedHandle::from_raw_handle(copy) })
+    };
+    let job = copy(handles.job)?;
+    let process = copy(handles.process)?;
+    let stdout = handles.stdout.map(copy).transpose()?;
+    let stderr = handles.stderr.map(copy).transpose()?;
+    let value = |handle: OwnedHandle| handle.into_raw_handle() as usize as u64;
+    Ok(Handles {
+        pid: handles.pid,
+        job: value(job),
+        process: value(process),
+        stdout: stdout.map(value),
+        stderr: stderr.map(value),
+    })
 }
 
 /// That the handles are what the handover says: the process is the one with that id and inside the job, and the

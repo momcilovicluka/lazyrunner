@@ -1,6 +1,6 @@
 //! lazyrunner, the Rust version: `lazyrunner [start]` runs the project here, `stop` / `restart` tell an open one,
-//! `do` runs one of its actions, `update` / `version` keep it current, and `profile check|init` look after project
-//! profiles.
+//! `do` runs one of its actions, `release` ends an agent's headless one, `update` / `version` keep it current, and
+//! `profile check|init` look after project profiles.
 
 mod do_cli;
 mod hook_cli;
@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use lazyrunner_core::ipc;
+use lazyrunner_core::run::instances::Lifetime;
 
 #[derive(Parser)]
 #[command(name = "lazyrunner", version, about = "Runs your project's apps side by side in one terminal")]
@@ -33,6 +34,12 @@ enum Command {
     Stop,
     /// Restart everything in the open lazyrunner (rebuilding what changed).
     Restart,
+    /// End the headless lazyrunner an agent got for a folder: it stops its apps and quits. Exits 0 when done, 1
+    /// refused (a lazyrunner in a terminal is closed there), 3 when none is open for the folder.
+    Release {
+        /// The folder (default: this one).
+        dir: Option<PathBuf>,
+    },
     /// Install a newer lazyrunner if there is one (also when auto-update is off).
     Update,
     /// This lazyrunner's version, where its updates come from, and what's new in it.
@@ -65,6 +72,12 @@ enum Command {
         /// Something the lazyrunner that opened this one had to say: shown first in the log.
         #[arg(long = "note")]
         notes: Vec<String>,
+        /// Started headless for an agent (#36): detached, or ending with the agent's session.
+        #[arg(long, value_parser = parse_lifetime)]
+        lifetime: Option<Lifetime>,
+        /// Take over the headless lazyrunner listening on this control channel, its apps running (#36).
+        #[arg(long, value_name = "CHANNEL")]
+        take_over: Option<String>,
     },
     /// Kills what lazyrunner started when lazyrunner itself dies (Linux, macOS).
     #[command(name = "__guard", hide = true)]
@@ -163,9 +176,12 @@ fn run_cli() -> Result<()> {
         Some(Command::Changelog { after }) => update_cli::changelog_after(&after),
         Some(Command::Stop) => start::send("stop"),
         Some(Command::Restart) => start::send("restart"),
-        Some(Command::Run { root, headless, ipc, start, handover, handover_handles, notes }) => {
+        Some(Command::Release { dir }) => start::release(dir),
+        Some(Command::Run { root, headless, ipc, start, handover, handover_handles, notes, lifetime, take_over }) => {
             let size = headless.as_deref().map(parse_size).transpose()?;
-            let opening = start::Opening { start_now: start, fresh: cli.fresh, setting: None };
+            let lifetime = lifetime.unwrap_or_default();
+            let opening =
+                start::Opening { start_now: start, fresh: cli.fresh, setting: None, lifetime, pull: take_over };
             start::run_root(&root, size, ipc, opening, handover.map(|file| (file, handover_handles)), notes)
         }
         Some(Command::Guard) => {
@@ -188,6 +204,10 @@ fn parse_size(size: &str) -> Result<(u16, u16)> {
         Some((width, height)) if width > 0 && height > 0 => Ok((width, height)),
         _ => bail!("--headless wants WIDTHxHEIGHT, like 160x45 (got '{size}')"),
     }
+}
+
+fn parse_lifetime(word: &str) -> Result<Lifetime, String> {
+    Lifetime::named(word).ok_or_else(|| format!("--lifetime wants interactive, detached or session (got '{word}')"))
 }
 
 #[cfg(test)]

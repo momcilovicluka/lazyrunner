@@ -36,14 +36,58 @@ pub struct Instance {
     /// Its control channel: what `lazyrunner mcp`, `stop` and `do` talk to.
     pub channel: String,
     pub version: String,
-    /// Started for an agent, without a terminal (none yet: lazyrunner 1.156.0).
+    /// Started for an agent, without a terminal (1.156.0).
     #[serde(default)]
     pub headless: bool,
+    /// How long it lives: on its terminal, on its own, or with the agent's session.
+    #[serde(default)]
+    pub lifetime: Lifetime,
     /// When it started, in seconds since 1970.
     pub started: u64,
     #[serde(default)]
     pub apps: Vec<InstanceApp>,
+    /// The agents that called it lately, the latest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<AgentCall>,
 }
+
+/// How long a lazyrunner lives: `interactive` on its terminal; a headless one started for an agent `detached` (on
+/// its own, until it's idle, its folder goes or `lazyrunner release`), or `session` (it ends with the agent's
+/// session too, when it couldn't be started outside it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lifetime {
+    #[default]
+    Interactive,
+    Detached,
+    Session,
+}
+
+impl Lifetime {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Interactive => "interactive",
+            Self::Detached => "detached",
+            Self::Session => "session",
+        }
+    }
+
+    /// The lifetime a word names (`--lifetime`).
+    pub fn named(word: &str) -> Option<Self> {
+        [Self::Interactive, Self::Detached, Self::Session].into_iter().find(|lifetime| lifetime.name() == word)
+    }
+}
+
+/// An agent's latest call: who (client · worktree, maybe its label), when (seconds since 1970) and what.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentCall {
+    pub identity: String,
+    pub at: u64,
+    pub op: String,
+}
+
+/// An agent counts as recent this long after its last call (the worktree list shows it).
+pub const RECENT_AGENT_SECS: u64 = 600;
 
 /// One of an open lazyrunner's apps: its state in a word (up, starting, building, stopped, crashed), its process and
 /// its port.
@@ -73,6 +117,11 @@ impl Instance {
     pub fn holds(&self, folder: &Path) -> bool {
         let (root, folder) = (normal(Path::new(&self.root)), normal(folder));
         folder == root || folder.starts_with(&format!("{root}/"))
+    }
+
+    /// The agents that called it in the last [`RECENT_AGENT_SECS`] before `now`.
+    pub fn recent_agents(&self, now: u64) -> impl Iterator<Item = &AgentCall> {
+        self.agents.iter().filter(move |call| now.saturating_sub(call.at) < RECENT_AGENT_SECS)
     }
 
     /// Its app whose process is `pid`, or - running - holds `port` (a process it started may have started the one
@@ -139,6 +188,16 @@ pub fn set_apps(state_dir: &Path, pid: u32, apps: Vec<InstanceApp>) -> Result<()
     .map(drop)
 }
 
+/// The agents that called the lazyrunner in process `pid` lately.
+pub fn set_agents(state_dir: &Path, pid: u32, agents: Vec<AgentCall>) -> Result<()> {
+    change(state_dir, |all| {
+        if let Some(entry) = all.iter_mut().find(|entry| entry.pid == pid) {
+            entry.agents = agents;
+        }
+    })
+    .map(drop)
+}
+
 /// The lazyrunner in process `pid` switched to another checkout in place: its root and the channel it listens on.
 pub fn moved(state_dir: &Path, pid: u32, root: &Path, channel: &str) -> Result<()> {
     change(state_dir, |all| {
@@ -186,15 +245,16 @@ fn started(pid: u32) -> Option<u64> {
 /// The lazyrunner a client in `folder` talks to: the one whose checkout is the deepest that holds `folder`; else,
 /// when only one is open, that one (it says itself when the folder isn't its own). Otherwise none - and the open ones.
 pub fn resolve(open: Vec<Instance>, folder: &Path) -> Result<Instance, Vec<Instance>> {
-    let deepest = open
-        .iter()
-        .filter(|instance| instance.holds(folder))
-        .max_by_key(|instance| normal(Path::new(&instance.root)).len());
-    match (deepest, open.len()) {
+    match (holding(&open, folder), open.len()) {
         (Some(found), _) => Ok(found.clone()),
         (None, 1) => Ok(open[0].clone()),
         (None, _) => Err(open),
     }
+}
+
+/// The open lazyrunner whose checkout is the deepest that holds `folder`, if one's does.
+pub fn holding<'a>(open: &'a [Instance], folder: &Path) -> Option<&'a Instance> {
+    open.iter().filter(|instance| instance.holds(folder)).max_by_key(|instance| normal(Path::new(&instance.root)).len())
 }
 
 /// What a client says when no lazyrunner is open for `folder`: which ones are.
@@ -227,10 +287,34 @@ mod tests {
             pid: std::process::id(),
             channel: "ctl-test".into(),
             version: "1.155.0".into(),
-            headless: false,
             started: now_secs(),
-            apps: Vec::new(),
+            ..Instance::default()
         }
+    }
+
+    #[test]
+    fn a_headless_one_keeps_its_lifetime_and_its_recent_agents_and_an_older_entry_reads_as_interactive() {
+        let temp = TempDir::new("instances-headless");
+        let mut headless = me("C:/work/shop-fix");
+        (headless.headless, headless.lifetime) = (true, Lifetime::Session);
+        register(temp.path(), headless).unwrap();
+        let now = now_secs();
+        let calls = vec![
+            AgentCall { identity: "claude-code · shop-fix".into(), at: now, op: "build".into() },
+            AgentCall { identity: "codex · shop-fix".into(), at: now - RECENT_AGENT_SECS, op: "status".into() },
+        ];
+        set_agents(temp.path(), std::process::id(), calls).unwrap();
+        let found = read(temp.path()).remove(0);
+        assert_eq!((found.headless, found.lifetime), (true, Lifetime::Session));
+        let recent: Vec<&str> = found.recent_agents(now).map(|call| call.identity.as_str()).collect();
+        assert_eq!(recent, ["claude-code · shop-fix"], "one that called 10 minutes ago no longer counts");
+        let older: Instance = serde_json::from_value(json!({ "root": "C:/x", "project": "p", "pid": 1,
+            "channel": "ctl", "version": "1.155.0", "started": 1 }))
+        .unwrap();
+        assert_eq!((older.lifetime, older.agents.len()), (Lifetime::Interactive, 0));
+        assert_eq!(Lifetime::named("detached"), Some(Lifetime::Detached));
+        assert!(holding(&[me("C:/work/shop")], Path::new("C:/work/other")).is_none(), "no fallback to the only one");
+        remove(temp.path(), std::process::id()).unwrap();
     }
 
     fn app(key: &str, state: &str, pid: Option<u32>, port: Option<u16>) -> InstanceApp {

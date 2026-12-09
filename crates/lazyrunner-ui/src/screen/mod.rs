@@ -601,6 +601,8 @@ pub struct Ui {
     pub git_tool_wanted: bool,
     /// `Enter` on a worktree (#36): the loop switches lazyrunner to it.
     pub switch_root: Option<PathBuf>,
+    /// `Enter` on a headless lazyrunner's worktree (#36): the loop takes it over - its checkout and its channel.
+    pub take_over: Option<(PathBuf, String)>,
     /// The worktree lazyrunner just switched to - its name and colour - and when: the columns wipe in, the rule
     /// flashes its name.
     pub worktree_switched: Option<(String, C, Instant)>,
@@ -767,6 +769,7 @@ impl Ui {
             replays: Vec::new(),
             git_tool_wanted: false,
             switch_root: None,
+            take_over: None,
             worktree_switched: None,
             mark_at: None,
             unfolded: std::collections::HashSet::new(),

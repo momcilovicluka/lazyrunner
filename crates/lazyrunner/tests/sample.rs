@@ -27,10 +27,15 @@ struct Lazyrunner {
 
 impl Lazyrunner {
     fn start(temp: &TempDir, root: &Path, profile: &Path, config: Value, extra: &[&str]) -> Self {
+        Self::start_as("", temp, root, profile, (config, extra))
+    }
+
+    /// Another lazyrunner beside the first in `temp`, on a channel of its own (`label` tells them apart).
+    fn start_as(label: &str, temp: &TempDir, root: &Path, profile: &Path, (config, extra): (Value, &[&str])) -> Self {
         let state = temp.join("state");
         std::fs::create_dir_all(&state).unwrap();
         write(temp.join("config.json"), &config.to_string());
-        let name = format!("e2e-{}-{}", std::process::id(), temp.path().file_name().unwrap().to_string_lossy());
+        let name = format!("e2e-{}-{}{label}", std::process::id(), temp.path().file_name().unwrap().to_string_lossy());
         let child = Command::new(BIN)
             .args(["run", "--root"])
             .arg(root)
@@ -83,6 +88,18 @@ impl Lazyrunner {
         while !done() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}; log:\n{}", self.log());
             thread::sleep(Duration::from_millis(300));
+        }
+    }
+
+    /// How it ended, once it has by itself (within `timeout`).
+    fn exited(&mut self, what: &str, timeout: Duration) -> std::process::ExitStatus {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {what}; log:\n{}", self.log());
+            thread::sleep(Duration::from_millis(100));
         }
     }
 
@@ -291,7 +308,7 @@ fn an_agent_drives_lazyrunner_over_mcp() {
     let logs = call(5, "tools/call", json!({ "name": "get_logs", "arguments": { "app": "one", "limit": 5 } }));
     let logs: Value = serde_json::from_str(&text(&logs)).unwrap();
     assert!(logs["text"].as_str().is_some_and(|text| !text.is_empty()), "{logs}");
-    assert!(lazyrunner.log().contains("▸ e2e-agent: start one"), "{}", lazyrunner.log());
+    assert!(lazyrunner.log().contains("▸ e2e-agent · repo: start one"), "{}", lazyrunner.log());
 
     drop(call); // closes the server's stdin: it ends
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -423,6 +440,48 @@ fn reloading_hands_the_running_apps_over_without_restarting_them() {
 
     lazyrunner.quit();
     wait_free(&ports, "quitting the next lazyrunner stops the apps it took over");
+}
+
+/// An agent's headless lazyrunner (#36, Windows): another lazyrunner takes it over with its apps running - the same
+/// processes keep serving on the same ports, the headless one quits without stopping them - and quitting that one
+/// stops them. `release` ends a headless one; one in a terminal refuses it.
+#[test]
+fn a_headless_lazyrunner_is_taken_over_with_its_apps_running_and_release_ends_one() {
+    if !cfg!(windows) || skip_without(&["node", "npm"]) {
+        return;
+    }
+    let temp = TempDir::new("headless");
+    let ports = [31413, 31414];
+    let (repo, profile) = two_servers(&temp, ports);
+    let config = json!({ "startupChecklist": false });
+    let mut agents = Lazyrunner::start(&temp, &repo, &profile, config.clone(), &["--start", "--lifetime", "detached"]);
+    agents.wait_for("Ready in", Duration::from_secs(60), || agents.log().contains("Ready in"));
+    let pids = |lazyrunner: &Lazyrunner| -> Vec<Option<u64>> {
+        let state = lazyrunner.ask(json!({ "state": true }))["state"].clone();
+        state["apps"].as_array().map_or(Vec::new(), |apps| apps.iter().map(|app| app["pid"].as_u64()).collect())
+    };
+    let before = pids(&agents);
+    assert!(before.len() == 2 && before.iter().all(Option::is_some), "both servers have a process: {before:?}");
+    let registry = std::fs::read_to_string(agents.state.join("instances.json")).unwrap_or_default();
+    let registry: Value = serde_json::from_str(&registry).unwrap_or_default();
+    let entry = &registry["instances"][0];
+    assert_eq!((entry["headless"].clone(), entry["lifetime"].clone()), (json!(true), json!("detached")), "{registry}");
+
+    let take_over = ["--take-over", agents.name.as_str()];
+    let mine = Lazyrunner::start_as("-mine", &temp, &repo, &profile, (config, &take_over));
+    assert!(agents.exited("the headless one to quit", Duration::from_secs(30)).success(), "it quit cleanly");
+    assert_eq!(pids(&mine), before, "the same processes, not restarted");
+    let listening = Listening::now();
+    assert!(ports.iter().all(|port| listening.contains(*port)), "both still serving");
+    assert!(mine.log_line("Took over the headless").contains("repo"), "{}", mine.log());
+    let refused = mine.ask(json!({ "release": true }));
+    assert_eq!((refused["ok"].clone(), refused["code"].clone()), (json!(false), json!("interactive")), "{refused}");
+    mine.quit();
+    wait_free(&ports, "quitting the lazyrunner that took them over stops them");
+
+    let mut idle = Lazyrunner::start_as("-idle", &temp, &repo, &profile, (json!({}), &["--lifetime", "session"]));
+    assert_eq!(idle.ask(json!({ "release": true }))["ok"], true);
+    assert!(idle.exited("release to end it", Duration::from_secs(30)).success());
 }
 
 /// `watch` over the control channel: the apps' state first, each change as it comes - an app up within moments of
