@@ -4,7 +4,9 @@
 //! says who did what: the client, its worktree and its label (#36). A refusal names the lazyrunner that refused.
 //! An action from a folder lazyrunner doesn't run is refused, since building one checkout while the agent edits
 //! another misleads it. A client that only watches - a dashboard polling the status every few seconds - sends
-//! `"follow": false`: the screen doesn't follow its calls, so it never takes your keys or the screen.
+//! `"follow": false`: the screen doesn't follow its calls, so it never takes your keys or the screen. Follow mode
+//! follows one agent, its leader: the others' calls run and are logged with who made them, but never move the
+//! screen. `wait`'s polls say `"poll": true`: they keep the agent's chip lit without filling its history (1.158.0).
 
 use std::path::Path;
 
@@ -36,6 +38,7 @@ mod testing;
 pub(crate) mod views;
 pub(crate) mod waits;
 pub(crate) mod watch;
+pub(crate) mod whose;
 
 /// The agent protocol this lazyrunner speaks; `lazyrunner mcp` sends it with every request.
 pub const PROTOCOL: u64 = 1;
@@ -76,6 +79,12 @@ pub const AGENT_LABEL: &str = "agent";
 const QUIET: [&str; 2] = [WATCH, SUMMARY];
 /// The refusal of what needs the user's yes first; it carries a token for the same request again.
 pub(crate) const NEEDS_CONFIRM: &str = "needs_confirm";
+/// The refusal of a start that would leave less memory free than `memoryFloorGb`; `confirm: true` starts it anyway.
+pub(crate) const LOW_MEMORY: &str = "low_memory";
+/// The envelope's field of `wait`'s polls.
+const POLL: &str = "poll";
+/// What a poll counts as in the agent's latest calls.
+const WAITING: &str = "wait";
 
 type Refusal = (&'static str, String);
 type Answer = Result<Value, Refusal>;
@@ -106,14 +115,62 @@ fn respond(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
         Err((code, why)) => return refusal(code, &why),
     };
     let args = &args;
+    let poll = request[POLL].as_bool() == Some(true);
     if !QUIET.contains(&op) {
-        controller.agent_called(&identity, op);
+        controller.agent_called(&identity, if poll { WAITING } else { op });
     }
-    let answer = match op {
-        "status" => Ok(status(ui, controller)),
+    controller.acting_for(Some(identity.clone()));
+    let answer = answer(ui, controller, request, op, args, &identity);
+    controller.acting_for(None);
+    let followed = request["follow"].as_bool() != Some(false) && !poll;
+    if !QUIET.contains(&op) {
+        crate::screen::agent_chips::called(ui, &identity, op, answer.as_ref().err().map(|(code, _)| *code), poll);
+    }
+    if followed
+        && let Ok(result) = &answer
+        && !QUIET.contains(&op)
+    {
+        crate::screen::follow::agent_call(ui, controller, op, args, result, &identity);
+    }
+    match answer {
+        Ok(result) => json!({ "ok": true, "result": result }),
+        Err((code, why)) if code == NEEDS_CONFIRM => {
+            // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
+            let what = why.split(" can't be undone").next().unwrap_or(&why).to_string();
+            if followed {
+                let asking = json!({ "doing": format!("asks you first: {what}") });
+                crate::screen::follow::agent_call(ui, controller, op, args, &asking, &identity);
+            }
+            let mut refused = refusal(code, &why);
+            refused["token"] = json!(confirm::issue(op, args, &identity));
+            refused["prompt"] = json!(what);
+            refused
+        }
+        Err((code, why)) if code == LOW_MEMORY => {
+            let mut refused = refusal(code, &why);
+            refused["memory"] = controller.low_memory(None).map_or(Value::Null, |low| low.json());
+            refused
+        }
+        Err((code, why)) => refusal(code, &why),
+    }
+}
+
+/// What the agent's op answers, done for it (`identity`).
+fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, args: &Value, identity: &str) -> Answer {
+    let identity = identity.to_string();
+    match op {
+        "status" => {
+            let mut status = status(ui, controller);
+            status["mine"] = whose::mine(controller, &identity);
+            Ok(status)
+        }
         "snapshot" => Ok(crate::screen::snapshot::data(ui, controller)),
         "logs" => logs(controller, args),
         "errors" => errors(controller, args),
+        "tests" if args.get("run").is_some() || args.get("who").is_some() => {
+            find_suites(controller);
+            whose::results(controller, args, &identity)
+        }
         "tests" => tests(controller, args),
         "migrations" => Ok(migrations(controller)),
         "audit" => Ok(audit(controller)),
@@ -165,29 +222,6 @@ fn respond(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
             in_repo(controller, request["repo"].as_str()).and_then(|()| act(ui, controller, op, args, &identity))
         }
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
-    };
-    let followed = request["follow"].as_bool() != Some(false);
-    if followed
-        && let Ok(result) = &answer
-        && !QUIET.contains(&op)
-    {
-        crate::screen::follow::agent_call(ui, controller, op, args, result, &client);
-    }
-    match answer {
-        Ok(result) => json!({ "ok": true, "result": result }),
-        Err((code, why)) if code == NEEDS_CONFIRM => {
-            // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
-            let what = why.split(" can't be undone").next().unwrap_or(&why).to_string();
-            if followed {
-                let asking = json!({ "doing": format!("asks you first: {what}") });
-                crate::screen::follow::agent_call(ui, controller, op, args, &asking, &client);
-            }
-            let mut refused = refusal(code, &why);
-            refused["token"] = json!(confirm::issue(op, args, &identity));
-            refused["prompt"] = json!(what);
-            refused
-        }
-        Err((code, why)) => refusal(code, &why),
     }
 }
 
@@ -1192,7 +1226,9 @@ fn act(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, client:
     };
     // Said once it's done: a refused action leaves no line.
     controller.add_log(format!("▸ {client}: {what}"), Hue::Magenta);
-    Ok(json!({ "accepted": true, "doing": what, "ui": ui_block(ui, controller) }))
+    let mut answer = json!({ "accepted": true, "doing": what, "ui": ui_block(ui, controller) });
+    whose::gated(controller, op, &mut answer);
+    Ok(answer)
 }
 
 /// start, stop, restart or build an app (`"app"`), or every app (`"all"`, or no `"app"`). While an app builds, only
@@ -1208,6 +1244,15 @@ fn app_action(controller: &mut Controller, op: &str, args: &Value) -> Result<Str
     if let Some(job) = controller.building.as_ref().filter(|_| !allowed_mid_build) {
         let name = controller.app(&job.key).map_or(job.key.clone(), |app| app.name.clone());
         return Err(("busy", format!("{name} is building - wait for build_done, then try again")));
+    }
+    if controller.build_waiting() && !allowed_mid_build {
+        let queued = controller.gate_note(lazyrunner_core::run::gate::Op::Build);
+        return Err(("busy", format!("a build is {queued} - wait for build_done, then try again")));
+    }
+    let starts_stack = matches!(op, "start" | "restart") && key.is_none();
+    if let Some(low) = controller.low_memory(None).filter(|_| starts_stack && !drive::confirmed(args)) {
+        let why = format!("starting every app would leave too little memory: {} - confirm: true starts it", low.said());
+        return Err((LOW_MEMORY, why));
     }
     let command = match (op, key.clone()) {
         ("start", None) => Command::StartAll,

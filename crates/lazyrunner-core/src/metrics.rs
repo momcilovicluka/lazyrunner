@@ -14,6 +14,13 @@ pub fn machine_memory_mb() -> f32 {
     })
 }
 
+/// The machine's memory free now, in MB: what a stack about to start has (#36).
+pub fn available_memory_mb() -> f32 {
+    let mut system = System::new();
+    system.refresh_memory();
+    system.available_memory() as f32 / 1_048_576.0
+}
+
 /// The processes of the trees under `roots`, the roots too: who is lazyrunner's own among a database's sessions.
 pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
     let mut system = System::new();

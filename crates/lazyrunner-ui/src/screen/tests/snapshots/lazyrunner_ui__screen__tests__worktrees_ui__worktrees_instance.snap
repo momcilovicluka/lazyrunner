@@ -6,7 +6,7 @@ expression: frame
                              ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
                              ┃                             │                             │                             │
        ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-       │  3 worktrees · 120 GB free on this volume                                                                                            │
+       │  3 worktrees · 120 GB free on this volume · runs 0/2                                                                                 │
        │                                                                                                                                      │
       n│  ⑂ sample              here  ⎇ main                           =        2h      3.0 GB    /work/sample                                │
        │  ⑂ sample-fix                ⎇ fix/login                ●3    ↑2 ↓1    4d      ≥12 GB    lazyrunner ●●○ /work/sample-fix             │

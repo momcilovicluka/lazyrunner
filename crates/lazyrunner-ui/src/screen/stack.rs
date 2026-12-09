@@ -111,7 +111,8 @@ fn status(ui: &Ui, controller: &Controller, index: usize) -> (String, String, C)
         return (busy(), format!("building{done}"), C::Yellow);
     }
     if controller.build_queue.iter().any(|queued| queued == key) {
-        return ("◌".into(), "waiting to build".into(), C::DarkYellow);
+        let waiting = if controller.build_waiting() { "queued at the run gate" } else { "waiting to build" };
+        return ("◌".into(), waiting.into(), C::DarkYellow);
     }
     if let Some(job) = controller.npm_ci.as_ref().filter(|job| job.key == *key) {
         return (busy(), job.what.to_string(), C::Yellow);

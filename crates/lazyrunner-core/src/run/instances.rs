@@ -82,12 +82,18 @@ impl Lifetime {
     }
 }
 
-/// An agent's latest call: who (client · worktree, maybe its label), when (seconds since 1970) and what.
+/// An agent's latest call: who (client · worktree, maybe its label), when (seconds since 1970) and what; and what of
+/// theirs runs now (1.158.0): `building Orders`, `testing 41/120`, `queued behind fix-login` - a test run's progress
+/// as tests done and expected.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentCall {
     pub identity: String,
     pub at: u64,
     pub op: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<(u32, u32)>,
 }
 
 /// An agent counts as recent this long after its last call (the worktree list shows it).
@@ -220,7 +226,8 @@ pub fn remove(state_dir: &Path, pid: u32) -> Result<()> {
     change(state_dir, |all| all.retain(|entry| entry.pid != pid)).map(drop)
 }
 
-/// Changes the list under the file's lock, the gone ones dropped first; the list as it is afterwards.
+/// Changes the list under the file's lock, the gone ones dropped first; the list as it is afterwards. The file's
+/// other parts (the run gate's, [`crate::run::gate`]) stay as they are.
 fn change(state_dir: &Path, change: impl FnOnce(&mut Vec<Instance>)) -> Result<Vec<Instance>> {
     crate::config::update(&file(state_dir), |value| {
         let read: Vec<Instance> = serde_json::from_value(value[LIST].clone()).unwrap_or_default();
@@ -228,15 +235,29 @@ fn change(state_dir: &Path, change: impl FnOnce(&mut Vec<Instance>)) -> Result<V
         all.retain(alive);
         change(&mut all);
         if all != read {
-            *value = json!({ LIST: all });
+            set(value, LIST, json!(all));
         }
         all
     })
 }
 
+/// Sets one part of the registry's file, the rest kept (a file that isn't an object yet becomes one).
+pub(crate) fn set(value: &mut serde_json::Value, part: &str, to: serde_json::Value) {
+    if !value.is_object() {
+        *value = json!({});
+    }
+    value[part] = to;
+}
+
 /// Whether an entry's process still runs: there, and started no later than the entry was written.
 fn alive(instance: &Instance) -> bool {
-    started(instance.pid).is_some_and(|started| started <= instance.started + REUSED_AFTER_SECS)
+    runs_since(instance.pid, instance.started)
+}
+
+/// Whether process `pid` runs and started no later than `since` (seconds since 1970): it's the one that wrote an
+/// entry then, not another that got its pid since.
+pub(crate) fn runs_since(pid: u32, since: u64) -> bool {
+    started(pid).is_some_and(|started| started <= since + REUSED_AFTER_SECS)
 }
 
 /// When process `pid` started, in seconds since 1970; none when there's no such process.
@@ -306,8 +327,18 @@ mod tests {
         register(temp.path(), headless).unwrap();
         let now = now_secs();
         let calls = vec![
-            AgentCall { identity: "claude-code · shop-fix".into(), at: now, op: "build".into() },
-            AgentCall { identity: "codex · shop-fix".into(), at: now - RECENT_AGENT_SECS, op: "status".into() },
+            AgentCall {
+                identity: "claude-code · shop-fix".into(),
+                at: now,
+                op: "build".into(),
+                ..AgentCall::default()
+            },
+            AgentCall {
+                identity: "codex · shop-fix".into(),
+                at: now - RECENT_AGENT_SECS,
+                op: "status".into(),
+                ..AgentCall::default()
+            },
         ];
         set_agents(temp.path(), std::process::id(), calls).unwrap();
         let found = read(temp.path()).remove(0);

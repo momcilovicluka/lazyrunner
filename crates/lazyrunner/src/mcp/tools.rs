@@ -191,12 +191,15 @@ pub fn list(apps: &str) -> Vec<Value> {
             "get_test_results",
             "A suite's last results: failed tests with messages, stacks and likely causes (sources changed since \
              they last passed), last output lines, code coverage when that setting is on. With test (a name or \
-             unique part): its state, last runs and their code.",
+             unique part): its state, last runs and their code. Your own latest run's unless run says otherwise; \
+             without suite, its suites.",
             json!({
                 "suite": { "type": "string", "description": "A suite's key or name (list_tests)" },
                 "test": { "type": "string" },
+                "run": { "description": "mine (default), latest or a run id" },
+                "who": { "type": "string", "description": "another agent's runs, or you (the user's)" },
             }),
-            &["suite"],
+            &[],
             true,
         ),
         tool(
@@ -572,7 +575,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_166;
+    const BUDGET: usize = 25_362;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

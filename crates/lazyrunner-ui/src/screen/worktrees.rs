@@ -5,8 +5,8 @@
 //! worktree another lazyrunner runs says so, with a dot for each of its apps in its state's colour (`lazyrunner ●●○`),
 //! from the registry of those open - read again every second while the list shows. One started headless for an agent
 //! says `headless` (`headless · ends with the session` when it lives only as long as the agent's session), and every
-//! row names the agents that called its lazyrunner in the last 10 minutes, with what each did last (`▸ claude-code:
-//! build`).
+//! row names the agents that called its lazyrunner in the last 10 minutes, with what each is doing now (`▸
+//! claude-code: testing 41/120`, [`worktree_board`]); the header says how full the machine's run gate is.
 //!
 //! `j` `k` pick one, `Enter` switches lazyrunner to it (the loop does: in place when it has the same profile; on a
 //! worktree another lazyrunner runs it says where that one is instead). On a headless one's, `Enter` takes it over
@@ -14,7 +14,8 @@
 //! lazyrunner in that worktree, which takes it over as it starts. `n`
 //! makes a new one and `Del` removes the picked one (`worktree_new`), `/` filters them, `y` copies the picked one's
 //! path, `r` reads them again. Below `diskFloorGb` the free space is amber; while the new one's branch is checked out
-//! in a worktree, its row says so.
+//! in a worktree, its row says so. `Del` on a worktree an agent called in the last 10 minutes, or `Enter` switching
+//! this lazyrunner away from one, asks first: `an agent (claude-code · reviewer) is working here - y to do it anyway`.
 //!
 //! It moves (not with reduced motion): the bar glides to the picked row; after a switch the columns wipe in from the
 //! left and the panel's rule flashes the worktree's name once. While lazyrunner runs a linked worktree, the rule
@@ -34,11 +35,12 @@ use unicode_width::UnicodeWidthStr;
 use super::icons::{self, Icon};
 use super::keys;
 use super::list_filter::ListFilter;
+use super::migrations::{Confirm, Risk, SavePointYes};
 use super::motion::ease;
 use super::overlays::boxed;
 use super::seg::{self, Seg, ellipsis, focus_row, on, pad, seg};
 use super::theme::C;
-use super::{Overlay, Ui, worktree_new};
+use super::{Overlay, Ui, worktree_board, worktree_new};
 
 /// The colours a worktree can have: picked by its path, the same every time.
 pub const ACCENTS: [C; 5] = [C::Cyan, C::Magenta, C::Yellow, C::Green, C::Blue];
@@ -124,7 +126,11 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "n" => worktree_new::open(ui),
         "Delete" => {
             if let Some(entry) = picked {
-                worktree_new::ask_remove(ui, controller, &entry);
+                let working = agent_there(controller, &entry).filter(|_| !here(controller, &entry));
+                match working {
+                    Some(agent) => guard(ui, &agent, &entry.worktree.name(), Anyway::Remove(entry.worktree.path)),
+                    None => worktree_new::ask_remove(ui, controller, &entry),
+                }
             }
         }
         "Escape" | "q" | "Alt+w" => ui.overlay = None,
@@ -168,8 +174,54 @@ fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
         controller.add_log(said, Hue::Yellow);
         return;
     }
+    let current = controller.worktrees.entries.iter().flatten().find(|each| here(controller, each));
+    if let Some(agent) = current.and_then(|current| agent_there(controller, current)) {
+        let name = folder_name(&controller.root);
+        return guard(ui, &agent, &name, Anyway::Switch(entry.worktree.path.clone()));
+    }
     ui.switch_root = Some(entry.worktree.path.clone());
     ui.overlay = None;
+}
+
+/// What a yes on the agent guard does anyway: removes the worktree (asked as always), or switches to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Anyway {
+    Remove(std::path::PathBuf),
+    Switch(std::path::PathBuf),
+}
+
+/// An agent called the lazyrunner of the worktree in `name` lately: asked first.
+fn guard(ui: &mut Ui, agent: &str, name: &str, anyway: Anyway) {
+    let what = match &anyway {
+        Anyway::Remove(_) => format!("Removing {name} deletes its folder under it."),
+        Anyway::Switch(_) => format!("Switching away leaves it without lazyrunner in {name}."),
+    };
+    let lines = vec![
+        format!("An agent ({agent}) is working here - y to do it anyway."),
+        format!("It called lazyrunner in {name} in the last 10 minutes. {what}"),
+    ];
+    let yes = SavePointYes::AgentWorking(anyway);
+    let confirm = Confirm { lines, jobs: Vec::new(), risk: Risk::Revert, save_point: Some(yes) };
+    if ui.overlay.is_some() {
+        ui.behind = ui.overlay.take();
+    }
+    ui.overlay = Some(Overlay::Confirm(Box::new(confirm)));
+}
+
+/// A yes on the agent guard: the removal is asked for as always, or the switch goes ahead.
+pub fn anyway(ui: &mut Ui, controller: &mut Controller, anyway: Anyway) {
+    let (Anyway::Remove(path) | Anyway::Switch(path)) = &anyway;
+    let found =
+        controller.worktrees.entries.iter().flatten().find(|entry| worktrees::same_path(&entry.worktree.path, path));
+    let Some(entry) = found.cloned() else { return };
+    match anyway {
+        Anyway::Remove(_) => worktree_new::ask_remove(ui, controller, &entry),
+        Anyway::Switch(_) => {
+            ui.switch_root = Some(entry.worktree.path.clone());
+            ui.overlay = None;
+            ui.behind = None;
+        }
+    }
 }
 
 /// `Enter` on a headless lazyrunner's worktree: the loop takes it over in place when nothing runs here; else the log
@@ -304,16 +356,54 @@ fn runs_there(there: &Instance) -> Vec<Seg> {
     segs
 }
 
-/// `▸ claude-code: build`: the agents that called the lazyrunner of the worktree in `folder` lately, each with what it
-/// did last (its identity without the worktree, which the row names).
-fn agents<'a>(calls: impl Iterator<Item = &'a AgentCall>, folder: &str) -> Vec<Seg> {
+/// The agents that called the lazyrunner of `entry`'s worktree lately, with what each is doing now; whether that
+/// lazyrunner is this one.
+fn agents_of<'a>(controller: &'a Controller, entry: &Entry) -> (Vec<&'a AgentCall>, bool) {
+    let now = instances::now_secs();
+    let recent = |call: &&AgentCall| now.saturating_sub(call.at) < instances::RECENT_AGENT_SECS;
+    if let Some(there) = controller.instance_at(&entry.worktree.path) {
+        return (there.recent_agents(now).collect(), false);
+    }
+    if here(controller, entry) {
+        return (controller.agent_calls().iter().filter(recent).collect(), true);
+    }
+    (Vec::new(), false)
+}
+
+/// `▸ claude-code: testing 41/120`: the agents of the worktree in `folder`, each with what it's doing now (its identity
+/// without the worktree, which the row names).
+fn agents(ui: &Ui, controller: &Controller, entry: &Entry) -> Vec<Seg> {
+    let folder = entry.worktree.name();
     let worktree = format!(" · {folder}");
+    let (calls, here) = agents_of(controller, entry);
     calls
-        .map(|call| {
+        .into_iter()
+        .flat_map(|call| {
             let who = call.identity.replacen(&worktree, "", 1);
-            seg(format!("▸ {who}: {} ", call.op), C::Magenta)
+            let status = worktree_board::status(controller, call, here);
+            worktree_board::agent(ui, &folder, &who, &call.identity, &status)
         })
         .collect()
+}
+
+/// Before the rows are drawn: what each agent on the board is doing, noted (a change cross-fades).
+fn note_agents(ui: &mut Ui, controller: &Controller, list: &[&Entry]) {
+    for entry in list {
+        let (calls, here) = agents_of(controller, entry);
+        let statuses: Vec<_> = calls
+            .into_iter()
+            .map(|call| (call.identity.clone(), worktree_board::status(controller, call, here)))
+            .collect();
+        worktree_board::note(ui, &entry.worktree.name(), &statuses);
+    }
+}
+
+/// The agent that called `entry`'s lazyrunner in the last 10 minutes, if one did: switching it away or removing its
+/// worktree would pull the checkout from under it.
+pub fn agent_there(controller: &Controller, entry: &Entry) -> Option<String> {
+    let (calls, _) = agents_of(controller, entry);
+    let folder = format!(" · {}", entry.worktree.name());
+    calls.first().map(|call| call.identity.replacen(&folder, "", 1))
 }
 
 /// A worktree's branch, after the branch icon; detached, its commit.
@@ -353,14 +443,10 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
         row.extend(ahead_behind(entry));
         row.extend([age(entry), folder_size(entry)]);
     }
-    let now = instances::now_secs();
-    let recent = |call: &&AgentCall| now.saturating_sub(call.at) < instances::RECENT_AGENT_SECS;
     if let Some(there) = controller.instance_at(&worktree.path) {
         row.extend(runs_there(there));
-        row.extend(agents(there.recent_agents(now), &worktree.name()));
-    } else if here(controller, entry) {
-        row.extend(agents(controller.agent_calls().iter().filter(recent), &worktree.name()));
     }
+    row.extend(agents(ui, controller, entry));
     let room = inner.saturating_sub(seg::width(&row));
     let removing =
         controller.removing_worktree.as_deref().is_some_and(|path| worktrees::same_path(path, &worktree.path));
@@ -394,6 +480,7 @@ fn header(controller: &Controller, count: usize) -> Vec<Seg> {
         Some(free) => head.push(seg(format!(" · {} free on this volume", size(free)), C::Gray)),
         None => {}
     }
+    head.push(worktree_board::gate(controller));
     if board.reading {
         head.push(seg(format!(" · reading {READING}"), C::DarkGray));
     }
@@ -402,9 +489,10 @@ fn header(controller: &Controller, count: usize) -> Vec<Seg> {
 
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let Some(Overlay::Worktrees { index, filter, .. }) = &ui.overlay else { return Vec::new() };
-    let filter = filter.clone();
+    let (index, filter) = (*index, filter.clone());
     let list = shown(controller, &filter);
-    let index = (*index).min(list.len().saturating_sub(1));
+    note_agents(ui, controller, &list);
+    let index = index.min(list.len().saturating_sub(1));
     let bar = ui.motion.bar(index, ui.now);
     let inner = cells.saturating_sub(8).clamp(20, INNER);
     let total = controller.worktrees.entries.as_ref().map_or(0, Vec::len);

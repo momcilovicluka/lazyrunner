@@ -14,6 +14,18 @@ pub const BILLING_PORT: u16 = 47202;
 pub const SHOP_PORT: u16 = 47301;
 pub const CONSOLE_PORT: u16 = 47303;
 
+/// A test run of the suites `keys` that ended just now, as if `by` ran it (none: you): their results as they are now
+/// are kept as its; its id.
+pub fn ended_test_run(controller: &mut crate::run::Controller, by: Option<&str>, keys: &[&str]) -> u64 {
+    let keys: Vec<String> = keys.iter().map(|key| (*key).to_string()).collect();
+    controller.end_test_run(by.map(str::to_string), &keys)
+}
+
+/// App `key` peaked at `mb` of memory in its last run, as Health sampled it.
+pub fn peaked(controller: &mut crate::run::Controller, key: &str, mb: f32) {
+    controller.note_memory(key, std::time::Instant::now(), mb);
+}
+
 /// A folder of its own under the temp folder, removed when dropped.
 pub struct TempDir(PathBuf);
 

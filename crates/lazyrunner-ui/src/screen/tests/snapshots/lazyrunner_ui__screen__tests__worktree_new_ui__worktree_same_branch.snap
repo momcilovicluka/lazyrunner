@@ -8,7 +8,7 @@ expression: frame
                              ┃                             │                             │                             │
                              ┃                             │                             │                             │
        ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-       │  2 worktrees · 120 GB free on this volume                                                                                            │
+       │  2 worktrees · 120 GB free on this volume · runs 0/2                                                                                 │
        │                                                                                                                                      │
        │  ⑂ sample              here  ⎇ main                     ●3    =        1h      …         /work/sample                                │
       n│  ⑂ sample-fix                ⎇ fix/login                      =        1h      …         ◂ checked out in sample-fix                 │

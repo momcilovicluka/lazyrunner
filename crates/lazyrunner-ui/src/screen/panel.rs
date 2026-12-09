@@ -183,9 +183,10 @@ fn lead(ui: &Ui, controller: &Controller) -> Vec<Seg> {
 fn chips(ui: &mut Ui, controller: &Controller) -> Vec<Seg> {
     let mut segs = Vec::new();
     if ui.follow.on {
-        let who = if ui.follow.client.is_empty() { "the agent" } else { ui.follow.client.as_str() };
+        let who = super::follow::chip_name(ui, controller);
         segs.push(seg(format!("   {} following {who}", icons::icon(ui.nerd, Icon::Watching)), C::Magenta));
     }
+    segs.extend(super::agent_chips::chips(ui, controller));
     segs.extend(super::task_chips::chips(ui, controller));
     if let Some(pinned) = super::save_points::chip(ui, controller) {
         segs.push(pinned.at(Target::Screen(super::screens::Screen::Database))); // a click opens d

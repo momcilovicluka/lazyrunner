@@ -1,5 +1,6 @@
 //! Agents and headless lazyrunners (#36). Every lazyrunner keeps the agents that called it lately - who, when, what -
-//! and writes them to its registry entry when that changes (the worktree list shows them). One started headless for
+//! and what of theirs runs now - and writes them to its registry entry when that changes, what runs at most once a
+//! second (the worktree list shows them). One started headless for
 //! an agent has a lifetime: it stops its apps and quits after `headlessIdleMinutes` without a call, or at once when
 //! its checkout goes (its folder, or its worktree pruned from the repo's list). Restart on code change is off in it:
 //! an agent edits all the time, and builds when it asks.
@@ -19,6 +20,8 @@ pub const IDLE_MINUTES_DEFAULT: u64 = 10;
 const AGENTS_KEPT: usize = 5;
 /// A call's time is written again once it's this much newer than the one written.
 const AGENT_TIME_STEP: u64 = 60;
+/// What an agent's run is doing is written at most this often.
+const DOING_STEP: Duration = Duration::from_secs(1);
 
 /// This lazyrunner's lifetime, its agents' latest calls and what it last wrote of them, and why it ends.
 #[derive(Default)]
@@ -26,6 +29,7 @@ pub struct Agents {
     lifetime: Lifetime,
     calls: Vec<AgentCall>,
     published: Vec<AgentCall>,
+    published_at: Option<Instant>,
     /// The last call, or when it became headless.
     last_call: Option<Instant>,
     ended: Option<String>,
@@ -50,7 +54,12 @@ impl Controller {
     /// An agent (`identity`: client · worktree, maybe its label) called `op`.
     pub fn agent_called(&mut self, identity: &str, op: &str) {
         self.agents.last_call = Some((self.now)());
-        let call = AgentCall { identity: identity.to_string(), at: instances::now_secs(), op: op.to_string() };
+        let call = AgentCall {
+            identity: identity.to_string(),
+            at: instances::now_secs(),
+            op: op.to_string(),
+            ..AgentCall::default()
+        };
         self.agents.calls.retain(|kept| kept.identity != identity);
         self.agents.calls.insert(0, call);
         self.agents.calls.truncate(AGENTS_KEPT);
@@ -61,14 +70,30 @@ impl Controller {
         &self.agents.calls
     }
 
-    /// Writes the agents to the registry when one came, went or did something else, or called again a while later.
+    /// Writes the agents to the registry when one came, went or did something else, or called again a while later;
+    /// or, at most once a second, when what runs for one changed (`testing 41/120`).
     pub(super) fn publish_agents(&mut self) {
-        if same_calls(&self.agents.calls, &self.agents.published) {
+        let calls: Vec<AgentCall> = self.agents.calls.iter().map(|call| self.with_doing(call)).collect();
+        let now = (self.now)();
+        let same = same_calls(&calls, &self.agents.published);
+        let doing_same = calls.iter().zip(&self.agents.published).all(|(now, written)| same_doing(now, written));
+        let too_soon = self.agents.published_at.is_some_and(|at| now.saturating_duration_since(at) < DOING_STEP);
+        if same && (doing_same || too_soon) {
             return;
         }
-        let calls = self.agents.calls.clone();
         if instances::set_agents(&self.paths.state_dir, std::process::id(), calls.clone()).is_ok() {
             self.agents.published = calls;
+            self.agents.published_at = Some(now);
+        }
+    }
+
+    /// An agent's call with what of theirs runs now.
+    fn with_doing(&self, call: &AgentCall) -> AgentCall {
+        let doing = self.doing_for(Some(&call.identity));
+        AgentCall {
+            doing: doing.as_ref().map(|doing| doing.text.clone()),
+            progress: doing.and_then(|doing| doing.progress),
+            ..call.clone()
         }
     }
 
@@ -109,6 +134,11 @@ fn same_calls(now: &[AgentCall], written: &[AgentCall]) -> bool {
                 && now.op == written.op
                 && now.at.saturating_sub(written.at) < AGENT_TIME_STEP
         })
+}
+
+/// Whether two calls say the same of what runs for their agent.
+fn same_doing(now: &AgentCall, written: &AgentCall) -> bool {
+    now.doing == written.doing && now.progress == written.progress
 }
 
 #[cfg(test)]
@@ -154,7 +184,12 @@ mod tests {
 
     #[test]
     fn calls_are_written_again_only_when_they_change_or_a_minute_later() {
-        let call = |identity: &str, at: u64, op: &str| AgentCall { identity: identity.into(), at, op: op.into() };
+        let call = |identity: &str, at: u64, op: &str| AgentCall {
+            identity: identity.into(),
+            at,
+            op: op.into(),
+            ..AgentCall::default()
+        };
         let written = [call("a", 100, "build")];
         assert!(same_calls(&[call("a", 159, "build")], &written));
         assert!(!same_calls(&[call("a", 160, "build")], &written), "a minute later");

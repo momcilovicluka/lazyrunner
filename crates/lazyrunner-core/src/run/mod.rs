@@ -31,6 +31,7 @@ pub mod diff;
 pub mod divergence;
 pub mod entries;
 pub mod faults;
+pub mod gate;
 pub mod headless;
 pub mod health;
 pub mod history;

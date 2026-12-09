@@ -2,7 +2,7 @@
 //! written again only when one changes, moved when it switches to another worktree in place, removed as it closes.
 //! The other lazyrunners open are read now and then (every second while the worktree list shows them): the list
 //! shows where each runs, a port one of their apps holds is named as theirs, and a newer version among them says
-//! "restart to update".
+//! "restart to update". The run gate's slots are read with them (the worktree list's header says how full it is).
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use super::Controller;
 use crate::changelog::VERSION;
 use crate::run::app::Status;
+use crate::run::gate::{self, Gate};
 use crate::run::instances::{self, Instance, InstanceApp};
 
 /// How often the other lazyrunners are read while nothing shows them.
@@ -24,6 +25,8 @@ pub struct Registry {
     published: Vec<InstanceApp>,
     /// The other lazyrunners open, as last read.
     pub others: Vec<Instance>,
+    /// The run gate's slots held and runs waiting, as last read.
+    pub gate: Gate,
     read_at: Option<Instant>,
 }
 
@@ -105,6 +108,17 @@ impl Controller {
         let own = std::process::id();
         self.registry.others =
             instances::read(&self.paths.state_dir).into_iter().filter(|other| other.pid != own).collect();
+        self.registry.gate = gate::read(&self.paths.state_dir);
+    }
+
+    /// The run gate's slots held and runs waiting, as last read with the other lazyrunners.
+    pub fn machine_gate(&self) -> &Gate {
+        &self.registry.gate
+    }
+
+    /// `parallelRuns`: how many builds and test runs go at once on this machine.
+    pub fn parallel_runs(&self) -> usize {
+        gate::limit(&self.config)
     }
 
     /// The other lazyrunners open, as last read.

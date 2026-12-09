@@ -413,6 +413,14 @@ pub fn yes(ui: &mut Ui, controller: &mut Controller, yes: SavePointYes) {
             controller.remove_worktree(path, force);
             Ok(())
         }
+        SavePointYes::LowMemory(_) => {
+            super::keys::run_unasked(ui, controller, &super::actions::Run::StartAll);
+            Ok(())
+        }
+        SavePointYes::AgentWorking(anyway) => {
+            super::worktrees::anyway(ui, controller, anyway);
+            Ok(())
+        }
         SavePointYes::ClearRequests => {
             super::requests::clear(ui, controller);
             Ok(())

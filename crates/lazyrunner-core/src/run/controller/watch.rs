@@ -96,6 +96,7 @@ impl Controller {
 
     pub(super) fn metrics(&mut self, samples: Vec<(String, f32, f32)>) {
         let seconds = METRICS_EVERY.as_secs_f32();
+        let mut peaks = Vec::new();
         for state in &mut self.states {
             let Some((_, cpu, memory)) = samples.iter().find(|(key, _, _)| *key == state.key) else {
                 state.cpu = None;
@@ -103,10 +104,14 @@ impl Controller {
             };
             state.cpu = Some(*cpu);
             state.memory_mb = Some(*memory);
+            peaks.extend(state.started_at.map(|run| (state.key.clone(), run, *memory)));
             push_history(&mut state.cpu_history, *cpu);
             push_history(&mut state.memory_history, *memory);
             push_history(&mut state.request_history, state.requests as f32 / seconds);
             state.requests = 0;
+        }
+        for (key, run, memory) in peaks {
+            self.note_memory(&key, run, memory);
         }
         let now = (self.now)();
         self.sample_health(now);
@@ -156,6 +161,7 @@ impl Controller {
             self.start(only.as_deref(), force_build); // parks again while the ports are still held
             self.retrying_start = false;
         }
+        self.tick_gate(now);
         self.request_listening(false);
         self.watch_states();
         self.schedule_probes(now);

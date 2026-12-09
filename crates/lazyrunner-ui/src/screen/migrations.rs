@@ -76,6 +76,10 @@ pub enum SavePointYes {
         path: std::path::PathBuf,
         force: bool,
     },
+    /// `U` with too little memory for the stack (#36): every app started anyway.
+    LowMemory(super::low_memory::Asked),
+    /// `Del` or `Enter` on a worktree an agent called lately (#36): the removal or switch asked for, anyway.
+    AgentWorking(super::worktrees::Anyway),
 }
 
 /// What a yes risks: nothing much (applying), a revert through Down(), or a step that drops or deletes data.
@@ -642,6 +646,10 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     };
     if let Some(telegraph) = telegraph {
         lines.extend([Vec::new(), telegraph]);
+    }
+    if let Some(SavePointYes::LowMemory(asked)) = &confirm.save_point {
+        lines.push(Vec::new());
+        lines.extend(super::low_memory::bar(ui, asked, CONFIRM_INNER.min(width.saturating_sub(8)).saturating_sub(2)));
     }
     let mut keys = keycaps("y", C::Black, border);
     keys.push(seg(" / Enter yes   ", C::DarkGray));

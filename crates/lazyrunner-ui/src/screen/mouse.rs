@@ -77,6 +77,8 @@ pub enum Target {
     Field(usize),
     /// A place in the settings editor (#115).
     Settings(super::settings_view::Spot),
+    /// An agent's chip in the panel's header (#36), by its place: a click shows its last calls.
+    Agent(usize),
 }
 
 /// Where a target was drawn in the last frame: one row, from `x`, `width` cells.
@@ -258,6 +260,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         Some(Target::News(view)) => super::seen::open(ui, controller, view),
         Some(Target::CoverageDrop) => super::coverage::open_drop(ui, controller),
         Some(Target::Ports) => super::ports::open_taken(ui, controller),
+        Some(Target::Agent(at)) => super::agent_chips::open(ui, at),
         Some(Target::Marks) => super::marks::open(ui, controller),
         Some(Target::Health) => super::health::open(ui, controller),
         Some(Target::Branch) => super::branch_changes::open(ui),

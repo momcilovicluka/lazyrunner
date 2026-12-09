@@ -3,6 +3,9 @@
 //! (lazyrunner_ui::agent), so what the agent does happens in the lazyrunner the user watches. stdout carries only the
 //! protocol. Every tool takes `wt`, the agent's folder when it works elsewhere than where the server started (a
 //! worktree): the call goes to the lazyrunner of that folder, which may be a headless one started for it (`reach`).
+//! With several agents in one worktree, each one's test results and waits are its own (1.158.0): `get_test_results`
+//! asks for the caller's run, and `wait` for `build_done` or `tests_done` waits for the caller's build or test run
+//! when it started one - queued at the machine's run gate first, perhaps.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -40,6 +43,9 @@ const MCP_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /// How long lazyrunner has to answer one request (its UI paused by a selection in its window doesn't answer).
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 const WAIT_POLL: Duration = Duration::from_millis(500);
+/// The envelope's field of wait's polls, and `get_test_results`' run when none is asked for: the caller's own.
+const POLL: &str = "poll";
+const MINE: &str = "mine";
 const WAIT_DEFAULT_SECS: u64 = 120;
 const WAIT_MAX_SECS: u64 = 600;
 /// What a tool answers at most; more is cut, with a note to ask for less.
@@ -317,11 +323,19 @@ impl<C: Channel> Server<C> {
 
     /// Asks the open lazyrunner; its refusal (or its absence) is the error.
     async fn agent(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.ask_agent(op, args, false).await
+    }
+
+    /// The agent request `op`; `poll`: one of wait's, which doesn't fill the agent's call history.
+    async fn ask_agent(&self, op: &str, args: Value, poll: bool) -> Result<Value, String> {
         let client = self.client.lock().map(|client| client.clone()).unwrap_or_default();
         let folder = self.folder();
         let mut body = json!({ "agent": { "v": PROTOCOL, "op": op, "args": args, "client": client, "repo": folder } });
         if let Some(label) = &self.label {
             body["agent"][AGENT_LABEL] = json!(label);
+        }
+        if poll {
+            body["agent"][POLL] = json!(true);
         }
         let answer = self.channel.ask(folder, body).await.map_err(|error| unreachable(&error))?;
         if answer["ok"] == true {
@@ -382,8 +396,13 @@ impl<C: Channel> Server<C> {
             "build" => self.agent("build", args).await,
             "wait" => self.wait(&args, &params["_meta"]["progressToken"], out).await,
             "list_tests" => self.agent("tests", json!({})).await,
-            "get_test_results" if !args["suite"].is_string() => Err("bad_args: which suite? (list_tests)".into()),
-            "get_test_results" => self.agent("tests", args).await,
+            "get_test_results" => {
+                let mut args = args;
+                if args["run"].is_null() {
+                    args["run"] = json!(MINE);
+                }
+                self.agent("tests", args).await
+            }
             "run_tests" => self.agent("run_tests", args).await,
             "profile_app" => self.agent("profile", args).await,
             "get_profile" => self.agent("profile_view", args).await,
@@ -473,8 +492,9 @@ impl<C: Channel> Server<C> {
         let started = Instant::now();
         let mut built = HashSet::new();
         let mut polls = 0u64;
+        let mut mine = None;
         loop {
-            let status = match self.agent("status", json!({})).await {
+            let status = match self.ask_agent("status", json!({}), true).await {
                 Ok(status) => Some(status),
                 Err(why) if why == NOT_ANSWERING => None,
                 Err(why) => return Err(why),
@@ -482,7 +502,14 @@ impl<C: Channel> Server<C> {
             let waited = started.elapsed().as_secs();
             if let Some(status) = &status {
                 built.extend(building_keys(status));
-                if let Some(summary) = done(condition, status, &built) {
+                if polls == 0 {
+                    mine = own_run(condition, status);
+                }
+                let summary = match &mine {
+                    Some(run) => own_done(run, status, &built),
+                    None => done(condition, status, &built),
+                };
+                if let Some(summary) = summary {
                     return Ok(json!({ "done": true, "waited_sec": waited, "summary": summary, "status": status }));
                 }
             }
@@ -541,6 +568,36 @@ fn building_keys(status: &Value) -> Vec<String> {
 /// A build runs or waits, or a rebuild after code changes is about to start.
 fn building(status: &Value) -> bool {
     !building_keys(status).is_empty() || status["busy"]["rebuild_pending"] == true
+}
+
+/// The caller's own build or test run that `build_done` or `tests_done` waits for: its part of the status and its id,
+/// while it runs or waits at the run gate.
+fn own_run(condition: &str, status: &Value) -> Option<(&'static str, u64)> {
+    let part = match condition {
+        "build_done" => "build",
+        "tests_done" => "tests",
+        _ => return None,
+    };
+    let run = &status["mine"][part];
+    (run["over"] == false).then(|| run["run"].as_u64().map(|id| (part, id))).flatten()
+}
+
+/// How the caller's own run ended, once it has: the usual summary, and how its run went.
+fn own_done((part, id): &(&'static str, u64), status: &Value, built: &HashSet<String>) -> Option<String> {
+    let run = &status["mine"][*part];
+    let over = run["run"].as_u64() != Some(*id) || run["over"] == true;
+    if !over {
+        return None;
+    }
+    let state = run["state"].as_str().unwrap_or("over");
+    let usual = match *part {
+        "build" => build_summary(status, built),
+        _ => {
+            let tests = &status["tests"];
+            format!("tests: {} passed, {} failed, {} skipped", tests["passed"], tests["failed"], tests["skipped"])
+        }
+    };
+    Some(format!("your {part} run {id} {state} - {usual}"))
 }
 
 /// How the wait ended, when the condition holds; `built`: the apps seen building while waiting.
@@ -629,6 +686,11 @@ fn build_summary(status: &Value, built: &HashSet<String>) -> String {
 /// What lazyrunner is busy with, for progress and a wait that timed out.
 fn busy(status: &Value) -> String {
     let busy = &status["busy"];
+    let queued: Vec<&str> =
+        ["build", "tests"].iter().filter_map(|part| status["mine"][*part]["queued"].as_str()).collect();
+    if !queued.is_empty() {
+        return format!("your run is {}", queued.join(", "));
+    }
     let name = |key: &Value| {
         let key = key.as_str().unwrap_or_default();
         names(status, |app| app["key"] == key).first().map_or(key.to_string(), |name| name.to_string())
@@ -744,6 +806,38 @@ mod tests {
 
     fn call(id: u64, name: &str, arguments: Value) -> Value {
         json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": arguments } })
+    }
+
+    #[tokio::test]
+    async fn wait_for_tests_done_waits_for_the_callers_own_run_and_its_polls_say_so() {
+        let tests = server(|_, call| {
+            let mut answer = status(None, None);
+            answer["busy"]["tests"] = json!(call == 0);
+            let (state, over, queued) = match call {
+                0 => ("queued", false, json!("queued behind shop (you): tests: Cart")),
+                1 => ("running", false, Value::Null),
+                _ => ("failed", true, Value::Null),
+            };
+            answer["mine"] =
+                json!({ "build": null, "tests": { "run": 4, "state": state, "over": over, "queued": queued } });
+            open(answer)
+        });
+        let wait = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "wait", "arguments": { "for": "tests_done" }, "_meta": { "progressToken": "t" } } });
+        let (answer, notes) = ask(&tests, wait).await;
+        let answer: Value = serde_json::from_str(&text(&answer.unwrap())).unwrap();
+        assert_eq!(answer["summary"], "your tests run 4 failed - tests: 3 passed, 0 failed, 1 skipped");
+        assert_eq!(notes[0]["params"]["message"], "your run is queued behind shop (you): tests: Cart");
+        assert_eq!(notes.len(), 2, "not done while its own run ran, though no other tests did");
+        let polled = tests.channel.asked.lock().unwrap().iter().all(|body| body["agent"][POLL] == true);
+        assert!(polled, "wait's polls say they are");
+
+        let results = server(|_, _| open(json!({ "suites": [] })));
+        let (answer, _) = ask(&results, call(2, "get_test_results", json!({}))).await;
+        assert!(answer.is_some());
+        let asked = results.channel.asked.lock().unwrap();
+        assert_eq!(asked[0]["agent"]["args"]["run"], MINE, "the caller's own run unless it asks for another");
+        assert_eq!(asked[0]["agent"]["op"], "tests");
     }
 
     #[tokio::test]
