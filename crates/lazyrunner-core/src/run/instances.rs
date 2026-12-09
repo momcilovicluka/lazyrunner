@@ -44,6 +44,10 @@ pub struct Instance {
     pub lifetime: Lifetime,
     /// When it started, in seconds since 1970.
     pub started: u64,
+    /// The slot its worktree leased (#36, 1.157.0): its host is `wt<n>.localhost` and its apps' ports moved; 0 for
+    /// the main checkout.
+    #[serde(default)]
+    pub slot: u16,
     #[serde(default)]
     pub apps: Vec<InstanceApp>,
     /// The agents that called it lately, the latest first.
@@ -198,12 +202,14 @@ pub fn set_agents(state_dir: &Path, pid: u32, agents: Vec<AgentCall>) -> Result<
     .map(drop)
 }
 
-/// The lazyrunner in process `pid` switched to another checkout in place: its root and the channel it listens on.
-pub fn moved(state_dir: &Path, pid: u32, root: &Path, channel: &str) -> Result<()> {
+/// The lazyrunner in process `pid` switched to another checkout in place: its root, the channel it listens on and its
+/// slot.
+pub fn moved(state_dir: &Path, pid: u32, root: &Path, channel: &str, slot: u16) -> Result<()> {
     change(state_dir, |all| {
         if let Some(entry) = all.iter_mut().find(|entry| entry.pid == pid) {
             entry.root = root.display().to_string();
             entry.channel = channel.to_string();
+            entry.slot = slot;
         }
     })
     .map(drop)
@@ -330,11 +336,9 @@ mod tests {
         set_apps(temp.path(), std::process::id(), apps.clone()).unwrap();
         let found = read(temp.path());
         assert_eq!((found[0].apps.clone(), found[0].root.as_str()), (apps, "C:/work/shop"));
-        moved(temp.path(), std::process::id(), Path::new("C:/work/shop-fix"), "ctl-fix").unwrap();
-        assert_eq!(
-            (read(temp.path())[0].root.as_str(), read(temp.path())[0].channel.as_str()),
-            ("C:/work/shop-fix", "ctl-fix")
-        );
+        moved(temp.path(), std::process::id(), Path::new("C:/work/shop-fix"), "ctl-fix", 1).unwrap();
+        let found = read(temp.path()).remove(0);
+        assert_eq!((found.root.as_str(), found.channel.as_str(), found.slot), ("C:/work/shop-fix", "ctl-fix", 1));
         register(temp.path(), me("C:/work/shop")).unwrap();
         assert_eq!(read(temp.path()).len(), 1, "registering again replaces its entry");
         remove(temp.path(), std::process::id()).unwrap();

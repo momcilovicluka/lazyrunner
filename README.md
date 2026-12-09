@@ -946,6 +946,59 @@ says so and stays. It runs `git worktree remove`, which deletes the folder with 
 refused by git: the box shows git's reason and asks a second, separate yes before `--force`, which deletes those
 changes too.
 
+#### Slots: ports and hosts per worktree
+
+Two worktrees can run the same apps at once. The main checkout is slot 0: its apps run on their own ports at
+`localhost`, as always. A linked worktree takes a slot as lazyrunner opens on it - the lowest free one whose moved ports
+nothing listens on (lazyrunner tries to bind each on 127.0.0.1) - and keeps it until it's removed: `Del` in the list
+frees it. Slot 1's host is `wt1.localhost` and its apps' ports move up by 100 (`portOffset` sets another step for a
+worktree's folder); `worktreeSlots` (3 unless you set it) says how many there are. With every slot held, a worktree's
+apps don't start and the log and the startup checklist name the worktrees that hold them. The slots are kept in the
+settings file (`worktreeLeases`), and the registry of the lazyrunners open says each one's.
+
+What moves each app, with nothing in its files changed:
+
+- **.NET**: `--urls http://127.0.0.1:<port>`, each of the launch profile's addresses moved, http and https alike.
+- **npm**: the dev server's own flags after npm's `--` - Angular `--port <port> --host 127.0.0.1`, Vite `--port
+  <port> --strictPort --host 127.0.0.1`, Next `-p <port>` - or Create React App's `PORT`.
+- **Command apps**: `{port}` is the moved port and `{host}` the slot's host.
+
+An app lazyrunner can't move - its port is fixed in `Program.cs` (`UseUrls`, `Listen`), in its script (`--port 4200`
+written in `package.json`), in a compose file, or a command app has no `{port}` - doesn't start in a slot: the
+checklist says it "can't run twice" and where its port is fixed.
+
+Every app gets `LAZYRUNNER_PORT_MAP` (`localhost:5000=wt1.localhost:5100,...`), and their calls to each other move in
+four layers:
+
+- **Config**: the other apps' `localhost:<port>` or `127.0.0.1:<port>` in a .NET app's `appsettings*.json` become
+  variables - an API's on `127.0.0.1` (`Billing__Url=http://127.0.0.1:5200/`), so even a plain `HttpClient` reaches
+  it, a frontend's on the slot's host, for the browser - and in an npm app's `.env*` files the same variables moved
+  onto the slot's host (a page calling an API there stays on one site, so its cookies go along); the
+  start sheet's own overrides still win. CORS lists are left as they are (below). An Angular `environment*.ts` is
+  compiled in, so no variable reaches it: the checklist notes it, and the browser layer moves its calls.
+- **.NET**: lazyrunner's hosting startup moves every `IHttpClientFactory` client's calls (typed and named clients, and
+  `AddHttpClient` ones). A plain `new HttpClient()` isn't covered.
+- **Node**: the dev server's own calls (its proxy, server-side rendering) through `http`, `https` and `fetch`.
+- **Browser**: the pages the dev server serves move their `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource`
+  calls to the other apps' ports.
+
+Server-side calls go to `127.0.0.1` - .NET and Node don't resolve `*.localhost` - and browsers resolve it themselves.
+A .NET app's CORS was written for the main checkout's origins: in a slot, its first middleware shows it a page's
+`Origin` (and `Referer`) from `wt1.localhost:4300` as `localhost:4200`, and turns the origin it allows back into the
+page's, so its policy holds as written.
+
+Each slot is a host of its own, so its cookies are its own: signing in on one doesn't sign you in on another. A sign-in
+through an identity provider (OIDC: `Authority` and `ClientId` in a .NET app's settings) comes back to
+`http://wt1.localhost:<port>/signin-oidc` (or its `CallbackPath`), which the provider has to know; the checklist names
+that address for each such app. Whether Entra ID accepts a `*.localhost` redirect isn't something lazyrunner can
+check - use the app's local login, or sign in on the main checkout.
+
+What follows the slot: the column titles (`wt1 :5100 +100`, in the worktree's colour; the port rolls to its moved one as
+the slot is taken), the ports view, `w` (which opens `http://wt1.localhost:<port>`), the requests' links, the health
+probes, tunnels, faults and the stack map. lazyrunner's own listeners (the trace collector, the fault server) take a
+free port each, so two lazyrunners never share one. What doesn't: a database, a queue or anything else outside the
+apps the profile runs stays shared.
+
 ## Migrations (`M`)
 
 `M` shows the DbContexts on the left and the selected one's migrations on the right as a rail, oldest at the top:
@@ -1788,7 +1841,8 @@ does with `https` and no proxy) isn't covered. Turning it off or on applies from
 - **`run`** is text split into arguments at spaces (a `"quoted part"` stays one) or a list of arguments - no shell. Its
   program is found on PATH, or by its path from `cwd` (`.venv/Scripts/python`, with Windows' extensions); a `.ps1`
   runs in PowerShell. `{port}` in it, in `build`, `install` and `env` is the app's `port`, which the ports view (`P`)
-  and port conflicts see as they do the other apps'.
+  and port conflicts see as they do the other apps'; `{host}` is the host its browser pages are on - `localhost`, or
+  `wt1.localhost` in a worktree's [slot](#worktrees).
 - **`build`** runs before a start and on `b`, one build at a time with the .NET ones, and is skipped when nothing in
   `cwd` changed since its last good build (as git sees the folder). Its title shows a bar against its usual build
   time; cargo's `Compiling x` lines move it too, once a build has counted them.
@@ -1991,6 +2045,9 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 | `profileSeconds` | `10` | How long a CPU capture samples, in seconds (`+` / `-` in the flame chart) |
 | `diskFloorGb` | `15` | The least free space, in GB, a new worktree (`Alt+w`, then `n`) leaves on the repo's volume: below it one is refused, and the worktree list shows the free space in amber |
 | `headlessIdleMinutes` | `10` | How long a headless lazyrunner (started for an agent with no lazyrunner open in its folder) waits for an agent's call: then it stops its apps and quits |
+| `worktreeSlots` | `3` | How many linked worktrees run side by side: each takes a slot as lazyrunner opens on it - host `wt<n>.localhost`, its apps' ports + 100 × n - and keeps it until it's removed (Del in the worktree list, Alt+w) |
+| `portOffset` | 100 × its slot | What a linked worktree's apps' ports move by, by its folder, instead of 100 × its slot |
+| `worktreeLeases` |  | The slot each linked worktree holds, by its folder: lazyrunner keeps it - Del in the worktree list (Alt+w) frees one |
 | `theme` | `"default"` | A theme's id (a built-in one, or a file in `themes` without `.json`) |
 | `layout` | `"auto"` | `columns` side by side, `stacked` top to bottom, or `auto`: stacked when the terminal is narrower than 120 cells (`\|`) |
 | `frameRate` | `"auto"` | Frames a second for what moves: `auto` is the fastest display's refresh rate (60 at least - 120, 144, 240 on displays that show them), or a number from 30 to 480 |

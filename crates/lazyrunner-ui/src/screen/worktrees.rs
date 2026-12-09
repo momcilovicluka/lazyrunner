@@ -367,9 +367,17 @@ fn row(ui: &Ui, controller: &Controller, entry: &Entry, (inner, conflict): (usiz
     row.push(match conflict {
         _ if removing => seg(ellipsis(&format!("removing {READING}"), room), C::Yellow),
         Some(name) if name == worktree.name() => seg(ellipsis(&format!("◂ checked out in {name}"), room), C::Yellow),
-        _ => seg(ellipsis(&format!("{}{flag}", worktree.path.display()), room), C::DarkGray),
+        _ => seg(
+            ellipsis(&format!("{}{}{flag}", slot(controller, &worktree.path), worktree.path.display()), room),
+            C::DarkGray,
+        ),
     });
     row
+}
+
+/// `wt1 · `: the slot a worktree holds (#36), before its path.
+fn slot(controller: &Controller, path: &std::path::Path) -> String {
+    controller.slot_at(path).map_or_else(String::new, |number| format!("wt{number} · "))
 }
 
 /// The header: how many worktrees, the free space on the repo's volume, whether they're still being read.

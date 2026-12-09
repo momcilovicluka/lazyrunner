@@ -1015,6 +1015,7 @@ impl Checklist {
             Kind::Packages(_) => "the app's start, and its tests",
             Kind::Audit => "nothing - the apps run, with packages that have known vulnerabilities",
             Kind::Coverage => "those suites' code coverage: they run without it",
+            Kind::Slot => "the apps that can't run twice: they don't start in this worktree",
             Kind::Tool if item.name == "git" => {
                 "the branch, the source checks that skip builds, the test history's code"
             }
@@ -1165,6 +1166,7 @@ fn kind_of(name: &str) -> Kind {
         "Branch" => Kind::Branch,
         checks::SESSION_CHECK => Kind::Session(lazyrunner_core::run::session::Freshness::Recent),
         lazyrunner_core::run::coverage_needs::CHECK => Kind::Coverage,
+        checks::SLOT_CHECK => Kind::Slot,
         _ if name.ends_with(" packages") => Kind::Packages(name.trim_end_matches(" packages").to_lowercase()),
         _ => Kind::Tool,
     }

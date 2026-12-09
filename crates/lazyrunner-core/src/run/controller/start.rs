@@ -20,6 +20,7 @@ impl Controller {
             self.ports.insert(app.key.clone(), mode.as_ref().and_then(|mode| mode.port));
             self.modes.insert(app.key.clone(), mode);
         }
+        self.find_own_ports();
     }
 
     /// A running npm app whose branch now needs another of its variants.
@@ -81,6 +82,10 @@ impl Controller {
         }
         if keys.is_empty() {
             self.add_log("Already running.", Hue::Gray);
+            return;
+        }
+        let keys = self.without_fixed_ports(keys);
+        if keys.is_empty() {
             return;
         }
         let keys = self.without_reserved_ports(keys);
@@ -215,6 +220,9 @@ impl Controller {
             self.add_log(format!("{name} starts after npm ci"), Hue::DarkGray);
             return;
         }
+        if self.without_fixed_ports(vec![key.to_string()]).is_empty() {
+            return;
+        }
         if self.without_reserved_ports(vec![key.to_string()]).is_empty() {
             return;
         }
@@ -231,14 +239,16 @@ impl Controller {
     /// What app `key` is started with now: its command line, folder and variables.
     pub fn server_command(&self, key: &str) -> anyhow::Result<super::super::tools::ServerCommand> {
         let app = self.app(key).ok_or_else(|| anyhow::anyhow!("no app '{key}'"))?;
-        self.commands.server(&self.root, app, &self.apps).map(|command| {
-            self.with_fault_hook(
-                key,
-                self.with_log_levels(
-                    key,
-                    self.with_otlp(key, self.with_call_hook(key, self.with_overrides(key, command))),
-                ),
-            )
+        self.started_with(key, app)
+    }
+
+    /// `app`'s server as lazyrunner starts it: in this worktree's slot, with what the hooks and settings add.
+    fn started_with(&self, key: &str, app: &crate::profile::App) -> anyhow::Result<super::super::tools::ServerCommand> {
+        let slot = if self.moves(key) { self.slot() } else { crate::run::slots::Slot::MAIN };
+        let app = crate::run::slots::in_slot(app, slot);
+        self.commands.server(&self.root, &app, &self.apps).map(|command| {
+            let command = self.with_call_hook(key, self.with_overrides(key, self.with_slot(key, command)));
+            self.with_fault_hook(key, self.with_log_levels(key, self.with_otlp(key, command)))
         })
     }
 
@@ -257,15 +267,7 @@ impl Controller {
         self.states[index].taken_over = outside.then_some(now);
         self.probes.remove(key);
         let app = self.apps[index].clone();
-        let command = self.commands.server(&self.root, &app, &self.apps).map(|command| {
-            self.with_fault_hook(
-                key,
-                self.with_log_levels(
-                    key,
-                    self.with_otlp(key, self.with_call_hook(key, self.with_overrides(key, command))),
-                ),
-            )
-        });
+        let command = self.started_with(key, &app);
         let overrides: Vec<(String, String)> =
             self.env_overrides(key).iter().map(|found| (found.name.clone(), found.value.clone())).collect();
         let generation = self.states[index].generation;

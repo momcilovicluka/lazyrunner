@@ -29,7 +29,7 @@ pub const PATH_PREFIX: &str = "/__lazyrunner_fault/";
 pub const HEADER: &str = "x-lazyrunner-fault";
 /// The .NET startup hook's source, and the folder it's built in (its version in the name: a new source builds anew).
 const HOOK_SOURCE: &str = include_str!("fault-hook.cs");
-const HOOK_FOLDER: &str = "fault-hook-3";
+const HOOK_FOLDER: &str = "fault-hook-4";
 pub const HOOK_NAME: &str = "LazyrunnerFaults";
 const DEFAULT_FRAMEWORK: &str = "net8.0";
 const READ_TIMEOUT: Duration = Duration::from_secs(5);

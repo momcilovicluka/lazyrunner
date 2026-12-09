@@ -183,7 +183,8 @@ fn status(text: &str) -> Option<u16> {
     named.iter().find(|(name, _)| *name == text).map(|(_, code)| *code)
 }
 
-/// The port of a url on this machine (`localhost`, `127.0.0.1`, `[::1]`); `None` for anywhere else.
+/// The port of a url on this machine (`localhost`, `127.0.0.1`, `[::1]`, a worktree's slot's `wt1.localhost`);
+/// `None` for anywhere else.
 pub fn local_port(url: &str) -> Option<u16> {
     let (scheme, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
@@ -193,7 +194,8 @@ pub fn local_port(url: &str) -> Option<u16> {
         _ => (authority, if scheme.eq_ignore_ascii_case("https") { 443 } else { 80 }),
     };
     let host = host.to_lowercase();
-    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].contains(&host.as_str()).then_some(port)
+    let slotted = host.ends_with(&format!(".{}", super::slots::MAIN_HOST));
+    (slotted || ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].contains(&host.as_str())).then_some(port)
 }
 
 /// The calls the apps made, the newest kept.
@@ -420,6 +422,7 @@ mod tests {
         assert_eq!(local_port("https://127.0.0.1/api"), Some(443));
         assert_eq!(local_port("http://[::1]:5000/"), Some(5000));
         assert_eq!(local_port("https://api.example.com:8443/x"), None);
+        assert_eq!(local_port("http://wt1.localhost:5100/api"), Some(5100), "a worktree's slot's host");
     }
 
     #[test]

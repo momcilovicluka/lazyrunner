@@ -64,9 +64,10 @@ try {
   }, 1000);
   if (timer.unref) timer.unref();
 } catch {}
-// lazyrunner's faults on this app's calls (#105): what the stack map (K, then f) sets - read from faults.json beside
-// this file as it changes - delays, drops, fails or mocks the matching calls, through http, https and fetch. A failed
-// or mocked call goes to lazyrunner's fault server, which answers it.
+// lazyrunner's faults on this app's calls (#105): what the stack map (K, then f) sets - read as it changes from the
+// worktree's faults file LAZYRUNNER_FAULTS names (else faults.json beside this file) - delays, drops, fails or mocks
+// the matching calls, through http, https and fetch. A failed or mocked call goes to lazyrunner's fault server, which
+// answers it.
 try {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -74,7 +75,7 @@ try {
   const tls = require('node:tls');
   const http = require('node:http');
   const https = require('node:https');
-  const file = path.join(__dirname, 'faults.json');
+  const file = process.env.LAZYRUNNER_FAULTS || path.join(__dirname, 'faults.json');
   const app = process.env.LAZYRUNNER_APP || '';
   const loopback = (host) => /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i.test(String(host || ''));
   let read = -1;
@@ -188,13 +189,90 @@ try {
     require('node:module').syncBuiltinESMExports();
   } catch {}
 } catch {}
+// lazyrunner's slots (#36): in a worktree's slot every app's port moved, and LAZYRUNNER_PORT_MAP says where to
+// ("localhost:5000=wt1.localhost:5100,..."). This process's calls to another app's port - http, https and fetch: a dev
+// server's proxy, server-side rendering - go to its moved port on 127.0.0.1 (Node doesn't resolve *.localhost), and a
+// call to a slot's host goes to 127.0.0.1; the faults and the stack map see where it went.
+try {
+  const moves = new Map();
+  for (const pair of String(process.env.LAZYRUNNER_PORT_MAP || '').split(',')) {
+    const [from, to] = pair.split('=');
+    const at = to ? to.lastIndexOf(':') : -1;
+    if (from && from.includes(':') && at > 0) moves.set(from.slice(from.lastIndexOf(':') + 1), to.slice(at + 1));
+  }
+  if (moves.size > 0) {
+    const http = require('node:http');
+    const https = require('node:https');
+    const LOOPBACK = '127.0.0.1';
+    const plain = (host) => /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i.test(String(host || ''));
+    const slotted = (host) => /\.localhost$/i.test(String(host || ''));
+    const moved = (host, port) => {
+      if (plain(host) && moves.has(String(port))) return { host: LOOPBACK, port: moves.get(String(port)) };
+      if (slotted(host)) return { host: LOOPBACK, port: String(port) };
+      return null;
+    };
+    const movedUrl = (url) => {
+      const secure = url.protocol === 'https:' || url.protocol === 'wss:';
+      const to = moved(url.hostname.replace(/^\[|\]$/g, ''), url.port || (secure ? 443 : 80));
+      if (!to) return null;
+      const next = new URL(url.href);
+      next.hostname = to.host;
+      next.port = to.port;
+      return next;
+    };
+    for (const [module, secure] of [[http, false], [https, true]]) {
+      const original = module.request;
+      module.request = function request(...args) {
+        try {
+          if (typeof args[0] === 'string' || args[0] instanceof URL) {
+            const to = movedUrl(new URL(args[0]));
+            if (to) args[0] = typeof args[0] === 'string' ? to.href : to;
+          } else if (args[0] && typeof args[0] === 'object') {
+            const options = args[0];
+            const host = String(options.hostname || options.host || 'localhost').replace(/^\[|\]$/g, '');
+            const to = moved(host, options.port || (secure ? 443 : 80));
+            if (to) args[0] = { ...options, hostname: to.host, host: undefined, port: to.port };
+          }
+        } catch {}
+        return original.apply(this, args);
+      };
+      module.get = function get(...args) {
+        const request = module.request(...args);
+        request.end();
+        return request;
+      };
+    }
+    if (typeof globalThis.fetch === 'function') {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = function fetch(input, init) {
+        try {
+          const request = typeof Request === 'function' && input instanceof Request;
+          const to = movedUrl(new URL(request ? input.url : String(input)));
+          if (to) input = request ? new Request(to.href, input) : to.href;
+        } catch {}
+        return originalFetch.call(this, input, init);
+      };
+    }
+    try {
+      require('node:module').syncBuiltinESMExports();
+    } catch {}
+  }
+} catch {}
 // lazyrunner's browser errors (#112): with "browserErrors" on, the HTML pages this dev server serves load a small
 // script of lazyrunner's that reports what goes wrong in the page - an uncaught error, an unhandled rejection,
 // console.error - back to this server, which writes each as a lazyrunner-browser line lazyrunner reads into the app's
 // column. Only node:http and node:https servers are touched (not node:http2): their navigations' HTML gets the script
-// tag, the script and its reports are answered here, and every other request reaches the app as it came.
+// tag, the script and its reports are answered here, and every other request reaches the app as it came. In a
+// worktree's slot (#36) the script also moves the page's calls to another app's port where LAZYRUNNER_PORT_MAP says.
 try {
-  if (process.env.LAZYRUNNER_BROWSER_ERRORS === '1') {
+  const errors = process.env.LAZYRUNNER_BROWSER_ERRORS === '1';
+  const pageMoves = {};
+  for (const pair of String(process.env.LAZYRUNNER_PORT_MAP || '').split(',')) {
+    const [from, to] = pair.split('=');
+    if (from && from.includes(':') && to) pageMoves[from.slice(from.lastIndexOf(':') + 1)] = to;
+  }
+  const moving = Object.keys(pageMoves).length > 0;
+  if (errors || moving) {
     const http = require('node:http');
     const https = require('node:https');
     const SCRIPT_PATH = '/__lazyrunner/console.js';
@@ -348,7 +426,70 @@ try {
         } catch (e) {}
       });
     }
-    const SCRIPT = `(${pageScript})(${JSON.stringify(REPORT_PATH)});\n`;
+    // The page's side in a slot (#36), as it is written here too: ES5, it never throws. A call to another app's port
+    // on this machine - fetch, XHR, WebSocket, EventSource - goes to where it moved (`moves`: each port's host and
+    // port), so a page calling http://localhost:5000 calls http://wt1.localhost:5100; one to its own host stays.
+    function pageMap(moves) {
+      if (window.__lazyrunnerMoves) return;
+      window.__lazyrunnerMoves = true;
+      var plain = /^(localhost|127\.0\.0\.1|\[::1\])$/i;
+      function moved(url) {
+        try {
+          var parsed = new URL(String(url), location.href);
+          var secure = parsed.protocol === 'https:' || parsed.protocol === 'wss:';
+          var to = plain.test(parsed.hostname) && moves[parsed.port || (secure ? '443' : '80')];
+          if (!to) return url;
+          parsed.host = to;
+          return parsed.href;
+        } catch (e) {
+          return url;
+        }
+      }
+      try {
+        var originalFetch = window.fetch;
+        if (originalFetch) {
+          window.fetch = function (input, init) {
+            try {
+              if (typeof Request === 'function' && input instanceof Request) {
+                var to = moved(input.url);
+                if (to !== input.url) input = new Request(to, input);
+              } else {
+                input = moved(input);
+              }
+            } catch (e) {}
+            return originalFetch.call(this, input, init);
+          };
+        }
+      } catch (e) {}
+      try {
+        var open = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          var args = Array.prototype.slice.call(arguments);
+          args[1] = moved(url);
+          return open.apply(this, args);
+        };
+      } catch (e) {}
+      function wrap(name) {
+        try {
+          var Original = window[name];
+          if (!Original) return;
+          var Wrapped = function (url, second) {
+            return arguments.length > 1 ? new Original(moved(url), second) : new Original(moved(url));
+          };
+          Wrapped.prototype = Original.prototype;
+          var constants = Object.getOwnPropertyNames(Original);
+          for (var i = 0; i < constants.length; i++) {
+            if (/^[A-Z_]+$/.test(constants[i])) Wrapped[constants[i]] = Original[constants[i]];
+          }
+          window[name] = Wrapped;
+        } catch (e) {}
+      }
+      wrap('WebSocket');
+      wrap('EventSource');
+    }
+    const SCRIPT =
+      (errors ? `(${pageScript})(${JSON.stringify(REPORT_PATH)});\n` : '') +
+      (moving ? `(${pageMap})(${JSON.stringify(pageMoves)});\n` : '');
     // Text from a page as it's kept: a string, at most so long, no half of a character cut in two.
     const bounded = (text, most) => {
       const kept = typeof text === 'string' ? (text.length > most ? text.slice(0, most) : text) : '';
@@ -551,7 +692,7 @@ try {
               serve(request, response);
               return true;
             }
-            if (route === REPORT_PATH) {
+            if (route === REPORT_PATH && errors) {
               receive(request, response);
               return true;
             }
