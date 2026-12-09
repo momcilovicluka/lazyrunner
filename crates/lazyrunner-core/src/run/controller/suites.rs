@@ -1,19 +1,23 @@
 //! Running the test suites (T): several at once in the background, up to `"testParallelism"` (half the cores by
 //! default), so the running apps stay responsive. The .NET suites build together first, in one MSBuild run (the
 //! projects they share build once), then run with --no-build side by side. An app's build stops that test build,
-//! which runs again after it (they share obj and bin); npm ci stops the suites that run from its folder.
+//! which runs again after it (they share obj and bin); npm ci stops the suites that run from its folder. A test run
+//! takes a slot at the machine-wide run gate before its build or first suite starts, and gives it back once it's
+//! over or stopped (#36); its results are kept for whom it ran.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::Controller;
+use super::gate::RunState;
 use crate::config::Toggle;
 use crate::output::{Hue, strip_ansi};
 use crate::profile::AppKind;
 use crate::run::build::{self, ToolLine};
 use crate::run::child::Child;
 use crate::run::coverage;
+use crate::run::gate::Op;
 use crate::run::history::Kind;
 use crate::run::suites::{self, MAX_OUTPUT, Outcome, Runner, Status, Suite};
 use crate::run::{Tag, format_duration};
@@ -330,6 +334,7 @@ impl Controller {
         }
         self.test_queue.clear();
         self.run_keys.clear();
+        self.gate_done(Op::Tests, RunState::Cancelled);
         self.tests_started = None;
         self.tests_code = None;
         self.tests_base = None;
@@ -341,8 +346,15 @@ impl Controller {
         self.add_log(format!("■ Tests stopped{running}"), Hue::Yellow);
     }
 
-    /// The timed part: the test build, the suites that can start, and the summary once all are done.
+    /// The timed part: the test build, the suites that can start, and the summary once all are done - once the run
+    /// holds its slot at the run gate (while it waits, the tick asks the gate again).
     pub(super) fn pump_tests(&mut self) {
+        if self.gate_waiting(Op::Tests).is_some() {
+            return;
+        }
+        if self.tests_started.is_some() && self.tests_active() && !self.gate_go(Op::Tests) {
+            return;
+        }
         self.start_test_build();
         self.start_ready_suites();
         if self.tests_started.is_some() && !self.tests_active() {
@@ -640,6 +652,9 @@ impl Controller {
         let took = format_duration(seconds);
         let ran = std::mem::take(&mut self.run_keys);
         let totals = self.totals(|suite| ran.contains(&suite.key));
+        self.keep_test_results(&ran, seconds);
+        let state = if totals.failed == 0 && totals.errors == 0 { RunState::Passed } else { RunState::Failed };
+        self.gate_done(Op::Tests, state);
         self.test_runs.push(totals.passed, totals.failed, totals.errors, seconds);
         if let Err(error) = self.test_runs.save(&self.tests_dir()) {
             self.add_log(format!("! The test runs aren't saved ({error})"), Hue::Yellow);
@@ -769,7 +784,7 @@ impl Controller {
         self.add_log(format!("Tests paused for npm ci - {} run again after it", names.join(", ")), Hue::DarkGray);
     }
 
-    fn note_suites(&mut self, keys: &[String], note: &str) {
+    pub(super) fn note_suites(&mut self, keys: &[String], note: &str) {
         for key in keys {
             if let Some(suite) = self.suite_mut(key) {
                 suite.note = note.to_string();

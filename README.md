@@ -884,7 +884,13 @@ open. `Enter` on such a row doesn't switch: the log says where that lazyrunner r
 
 A worktree an agent got a lazyrunner of its own for (Agents, below) says `headless` instead (`headless · ends with the
 session` when it lives only as long as the agent's session), with the same dots. Every row also names the agents that
-called its lazyrunner in the last 10 minutes and what each did last (`▸ claude-code: build`). You can take a headless
+called its lazyrunner in the last 10 minutes, so the list is the agents' board: what each is doing right now -
+`building Orders`, `testing 41/120` (a thin underline gliding under it as the tests go), `queued behind fix-login`, or
+`idle 3m` - cross-fading as it changes. A lazyrunner writes its agents' progress to the registry as it changes, once a
+second at most. The header says how full the machine's run gate is: `runs 2/2 · 1 queued` (Agents, below). `Del` on a
+worktree an agent called in the last 10 minutes, or `Enter` switching this lazyrunner away from one, asks first: `an
+agent (claude-code · reviewer) is working here - y to do it anyway`; a second `y` (the removal's own) removes it as
+always. lazyrunner has no branch checkout of its own - `L`'s git tool is yours - so there's nothing else to guard. You can take a headless
 one over - its apps keep running, now in a terminal you see: `Enter` on its row while nothing runs here switches this
 lazyrunner to that worktree in place and pulls the running apps over (with another profile there, or apps running here,
 the log says to open lazyrunner in that worktree instead); or run `lazyrunner` in that worktree. The headless one hands
@@ -1734,6 +1740,38 @@ the worktree's folder, its checkout, its branch, `headless`, and `lifetime` (`in
 and so does every refusal: `busy: Orders is building (answered by the lazyrunner of fix-login - C:\work\shop-fix-login,
 branch fix/login, headless, detached)`.
 
+### Agents together
+
+Several agents can share one worktree, and several worktrees one machine.
+
+- **The run gate.** Builds and test runs take a slot before they start, counted over every lazyrunner open on the
+  machine: `parallelRuns` (2 unless you set it) at once. One more waits: its column says `queued behind fix-login
+  (claude-code · reviewer): build Orders` with a slowly breathing dot, the log says so once, and it starts as a slot
+  frees - checked twice a second while something waits - a bright pulse running along its column's top rule as the
+  build's spinner takes over. Your own builds go ahead of the agents' in your lazyrunner, but wait at the gate like any
+  other. A slot goes back when its build or run ends, fails or is cancelled (`S` cancels a queued one too), and when
+  lazyrunner quits or hands over; a lazyrunner that died loses its slots as its process is found gone. An agent's
+  `build` or `run_tests` answers `queued` with who is ahead, and `wait` waits through the queue.
+- **The leader.** Follow mode follows one agent at a time: the first to call once it's on, or the one whose screen `F`
+  showed. The other agents' calls never move the screen, take your keys or open views - they still run, and the log
+  names who made each. While following, `F` hands the lead to the next agent that called in the last 10 minutes, its
+  name rolling into the follow chip; once each has led, `F` gives your keys back.
+- **Results per agent.** Each test run, build and replayed request is recorded with who started it - the agent, or
+  `you`. `get_test_results` answers the caller's own latest run (`"run": "mine"`, the default), else the latest
+  anyone made, saying so; `"run": "latest"` or a run's id (as `run_tests` answers it) asks for another, and `"who"`
+  for another agent's (`"you"`: yours). A run that a later one replaced answers as it ended. `wait` for `build_done`
+  or `tests_done` waits for the caller's own build or run when it started one; `get_status` says how its own are doing
+  under `mine`.
+- **The chips.** The panel's header has a chip for each agent that called in the last 10 minutes - its name
+  (`claude-code · reviewer`), in a colour of its own, and its last op, its dot pulsing while a build or test run of
+  its own runs - three at most, then `+2`. A new one slides in, each call flashes its chip, and a quiet one fades out.
+  A click on a chip, or `Enter` with the pointer on it, shows that agent's last 20 calls with their times and results.
+- **The memory floor.** Before every app starts (`U`, or an agent's `start` of all), lazyrunner adds up what the apps
+  about to start needed at their peak in their last run (as Health sampled them; an app never sampled counts as
+  nothing) and sets it against the memory free. When what would be left falls below `memoryFloorGb` (2 unless you set
+  it), you're asked first, over a bar of the machine's memory with the floor marked, the stack's part growing towards
+  it; an agent gets `low_memory` with the same numbers and can pass `"confirm": true`.
+
 ## Scripts
 
 The open lazyrunner listens on a local control channel - a named pipe on Windows (`\\.\pipe\lazyrunner-ctl-<id>`), a
@@ -2045,6 +2083,8 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 | `profileSeconds` | `10` | How long a CPU capture samples, in seconds (`+` / `-` in the flame chart) |
 | `diskFloorGb` | `15` | The least free space, in GB, a new worktree (`Alt+w`, then `n`) leaves on the repo's volume: below it one is refused, and the worktree list shows the free space in amber |
 | `headlessIdleMinutes` | `10` | How long a headless lazyrunner (started for an agent with no lazyrunner open in its folder) waits for an agent's call: then it stops its apps and quits |
+| `parallelRuns` | `2` | How many builds and test runs go at once over every lazyrunner open on this machine: one more waits, `queued behind` the one ahead, and starts when a slot frees (the worktree list shows `runs 2/2 · 1 queued`) |
+| `memoryFloorGb` | `2` | The least free memory, in GB, starting a stack leaves - estimated from each app's peak in its last run: below it you're asked first, and an agent gets `low_memory` |
 | `worktreeSlots` | `3` | How many linked worktrees run side by side: each takes a slot as lazyrunner opens on it - host `wt<n>.localhost`, its apps' ports + 100 × n - and keeps it until it's removed (Del in the worktree list, Alt+w) |
 | `portOffset` | 100 × its slot | What a linked worktree's apps' ports move by, by its folder, instead of 100 × its slot |
 | `worktreeLeases` |  | The slot each linked worktree holds, by its folder: lazyrunner keeps it - Del in the worktree list (Alt+w) frees one |

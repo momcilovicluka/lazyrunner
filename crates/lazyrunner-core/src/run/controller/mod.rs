@@ -26,6 +26,12 @@ pub use tunnels::Tunnel;
 pub mod database_files;
 mod database_jobs;
 pub mod events;
+mod gate;
+pub use gate::{AgentDoing, Ask, RunRecord, RunState};
+mod memory;
+pub use memory::LowMemory;
+mod whose;
+pub use whose::{SuiteResults, TestRunResults};
 mod hooks;
 mod impact;
 mod instances;
@@ -334,6 +340,12 @@ pub struct Controller {
     slotted: slots::Slotted,
     /// Its lifetime and the agents that called it lately (#36).
     agents: headless::Agents,
+    /// Its builds and test runs at the machine-wide run gate, and whom each run was for (#36).
+    gate: gate::GateState,
+    /// Whom what it does now is for: the agent whose call it answers, none for you.
+    caller: Option<String>,
+    /// Each test run's results, for whom it ran, and who sent requests again.
+    whose: whose::Whose,
     db_due: Option<Instant>,
     code: watch::CodeChanges,
     /// The code changes seen when the current start's builds began.
@@ -432,6 +444,10 @@ pub struct Controller {
     pub(crate) now: fn() -> Instant,
     /// The ports Windows reserved (`net::reserved_ranges`; the tests set their own).
     pub reserved: fn() -> Vec<super::net::PortRange>,
+    /// The machine's memory free now, in MB (`metrics::available_memory_mb`; the tests set their own).
+    pub free_memory: fn() -> f32,
+    /// Each app's memory at its peak in its last run, and in this one.
+    memory: memory::Peaks,
 }
 
 impl Controller {
@@ -478,6 +494,7 @@ impl Controller {
         let metric_roots = Arc::new(Mutex::new(Vec::new()));
         watch::spawn_metrics(Arc::clone(&metric_roots), events.clone());
         let otlp_port = crate::run::otlp::listen(events.clone());
+        let memory = memory::Peaks::load(&state_dir);
         let mut controller = Self {
             timings: Timings::load(&state_dir),
             durations: Durations::load(&state_dir),
@@ -580,6 +597,9 @@ impl Controller {
             registry: instances::Registry::default(),
             slotted: slots::Slotted::default(),
             agents: headless::Agents::default(),
+            gate: gate::GateState::default(),
+            caller: None,
+            whose: whose::Whose::default(),
             db_due: None,
             code: watch::CodeChanges::default(),
             code_at_start: 0,
@@ -640,6 +660,8 @@ impl Controller {
             commands: Arc::new(super::tools::Tools),
             now: Instant::now,
             reserved: super::net::reserved_ranges,
+            free_memory: crate::metrics::available_memory_mb,
+            memory,
         };
         if let Some(problem) = controller.durations.problem.take() {
             controller.add_log(problem, Hue::Yellow);
@@ -1016,7 +1038,7 @@ impl Controller {
     /// S, and `lazyrunner stop`.
     pub fn stop_all(&mut self) {
         let kept = self.kept_keys(false);
-        if self.building.is_some() {
+        if self.building.is_some() || self.build_waiting() {
             self.cancel_build(false);
         }
         if self.npm_ci.as_ref().is_some_and(|job| !kept.contains(&job.key)) {
@@ -1087,6 +1109,10 @@ impl Controller {
             self.build_queue.retain(|queued| queued != key);
             let what = if self.build_only { "built" } else { "built or started" };
             self.add_log(format!("{name} won't be {what} this time"), Hue::Yellow);
+            if self.build_queue.is_empty() && self.building.is_none() {
+                self.build_only = false;
+                self.gate_done(crate::run::gate::Op::Build, RunState::Cancelled);
+            }
             return;
         }
         if self.npm_ci.as_ref().is_some_and(|job| job.key == key) {
@@ -1097,7 +1123,8 @@ impl Controller {
     }
 
     /// Before quitting: cancel the build, npm ci and the tests, and stop every app, quietly. Their runs are kept to
-    /// compare the next ones with - but not those handed over to the next lazyrunner, which go on.
+    /// compare the next ones with - but not those handed over to the next lazyrunner, which go on. What it held or
+    /// waited for at the run gate goes back, and its apps' memory peaks are kept.
     pub fn shutdown(&mut self) {
         let handed_over = |state: &AppState| state.is_running() && state.child.is_none();
         let kept: Vec<bool> =
@@ -1108,11 +1135,13 @@ impl Controller {
         self.end_every_live_level();
         self.stop_tests(true);
         self.stop_migrations();
-        if self.building.is_some() {
+        if self.building.is_some() || self.build_waiting() {
             self.cancel_build(false);
         }
         self.stop_npm_ci();
         self.stop(None, true);
+        self.save_memory_peaks();
+        self.gate_release_all();
         for state in &mut self.states {
             state.flush_log();
         }

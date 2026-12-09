@@ -1,11 +1,13 @@
 //! Builds: the queue a start builds one app at a time (then starts them), b / B's build only, and what a build's
-//! output and exit mean.
+//! output and exit mean. The queue takes a slot at the machine-wide run gate before its first build spawns, and
+//! gives it back once it's done, failed or cancelled (#36).
 
 use std::path::Path;
 
 use serde_json::json;
 
 use super::events::{build_event, millis};
+use super::gate::RunState;
 use super::start::clock;
 use super::{Controller, ToolJob};
 use crate::config::Toggle;
@@ -15,6 +17,7 @@ use crate::run::Tag;
 use crate::run::build::{self, ToolLine};
 use crate::run::child::{Child, Spec};
 use crate::run::diff;
+use crate::run::gate::Op;
 use crate::run::history::Kind;
 use crate::run::tools;
 
@@ -34,6 +37,11 @@ impl Controller {
     pub fn build_only(&mut self, only: Option<&[String]>) {
         if self.building.is_some() {
             self.add_log("A build is running - press b again once it's done (builds run one at a time)", Hue::Yellow);
+            return;
+        }
+        if self.build_waiting() {
+            let text = format!("A build is {} - press b again once it's done", self.gate_note(Op::Build));
+            self.add_log(text, Hue::Yellow);
             return;
         }
         let kept = if only.is_none() { self.kept_keys(false) } else { Vec::new() }; // B leaves what S leaves
@@ -78,7 +86,7 @@ impl Controller {
     pub(super) fn next_build(&mut self) {
         while let Some(key) = self.build_queue.first().cloned() {
             match self.build_app(&key) {
-                BuildStep::Started => return,
+                BuildStep::Started | BuildStep::Queued => return,
                 BuildStep::Skipped => {
                     self.build_queue.remove(0);
                     self.built.push(key);
@@ -89,6 +97,7 @@ impl Controller {
                 }
             }
         }
+        self.gate_done(Op::Build, RunState::Passed);
         if std::mem::take(&mut self.build_only) {
             self.build_only_done();
             return;
@@ -112,6 +121,7 @@ impl Controller {
 
     /// A build failed: the rest of the queue is dropped, and nothing starts.
     fn build_failed(&mut self) {
+        self.gate_done(Op::Build, RunState::Failed);
         self.build_queue.clear();
         self.built.clear();
         if std::mem::take(&mut self.build_only) {
@@ -150,6 +160,9 @@ impl Controller {
             );
             return BuildStep::Skipped;
         }
+        if !self.gate_go(Op::Build) {
+            return BuildStep::Queued;
+        }
         if self.force_build {
             build::remove_stamp(&self.own_dir, key);
         }
@@ -175,6 +188,9 @@ impl Controller {
             let text = format!("✓ {} unchanged since its last build - skipped (b / B force a full build)", app.name);
             self.add_log(text, Hue::Green);
             return BuildStep::Skipped;
+        }
+        if !self.gate_go(Op::Build) {
+            return BuildStep::Queued;
         }
         if self.force_build {
             build::remove_stamp(&self.own_dir, key);
@@ -405,6 +421,10 @@ impl Controller {
     }
 
     pub(super) fn cancel_build(&mut self, drop_only: bool) {
+        if self.building.is_none() && self.build_waiting() {
+            self.cancel_queued_build();
+            return;
+        }
         let Some(job) = self.building.take() else { return };
         job.child.kill();
         let key = job.key.clone();
@@ -419,20 +439,37 @@ impl Controller {
         if drop_only {
             self.add_log(format!("■ {name} build cancelled (s) - it stays stopped"), Hue::Yellow);
             self.build_queue.retain(|queued| *queued != key);
+            if self.build_queue.is_empty() && self.built.is_empty() {
+                self.gate_done(Op::Build, RunState::Cancelled);
+            }
             self.next_build();
         } else {
             self.add_log(format!("■ {name} build cancelled"), Hue::Yellow);
             self.build_queue.clear();
             self.built.clear();
             self.build_only = false;
+            self.gate_done(Op::Build, RunState::Cancelled);
             let keys = std::mem::take(&mut self.start_keys);
             self.stop(Some(&keys), true);
         }
+    }
+
+    /// S, or quitting, while the build queue waits at the run gate: nothing of it builds, its place goes back.
+    fn cancel_queued_build(&mut self) {
+        let names = self.names(&self.build_queue);
+        self.add_log(format!("■ {names} build cancelled - it was queued"), Hue::Yellow);
+        self.build_queue.clear();
+        self.built.clear();
+        self.build_only = false;
+        self.start_keys.clear();
+        self.gate_done(Op::Build, RunState::Cancelled);
     }
 }
 
 enum BuildStep {
     Started,
+    /// It waits for a slot at the run gate: the tick starts it once its turn comes.
+    Queued,
     Skipped,
     Failed,
 }

@@ -210,6 +210,9 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         search_key(ui, controller, &name, &key);
         return;
     }
+    if name == "Enter" && super::agent_chips::enter(ui) {
+        return;
+    }
     if ui.keymap.claims(&name) {
         ui.pending_g = None;
         action_key(ui, controller, &name);
@@ -561,6 +564,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::Repeats { .. }) => super::repeat::history_key(ui, controller, name),
         Some(Overlay::ShareQr { .. }) => super::share::key(ui, controller, name),
         Some(Overlay::Crashes { .. }) => super::crashes::key(ui, controller, name),
+        Some(Overlay::Agents { .. }) => super::agent_chips::key(ui, name),
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
         Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name, key),
         Some(Overlay::Timeline(_)) => {
@@ -792,6 +796,14 @@ const SOURCE_CHECK: &str = "Checking for source changes…";
 /// Does what an action does. One that fingerprints the source first (a start that builds) waits for a frame that
 /// says so; the loop then calls `run_deferred`.
 pub fn run(ui: &mut Ui, controller: &mut Controller, action: &Run) {
+    if *action == Run::StartAll && ui.deferred.is_none() && super::low_memory::start_all(ui, controller) {
+        return;
+    }
+    run_unasked(ui, controller, action);
+}
+
+/// Runs `action` without asking first whether there's memory for the stack: a yes to that.
+pub fn run_unasked(ui: &mut Ui, controller: &mut Controller, action: &Run) {
     flash_for(ui, action);
     if ui.deferred.is_none() && checks_sources(ui, controller, action) {
         ui.busy = Some(SOURCE_CHECK);

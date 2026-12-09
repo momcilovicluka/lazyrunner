@@ -5,6 +5,10 @@
 //! you stay in the jump list (`Ctrl+O`); `F` once more follows again, on the screen the agent is at. With
 //! `followAgent` (`, F`, on by default) an agent's call starts it - not again while that agent works, once you've
 //! taken the keys back - and while the terminal is in the background, a notification says an agent is at work.
+//! It follows one agent, its leader (1.158.0): the first to call once it's on (or the one whose screen `F` showed).
+//! The others' calls run and are logged with who made them, but never move the screen, take keys or open views. With
+//! several agents about, `F` hands the lead to the next one that called in the last 10 minutes - and, once each has
+//! led, gives the keys back. The panel's chip names the leader; a new one's name rolls in like an odometer.
 
 use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -29,12 +33,19 @@ const TICKER: usize = 4;
 /// An agent quiet this long is done: `followAgent` follows the next call again.
 const QUIET: Duration = Duration::from_secs(120);
 const KEYS_BACK: &str = "  your keys back   ";
+/// A new leader's name rolls in over this long.
+pub const ROLL: Duration = Duration::from_millis(200);
+const LETTERS: u32 = 26;
 
 #[derive(Debug, Default)]
 pub struct Follow {
     pub on: bool,
-    /// The agent's name, from its last call.
+    /// The agent followed (its identity): the leader. Empty until one calls.
     pub client: String,
+    /// The leader before, and when the lead changed: its chip's name rolls.
+    pub led: Option<(String, Instant)>,
+    /// The agents that led since `F` started following: `F` hands the lead to one that hasn't.
+    visited: Vec<String>,
     /// Its last calls in words, oldest first.
     pub ticker: VecDeque<String>,
     /// The screen when following began: where you were, each column's scroll, the zoom.
@@ -48,12 +59,26 @@ pub struct Follow {
     pub notified: bool,
 }
 
-/// F: follow the agent, or take the keys back - the screen back as it was.
+/// F: follow the agent, hand the lead to the next agent that called lately, or take the keys back - the screen back
+/// as it was.
 pub fn toggle(ui: &mut Ui, controller: &mut Controller) {
     if !ui.follow.on {
+        let recent = ui.follow.last_call.is_some_and(|at| ui.now.saturating_duration_since(at) <= QUIET);
+        if !recent {
+            ui.follow.client.clear();
+        }
+        ui.follow.visited = Vec::from_iter((!ui.follow.client.is_empty()).then(|| ui.follow.client.clone()));
         start(ui, controller);
         return;
     }
+    if let Some(next) = next_leader(ui) {
+        lead(ui, &next);
+        ui.follow.visited.push(next.clone());
+        let name = super::agent_chips::name(controller, &next);
+        controller.add_log(format!("Following {name} now - F for the next agent, or your keys back"), Hue::Magenta);
+        return;
+    }
+    ui.follow.visited.clear();
     ui.follow.on = false;
     ui.follow.declined = true;
     if let Some((place, scrolls, zoom)) = ui.follow.from.take() {
@@ -105,18 +130,48 @@ fn notify_away(ui: &mut Ui, controller: &mut Controller, client: &str, what: Str
         return;
     }
     ui.follow.notified = true;
-    controller.notifications.push((format!("{client} is working in lazyrunner"), what));
+    let name = super::agent_chips::name(controller, client);
+    controller.notifications.push((format!("{name} is working in lazyrunner"), what));
 }
 
-/// An agent's call, answered: following, the screen goes where it looked.
+/// The next agent to lead: one that called in the last 10 minutes and hasn't led since following began, in name
+/// order after the leader.
+fn next_leader(ui: &Ui) -> Option<String> {
+    let mut recent = super::agent_chips::recent(ui);
+    recent.sort();
+    let after = recent.iter().position(|identity| *identity > ui.follow.client).unwrap_or(0);
+    recent.rotate_left(after);
+    recent.into_iter().find(|identity| !ui.follow.visited.contains(identity))
+}
+
+/// `identity` leads from now: the chip's name rolls to it.
+fn lead(ui: &mut Ui, identity: &str) {
+    if ui.follow.client != identity {
+        let before = std::mem::replace(&mut ui.follow.client, identity.to_string());
+        ui.follow.led = Some((before, ui.now));
+    }
+}
+
+/// An agent's call, answered: following, the screen goes where its leader looked - another agent's call moves nothing.
 pub fn agent_call(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result: &Value, client: &str) {
     let now = ui.now;
+    if ui.follow.on && !ui.follow.client.is_empty() && ui.follow.client != client {
+        return;
+    }
     if ui.follow.last_call.is_none_or(|at| now.saturating_duration_since(at) > QUIET) {
         ui.follow.declined = false;
         ui.follow.notified = false;
     }
     ui.follow.last_call = Some(now);
-    ui.follow.client = client.to_string();
+    if ui.follow.on {
+        lead(ui, client);
+        if !ui.follow.visited.iter().any(|led| led == client) {
+            ui.follow.visited.push(client.to_string());
+        }
+    } else {
+        ui.follow.client = client.to_string();
+        ui.follow.visited = vec![client.to_string()];
+    }
     ui.follow.last = Some((op.to_string(), args.clone(), result.clone()));
     let what = result["doing"].as_str().map_or_else(|| op.replace('_', " "), str::to_string);
     if !ui.follow.on && !ui.follow.declined && controller.setting(Toggle::FollowAgent) && jumps::can_travel(ui) {
@@ -508,6 +563,56 @@ fn tests_view(ui: &mut Ui, controller: &Controller, suite: Option<&str>, test: O
         suites::test_list(suite).iter().position(|each| each.name == test)
     });
     ui.overlay = Some(Overlay::Tests { index: row.unwrap_or(suites::FIRST_SUITE), scroll: 0, picking });
+}
+
+/// `following claude-code · reviewer`: the panel's chip, the leader's name rolling in after the lead changed.
+pub fn chip_name(ui: &Ui, controller: &Controller) -> String {
+    let to = if ui.follow.client.is_empty() {
+        "the agent".to_string()
+    } else {
+        super::agent_chips::name(controller, &ui.follow.client)
+    };
+    let moving = ui.motion.enabled && !ui.reduced_motion;
+    let Some((before, at)) = ui.follow.led.as_ref().filter(|_| moving) else { return to };
+    let share = ui.now.saturating_duration_since(*at).as_secs_f64() / ROLL.as_secs_f64();
+    if share >= 1.0 {
+        return to;
+    }
+    let from = if before.is_empty() { "the agent".to_string() } else { super::agent_chips::name(controller, before) };
+    rolling(&from, &to, share)
+}
+
+/// Whether the leader's name rolls.
+pub fn animating(ui: &Ui) -> bool {
+    let moving = ui.motion.enabled && !ui.reduced_motion;
+    moving && ui.follow.led.as_ref().is_some_and(|(_, at)| ui.now.saturating_duration_since(*at) < ROLL)
+}
+
+/// `to`, `share` of the way from `from`, as an odometer turns: each letter's wheel turns forward through the alphabet
+/// to its new letter; anything else turns over halfway.
+pub(crate) fn rolling(from: &str, to: &str, share: f64) -> String {
+    let (from, to): (Vec<char>, Vec<char>) = (from.chars().collect(), to.chars().collect());
+    let width = from.len().max(to.len());
+    let shown: String = (0..width)
+        .map(|at| {
+            let (old, new) = (from.get(at).copied().unwrap_or(' '), to.get(at).copied().unwrap_or(' '));
+            match (letter(old), letter(new)) {
+                (Some(old), Some(new)) => {
+                    let turns = (new + LETTERS - old) % LETTERS;
+                    let turned = (f64::from(turns) * share).floor() as u32;
+                    char::from_u32(u32::from(b'a') + (old + turned) % LETTERS).unwrap_or(' ')
+                }
+                _ if share < 0.5 => old,
+                _ => new,
+            }
+        })
+        .collect();
+    shown.trim_end().to_string()
+}
+
+/// A lowercase letter's place in the alphabet.
+fn letter(c: char) -> Option<u32> {
+    c.is_ascii_lowercase().then(|| u32::from(c) - u32::from(b'a'))
 }
 
 /// The panel's keys row while following: F, and the agent's last calls in words, the newest on the right.

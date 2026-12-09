@@ -40,7 +40,10 @@ impl Controller {
 
     /// U, u, and `lazyrunner start`: starts `only` (all when `None`) that isn't running, building first what needs it.
     pub fn start(&mut self, only: Option<&[String]>, force_build: bool) {
-        debug_assert!(self.building.is_some() || !self.build_only, "b's flag outlives its builds");
+        debug_assert!(
+            self.building.is_some() || self.build_waiting() || !self.build_only,
+            "b's flag outlives its builds"
+        );
         if !self.retrying_start {
             let started = only.map_or_else(|| self.keys(), <[String]>::to_vec);
             self.forget_crashes(&started); // a start by hand; a restart after a crash keeps its count
@@ -51,7 +54,7 @@ impl Controller {
         if self.wait_for_ports(only, force_build) || self.wait_for_compose_stops(only, force_build) {
             return;
         }
-        if self.building.is_some() {
+        if self.building.is_some() || self.build_waiting() {
             self.start_during_build(only);
             return;
         }
@@ -195,6 +198,8 @@ impl Controller {
                 self.add_log(format!("{name} is building right now."), Hue::Gray);
             } else if self.build_queue.contains(&key) && self.build_only {
                 self.add_log(format!("{name} is being built only (b) - press u once the build is done"), Hue::Gray);
+            } else if self.build_queue.contains(&key) && self.build_waiting() {
+                self.add_log(format!("{name} builds and starts once the run gate lets its build go."), Hue::Gray);
             } else if self.build_queue.contains(&key) {
                 self.add_log(format!("{name} builds and starts after the current build."), Hue::Gray);
             } else {

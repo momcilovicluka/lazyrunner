@@ -1,7 +1,7 @@
 //! `replay_request` (#112): a request from get_requests sent again to its app. lazyrunner checks it and says where it
 //! goes (`replay`) - asking the user first when it repeats what the request changed - then `lazyrunner mcp` sends it,
 //! so the headers and body it's given never reach the screen or the log, and asks whether the app logged it yet
-//! (`replayed`): the new request against the one it repeats.
+//! (`replayed`): the new request against the one it repeats, and who sent it again - the agent, or you (1.158.0).
 
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
@@ -55,6 +55,7 @@ pub fn plan(controller: &mut Controller, args: &Value, client: &str) -> Answer {
     }
     let doing = format!("send {method} {path} again{}", along(args));
     controller.add_log(format!("▸ {client}: {doing}"), Hue::Magenta);
+    controller.replayed_by_agent(request.seq, client);
     Ok(json!({
         "doing": doing,
         "app": request.app,
@@ -88,6 +89,7 @@ pub fn replayed(controller: &Controller, args: &Value) -> Answer {
         .collect();
     Ok(json!({
         "id": again.seq,
+        "by": super::whose::said(controller.replayed_by(original.seq)),
         "status": again.status,
         "ms": ms(again.ms),
         "compare": { "baseline": original.seq, "digest": compare["digest"], "differs": differs },

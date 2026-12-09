@@ -5,7 +5,7 @@ expression: frame
  ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
                              ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
        ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-       │  2 worktrees · 120 GB free on this volume                                                                                            │
+       │  2 worktrees · 120 GB free on this volume · runs 0/2                                                                                 │
        │                                                                                                                                      │
        │  ⑂ sample              here  ⎇ main                     ●3    =        1h      …         /work/sample                                │
        │  ⑂ sample-fix                ⎇ fix/login                      =        1h      …         /work/sample-fix                            │

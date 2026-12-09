@@ -5,6 +5,7 @@
 pub mod about;
 pub mod actions;
 pub mod adopted;
+pub mod agent_chips;
 pub mod audit;
 pub mod bookmarks;
 pub mod branch_changes;
@@ -31,6 +32,7 @@ pub mod faults;
 pub mod flame;
 pub mod fold;
 pub mod follow;
+pub mod gate_motion;
 pub mod ghost;
 pub mod graph;
 pub mod health;
@@ -50,6 +52,7 @@ pub mod link_card;
 pub mod links;
 pub mod list_filter;
 pub mod log_levels;
+pub mod low_memory;
 pub mod magi;
 pub mod marks;
 pub mod migrations;
@@ -112,6 +115,7 @@ pub mod theme_picker;
 pub mod timeline;
 pub mod timeline_strip;
 pub mod viewbar;
+pub mod worktree_board;
 pub mod worktree_new;
 pub mod worktrees;
 
@@ -278,6 +282,10 @@ pub enum Overlay {
     ShareQr {
         app: usize,
     },
+    /// An agent's chip clicked (#36): its last calls, by its place among the chips.
+    Agents {
+        index: usize,
+    },
     /// `Alt+x`: an app's crashes this session, and when it opened.
     Crashes {
         app: usize,
@@ -414,6 +422,7 @@ impl Overlay {
             Self::Repeats { .. } => "repeats",
             Self::ShareQr { .. } => "qr code",
             Self::Crashes { .. } => "crashes",
+            Self::Agents { .. } => "agents",
             Self::BranchChanges { .. } => "branch changes",
             Self::Worktrees { .. } => "worktrees",
             Self::Timeline(_) => "timeline",
@@ -582,6 +591,10 @@ pub struct Ui {
     pub branch_chip: Option<(String, Instant)>,
     /// The worktree's slot whose port chips rolled in (#36), and when they started to.
     pub slot_chip: Option<(u16, Instant)>,
+    /// The agents that called lately, their chips in the panel's header (#36).
+    pub agent_chips: agent_chips::Chips,
+    /// What each agent in the worktree list was doing as a row last showed it, and since when (it cross-fades).
+    pub board: worktree_board::Board,
     /// The last few repeatable actions (`Alt+.`), a count's digit and when, and a counted test run's runs left.
     pub again_history: Vec<repeat::Again>,
     pub count_prefix: Option<(u32, Instant)>,
@@ -761,6 +774,8 @@ impl Ui {
             branch_fixes: std::collections::HashSet::new(),
             branch_chip: None,
             slot_chip: None,
+            agent_chips: agent_chips::Chips::default(),
+            board: worktree_board::Board::default(),
             again_history: Vec::new(),
             count_prefix: None,
             repeat_left: None,
@@ -1044,6 +1059,11 @@ impl Ui {
             || snapshot::animating(self)
             || branch_changes::animating(self)
             || slot_chip::animating(self)
+            || agent_chips::animating(self, controller)
+            || follow::animating(self)
+            || worktree_board::animating(self, controller)
+            || gate_motion::animating(self, controller)
+            || low_memory::animating(self)
             || worktrees::animating(self, controller)
             || bookmarks::animating(self)
             || spec::animating(self)
@@ -1253,6 +1273,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::Repeats { .. }
             | Overlay::ShareQr { .. }
             | Overlay::Crashes { .. }
+            | Overlay::Agents { .. }
             | Overlay::Places { .. }
     )
 }
@@ -1360,6 +1381,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Repeats { .. }) => return repeat::history_rows(ui, controller, width, rows),
         Some(Overlay::ShareQr { .. }) => return share::rows(ui, controller, width, rows),
         Some(Overlay::Crashes { .. }) => return crashes::rows(ui, controller, width, rows),
+        Some(Overlay::Agents { .. }) => return agent_chips::rows(ui, controller, width, rows),
         Some(Overlay::BranchChanges { .. }) => return branch_changes::rows(ui, controller, width, rows),
         Some(Overlay::Worktrees { .. }) => return worktrees::rows(ui, controller, width, rows),
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),

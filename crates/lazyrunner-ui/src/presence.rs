@@ -1,6 +1,7 @@
 //! This lazyrunner as the others and its clients see it (#36): in the registry of those open while it runs, and
 //! listening on its checkout's control channel - a new one after it switches to another worktree in place, so
-//! `lazyrunner mcp`, `stop` and `do` in that folder find it. The channels a test names are listened on too.
+//! `lazyrunner mcp`, `stop` and `do` in that folder find it. The channels a test names are listened on too. As it
+//! goes, whatever it held or waited for at the machine's run gate goes back with its entry.
 
 use std::path::PathBuf;
 
@@ -60,6 +61,7 @@ impl Drop for Presence {
             serving.abort();
         }
         let _ = instances::remove(&self.state_dir, std::process::id());
+        let _ = lazyrunner_core::run::gate::release_pid(&self.state_dir, std::process::id());
     }
 }
 

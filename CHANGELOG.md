@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.158.0] - 2026-12-04
+
+### Added
+- Agents work together: builds and test runs across every open lazyrunner share a gate (`parallelRuns`, 2), and one that waits says who it's queued behind (`queued behind fix-login (claude-code)`), the column's top rule pulsing when its turn comes. Follow mode follows one agent and `F` hands the lead to the next; the others' calls never move the screen. `get_test_results` and `wait` answer the caller's own run (`run`: `mine`, `latest` or an id; `who`). Each agent that calls gets a chip in the panel - its last call, a dot that pulses while it works, its calls in an overlay - and the worktree list shows what each agent is doing (`testing 41/120`) and the gate. Starting a stack that would leave less free memory than `memoryFloorGb` (2 GB), estimated from each app's last peak, asks first; removing or leaving a worktree an agent works in asks first too (#36).
+
 ## [1.157.0] - 2026-12-04
 
 ### Added

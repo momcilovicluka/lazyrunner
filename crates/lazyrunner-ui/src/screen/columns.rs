@@ -407,13 +407,18 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
     // While it waits to start again after a crash, the rule drains with the wait.
     let drained = controller.recovery(&app.key).and_then(|recovery| recovery.left(ui.now));
     let drained = drained.map(|(_, share)| ((share * length as f64).ceil() as usize).min(length));
+    let mut pulsing = 0;
     match drained {
         Some(lit) => {
             segs.extend([seg(format!(" {}", rule.repeat(lit)), C::Yellow), seg(rule.repeat(length - lit), C::DarkGray)])
         }
         None => {
             let rule = super::adopted::rule(ui, &controller.states[index], focused, length);
-            segs.push(seg(format!(" {rule}"), super::crashes::border(ui, controller, index)));
+            let color = super::crashes::border(ui, controller, index);
+            let rule = super::gate_motion::rule(ui, controller, &app.key, rule, color);
+            pulsing = rule.len().saturating_sub(1);
+            segs.push(seg(" ", color));
+            segs.extend(rule);
         }
     }
     if focused {
@@ -426,6 +431,9 @@ fn title(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Ve
                 seg.fg = C::FocusText;
             }
             seg.bg = Some(C::FocusBack);
+        }
+        if let Some(pulse) = segs.len().checked_sub(2).filter(|_| pulsing > 0) {
+            segs[pulse].fg = C::White;
         }
     }
     fit(segs, cells)
@@ -520,6 +528,9 @@ fn status(ui: &mut Ui, controller: &Controller, index: usize) -> Vec<Seg> {
             estimate.map_or(String::new(), |estimate| bar(ui, elapsed / estimate, &format!("{kind}:{key}"), animated));
         let eta = estimate.map_or(String::new(), |estimate| format!(" / ~{}", format_duration(estimate)));
         return vec![seg(format!("{frame} {verb} {bar}{}{eta}", format_duration(elapsed)), C::Yellow)];
+    }
+    if let Some(queued) = super::gate_motion::queued(ui, controller, &key) {
+        return queued;
     }
     if let Some((left, settle)) =
         controller.rebuild_in(ui.now).filter(|_| controller.apps[index].traits().builds && state.is_running())

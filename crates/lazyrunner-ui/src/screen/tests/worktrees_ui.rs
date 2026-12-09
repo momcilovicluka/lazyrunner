@@ -140,12 +140,19 @@ async fn a_headless_lazyrunners_worktree_says_so_names_its_agents_and_enter_take
     let now = instances::now_secs();
     let calls =
         [("claude-code · sample-fix · reviewer", now - 30, "build"), ("cursor · sample-fix", now - 3600, "logs")];
-    let calls = calls.map(|(identity, at, op)| AgentCall { identity: identity.into(), at, op: op.into() });
+    let mut calls = calls.map(|(identity, at, op)| AgentCall {
+        identity: identity.into(),
+        at,
+        op: op.into(),
+        ..AgentCall::default()
+    });
+    calls[0].doing = Some("testing 41/120".into());
+    calls[0].progress = Some((41, 120));
     instances::set_agents(&state_dir, older_process(), calls.to_vec()).unwrap();
     screen.controller.read_instances(Duration::ZERO);
     let frame = screen.render(WIDE.0, WIDE.1);
     let row = frame.lines().find(|line| line.contains("sample-fix")).unwrap_or_default();
-    assert!(row.contains("headless ") && row.contains("▸ claude-code · reviewer: build"), "{row}");
+    assert!(row.contains("headless ") && row.contains("▸ claude-code · reviewer: testin"), "{row}");
     assert!(!row.contains("cursor"), "an hour ago isn't lately: {row}");
     screen.controller.states[0].status = Status::Running;
     screen.press("j Enter");
@@ -218,4 +225,33 @@ async fn a_switch_wipes_the_columns_in_and_flashes_the_rule_but_not_with_reduced
     still.render(WIDE.0, WIDE.1);
     list::switched(&mut still.ui, &still.controller);
     assert!(!list::animating(&still.ui, &still.controller), "reduced motion: no wipe, no flash");
+}
+
+#[tokio::test]
+async fn del_or_a_switch_where_an_agent_works_asks_first_and_y_does_it_anyway() {
+    let mut screen = opened("worktrees-guard");
+    let state_dir = screen.controller.paths().state_dir.clone();
+    headless_lazyrunner(&state_dir, FIX, older_process());
+    let call = AgentCall {
+        identity: "claude-code · sample-fix · reviewer".into(),
+        at: instances::now_secs() - 30,
+        op: "build".into(),
+        ..AgentCall::default()
+    };
+    instances::set_agents(&state_dir, older_process(), vec![call]).unwrap();
+    screen.controller.read_instances(Duration::ZERO);
+    screen.press("j Delete");
+    let frame = screen.render(WIDE.0, WIDE.1);
+    assert!(frame.contains("An agent (claude-code · reviewer) is working here - y to do it anyway."), "{frame}");
+    screen.press("y");
+    assert!(screen.render(WIDE.0, WIDE.1).contains("Remove the worktree sample-fix?"), "then as always");
+    screen.press("n Esc");
+
+    let mut here = opened("worktrees-guard-here");
+    here.controller.agent_called("codex · sample", "run_tests");
+    here.press("j Enter");
+    assert!(here.ui.switch_root.is_none(), "an agent works here: asked first");
+    assert!(here.render(WIDE.0, WIDE.1).contains("An agent (codex) is working here"));
+    here.press("y");
+    assert_eq!(here.ui.switch_root, Some(PathBuf::from(FIX)), "y switches anyway");
 }
