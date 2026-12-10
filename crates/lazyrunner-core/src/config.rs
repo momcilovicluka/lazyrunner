@@ -19,6 +19,8 @@ const WRITE_ATTEMPTS: usize = 10;
 const WRITE_RETRY: Duration = Duration::from_millis(40);
 /// What a shared file's lock file adds to its name.
 pub const LOCK_SUFFIX: &str = ".lock";
+/// What a state file that isn't JSON is renamed to end with, set aside.
+pub const BROKEN: &str = ".broken";
 /// Numbers this process's temp files, so two threads writing at once don't share one.
 static TEMP_FILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -278,9 +280,24 @@ pub fn write(path: &Path, value: &Value) -> Result<()> {
 /// written whole - a temp file renamed over it - when it changed. A file that's there but can't be read is left as
 /// it is (an error). Returns what `change` returns.
 pub fn update<T>(path: &Path, change: impl FnOnce(&mut Value) -> T) -> Result<T> {
+    update_with(path, false, change)
+}
+
+/// Changes a file of runtime state other lazyrunners change too (the registry of open ones), as [`update`] does - but
+/// one that's there and isn't JSON (cut off by a crash) is set aside as `<file>.broken` and started again, as the
+/// lazyrunners write it anew; one that can't be read at all is still left as it is.
+pub fn update_state<T>(path: &Path, change: impl FnOnce(&mut Value) -> T) -> Result<T> {
+    update_with(path, true, change)
+}
+
+fn update_with<T>(path: &Path, heal: bool, change: impl FnOnce(&mut Value) -> T) -> Result<T> {
     let _lock = Lock::take(path)?;
     let mut value = match json::read_for_update(path) {
         Ok(value) => value.unwrap_or(Value::Null),
+        Err(error) if heal && error.kind() == std::io::ErrorKind::InvalidData => {
+            set_aside(path)?;
+            Value::Null
+        }
         Err(error) => return Err(left_alone(path, &error)),
     };
     let before = value.clone();
@@ -306,6 +323,14 @@ pub fn update_text<T>(path: &Path, change: impl FnOnce(Option<String>) -> Result
         write_text(path, &written)?;
     }
     Ok(result)
+}
+
+/// A state file that isn't JSON, moved to `<file>.broken` (replacing an older one) for a look later.
+fn set_aside(path: &Path) -> Result<()> {
+    let mut broken = path.as_os_str().to_owned();
+    broken.push(BROKEN);
+    std::fs::rename(path, PathBuf::from(broken))
+        .map_err(|error| anyhow!("lazyrunner: can't set aside {} ({error})", path.display()))
 }
 
 fn left_alone(path: &Path, error: &std::io::Error) -> anyhow::Error {
@@ -336,6 +361,15 @@ impl Drop for Lock {
     }
 }
 
+/// `text` in a new file at `path`, on the disk before it returns: a crash right after renaming it into place can't
+/// leave the file empty or zeroed.
+fn written_through(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
 /// Writes text whole or not at all, as [`write`] does: a profile changed in place (#114).
 pub fn write_text(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
@@ -346,7 +380,7 @@ pub fn write_text(path: &Path, text: &str) -> Result<()> {
     temp.push(format!(".{}-{nth}.tmp", std::process::id()));
     let temp = PathBuf::from(temp);
     for _ in 0..WRITE_ATTEMPTS {
-        if std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, path).is_ok() {
+        if written_through(&temp, text).is_ok() && std::fs::rename(&temp, path).is_ok() {
             return Ok(());
         }
         thread::sleep(WRITE_RETRY);

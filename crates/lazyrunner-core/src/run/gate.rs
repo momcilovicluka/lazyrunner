@@ -192,7 +192,7 @@ pub fn read(state_dir: &Path) -> Gate {
 
 /// Changes the gate under the registry's lock, its gone entries dropped first.
 fn changed<T>(state_dir: &Path, change: impl FnOnce(&mut Gate) -> T) -> Result<T> {
-    crate::config::update(&instances::file(state_dir), |value| {
+    crate::config::update_state(&instances::file(state_dir), |value| {
         let read = Gate::of(value);
         let mut gate = read.clone();
         gate.prune();

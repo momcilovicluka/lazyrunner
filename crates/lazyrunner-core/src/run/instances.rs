@@ -265,7 +265,7 @@ pub fn remove(state_dir: &Path, pid: u32) -> Result<()> {
 /// Changes the list under the file's lock, the gone ones dropped first; the list as it is afterwards. The file's
 /// other parts (the run gate's, [`crate::run::gate`]) stay as they are.
 fn change(state_dir: &Path, change: impl FnOnce(&mut Vec<Instance>)) -> Result<Vec<Instance>> {
-    crate::config::update(&file(state_dir), |value| {
+    crate::config::update_state(&file(state_dir), |value| {
         let read: Vec<Instance> = serde_json::from_value(value[LIST].clone()).unwrap_or_default();
         let mut all = read.clone();
         all.retain(alive);
@@ -353,6 +353,17 @@ mod tests {
             started: now_secs(),
             ..Instance::default()
         }
+    }
+
+    #[test]
+    fn a_registry_cut_off_by_a_crash_is_set_aside_and_this_one_registers_anew() {
+        let temp = TempDir::new("instances-zeroed");
+        std::fs::write(file(temp.path()), [0u8; 839]).unwrap();
+        register(temp.path(), me("C:/work/shop")).unwrap();
+        assert_eq!(read(temp.path()).len(), 1, "it registered");
+        let mut broken = file(temp.path()).into_os_string();
+        broken.push(crate::config::BROKEN);
+        assert_eq!(std::fs::read(broken).unwrap().len(), 839, "the broken one is kept for a look");
     }
 
     #[test]
