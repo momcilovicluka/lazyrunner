@@ -120,6 +120,7 @@ fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Sc
     controller.branch = "main".into();
     controller.db_label = Some("ShopLocal @ localhost".into());
     controller.log.clear();
+    controller.pull_requests = |_| lazyrunner_core::run::pulls::Pulls::Missing; // never the real gh
     let started = Instant::now();
     controller.session_started = started; // the session counts from the frozen clock, however long setting up took
     let (mut ui, _) = Ui::new(&controller, None, started);
@@ -6766,6 +6767,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 
 mod adopt_ui;
 mod agents_ui;
+mod branches_ui;
 mod folds_ui;
 mod hidden_ui;
 mod keymap_ui;

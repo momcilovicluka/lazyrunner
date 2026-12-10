@@ -416,6 +416,21 @@ impl Controller {
 
     // ---------------------------------------------------------------- the branch
 
+    /// A switch lazyrunner made itself (#36): what follows a branch change runs now, not after the settle - on the
+    /// next tick while an app builds.
+    pub(super) fn settle_branch_now(&mut self) {
+        let now = (self.now)();
+        let Some(git_dir) = self.git_dir.clone() else { return };
+        let branch = tools::branch(&git_dir).unwrap_or_default();
+        if branch.is_empty() || branch == self.branch {
+            return;
+        }
+        self.pending_branch = Some((branch, now.checked_sub(BRANCH_SETTLE).unwrap_or(now)));
+        if self.building.is_none() {
+            self.update_branch(now);
+        }
+    }
+
     fn update_branch(&mut self, now: Instant) {
         let Some(git_dir) = self.git_dir.clone() else { return };
         let branch = tools::branch(&git_dir).unwrap_or_default();

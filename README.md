@@ -268,7 +268,7 @@ at once while the palette wipes away.
 | `p` | Run the focused app on another launch profile (a .NET app's, from its `launchSettings.json`, with their URLs) or npm variant: `Enter` restarts it on the one picked (`●` marks the one it runs), remembered for this branch in lazyrunner's state, not the shared profile. Its column's title says so (`Orders · Orders-Https`); picking the profile's own forgets the choice |
 | `Alt+l` | A .NET app's **log levels**: the default, EF Core's SQL (`Microsoft.EntityFrameworkCore.Database.Command`), HttpClient's calls, ASP.NET Core and its own namespace, each at Trace, Debug, Information or Warning. `j` `k` pick a category, `h` `l` a level, `Enter` sets it - restarting the app when it runs - `x` gives the category back to its own settings, `r` all of them, `s` keeps them on this machine (else they're for this session). They go after lazyrunner's own `--Logging` arguments, so they win; the column's title says `Debug` (or `log*`) while they differ. Each category says how many lines it logged the last minute, the loudest ones show under them, and the levels are a slider whose knob snaps as `Enter` sets one. `t` sets the picked level live instead, for 10 minutes and without a restart, as an agent's `set_log_level` does |
 | `Alt+g` | **What changed for running** on the last branch switch (or a click on the branch in the status line): of what git says changed, what makes the apps run differently rather than their code - the profile, an app's `appsettings*.json` (the keys whose values changed, never the values), `launchSettings.json` and project file, an npm app's `package.json` / lock, migrations added or removed, `.env` files. Each with its fix - `Enter` runs `npm ci`, opens `M` or reloads the profile. On a switch the log sums it up (`main → feature/x: Orders appsettings (2 keys), web package-lock, 1 migration`) and the status line says `· 3 changed`; opened on another branch than the session it closed on, the checklist's Branch row says what changed since. `d` shows a settings file's keys that changed (`+` `-` `~`, never their values); a change whose fix ran is ticked off once it's done |
-| `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - switching lazyrunner to another, `n` a new one, `Del` removing one (below) |
+| `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - switching lazyrunner to another, `n` a new one, `Del` removing one; `Tab` for the **branches** - ahead/behind the default branch, pull requests and their checks, `Enter` switching this checkout to one (below) |
 | `Alt+s` / `Alt+S` | **Share the focused app through a tunnel** - `devtunnel` (Microsoft Dev Tunnels) or `ngrok`, whichever is installed (`"tunnelTool"` picks one) - for a phone, a webhook or a teammate. lazyrunner runs the tool beside the app on its port and copies its public URL as it comes; the column's title shows it (`⇄ k3x9-47201.euw.devtunnels.ms`). `Alt+s` keeps the tool's own login required (devtunnel's default), `Alt+S` lets anyone with the link in (ngrok is public either way). Again stops it; it stops too when the app has been down 10 s (a restart keeps it) and with lazyrunner. Requests that came through it show `⇄` in `H`. The title spins while the tool connects, then says how many requests came since (`⇄ k3x9-47201.euw.devtunnels.ms · 12 requests`) |
 | `Alt+q` | The shared app's public URL as a **QR code**, for a phone; `y` copies it |
 | `Alt+x` | The focused app's **crashes** this session: a timeline, then each one's time, exit code and the last error it printed. `y` copies that error, `u` starts a held app |
@@ -890,7 +890,7 @@ called its lazyrunner in the last 10 minutes, so the list is the agents' board: 
 second at most. The header says how full the machine's run gate is: `runs 2/2 · 1 queued` (Agents, below). `Del` on a
 worktree an agent called in the last 10 minutes, or `Enter` switching this lazyrunner away from one, asks first: `an
 agent (claude-code · reviewer) is working here - y to do it anyway`; a second `y` (the removal's own) removes it as
-always. lazyrunner has no branch checkout of its own - `L`'s git tool is yours - so there's nothing else to guard. You can take a headless
+always; a branch switch on the Branches tab (below) asks the same. You can take a headless
 one over - its apps keep running, now in a terminal you see: `Enter` on its row while nothing runs here switches this
 lazyrunner to that worktree in place and pulls the running apps over (with another profile there, or apps running here,
 the log says to open lazyrunner in that worktree instead); or run `lazyrunner` in that worktree. The headless one hands
@@ -954,6 +954,34 @@ says so and stays. It runs `git worktree remove`, which deletes the folder with 
 refused by git: the box shows git's reason and asks a second, separate yes before `--force`, which deletes those
 changes too. A worktree that had a copy of the database leaves it on its server; once it's removed, another box asks
 whether to drop the copy too - only `y` drops it, `Enter` keeps it.
+
+#### Branches and pull requests
+
+`Tab` in the worktree list goes to the repo's branches and back; the title names both tabs, the one showing bright,
+and the content slides across. The local branches are listed, and the configured remote's branches that have no local
+one, marked `remote`: the branch this checkout is on first, then the newest last commit first. A row shows the branch,
+where it's checked out (`here`, or `⑂ fix-login` in that worktree's colour), a bar for how far it's ahead of and behind
+the default branch (`origin/HEAD`, else `main`, else `master`) - amber cells left of the centre line for behind, green
+right for ahead, ten a side at most, the counts beside it - its upstream's `↑2 ↓1` (`=` when level, `gone` when the
+remote dropped it), its open pull request, and its last commit's age and subject. The branches are read in the
+background as the list opens and on `r`, with `git for-each-ref`: git 2.41 or newer counts every branch in that one
+call; an older git counts the 60 newest with `git rev-list`, one each.
+
+Pull requests come from [`gh`](https://cli.github.com/), when it's on the PATH and signed in: `gh pr list`, once each
+time the list opens, in the background, with a timeout - lazyrunner never reads or prints a token and calls GitHub no
+other way. A branch's row then shows `#123` with a dot for its checks - green all passed, red one failed, amber pulsing
+still running, dim none - a draft's dimmed and an approved one's `✓`. Without `gh`, or signed out, a line at the bottom
+says so (`pull requests: gh not found`) and the rest works as before.
+
+`Enter` switches this checkout to the picked branch - `git switch`, or `git switch --track origin/<branch>` for a remote
+one - after a yes that says which running apps rebuild and restart (with `autoRestartOnBranchChange`) and which keep
+running. It's refused on a branch another worktree has checked out - git allows it in one only - and a box offers to
+switch lazyrunner to that worktree instead; on changes in this checkout (`commit or stash first`: lazyrunner never
+stashes them for you); and, while an agent called here in the last 10 minutes, it asks first as above. Once it's
+switched, everything a branch change does follows at once: the panel's branch (it flashes once), the migrations, the
+apps restarted. `n` opens the new worktree's form on the branch (that branch, not a new one), `o` opens its pull
+request, `y` copies its name, `/` filters. An agent reads the rows with `get_view` `branches` and acts with
+`press_keys`, as on the worktrees.
 
 #### Slots: ports and hosts per worktree
 
@@ -1676,7 +1704,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test or the affected suites |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
-| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes) or `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming) |
+| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming) or `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |

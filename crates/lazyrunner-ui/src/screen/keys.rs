@@ -66,7 +66,7 @@ pub fn prompt(ui: &Ui) -> bool {
         || matches!(&ui.overlay, Some(Overlay::Marks { note: Some(_), .. } | Overlay::Marks { naming: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Sheet { typing: Some(_), .. }))
         || matches!(&ui.overlay, Some(Overlay::Audit { typing: true, .. }))
-        || matches!(&ui.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing)
+        || matches!(&ui.overlay, Some(Overlay::Worktrees { filter, branch, .. }) if filter.typing || branch.filter.typing)
         || super::worktree_new::typing(ui)
         || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing || view.form.is_some())
         || matches!(&ui.overlay, Some(Overlay::Timeline(view)) if view.typing)

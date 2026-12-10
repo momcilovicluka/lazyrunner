@@ -1,5 +1,6 @@
 //! What an agent reads of the screens that had no tool of their own: the durations (`D`), the timeline (`~`), an
-//! app's start sheet (`x`, `e`), the startup checks, the marks (`'`), the changelog and the worktrees (`Alt+w`).
+//! app's start sheet (`x`, `e`), the startup checks, the marks (`'`), the changelog, the worktrees (`Alt+w`) and the
+//! branches (its `Tab`).
 //! Following, each opens its screen ([`crate::screen::follow`]).
 
 use std::time::Instant;
@@ -7,11 +8,16 @@ use std::time::Instant;
 use lazyrunner_core::changelog::{self, CHANGELOG, VERSION};
 use lazyrunner_core::output::{Level, OutputLine, strip_ansi};
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::branches::{self, Branch};
 use lazyrunner_core::run::health::{Breach, Metric};
-use lazyrunner_core::run::{history, worktrees};
+use lazyrunner_core::run::pulls::Pull;
+use lazyrunner_core::run::{history, instances, worktrees};
 use serde_json::{Value, json};
 
 use super::Answer;
+
+/// How long an agent's look at the branches reuses the pull requests `gh` last listed.
+const PULLS_FRESH: std::time::Duration = std::time::Duration::from_secs(60);
 use crate::screen::actions::Run;
 use crate::screen::{Overlay, Ui};
 
@@ -28,6 +34,8 @@ const MOST_CHANGELOG_ENTRIES: usize = 20;
 /// What the worktrees' figures mean while they're still being read, and when they're missing.
 const WORKTREES_HINT: &str = "reading: figures still coming in, ask again in a moment; ahead and behind are null \
                               without an upstream; size_complete false: at least size_bytes";
+/// What the branches' figures mean, and how to act on one.
+const BRANCHES_HINT: &str = "reading: still coming in, ask again in a moment; ahead and behind count against base,                              null when not counted; pull is null without an open one (pull_requests says why when                              there are none to read); to switch or open one, press_keys alt+w, tab, then j/k and                              enter (asks first), n or o";
 
 fn tenths(seconds: f64) -> f64 {
     (seconds * 10.0).round() / 10.0
@@ -106,6 +114,71 @@ pub fn worktrees(controller: &mut Controller) -> Value {
         "free_bytes": board.free,
         "reading": board.reading,
         "hint": WORKTREES_HINT,
+    })
+}
+
+/// The branches (`Alt+w` `Tab`, #36): each one's name, where it's checked out, how far it's ahead of and behind the
+/// default branch, its upstream, its last commit and its open pull request with its checks. A read of each is started
+/// when none is under way (the pull requests' at most once a minute); `reading` and `pulls_reading` say they're still
+/// coming.
+pub fn branches(controller: &mut Controller) -> Value {
+    if !controller.branches.reading {
+        controller.refresh_branches();
+    }
+    if !controller.branches.pulls_reading && !controller.branches.pulls_fresh(PULLS_FRESH) {
+        controller.read_pulls();
+    }
+    let board = &controller.branches;
+    let now = instances::now_secs();
+    let rows: Vec<Value> = board.listing.as_ref().map_or_else(Vec::new, |listing| {
+        let ordered = branches::ordered(listing, &controller.branch);
+        ordered.iter().map(|branch| branch_row(controller, branch, now)).collect()
+    });
+    let listing = board.listing.as_ref();
+    json!({
+        "branches": rows,
+        "base": listing.and_then(|listing| listing.base.clone()),
+        "remote": listing.and_then(|listing| listing.remote.clone()),
+        "pull_requests": board.pulls.word(),
+        "reading": board.reading,
+        "pulls_reading": board.pulls_reading,
+        "hint": BRANCHES_HINT,
+    })
+}
+
+/// A branch as an agent reads it.
+fn branch_row(controller: &Controller, branch: &Branch, now: u64) -> Value {
+    let checked_out = match controller.worktrees.checked_out(&branch.name).filter(|_| branch.remote.is_none()) {
+        Some(entry) if worktrees::same_path(&entry.worktree.path, &controller.root) => Some("here".to_string()),
+        Some(entry) => Some(entry.worktree.name()),
+        None if branch.remote.is_none() && branch.name == controller.branch => Some("here".to_string()),
+        None => None,
+    };
+    let upstream = branch.upstream.as_ref().map(|upstream| {
+        json!({"name": upstream.name, "ahead": upstream.ahead, "behind": upstream.behind, "gone": upstream.gone})
+    });
+    json!({
+        "name": branch.shown(),
+        "remote": branch.remote,
+        "checked_out": checked_out,
+        "ahead": branch.base.map(|(ahead, _)| ahead),
+        "behind": branch.base.map(|(_, behind)| behind),
+        "upstream": upstream,
+        "last_commit_seconds_ago": branch.committed.map(|at| now.saturating_sub(at)),
+        "subject": branch.subject,
+        "pull": controller.branches.pull(branch).map(pull_row),
+    })
+}
+
+fn pull_row(pull: &Pull) -> Value {
+    json!({
+        "number": pull.number,
+        "title": pull.title,
+        "state": pull.state,
+        "draft": pull.draft,
+        "approved": pull.approved,
+        "checks": pull.checks.word(),
+        "url": pull.url,
     })
 }
 

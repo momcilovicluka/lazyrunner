@@ -330,6 +330,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 screen::slot_chip::tick(&mut ui, &controller);
                 screen::worktree_new::tick(&mut ui, &mut controller);
                 screen::worktrees::tick(&ui, &mut controller);
+                screen::branches::tick(&mut ui, &mut controller);
                 screen::worktree_db::tick(&mut ui, &mut controller);
                 if let Some(version) = screen::about::poll_update(&mut ui, &mut controller) {
                     after_update(&mut ui, &mut controller, &version, true, false);

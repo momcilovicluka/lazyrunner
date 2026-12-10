@@ -176,6 +176,7 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "audit" => Ok(audit(controller)),
         "ports" => Ok(ports(controller)),
         "worktrees" => Ok(views::worktrees(controller)),
+        "branches" => Ok(views::branches(controller)),
         "stack" => {
             controller.find_configured_calls();
             Ok(stack(controller))

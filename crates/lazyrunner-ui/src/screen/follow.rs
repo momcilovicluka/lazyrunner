@@ -389,6 +389,11 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_view(ui, controller, "worktrees", Run::Worktrees);
             Some("read the worktrees".to_string())
         }
+        "branches" => {
+            open_view(ui, controller, "worktrees", Run::Worktrees);
+            super::branches::show(ui, controller);
+            Some("read the branches".to_string())
+        }
         "stack" => {
             if ui.overlay.as_ref().map(|overlay| overlay.kind()) != Some("stack") {
                 ui.overlay = None;

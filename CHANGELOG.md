@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.160.0] - 2026-12-10
+
+### Added
+- Branches and pull requests: `Tab` in the worktree list (`Alt+w`) shows every branch - where it's checked out, a bar of how far it's ahead of and behind the default branch (growing out from the centre as the tab opens), its upstream and last commit - and, when `gh` is installed and signed in, its open pull request with a dot for its checks (green, red, or amber pulsing while they run). `Enter` switches this checkout to it after a yes, naming the apps that rebuild; it's refused while the branch is checked out in another worktree (and offers to go there), with changed files here, or while an agent works here. `n` opens a new worktree for it, `o` its pull request, and agents read it all with `get_view branches` (#36).
+
 ## [1.159.0] - 2026-12-09
 
 ### Added

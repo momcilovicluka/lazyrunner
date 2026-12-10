@@ -5,13 +5,13 @@ expression: frame
  ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
                              ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
                              ┃                             │                             │                             │
-       ┌─ Worktrees ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+       ┌─ Worktrees · Branches ───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
        │  3 worktrees · 120 GB free on this volume · runs 0/2                                                                                 │
        │                                                                                                                                      │
       n│  ⑂ sample              here  ⎇ main                           =        2h      3.0 GB    /work/sample                                │
        │  ⑂ sample-fix                ⎇ fix/login                ●3    ↑2 ↓1    4d      ≥12 GB    headless  ▸ claude-code · reviewer: testin… │
       p│  ⑂ sample-old                ⎇ 1a2b3c4d (detached)                                       /work/sample-old (folder gone)              │
-       │ j k pick · Enter switches to it · n new · Del removes it · c db copy · / filter · y copies its path · r reads again · Esc closes     │
+       │ j k pick · Enter switches to it · Tab branches · n new · Del removes it · c db copy · / filter · y path · r reads again · Esc closes │
        └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
        b  builds it          ┃                             │                             │                             │
        U  starts all         ┃                             │                             │                             │

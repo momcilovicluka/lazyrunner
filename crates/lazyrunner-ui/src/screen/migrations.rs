@@ -82,6 +82,10 @@ pub enum SavePointYes {
     AgentWorking(super::worktrees::Anyway),
     /// A removed worktree's database copy, left on its server (#36): dropped too - `y` only, never `Enter`.
     DropWorktreeCopy(std::path::PathBuf),
+    /// `Enter` on a branch in the worktree list (#36): `git switch` here.
+    SwitchBranch(lazyrunner_core::run::branches::Switch),
+    /// `Enter` on a branch another worktree has checked out: lazyrunner switched to that worktree instead.
+    GoToWorktree(std::path::PathBuf),
 }
 
 /// What a migration's yes begins with while another checkout's lazyrunner shares the database (#36).

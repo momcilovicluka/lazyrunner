@@ -129,6 +129,16 @@ pub fn open(ui: &mut Ui) {
     }
 }
 
+/// `n` on a branch (the Branches tab): the form with that branch - itself, not a new one - and its folder as typing it
+/// would make it.
+pub fn open_for(ui: &mut Ui, controller: &Controller, branch: &str) {
+    open(ui);
+    let folder = default_folder(&main_checkout(controller), branch);
+    if let Some(form) = form_mut(ui) {
+        (form.branch, form.folder) = (branch.to_string(), folder);
+    }
+}
+
 /// The tracked files the checkout lazyrunner runs changed, once read.
 fn changed(controller: &Controller) -> Option<usize> {
     controller.worktrees.entry(&controller.root)?.details?.dirty

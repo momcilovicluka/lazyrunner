@@ -203,7 +203,13 @@ pub fn slide(ui: &Ui, body: Vec<Vec<Seg>>, cells: usize) -> Vec<Vec<Seg>> {
     if super::magi::screens::labels(ui).is_some() {
         return super::magi::screens::feed(ui, body, t, cells);
     }
-    let direction = if place(to) > place(from) { 1.0 } else { -1.0 };
+    slid(body, cells, t, place(to) > place(from))
+}
+
+/// `body` `t` of the way (0 to 1) through sliding in from the right (`forward`) or the left, `cells` wide: a screen's
+/// slide, and a box's tab's.
+pub fn slid(body: Vec<Vec<Seg>>, cells: usize, t: f64, forward: bool) -> Vec<Vec<Seg>> {
+    let direction = if forward { 1.0 } else { -1.0 };
     // Springy: it overshoots its place a little and settles back.
     let shift = ((1.0 - overshoot(t)) * cells as f64 * SLIDE_SHARE * direction).round() as isize;
     if shift == 0 {

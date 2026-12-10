@@ -6,6 +6,7 @@
 mod adopt;
 mod audit;
 mod bookmarks;
+mod branches;
 mod builds;
 mod causes;
 mod code_map;
@@ -399,6 +400,13 @@ pub struct Controller {
     pub removing_worktree: Option<PathBuf>,
     /// A removal git refused that `--force` would do: the worktree and git's reason, for a second yes.
     pub worktree_refusal: Option<(PathBuf, String)>,
+    /// The repo's branches and open pull requests as last read (#36), the branch `git switch` is moving to, and a
+    /// switch lazyrunner made, from and to, until the screen has shown it.
+    pub branches: crate::run::branches::Board,
+    pub switching_branch: Option<String>,
+    pub branch_switched: Option<(String, String)>,
+    /// What reads the open pull requests (`gh`; the tests set their own).
+    pub pull_requests: fn(&std::path::Path) -> crate::run::pulls::Pulls,
     /// The apps shared through a tunnel (#102).
     tunnels: tunnels::Tunnels,
     /// The faults set on the calls between apps (#105).
@@ -635,6 +643,10 @@ impl Controller {
             new_worktree: None,
             removing_worktree: None,
             worktree_refusal: None,
+            branches: Default::default(),
+            switching_branch: None,
+            branch_switched: None,
+            pull_requests: crate::run::pulls::read,
             tunnels: Default::default(),
             faults: Default::default(),
             traces: Default::default(),
@@ -955,6 +967,9 @@ impl Controller {
             Event::Worktrees { generation, news } => self.worktrees.apply(generation, news),
             Event::NewWorktree { job, news } => self.new_worktree_news(job, news),
             Event::WorktreeRemoved { path, force, result } => self.worktree_removed(path, force, result),
+            Event::Branches { generation, listing } => self.branches.listed(generation, listing),
+            Event::Pulls { generation, pulls } => self.branches.pulled(generation, pulls),
+            Event::BranchSwitched { switch, result } => self.branch_switch_ended(switch, result),
         }
     }
 
