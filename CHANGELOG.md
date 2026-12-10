@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.161.0] - 2026-12-10
+
+### Added
+- Background jobs: an app that uses Hangfire with SQL Server storage is found by itself, and `Alt+j` shows its jobs - recurring ones with their schedule in words (`weekdays at 02:00`) and a countdown burning down like a fuse, processing ones with marching ants, failed ones with their exception (`Enter`) and the log at that moment (`o`), scheduled and enqueued per queue, and the servers with their heartbeat. `t` triggers a recurring job and `r` requeues a failed one through the app's own Hangfire dashboard, after a yes - a pulse runs to the app's column as it goes; lazyrunner only reads Hangfire's tables, never writes them. A job that fails while you're elsewhere raises a `jobs 2 failed` chip in the panel, and agents read it all with `get_view jobs` (#120).
+
 ## [1.160.0] - 2026-12-10
 
 ### Added

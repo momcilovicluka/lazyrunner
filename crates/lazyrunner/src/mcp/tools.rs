@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use super::{WAIT_MAX_SECS, WAITS};
 
 /// The views `get_view` reads, each the lazyrunner op that answers it.
-pub const VIEWS: [&str; 9] =
-    ["changelog", "durations", "ports", "audit", "checks", "snapshot", "settings", "worktrees", "branches"];
+pub const VIEWS: [&str; 10] =
+    ["changelog", "durations", "ports", "audit", "checks", "snapshot", "settings", "worktrees", "branches", "jobs"];
 /// Where set_setting saves (#115): every project's, this project's, or a pending change to the profile.
 const SCOPES: [&str; 3] = ["global", "project", "profile"];
 /// The `database` tool's ops, each with the lazyrunner op that does it.
@@ -233,6 +233,7 @@ pub fn list(apps: &str) -> Vec<Value> {
                 "key": { "type": "string", "description": "e.g. \"D\", \"i c\", \", r\"" },
                 "app": app.clone(),
                 "confirm": { "type": "boolean" },
+                "id": { "type": "string" },
             }),
             &["key"],
             false,
@@ -576,7 +577,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_460;
+    const BUDGET: usize = 25_490;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

@@ -76,6 +76,7 @@ pub fn actions(ui: &Ui, controller: &Controller) -> Value {
             })
         })
         .chain(std::iter::once(run_listed()))
+        .chain(super::jobs::listed(controller))
         .collect();
     let settings: Vec<Value> = Toggle::ALL
         .iter()
@@ -129,6 +130,9 @@ pub fn run_action(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
     };
     if key == RUN {
         return run_apps(controller);
+    }
+    if let Some(done) = super::jobs::act(controller, key, args) {
+        return done;
     }
     let focus = if args["app"].is_null() { ui.focus } else { app_index(controller, args)? };
     let before = std::mem::replace(&mut ui.focus, focus);

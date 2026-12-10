@@ -36,6 +36,7 @@ pub use whose::{SuiteResults, TestRunResults};
 mod hooks;
 mod impact;
 mod instances;
+mod jobs;
 mod launch;
 mod live_levels;
 mod migrations;
@@ -407,6 +408,10 @@ pub struct Controller {
     pub branch_switched: Option<(String, String)>,
     /// What reads the open pull requests (`gh`; the tests set their own).
     pub pull_requests: fn(&std::path::Path) -> crate::run::pulls::Pulls,
+    /// The background jobs (#120), and what sends a trigger or a requeue to an app's dashboard (the tests set their
+    /// own).
+    pub jobs: crate::run::jobs::Board,
+    pub jobs_dashboard: fn(&crate::run::jobs_dashboard::Command) -> Result<(), String>,
     /// The apps shared through a tunnel (#102).
     tunnels: tunnels::Tunnels,
     /// The faults set on the calls between apps (#105).
@@ -647,6 +652,8 @@ impl Controller {
             switching_branch: None,
             branch_switched: None,
             pull_requests: crate::run::pulls::read,
+            jobs: Default::default(),
+            jobs_dashboard: crate::run::jobs_dashboard::send,
             tunnels: Default::default(),
             faults: Default::default(),
             traces: Default::default(),
@@ -970,6 +977,10 @@ impl Controller {
             Event::Branches { generation, listing } => self.branches.listed(generation, listing),
             Event::Pulls { generation, pulls } => self.branches.pulled(generation, pulls),
             Event::BranchSwitched { switch, result } => self.branch_switch_ended(switch, result),
+            Event::JobsFound { hosted } => self.jobs_found(hosted),
+            Event::Jobs { generation, read } => self.jobs_read(generation, read),
+            Event::JobFailure { id, failure } => _ = self.jobs.failures.insert(id, Some(failure)),
+            Event::JobsSent { command, result } => self.jobs_sent(command, result),
         }
     }
 

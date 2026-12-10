@@ -39,8 +39,12 @@ impl Default for Spinner {
 impl Spinner {
     /// The frame `elapsed` into the run.
     pub fn frame(&self, elapsed: Duration) -> &str {
-        let at = elapsed.as_millis() / self.rate.as_millis().max(1);
-        &self.frames[(at % self.frames.len() as u128) as usize]
+        &self.frames[self.step(elapsed) % self.frames.len()]
+    }
+
+    /// How many frames it has turned `elapsed` into the run: what keeps time with it.
+    pub fn step(&self, elapsed: Duration) -> usize {
+        (elapsed.as_millis() / self.rate.as_millis().max(1)) as usize
     }
 }
 

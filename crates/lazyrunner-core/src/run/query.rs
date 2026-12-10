@@ -265,7 +265,7 @@ pub fn read(lines: &[String], rows: usize) -> Result<Read, String> {
 }
 
 /// UTF-16 text from its hex (little-endian, as SQL Server keeps nvarchar).
-fn unhex(hex: &str) -> Option<String> {
+pub(crate) fn unhex(hex: &str) -> Option<String> {
     if !hex.len().is_multiple_of(4) {
         return None;
     }

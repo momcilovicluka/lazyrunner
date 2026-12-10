@@ -25,6 +25,7 @@ pub mod controller;
 pub mod coverage;
 pub mod coverage_needs;
 pub mod credentials;
+pub mod cron;
 pub mod database_files;
 pub mod db_links;
 pub mod db_sync;
@@ -39,6 +40,8 @@ pub mod history;
 pub mod hooks;
 pub mod impact;
 pub mod instances;
+pub mod jobs;
+pub mod jobs_dashboard;
 pub mod live_level;
 pub mod migrations;
 pub mod net;
@@ -249,6 +252,25 @@ pub enum Event {
     /// `git switch` here ended: the branch it went to, or why not.
     BranchSwitched {
         switch: branches::Switch,
+        result: Result<(), String>,
+    },
+    /// The apps that run background jobs (#120), as their projects and code say.
+    JobsFound {
+        hosted: Vec<jobs::Hosted>,
+    },
+    /// The jobs' read `generation` ended: what it found and where, none when no database has Hangfire's tables.
+    Jobs {
+        generation: u64,
+        read: Result<Option<jobs::Found>, String>,
+    },
+    /// A failed job's exception was read.
+    JobFailure {
+        id: String,
+        failure: Result<jobs::Failure, String>,
+    },
+    /// A dashboard answered a trigger or a requeue.
+    JobsSent {
+        command: jobs_dashboard::Command,
         result: Result<(), String>,
     },
 }

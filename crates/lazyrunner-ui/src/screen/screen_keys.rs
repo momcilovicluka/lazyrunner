@@ -297,8 +297,20 @@ const BRANCHES: Keys = &[
     ("Esc q Alt+w", "back"),
 ];
 
+/// The background jobs (`Alt+j`, #120).
+const JOBS: Keys = &[
+    ("j k", "choose a job"),
+    ("Tab", "Recurring / Jobs / Servers"),
+    ("Enter", "a failed job's exception"),
+    ("t", "trigger a recurring job (asks first)"),
+    ("r", "requeue a failed job (asks first)"),
+    ("o", "the app's log around its run"),
+    ("w", "the app's Hangfire dashboard at it"),
+    ("Esc q Alt+j", "back"),
+];
+
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 18] = [
+pub const ALL: [(&str, Keys); 19] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -317,6 +329,7 @@ pub const ALL: [(&str, Keys); 18] = [
     ("Keys", KEYS),
     ("Worktrees", WORKTREES),
     ("Branches", BRANCHES),
+    ("Background jobs", JOBS),
 ];
 
 /// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
@@ -342,6 +355,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::AllSettings(_) => ("Settings", SETTINGS),
         Overlay::Worktrees { tab: super::branches::Tab::Branches, .. } => ("Branches", BRANCHES),
         Overlay::Worktrees { .. } => ("Worktrees", WORKTREES),
+        Overlay::Jobs(_) => ("Background jobs", JOBS),
         _ => return None,
     })
 }

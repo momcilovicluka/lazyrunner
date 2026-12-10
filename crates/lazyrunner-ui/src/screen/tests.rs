@@ -6770,6 +6770,7 @@ mod agents_ui;
 mod branches_ui;
 mod folds_ui;
 mod hidden_ui;
+mod jobs_ui;
 mod keymap_ui;
 mod keys_ui;
 mod magi_audit_ui;

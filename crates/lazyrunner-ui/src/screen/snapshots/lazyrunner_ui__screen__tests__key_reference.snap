@@ -4,31 +4,31 @@ expression: screen.frame()
 ---
 
   ┌─ Keys · lazyrunner v<version> ───────────────────────────────────────────────────────────────────────────┐
-  │ You use most                                                                    Alt+S       Share the… │
-  │   ?           Key reference ×1                                                  Alt+q       Show the … │
-  │ Run                                                                             y           Copy (yan… │
-  │   Space       Start / stop the focused app                                      D           Durations… │
-  │   u U         Start · focused / all                                             E           Problems … │
-  │   s S         Stop · focused / all                                              H           Requests:… │
-  │   r R         Restart · focused / all                                           M           Migration… │
-  │   b B         Build · focused / all                                             A           Audit: ou… │
-  │   .           Repeat the last action                                            P           Ports: wh… │
-  │   Alt+.       Repeat one of the last few actions                                K           Stack: wh… │
-  │   q           Quit                                                              K Tab       Code map:… │
-  │   Alt+x       The focused app's crashes this session                            T           Tests: ru… │
-  │ Tools                                                                           L           lazygit: … │
-  │   d           Switch database                                                   x           Menu for … │
-  │   i           Install packages: npm ci or npm install                           F           Follow th… │
-  │   i c         npm ci                                                          View                   … │
-  │   i n         npm install                                                       /           Search th… │
-  │   w W         Open in the browser · focused / all                               z           Zoom the … │
-  │   o           Open the focused app's log file                                   Ctrl+O      Jump back… │
-  │   O           Open the focused app's last error in your editor                  Alt+→       Jump forw… │
-  │   e           Start sheet: what the focused app is started with                 f           Filter th… │
-  │   p           Run the focused app on another launch profile or npm variant      v           Raw / par… │
-  │   Alt+l       Log levels of the focused app                                     m           Mark a li… │
-  │   Alt+g       What changed for running on the last branch switch                [           Older mark │
-  │   Alt+w       Worktrees: the repo's checkouts, and switching to another         ]           Newer mark │
-  │   Alt+s       Share the focused app through a tunnel (again: stop)              '           Marks and… │
+  │ You use most                                                                      Alt+s       Share t… │
+  │   ?           Key reference ×1                                                    Alt+S       Share t… │
+  │ Run                                                                               Alt+q       Show th… │
+  │   Space       Start / stop the focused app                                        y           Copy (y… │
+  │   u U         Start · focused / all                                               D           Duratio… │
+  │   s S         Stop · focused / all                                                E           Problems │
+  │   r R         Restart · focused / all                                             H           Request… │
+  │   b B         Build · focused / all                                               M           Migrati… │
+  │   .           Repeat the last action                                              A           Audit: … │
+  │   Alt+.       Repeat one of the last few actions                                  P           Ports: … │
+  │   q           Quit                                                                K           Stack: … │
+  │   Alt+x       The focused app's crashes this session                              K Tab       Code ma… │
+  │ Tools                                                                             T           Tests: … │
+  │   d           Switch database                                                     L           lazygit… │
+  │   i           Install packages: npm ci or npm install                             x           Menu fo… │
+  │   i c         npm ci                                                              F           Follow … │
+  │   i n         npm install                                                       View                 … │
+  │   w W         Open in the browser · focused / all                                 /           Search … │
+  │   o           Open the focused app's log file                                     z           Zoom th… │
+  │   O           Open the focused app's last error in your editor                    Ctrl+O      Jump ba… │
+  │   e           Start sheet: what the focused app is started with                   Alt+→       Jump fo… │
+  │   p           Run the focused app on another launch profile or npm variant        f           Filter … │
+  │   Alt+l       Log levels of the focused app                                       v           Raw / p… │
+  │   Alt+g       What changed for running on the last branch switch                  m           Mark a … │
+  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           [           Older m… │
+  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      ]           Newer m… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -76,6 +76,8 @@ pub enum Run {
     BranchChanges,
     /// `Alt+w`: the repo's worktrees, to switch to another (#36).
     Worktrees,
+    /// `Alt+j`: the background jobs of the apps that run Hangfire (#120).
+    Jobs,
     /// In a linked worktree: a copy of the database for it - or its copy in use again (#36).
     WorktreeDatabaseCopy,
     /// In a linked worktree using its copy: main's database again (#36).
@@ -283,6 +285,14 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Worktrees: the repo's checkouts, and switching to another",
             "branch, changed files, ahead/behind, size",
             Run::Worktrees,
+        )
+        .safe(),
+        action(
+            "Tools",
+            "Alt+j",
+            "Background jobs: Hangfire's recurring, running and failed jobs",
+            "trigger, requeue, exceptions, servers",
+            Run::Jobs,
         )
         .safe(),
         action(

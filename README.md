@@ -269,6 +269,7 @@ at once while the palette wipes away.
 | `Alt+l` | A .NET app's **log levels**: the default, EF Core's SQL (`Microsoft.EntityFrameworkCore.Database.Command`), HttpClient's calls, ASP.NET Core and its own namespace, each at Trace, Debug, Information or Warning. `j` `k` pick a category, `h` `l` a level, `Enter` sets it - restarting the app when it runs - `x` gives the category back to its own settings, `r` all of them, `s` keeps them on this machine (else they're for this session). They go after lazyrunner's own `--Logging` arguments, so they win; the column's title says `Debug` (or `log*`) while they differ. Each category says how many lines it logged the last minute, the loudest ones show under them, and the levels are a slider whose knob snaps as `Enter` sets one. `t` sets the picked level live instead, for 10 minutes and without a restart, as an agent's `set_log_level` does |
 | `Alt+g` | **What changed for running** on the last branch switch (or a click on the branch in the status line): of what git says changed, what makes the apps run differently rather than their code - the profile, an app's `appsettings*.json` (the keys whose values changed, never the values), `launchSettings.json` and project file, an npm app's `package.json` / lock, migrations added or removed, `.env` files. Each with its fix - `Enter` runs `npm ci`, opens `M` or reloads the profile. On a switch the log sums it up (`main → feature/x: Orders appsettings (2 keys), web package-lock, 1 migration`) and the status line says `· 3 changed`; opened on another branch than the session it closed on, the checklist's Branch row says what changed since. `d` shows a settings file's keys that changed (`+` `-` `~`, never their values); a change whose fix ran is ticked off once it's done |
 | `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - switching lazyrunner to another, `n` a new one, `Del` removing one; `Tab` for the **branches** - ahead/behind the default branch, pull requests and their checks, `Enter` switching this checkout to one (below) |
+| `Alt+j` | **Background jobs**: the Hangfire jobs of the apps that run it - the recurring ones with their schedule and next run, those running, failed and scheduled, the queues, the servers and their heartbeats; `t` triggers a recurring job and `r` requeues a failed one, through the app's own dashboard (below) |
 | `Alt+s` / `Alt+S` | **Share the focused app through a tunnel** - `devtunnel` (Microsoft Dev Tunnels) or `ngrok`, whichever is installed (`"tunnelTool"` picks one) - for a phone, a webhook or a teammate. lazyrunner runs the tool beside the app on its port and copies its public URL as it comes; the column's title shows it (`⇄ k3x9-47201.euw.devtunnels.ms`). `Alt+s` keeps the tool's own login required (devtunnel's default), `Alt+S` lets anyone with the link in (ngrok is public either way). Again stops it; it stops too when the app has been down 10 s (a restart keeps it) and with lazyrunner. Requests that came through it show `⇄` in `H`. The title spins while the tool connects, then says how many requests came since (`⇄ k3x9-47201.euw.devtunnels.ms · 12 requests`) |
 | `Alt+q` | The shared app's public URL as a **QR code**, for a phone; `y` copies it |
 | `Alt+x` | The focused app's **crashes** this session: a timeline, then each one's time, exit code and the last error it printed. `y` copies that error, `u` starts a held app |
@@ -1075,6 +1076,53 @@ stack stays out of the way, for example by turning its background jobs off:
 }
 ```
 
+## Background jobs (`Alt+j`)
+
+A .NET app that references a `Hangfire.*` package - in its own project or one it references - runs background jobs,
+and `Alt+j` (or "Background jobs" in the palette) shows them. lazyrunner reads them from Hangfire's own tables, in the
+`HangFire` schema of the first database among secrets.json's connection strings that has them: read-only, as Hangfire's
+dashboard reads them, every 2 s while the box is open and every 30 s otherwise. It reads SQL Server storage only: an app
+on another storage (Redis, PostgreSQL, Mongo, in-memory...) or on Quartz.NET is named, and its storage said to be not
+supported yet. Nothing is read while no app uses Hangfire.
+
+Three tabs, `Tab` from one to the next:
+
+- **Recurring**: each recurring job's id, its schedule in words (`daily at 02:00`, `every 15 min`, `weekdays at
+  07:30`) with its cron dimmed beside it - the cron alone when it's none of the common forms - a fuse burning down to
+  its next run with the countdown, and how its last run went: its time when it succeeded, `failed`, or a spinner while
+  it runs.
+- **Jobs**: the jobs processing with how long they've run and on which server, the latest 200 failed with their
+  exception and message, the next 100 scheduled with when they're enqueued, and how many wait in each queue.
+- **Servers**: each Hangfire server with its workers, its queues and its heartbeat; one whose heartbeat is older than
+  Hangfire's 5-minute timeout is dead, and red.
+
+| Key | What it does |
+|---|---|
+| `j` `k` | Pick a row |
+| `Enter` | A failed job's exception: its type, message and stack, the app's own frames bright and clickable, as the errors view shows them (`Esc` back) |
+| `o` | The app's log at the job's run |
+| `w` | The app's Hangfire dashboard at the job, in the browser |
+| `t` | Trigger the recurring job now (asks first) |
+| `r` | Requeue the failed job (asks first) |
+| `Esc` `q` `Alt+j` | Close it |
+
+lazyrunner never writes Hangfire's tables. A trigger or a requeue goes through the app's own dashboard, as its buttons
+do: the app has to run and host one - `UseHangfireDashboard` or `MapHangfireDashboard` in its code, at the path the code
+names or `/hangfire` - and without one, `t` and `r` say "this app hosts no Hangfire dashboard". lazyrunner reads a
+dashboard page for its antiforgery token and cookie, then posts the job's id to `/recurring/trigger` or
+`/jobs/failed/requeue` on `localhost`. A dashboard that wants a sign-in or a role lazyrunner can't give it (401, 403, or
+a move to a sign-in page) is said so plainly, and the box says to do it in the dashboard: lazyrunner never signs in.
+
+When jobs fail while you're elsewhere, the panel shows `jobs 2 failed`; a click opens the failed jobs. An agent reads
+the same with `get_view` `jobs` and runs `jobs-trigger` or `jobs-requeue` through `run_action` with the job's `id` and
+`"confirm": true`.
+
+It moves, not with reduced motion: the fuse's tip glows; when a job fires its fuse snaps empty, a ripple runs across
+its row and its spinner starts; a run that succeeds sweeps its row green and its tick pops; processing rows have
+marching ants, paced to the spinner; a new failure drops into its row with a shake, the Jobs tab's count rolls like an
+odometer and the panel's chip slides in; a trigger sends a pulse from its row to the app's column title, which flashes
+as it arrives; a dead server's heartbeat flatlines, fading from green to red.
+
 ## Migrations (`M`)
 
 `M` shows the DbContexts on the left and the selected one's migrations on the right as a rail, oldest at the top:
@@ -1704,7 +1752,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test or the affected suites |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
-| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming) or `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) |
+| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |
@@ -1715,7 +1763,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_start_sheet` | An app's start sheet: its command line (or launch profile, or profile fields) and its environment, each variable with where it comes from - secrets masked |
 | `get_marks` | The lines you marked (`m`), each with its app and line number - what you want the agent to look at - and your bookmarks, each with its name, note, line and its line number when it found it this run |
 | `list_actions` | Everything lazyrunner can do: every action as the palette lists it (its key, whether it runs while an app builds, whether it needs `confirm`) and every setting with its state - for what no other tool does |
-| `run_action` | Any action by its key, on an app, as your key would |
+| `run_action` | Any action by its key, on an app, as your key would; `jobs-trigger` and `jobs-requeue` with a job's `id` trigger a recurring background job or requeue a failed one through the app's Hangfire dashboard, after `"confirm": true` |
 | `press_keys` | Keys as the key reference names them (`"g g"`, `"Ctrl+o"`, `"Esc"`), for what no tool covers; answers with the screen after. It waits while you type in a prompt |
 | `switch_database`, `install_packages`, `apply_migrations`, `kill_port_holder` | The database by name, `npm ci` / `npm install`, a DbContext's pending migrations or one to move to, what holds a needed port |
 | `set_setting` | Any setting by its key (`frameRate`, `apps.orders.enabled`), typed and checked as the settings editor checks it, saved for `scope` `global` (every project) or `project` (this one) - where it's set now when left out; `on` still flips a switch. `scope` `profile`: a change to the profile, never written by the agent - it waits in the settings editor's bar for you to look at and save |

@@ -40,6 +40,8 @@ pub mod health;
 pub mod health_draw;
 pub mod held;
 pub mod icons;
+pub mod jobs;
+pub mod jobs_motion;
 pub mod jumps;
 pub mod key_clash;
 pub mod key_editor;
@@ -278,6 +280,8 @@ pub enum Overlay {
         tab: branches::Tab,
         branch: branches::Pick,
     },
+    /// `Alt+j`: the background jobs (#120); its tab, the row picked on each, a failed job's exception open.
+    Jobs(Box<jobs::View>),
     /// `Alt+.`: the last few repeatable actions; the picked one.
     Repeats {
         index: usize,
@@ -429,6 +433,7 @@ impl Overlay {
             Self::Agents { .. } => "agents",
             Self::BranchChanges { .. } => "branch changes",
             Self::Worktrees { .. } => "worktrees",
+            Self::Jobs(_) => "jobs",
             Self::Timeline(_) => "timeline",
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
@@ -603,6 +608,8 @@ pub struct Ui {
     pub worktree_db: worktree_db::Motion,
     /// What moves on the worktree list's Branches tab, and the panel's branch chip after a switch there (#36).
     pub branches: branches::Motion,
+    /// What moves on the background jobs' overlay and the panel's chip for them (#120), and its note.
+    pub jobs: jobs_motion::Motion,
     /// The last few repeatable actions (`Alt+.`), a count's digit and when, and a counted test run's runs left.
     pub again_history: Vec<repeat::Again>,
     pub count_prefix: Option<(u32, Instant)>,
@@ -786,6 +793,7 @@ impl Ui {
             board: worktree_board::Board::default(),
             worktree_db: worktree_db::Motion::default(),
             branches: branches::Motion::default(),
+            jobs: jobs_motion::Motion::default(),
             again_history: Vec::new(),
             count_prefix: None,
             repeat_left: None,
@@ -1075,6 +1083,7 @@ impl Ui {
             || gate_motion::animating(self, controller)
             || low_memory::animating(self)
             || worktrees::animating(self, controller)
+            || jobs::animating(self, controller)
             || bookmarks::animating(self)
             || spec::animating(self)
             || phases::animating(self)
@@ -1106,6 +1115,7 @@ impl Ui {
             || matches!(&self.overlay, Some(Overlay::Worktrees { filter, branch, .. }) if filter.typing || branch.filter.typing)
             || worktree_new::typing(self);
         typing
+            || jobs::stepping(self)
             || !self.marquees.borrow().is_empty()
             || self.busy.is_some()
             || controller.building.is_some()
@@ -1273,6 +1283,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::About { .. }
             | Overlay::BranchChanges { .. }
             | Overlay::Worktrees { .. }
+            | Overlay::Jobs(_)
             | Overlay::Confirm(_)
             | Overlay::Pull(_)
             | Overlay::Changelog { .. }
@@ -1333,13 +1344,14 @@ fn under_bar(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) ->
     ui.last_box = Some(shown.clone());
     let opened = reveal(shown, ui.motion.revealed(ui.now));
     let blank = std::iter::repeat(Vec::new());
-    behind
+    let lines = behind
         .into_iter()
         .chain(blank.clone())
         .zip(opened.into_iter().chain(blank))
         .take(rows)
         .map(|(row, line)| seg::splice(row, line))
-        .collect()
+        .collect();
+    if matches!(ui.overlay, Some(Overlay::Jobs(_))) { jobs_motion::pulse(ui, lines) } else { lines }
 }
 
 /// What a box is drawn over: the view it was opened from (its screen's bar on top, unless the database screen around
@@ -1352,6 +1364,7 @@ fn context(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> V
     let lines = opened_over(ui, controller, width, rows);
     ui.motion.restore_bar(kept);
     ui.reduced_motion = reduced;
+    jobs_motion::spot_title(ui, controller, &lines);
     lines.into_iter().map(seg::dim).collect()
 }
 
@@ -1394,6 +1407,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Agents { .. }) => return agent_chips::rows(ui, controller, width, rows),
         Some(Overlay::BranchChanges { .. }) => return branch_changes::rows(ui, controller, width, rows),
         Some(Overlay::Worktrees { .. }) => return worktrees::rows(ui, controller, width, rows),
+        Some(Overlay::Jobs(_)) => return jobs::rows(ui, controller, width, rows),
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),

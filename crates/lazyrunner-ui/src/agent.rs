@@ -27,6 +27,7 @@ pub(crate) mod databases;
 pub(crate) mod db_sync;
 pub(crate) mod drive;
 pub(crate) mod history;
+pub(crate) mod jobs;
 pub(crate) mod levels;
 pub(crate) mod query;
 pub(crate) mod replay;
@@ -177,6 +178,7 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "ports" => Ok(ports(controller)),
         "worktrees" => Ok(views::worktrees(controller)),
         "branches" => Ok(views::branches(controller)),
+        "jobs" => Ok(jobs::view(controller)),
         "stack" => {
             controller.find_configured_calls();
             Ok(stack(controller))
