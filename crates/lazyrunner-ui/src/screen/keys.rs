@@ -18,6 +18,8 @@ use super::motion::{Motion, Spot};
 use super::overlays::menu_items;
 use super::{Exit, Overlay, Picker, Search, Ui};
 
+/// The letter that with Alt opens the background jobs (#120).
+const JOBS_KEY: &str = "j";
 /// gg: the second g has to follow within this time.
 const CHORD: Duration = Duration::from_millis(600);
 const DEFAULT_WIDTH: f64 = 33.0;
@@ -111,6 +113,14 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         name if matches!(name.as_str(), "d" | "f" | "b" | "p" | "l" | "g" | "s" | "S" | "." | "q" | "x" | "w")
             && key.modifiers.contains(KeyModifiers::ALT)
             && !key.modifiers.contains(KeyModifiers::CONTROL) =>
+        {
+            format!("Alt+{name}")
+        }
+        // Alt+j opens the background jobs (#120), but where a list moves with it it still moves.
+        name if name == JOBS_KEY
+            && key.modifiers == KeyModifiers::ALT
+            && !prompt(ui)
+            && !matches!(ui.overlay, Some(Overlay::AllSettings(_))) =>
         {
             format!("Alt+{name}")
         }
@@ -567,6 +577,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::Agents { .. }) => super::agent_chips::key(ui, name),
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
         Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name, key),
+        Some(Overlay::Jobs(_)) => super::jobs::key(ui, controller, name),
         Some(Overlay::Timeline(_)) => {
             if !super::timeline::key(ui, controller, name, key) {
                 from_view(ui, controller, name);
@@ -922,6 +933,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::LogLevels => super::log_levels::open(ui, controller),
         Run::BranchChanges => super::branch_changes::open(ui),
         Run::Worktrees => super::worktrees::open(ui, controller),
+        Run::Jobs => super::jobs::open(ui, controller),
         database @ (Run::WorktreeDatabaseCopy | Run::WorktreeDatabaseShared) => {
             super::worktree_db::run(controller, database)
         }

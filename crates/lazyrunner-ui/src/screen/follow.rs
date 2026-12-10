@@ -389,6 +389,10 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_view(ui, controller, "worktrees", Run::Worktrees);
             Some("read the worktrees".to_string())
         }
+        "jobs" => {
+            open_view(ui, controller, "jobs", Run::Jobs);
+            Some("read the background jobs".to_string())
+        }
         "branches" => {
             open_view(ui, controller, "worktrees", Run::Worktrees);
             super::branches::show(ui, controller);

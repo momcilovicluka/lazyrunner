@@ -429,6 +429,7 @@ pub fn yes(ui: &mut Ui, controller: &mut Controller, yes: SavePointYes) {
             super::branches::go_to(ui, controller, &path);
             Ok(())
         }
+        SavePointYes::Jobs(kind, id) => super::jobs::send(ui, controller, kind, &id),
         SavePointYes::DropWorktreeCopy(root) => super::worktree_db::drop_left(controller, &root),
         SavePointYes::ClearRequests => {
             super::requests::clear(ui, controller);

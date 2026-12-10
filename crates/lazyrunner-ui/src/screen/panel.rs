@@ -224,6 +224,9 @@ fn chips(ui: &mut Ui, controller: &Controller) -> Vec<Seg> {
         segs.push(on(format!(" {} ", chip.key), C::Black, chip.color).at(target));
         segs.push(seg(format!(" {}", chip.label), chip.color).at(target));
     }
+    if let Some(chip) = super::jobs::chip(ui, controller) {
+        segs.extend(chip); // a click opens Alt+j on the failed jobs
+    }
     if let Some((chip, popping)) = super::ports::chip(ui, controller) {
         segs.push(seg("   ", C::Gray));
         let chip = if popping { on(format!(" {chip} "), C::Black, C::Red) } else { seg(chip, C::Red) };

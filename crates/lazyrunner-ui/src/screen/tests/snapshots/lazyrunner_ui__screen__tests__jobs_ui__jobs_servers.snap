@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/jobs_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━━━━━┳ ■ Billing  :47202  ○ stopped┬ ■ Shop  :47301  ○ stopped ──┬ ■ Docs   ○ stopped ─────────┬ ■ Console  :47303  ○ stopped
+                             ┃                             │   dev server · dev          │   watch build · watch       │   live · dev
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+       ┌─ Background jobs  Recurring 3 · Jobs 1 · Servers 2 ──────────────────────────────────────────────────────────────────────────────────┐
+       │  2 servers · 1 dead · ShopLocal @ localhost                                                                                          │
+      n│                                                                                                                                      │
+       │  ● web:1234:abc                      20 workers  default, emails          ──────╱╲──── heartbeat 4s ago                              │
+      p│  ✗ old:99:def                        5 workers   default                  ──────────── dead · last heartbeat 15m00s ago              │
+       │ j k pick · w dashboard · Tab recurring · Esc closes                                                                                  │
+       └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+       b  builds it          ┃                             │                             │                             │
+       U  starts all         ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+                             ┃                             │                             │                             │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                   :  commands   x  menu   ?  keys   ,  settings
