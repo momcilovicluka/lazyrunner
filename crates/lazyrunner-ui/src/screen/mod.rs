@@ -9,6 +9,7 @@ pub mod agent_chips;
 pub mod audit;
 pub mod bookmarks;
 pub mod branch_changes;
+pub mod branches;
 pub mod bundle;
 pub mod checklist;
 pub mod code;
@@ -269,11 +270,13 @@ pub enum Overlay {
         open: bool,
     },
     /// `Alt+w`: the repo's worktrees (#36); the picked one, the `/` filter over them, and the new worktree's form
-    /// (`n`).
+    /// (`n`); the tab showing, and the branch picked on the Branches tab with its own filter.
     Worktrees {
         index: usize,
         filter: list_filter::ListFilter,
         form: Option<Box<worktree_new::Form>>,
+        tab: branches::Tab,
+        branch: branches::Pick,
     },
     /// `Alt+.`: the last few repeatable actions; the picked one.
     Repeats {
@@ -598,6 +601,8 @@ pub struct Ui {
     pub board: worktree_board::Board,
     /// What moves in the worktree list's databases: chips coming and going, the sharing line's pulse (#36).
     pub worktree_db: worktree_db::Motion,
+    /// What moves on the worktree list's Branches tab, and the panel's branch chip after a switch there (#36).
+    pub branches: branches::Motion,
     /// The last few repeatable actions (`Alt+.`), a count's digit and when, and a counted test run's runs left.
     pub again_history: Vec<repeat::Again>,
     pub count_prefix: Option<(u32, Instant)>,
@@ -780,6 +785,7 @@ impl Ui {
             agent_chips: agent_chips::Chips::default(),
             board: worktree_board::Board::default(),
             worktree_db: worktree_db::Motion::default(),
+            branches: branches::Motion::default(),
             again_history: Vec::new(),
             count_prefix: None,
             repeat_left: None,
@@ -1097,7 +1103,7 @@ impl Ui {
             || self.picker.as_ref().is_some_and(|picker| picker.filtering || picker.new_name.is_some())
             || matches!(&self.overlay, Some(Overlay::Requests(view)) if view.typing)
             || (self.tests_typing && matches!(self.overlay, Some(Overlay::Tests { .. })))
-            || matches!(&self.overlay, Some(Overlay::Worktrees { filter, .. }) if filter.typing)
+            || matches!(&self.overlay, Some(Overlay::Worktrees { filter, branch, .. }) if filter.typing || branch.filter.typing)
             || worktree_new::typing(self);
         typing
             || !self.marquees.borrow().is_empty()

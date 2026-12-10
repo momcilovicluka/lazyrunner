@@ -280,11 +280,25 @@ const WORKTREES: Keys = &[
     ("/", "filter"),
     ("y", "copy its path"),
     ("r", "read them again"),
+    ("Tab", "the branches"),
+    ("Esc q Alt+w", "back"),
+];
+
+/// The worktree list's Branches tab (`Alt+w` `Tab`, #36).
+const BRANCHES: Keys = &[
+    ("j k", "choose a branch"),
+    ("Enter", "switch this worktree to it (asks first)"),
+    ("n", "a new worktree for it"),
+    ("o", "open its pull request"),
+    ("/", "filter"),
+    ("y", "copy its name"),
+    ("r", "read them again"),
+    ("Tab", "the worktrees"),
     ("Esc q Alt+w", "back"),
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 17] = [
+pub const ALL: [(&str, Keys); 18] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -302,6 +316,7 @@ pub const ALL: [(&str, Keys); 17] = [
     ("Settings", SETTINGS),
     ("Keys", KEYS),
     ("Worktrees", WORKTREES),
+    ("Branches", BRANCHES),
 ];
 
 /// The keys of the screen `overlay` is (the database screen when `picker`), with its title.
@@ -325,6 +340,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Timeline(_) => ("Timeline", TIMELINE),
         Overlay::AllSettings(view) if view.keys.is_some() => ("Keys", KEYS),
         Overlay::AllSettings(_) => ("Settings", SETTINGS),
+        Overlay::Worktrees { tab: super::branches::Tab::Branches, .. } => ("Branches", BRANCHES),
         Overlay::Worktrees { .. } => ("Worktrees", WORKTREES),
         _ => return None,
     })

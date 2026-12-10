@@ -135,6 +135,8 @@ pub enum Icon {
     Coverage,
     /// A worktree of the repo (#36).
     Worktree,
+    /// A branch's open pull request (#36).
+    PullRequest,
     /// A parsed view's entry with more lines than it shows, folded or open (#27).
     Fold {
         open: bool,
@@ -320,6 +322,8 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Coverage, true) => "\u{f132}", // shield
         (Icon::Worktree, false) => "⑂",
         (Icon::Worktree, true) => "\u{f126}", // code fork
+        (Icon::PullRequest, false) => "⇅",
+        (Icon::PullRequest, true) => "\u{f407}", // git pull request
         (Icon::Fold { open: false }, false) => "▸",
         (Icon::Fold { open: false }, true) => "\u{f054}", // chevron right
         (Icon::Fold { open: true }, false) => "▾",
@@ -505,6 +509,7 @@ mod tests {
             Icon::Server,
             Icon::Coverage,
             Icon::Worktree,
+            Icon::PullRequest,
             Icon::Fold { open: false },
             Icon::Fold { open: true },
         ];

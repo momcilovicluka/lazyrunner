@@ -20,6 +20,9 @@
 //! It moves (not with reduced motion): the bar glides to the picked row; after a switch the columns wipe in from the
 //! left and the panel's rule flashes the worktree's name once. While lazyrunner runs a linked worktree, the rule
 //! carries its name in its colour.
+//!
+//! `Tab` goes to the repo's branches and back ([`super::branches`]), the content sliding across; the title names both
+//! tabs, the one showing bright.
 
 use std::path::Path;
 use std::time::Duration;
@@ -32,6 +35,7 @@ use lazyrunner_core::run::worktrees::{self, Entry, MOST_DIRTY, below_floor};
 use lazyrunner_core::run::{Controller, format_age};
 use unicode_width::UnicodeWidthStr;
 
+use super::branches::{self, Tab};
 use super::icons::{self, Icon};
 use super::keys;
 use super::list_filter::ListFilter;
@@ -45,7 +49,11 @@ use super::{Overlay, Ui, worktree_board, worktree_db, worktree_new};
 /// The colours a worktree can have: picked by its path, the same every time.
 pub const ACCENTS: [C; 5] = [C::Cyan, C::Magenta, C::Yellow, C::Green, C::Blue];
 const INNER: usize = 132;
-const FOOTER: &str = "j k pick · Enter switches to it · n new · Del removes it · c db copy · / filter · y copies its path · r reads again · Esc closes";
+const FOOTER: &str = "j k pick · Enter switches to it · Tab branches · n new · Del removes it · c db copy · / filter · y path · r reads again · Esc closes";
+/// The title: both tabs.
+const TITLE: &str = "Worktrees · Branches";
+const TABS: [&str; 2] = ["Worktrees", "Branches"];
+const TAB_GAP: &str = " · ";
 const HERE: &str = "here";
 /// What a row shows for what's still being read.
 const READING: &str = "…";
@@ -75,13 +83,16 @@ pub fn color(path: &Path) -> C {
     ACCENTS[(worktrees::stamp(path) % ACCENTS.len() as u64) as usize]
 }
 
-/// `Alt+w`: the list, on the worktree lazyrunner runs; the worktrees are read again.
+/// `Alt+w`: the list, on the worktree lazyrunner runs; the worktrees and the branches are read again.
 pub fn open(ui: &mut Ui, controller: &mut Controller) {
     controller.refresh_worktrees();
+    controller.refresh_branches();
     controller.read_instances(Duration::ZERO);
     let filter = ListFilter::default();
     let index = shown(controller, &filter).iter().position(|entry| here(controller, entry)).unwrap_or(0);
-    ui.overlay = Some(Overlay::Worktrees { index, filter, form: None });
+    let (tab, branch) = (Tab::Worktrees, branches::Pick::default());
+    ui.overlay = Some(Overlay::Worktrees { index, filter, form: None, tab, branch });
+    branches::opened(ui);
 }
 
 /// The worktrees the filter lets through (`/`: the name, the branch, the path).
@@ -111,6 +122,9 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
     if worktree_new::key(ui, controller, name, key) {
         return;
     }
+    if branches::showing(ui) {
+        return branches::key(ui, controller, name);
+    }
     let Some(Overlay::Worktrees { index, filter, .. }) = &mut ui.overlay else { return };
     if filter.key(name) {
         *index = 0;
@@ -123,6 +137,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "j" | "DownArrow" => *index = keys::wrapped(*index, 1, count.max(1)),
         "k" | "UpArrow" => *index = keys::wrapped(*index, -1, count.max(1)),
         "r" => controller.refresh_worktrees(),
+        "Tab" => branches::toggle(ui, controller),
         "n" => worktree_new::open(ui),
         "c" => {
             if let Some(entry) = picked {
@@ -156,7 +171,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
 
 /// `Enter`: asks the loop to switch lazyrunner to `entry`'s worktree - not the one it runs, nor one whose folder is
 /// gone.
-fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
+pub(super) fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
     if here(controller, entry) {
         return;
     }
@@ -188,18 +203,21 @@ fn switch(ui: &mut Ui, controller: &mut Controller, entry: &Entry) {
     ui.overlay = None;
 }
 
-/// What a yes on the agent guard does anyway: removes the worktree (asked as always), or switches to it.
+/// What a yes on the agent guard does anyway: removes the worktree (asked as always), switches to it, or switches the
+/// branch here (asked as always).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Anyway {
     Remove(std::path::PathBuf),
     Switch(std::path::PathBuf),
+    Branch(lazyrunner_core::run::branches::Switch),
 }
 
 /// An agent called the lazyrunner of the worktree in `name` lately: asked first.
-fn guard(ui: &mut Ui, agent: &str, name: &str, anyway: Anyway) {
+pub(super) fn guard(ui: &mut Ui, agent: &str, name: &str, anyway: Anyway) {
     let what = match &anyway {
         Anyway::Remove(_) => format!("Removing {name} deletes its folder under it."),
         Anyway::Switch(_) => format!("Switching away leaves it without lazyrunner in {name}."),
+        Anyway::Branch(switch) => format!("Switching to {} changes the files under it.", switch.branch),
     };
     let lines = vec![
         format!("An agent ({agent}) is working here - y to do it anyway."),
@@ -213,20 +231,21 @@ fn guard(ui: &mut Ui, agent: &str, name: &str, anyway: Anyway) {
     ui.overlay = Some(Overlay::Confirm(Box::new(confirm)));
 }
 
-/// A yes on the agent guard: the removal is asked for as always, or the switch goes ahead.
+/// A yes on the agent guard: the removal or the branch switch is asked for as always, or the switch goes ahead.
 pub fn anyway(ui: &mut Ui, controller: &mut Controller, anyway: Anyway) {
-    let (Anyway::Remove(path) | Anyway::Switch(path)) = &anyway;
+    let path = match &anyway {
+        Anyway::Remove(path) | Anyway::Switch(path) => path,
+        Anyway::Branch(switch) => return branches::ask(ui, controller, switch.clone()),
+    };
     let found =
         controller.worktrees.entries.iter().flatten().find(|entry| worktrees::same_path(&entry.worktree.path, path));
     let Some(entry) = found.cloned() else { return };
-    match anyway {
-        Anyway::Remove(_) => worktree_new::ask_remove(ui, controller, &entry),
-        Anyway::Switch(_) => {
-            ui.switch_root = Some(entry.worktree.path.clone());
-            ui.overlay = None;
-            ui.behind = None;
-        }
+    if let Anyway::Remove(_) = anyway {
+        return worktree_new::ask_remove(ui, controller, &entry);
     }
+    ui.switch_root = Some(entry.worktree.path.clone());
+    ui.overlay = None;
+    ui.behind = None;
 }
 
 /// `Enter` on a headless lazyrunner's worktree: the loop takes it over in place when nothing runs here; else the log
@@ -257,9 +276,10 @@ fn since_switch(ui: &Ui, length: Duration) -> Option<Duration> {
     (ui.motion.enabled && !ui.reduced_motion && since < length).then_some(since)
 }
 
-/// Whether a switch's wipe or flash is under way, or the new worktree's form moves.
+/// Whether a switch's wipe or flash is under way, the new worktree's form or the branches move.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     since_switch(ui, WIPE.max(FLASH)).is_some()
+        || branches::animating(ui, controller)
         || worktree_new::animating(ui, controller)
         || worktree_db::animating(ui, controller)
 }
@@ -502,13 +522,57 @@ fn header(controller: &Controller, count: usize) -> Vec<Seg> {
 }
 
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
-    let Some(Overlay::Worktrees { index, filter, .. }) = &ui.overlay else { return Vec::new() };
-    let (index, filter) = (*index, filter.clone());
+    let Some(Overlay::Worktrees { index, filter, tab, .. }) = &ui.overlay else { return Vec::new() };
+    let (index, filter, tab) = (*index, filter.clone(), *tab);
     let list = shown(controller, &filter);
-    note_agents(ui, controller, &list);
-    let index = index.min(list.len().saturating_sub(1));
-    let bar = ui.motion.bar(index, ui.now);
     let inner = cells.saturating_sub(8).clamp(20, INNER + worktree_db::cells(ui, controller, &list));
+    let (lines, footer) = match tab {
+        Tab::Worktrees => {
+            let lines = worktree_lines(ui, controller, (index, &filter, &list), inner);
+            let footer = worktree_new::footer(ui, controller).or(filter.hint().map(str::trim_start));
+            (lines, footer.unwrap_or(FOOTER).to_string())
+        }
+        Tab::Branches => branches::lines(ui, controller, inner),
+    };
+    let lines = branches::slide(ui, lines, inner);
+    let title = icons::titled(ui.nerd, Icon::Worktree, TITLE);
+    tabbed(boxed(&title, lines, &footer, cells, rows, inner), &title, tab)
+}
+
+/// The box's title as both tabs: the one showing bright, the other dim.
+fn tabbed(rows: Vec<Vec<Seg>>, title: &str, tab: Tab) -> Vec<Vec<Seg>> {
+    let framed = format!(" {title} ");
+    let lit = |at: usize| if at == tab.place() { C::White } else { C::DarkGray };
+    rows.into_iter()
+        .map(|row| {
+            row.into_iter()
+                .flat_map(|part| {
+                    if part.text != framed {
+                        return vec![part];
+                    }
+                    let lead = title.strip_suffix(TITLE).unwrap_or_default();
+                    vec![
+                        Seg { text: format!(" {lead}"), fg: C::White, ..part.clone() },
+                        Seg { text: TABS[0].to_string(), fg: lit(0), ..part.clone() },
+                        Seg { text: TAB_GAP.to_string(), fg: C::DarkGray, ..part.clone() },
+                        Seg { text: format!("{} ", TABS[1]), fg: lit(1), ..part },
+                    ]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The Worktrees tab's lines: the header, the filter, a row each (the picked one on the bar), the new worktree's form.
+fn worktree_lines(
+    ui: &mut Ui,
+    controller: &Controller,
+    (index, filter, list): (usize, &ListFilter, &[&Entry]),
+    inner: usize,
+) -> Vec<Vec<Seg>> {
+    note_agents(ui, controller, list);
+    let index = index.min(list.len().saturating_sub(1));
+    let bar = ui.motion.bar_of(TABS[0], index, ui.now);
     let total = controller.worktrees.entries.as_ref().map_or(0, Vec::len);
     let mut lines = vec![header(controller, total)];
     lines.extend(filter.line(ui.cursor()));
@@ -520,13 +584,11 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         Some(_) => {}
     }
     let conflict = worktree_new::conflict(ui, controller);
-    let gutters = worktree_db::gutters(ui, controller, &list);
+    let gutters = worktree_db::gutters(ui, controller, list);
     for (at, (entry, gutter)) in list.iter().zip(gutters).enumerate() {
         let line = row(ui, controller, entry, (inner, conflict.as_deref(), gutter));
         lines.push(if at == bar { focus_row(line, inner) } else { line });
     }
     lines.extend(worktree_new::rows(ui, controller, inner));
-    let footer = worktree_new::footer(ui, controller).or(filter.hint().map(str::trim_start)).unwrap_or(FOOTER);
-    let title = icons::titled(ui.nerd, Icon::Worktree, "Worktrees");
-    boxed(&title, lines, footer, cells, rows, inner)
+    lines
 }

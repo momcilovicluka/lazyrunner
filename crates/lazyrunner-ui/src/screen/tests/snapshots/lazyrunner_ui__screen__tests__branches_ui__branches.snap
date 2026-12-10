@@ -1,0 +1,22 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/branches_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders  :47201  ○ stopped ━━┳ ■ Billing  :47202  ○ stopped ───┬ ■ Shop  :47301  ○ stopped ──────┬ ■ Docs   ○ stopped ─────────────┬ ■ Console  :47303  ○ stopped ────
+                                 ┃                                 │   dev server · dev              │   watch build · watch           │   live · dev
+                                 ┃                                 │                                 │                                 │
+                 ┌─ Worktrees · Branches ───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+                ◆│  4 branches · ahead of and behind origin/main · 2 open pull requests                                                                 │
+                 │                                                                                                                                      │
+        not start│  ⎇ main                           here                           │               =                        2d    Merge the cart work  │
+                 │  ⎇ fix/login                      ⑂ sample-fix      12 ▮▮▮▮▮▮▮▮▮▮│▮▮▮        3    ↑2 ↓1     ⇅ #123 ✓ ●    1d    Fix the login        │
+        port 4720│  ⎇ feature/cart                                                  │▮▮▮▮▮▮▮▮▮▮ 14             ⇅ #130 ●      4d    Add the cart page w… │ed yet
+                 │  ⎇ origin/release          remote                    5      ▮▮▮▮▮│                                        1w 2d Cut the release      │
+         u  start│ j k pick · Enter switches here · Tab worktrees · n worktree for it · o opens its PR · / filter · y name · r reads · Esc closes       │3 · free
+         b  build└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+         U  starts all           ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                                       :  commands   x  menu   ?  keys   ,  settings

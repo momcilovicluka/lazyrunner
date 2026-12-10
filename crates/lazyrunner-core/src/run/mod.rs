@@ -7,6 +7,7 @@ pub mod app;
 pub mod audit;
 pub mod bookmarks;
 pub mod branch_changes;
+pub mod branches;
 pub mod browser;
 pub mod build;
 pub mod build_map;
@@ -48,6 +49,7 @@ pub mod port_map;
 pub mod ports;
 pub mod profile;
 pub mod pull;
+pub mod pulls;
 pub mod query;
 pub mod requests;
 pub mod save_points;
@@ -232,6 +234,21 @@ pub enum Event {
     WorktreeRemoved {
         path: PathBuf,
         force: bool,
+        result: Result<(), String>,
+    },
+    /// The branches' read (#36) `generation` ended: what it found.
+    Branches {
+        generation: u64,
+        listing: Option<branches::Listing>,
+    },
+    /// The pull requests' read `generation` ended: what `gh` gave.
+    Pulls {
+        generation: u64,
+        pulls: pulls::Pulls,
+    },
+    /// `git switch` here ended: the branch it went to, or why not.
+    BranchSwitched {
+        switch: branches::Switch,
         result: Result<(), String>,
     },
 }

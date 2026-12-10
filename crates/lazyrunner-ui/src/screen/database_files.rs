@@ -421,6 +421,14 @@ pub fn yes(ui: &mut Ui, controller: &mut Controller, yes: SavePointYes) {
             super::worktrees::anyway(ui, controller, anyway);
             Ok(())
         }
+        SavePointYes::SwitchBranch(switch) => {
+            controller.switch_branch(switch);
+            Ok(())
+        }
+        SavePointYes::GoToWorktree(path) => {
+            super::branches::go_to(ui, controller, &path);
+            Ok(())
+        }
         SavePointYes::DropWorktreeCopy(root) => super::worktree_db::drop_left(controller, &root),
         SavePointYes::ClearRequests => {
             super::requests::clear(ui, controller);

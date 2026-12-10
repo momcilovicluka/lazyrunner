@@ -6,12 +6,12 @@ expression: frame
                                  ┃                                 │   dev server · dev              │   watch build · watch           │   live · dev
                                  ┃                                 │                                 │                                 │
                                  ┃                                 │                                 │                                 │
-  ┌─ Worktrees ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+  ┌─ Worktrees · Branches ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
   │  2 worktrees · runs 0/2 · reading …                                                                                                                                │
   │                                                                                                                                                                    │
   │ ┌⑂ sample              here  ⎇ main                     …     …        …       …         shares Shop with sample-fix · migrations differ /work/sample              │
   │ └⑂ sample-fix                ⎇ fix/login                …     …        …       …         lazyrunner  shares SHOP with main · migrations differ /work/sample-fix    │
-  │ j k pick · Enter switches to it · n new · Del removes it · c db copy · / filter · y copies its path · r reads again · Esc closes                                   │
+  │ j k pick · Enter switches to it · Tab branches · n new · Del removes it · c db copy · / filter · y path · r reads again · Esc closes                               │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
          b  builds it            ┃                                 │                                 │                                 │
          U  starts all           ┃                                 │                                 │                                 │

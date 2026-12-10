@@ -102,7 +102,8 @@ fn header(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Seg> {
     let lead = lead(ui, controller);
     let chips = chips(ui, controller);
     let mut branch = vec![
-        seg(format!("   {} {}", icons::icon(ui.nerd, Icon::Branch), controller.branch), C::Magenta).at(Target::Branch),
+        super::branches::chip(ui, format!("   {} {}", icons::icon(ui.nerd, Icon::Branch), controller.branch))
+            .at(Target::Branch),
     ];
     if let Some(chip) = super::branch_changes::chip(ui, controller) {
         branch.push(chip.at(Target::Branch)); // a click shows them (Alt+g)
