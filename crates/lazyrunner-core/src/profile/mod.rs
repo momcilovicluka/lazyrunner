@@ -214,8 +214,9 @@ pub struct App {
     pub enabled: bool,
 }
 
-/// An app's targets (#35) - p95 latency, the 5xx rate (in basis points: 200 is 2%), memory and CPU - and its own
-/// health endpoint for the probe, with the status it should answer.
+/// An app's targets (#35) - p95 latency, the 5xx rate (in basis points: 200 is 2%), memory and CPU; a .NET app's
+/// runtime too (#119): the thread pool queue it may starve above, % time in GC, how much its heap may grow without
+/// dropping back, exceptions a second - and its own health endpoint for the probe, with the status it should answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Health {
     pub path: Option<String>,
@@ -224,11 +225,26 @@ pub struct Health {
     pub error_bp: u32,
     pub memory_mb: u32,
     pub cpu_percent: u32,
+    pub thread_pool_queue: u32,
+    pub gc_percent: u32,
+    pub heap_growth_percent: u32,
+    pub exceptions_per_second: u32,
 }
 
 impl Default for Health {
     fn default() -> Self {
-        Self { path: None, expected_status: None, p95_ms: 1000, error_bp: 500, memory_mb: 2048, cpu_percent: 90 }
+        Self {
+            path: None,
+            expected_status: None,
+            p95_ms: 1000,
+            error_bp: 500,
+            memory_mb: 2048,
+            cpu_percent: 90,
+            thread_pool_queue: 0,
+            gc_percent: 20,
+            heap_growth_percent: 20,
+            exceptions_per_second: 10,
+        }
     }
 }
 

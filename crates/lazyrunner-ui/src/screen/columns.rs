@@ -645,11 +645,17 @@ fn memory_growing(state: &AppState) -> bool {
     state.memory_growth().is_some_and(|growth| growth > lazyrunner_core::run::health::GROWTH)
 }
 
-/// Second title line: live CPU and memory with sparklines, the response-time trend, requests, errors, the variant.
+/// Second title line: live CPU and memory with sparklines, a .NET app's runtime (first when it's abnormal), the
+/// response-time trend, requests, errors, the variant.
 fn info(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Vec<Seg> {
     let nerd = ui.nerd;
     let state = &controller.states[index];
     let mut segs = vec![seg(" ", C::Gray)];
+    let runtime = super::health_runtime::compact(ui, controller, index);
+    if let Some((said, true)) = &runtime {
+        segs.extend(said.iter().cloned());
+        segs.push(seg("  ", C::Gray));
+    }
     if state.scroll > 0 {
         let pause = icons::icon(nerd, Icon::Pause);
         segs.push(seg(format!("{pause} ↑{} · G follows  ", state.scroll), C::Magenta));
@@ -674,6 +680,10 @@ fn info(ui: &mut Ui, controller: &Controller, index: usize, cells: usize) -> Vec
         if memory_growing(state) {
             segs.push(seg(format!(" {}", icons::icon(nerd, Icon::Growing)), C::Yellow));
         }
+    }
+    if let Some((said, false)) = runtime {
+        segs.push(seg("  ", C::Gray));
+        segs.extend(said);
     }
     if running && controller.port(&state.key).is_some() && !state.response_history.is_empty() {
         let slow = state.response_history.back().is_some_and(|ms| *ms >= SLOW_RESPONSE_MS as f32);

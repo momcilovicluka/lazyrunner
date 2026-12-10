@@ -28,5 +28,6 @@ pub fn controller(label: &str) -> (TempDir, Controller) {
     let mut controller = Controller::new(Setup { project, root: repo, paths, events, guard: None }).unwrap();
     controller.root = PathBuf::from("/work/sample");
     controller.branch = "main".into();
+    controller.read_runtime = false;
     (temp, controller)
 }

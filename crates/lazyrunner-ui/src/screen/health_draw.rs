@@ -9,6 +9,7 @@ use lazyrunner_core::run::app::Status;
 use lazyrunner_core::run::health::Metric;
 use lazyrunner_core::run::profile::short;
 use lazyrunner_core::run::requests::endpoints;
+use lazyrunner_core::run::runtime::Counters;
 
 use super::health::Rolled;
 use super::icons::Icon;
@@ -17,7 +18,8 @@ use super::magi::screens::health as nerv;
 use super::seg::{EIGHTHS, Seg, eighths, seg};
 use super::theme::C;
 
-/// What a card's chart can draw: `v` steps through them, the same on every card.
+/// What a card's chart can draw: `v` steps through them, the same on every card; the last four are a .NET app's
+/// runtime (#119).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chart {
     Cpu,
@@ -25,10 +27,28 @@ pub enum Chart {
     P95,
     Errors,
     Requests,
+    Gc,
+    Heap,
+    ThreadPool,
+    Exceptions,
 }
 
+/// Seconds between a chart's samples: the metrics' and the runtime's.
+const METRICS_SECONDS: usize = 2;
+const RUNTIME_SECONDS: usize = 1;
+
 impl Chart {
-    pub const ALL: [Self; 5] = [Self::Cpu, Self::Memory, Self::P95, Self::Errors, Self::Requests];
+    pub const ALL: [Self; 9] = [
+        Self::Cpu,
+        Self::Memory,
+        Self::P95,
+        Self::Errors,
+        Self::Requests,
+        Self::Gc,
+        Self::Heap,
+        Self::ThreadPool,
+        Self::Exceptions,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -37,6 +57,10 @@ impl Chart {
             Self::P95 => "p95",
             Self::Errors => "5xx",
             Self::Requests => "requests/s",
+            Self::Gc => "gc",
+            Self::Heap => "heap",
+            Self::ThreadPool => "thread pool",
+            Self::Exceptions => "exceptions",
         }
     }
 
@@ -46,7 +70,29 @@ impl Chart {
             Self::Memory => Some(Metric::Memory),
             Self::P95 => Some(Metric::P95),
             Self::Errors => Some(Metric::Errors),
-            Self::Requests => None,
+            Self::Gc => Some(Metric::Gc),
+            Self::ThreadPool => Some(Metric::Starvation),
+            Self::Exceptions => Some(Metric::Exceptions),
+            Self::Requests | Self::Heap => None,
+        }
+    }
+
+    /// Whether it's read from a .NET app's runtime.
+    pub fn runtime(self) -> bool {
+        matches!(self, Self::Gc | Self::Heap | Self::ThreadPool | Self::Exceptions)
+    }
+
+    /// Seconds between its samples.
+    pub fn seconds(self) -> usize {
+        if self.runtime() { RUNTIME_SECONDS } else { METRICS_SECONDS }
+    }
+
+    /// A sample of it as it's said.
+    pub fn say(self, value: f64) -> String {
+        match (self, self.metric()) {
+            (Self::Heap, _) => format!("{value:.0} MB"),
+            (_, Some(metric)) => metric.say(value),
+            (_, None) => format!("{value:.1}/s"),
         }
     }
 }
@@ -63,6 +109,8 @@ const PANEL_ENDPOINTS: usize = 5;
 pub const LOG_LINES: usize = 4;
 const RECENT: Duration = Duration::from_secs(60);
 const ENDPOINTS: Duration = Duration::from_secs(5 * 60);
+/// The cells a target's name takes at least while `,` edits them.
+const TARGET_NAME: usize = 12;
 /// A reading this close to its target is a warning.
 pub const NEAR: f64 = 0.8;
 
@@ -88,6 +136,7 @@ pub fn condition(controller: &Controller, index: usize) -> Condition {
     }
     let near = Metric::ALL
         .iter()
+        .filter(|&&metric| metric != Metric::Starvation)
         .any(|&metric| controller.reading(index, metric).is_some_and(|(value, target)| value > target * NEAR));
     if controller.health.of(key).next().is_some() || near { Condition::Warning } else { Condition::Healthy }
 }
@@ -97,12 +146,17 @@ pub fn series(controller: &Controller, index: usize, chart: Chart) -> Option<(Ve
     let (app, state) = (&controller.apps[index], &controller.states[index]);
     let kept = |series: &std::collections::VecDeque<f32>| series.iter().copied().collect::<Vec<f32>>();
     let target = chart.metric().map(|metric| metric.target(&app.health));
+    let runtime = || controller.runtime_of(&app.key).filter(|_| app.is_dotnet());
     let values = match chart {
         Chart::Cpu => kept(&state.cpu_history),
         Chart::Memory => kept(&state.memory_history),
         Chart::Requests if app.traits().counts_requests => kept(&state.request_history),
         Chart::P95 if app.traits().counts_requests => kept(controller.health.p95.get(&app.key)?),
         Chart::Errors if app.traits().counts_requests => kept(controller.health.errors.get(&app.key)?),
+        Chart::Gc => runtime()?.series(|second| second.gc_percent),
+        Chart::Heap => runtime()?.series(|second| second.heap_mb),
+        Chart::ThreadPool => runtime()?.series(|second| second.queue),
+        Chart::Exceptions => runtime()?.series(Counters::exceptions_per_second),
         _ => return None,
     };
     Some((values, target))
@@ -231,24 +285,13 @@ pub fn panel(
     let app = &controller.apps[index];
     let title = nerv::targets(labels, &app.name).unwrap_or_else(|| format!(" {} · targets", app.name));
     let mut lines = vec![vec![seg(title, C::White)]];
-    if let Some((field, text)) = editing {
+    if let Some(editing) = editing {
         lines[0].push(seg(" · editing", C::Cyan));
-        for (at, (name, metric)) in lazyrunner_core::run::controller::TARGETS.iter().enumerate() {
-            let line = if at == field {
-                vec![
-                    seg(format!(" ▸ {name:<12}"), C::White),
-                    super::seg::on(format!(" {text}▏"), C::FocusText, C::FocusBack),
-                ]
-            } else {
-                vec![seg(format!("   {name:<12} {}", metric.say(metric.target(&app.health))), C::Gray)]
-            };
-            lines.push(line);
-        }
-        lines.push(vec![seg("   errorRate is a share: 0.02 is 2%", C::DarkGray)]);
+        lines.extend(editing_lines(controller, index, editing));
         return lines.into_iter().map(|line| super::columns::fit(line, width)).collect();
     }
     lines.push(vec![seg(format!(" {:<14}{:>10}{:>10}", "", "target", "now"), C::DarkGray)]);
-    for metric in Metric::ALL {
+    for metric in Metric::ALL.into_iter().filter(|metric| app.is_dotnet() || !metric.runtime()) {
         let target = metric.target(&app.health);
         let (now_said, mark) = match controller.reading(index, metric) {
             Some((value, _)) if value > target => {
@@ -284,6 +327,29 @@ pub fn panel(
         lines.extend(life);
     }
     lines.into_iter().map(|line| super::columns::fit(line, width)).collect()
+}
+
+/// App `index`'s targets as `,` edits them: the one being edited with what's typed, the rest as they are.
+fn editing_lines(controller: &Controller, index: usize, (field, text): (usize, &str)) -> Vec<Vec<Seg>> {
+    let targets = controller.targets(index);
+    let named = targets.iter().map(|(name, _)| name.len()).max().unwrap_or_default().max(TARGET_NAME);
+    let health = &controller.apps[index].health;
+    let mut lines: Vec<Vec<Seg>> = targets
+        .iter()
+        .enumerate()
+        .map(|(at, (name, metric))| {
+            if at == field {
+                vec![
+                    seg(format!(" ▸ {name:<named$}"), C::White),
+                    super::seg::on(format!(" {text}▏"), C::FocusText, C::FocusBack),
+                ]
+            } else {
+                vec![seg(format!("   {name:<named$} {}", metric.say(metric.target(health))), C::Gray)]
+            }
+        })
+        .collect();
+    lines.push(vec![seg("   errorRate is a share: 0.02 is 2%", C::DarkGray)]);
+    lines
 }
 
 /// App `app`'s alerts, headed - between hazard stripes in NERV mode while one waits.

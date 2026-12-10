@@ -103,7 +103,7 @@
   "$defs": {
     "health": {
       "title": "An app's health (\"health\")",
-      "description": "Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU.",
+      "description": "Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -111,6 +111,10 @@
         "errorRate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05.", "examples": [0.02] },
         "memoryMb": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. Memory of the app's whole process tree, in MB. Default 2048.", "examples": [1500] },
         "cpuPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90.", "examples": [80] },
+        "threadPoolQueue": { "type": "number", "minimum": 0, "description": "Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0.", "examples": [10] },
+        "gcPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20.", "examples": [15] },
+        "heapGrowthPercent": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20.", "examples": [30] },
+        "exceptionsPerSecond": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10.", "examples": [5] },
         "path": { "type": "string", "pattern": "^/", "description": "Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /).", "examples": ["/healthz"] },
         "expectedStatus": { "type": "integer", "minimum": 100, "maximum": 599, "description": "Optional. The status the probe expects; any other counts as not responding. Without it any answer counts.", "examples": [200] }
       }

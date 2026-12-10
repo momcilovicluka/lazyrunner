@@ -60,8 +60,9 @@ pub fn list(apps: &str) -> Vec<Value> {
     vec![
         tool(
             "get_status",
-            "What lazyrunner runs now: each app's state, port, url, errors and databases; what's busy; the test \
-             totals; the settings; what the user looks at; its newest log lines. Call it first in every turn.",
+            "What lazyrunner runs now: each app's state, port, url, errors, databases and .NET runtime counters; \
+             what's busy; the test totals; the settings; what the user looks at; its newest log lines. Call it first \
+             in every turn.",
             json!({}),
             &[],
             true,
@@ -165,8 +166,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool(
             "wait",
             "Waits until `for` is done and says how it went; ready: no build or npm install runs and every started app \
-             answers; request, error: the next to come, filtered as in get_requests - ask the user to reproduce it. \
-             timeout_sec 120 (600 max).",
+             answers; request, error: the next to come, filtered as in get_requests - ask the user to reproduce it; \
+             runtime_alert: a .NET app's thread pool, GC, heap or exceptions alert. timeout_sec 120 (600 max).",
             json!({
                 "for": { "type": "string", "enum": WAITS },
                 "timeout_sec": { "type": "integer", "minimum": 1, "maximum": WAIT_MAX_SECS },
@@ -460,7 +461,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool(
             "get_health",
             "The stack's health (K, Tab): each app's p95, 5xx rate, memory, CPU and memory growth over the last \
-             minute against its targets, its breaches and how long they lasted, and the alerts.",
+             minute and a .NET app's runtime against its targets, its breaches and how long they lasted, and the \
+             alerts.",
             json!({}),
             &[],
             true,
@@ -577,7 +579,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_490;
+    const BUDGET: usize = 25_625;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

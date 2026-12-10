@@ -312,6 +312,10 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
             if app.traits().uses_secrets && !databases.is_empty() {
                 entry["databases"] = json!(databases);
             }
+            let runtime = views::runtime(controller, &app.key);
+            if !runtime.is_null() {
+                entry["runtime"] = runtime;
+            }
             entry
         })
         .collect();

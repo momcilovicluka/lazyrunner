@@ -127,11 +127,15 @@ An ASP.NET (or any dotnet run) project. lazyrunner builds it with dotnet build, 
 | `migrations` | object |  | Optional. Where its EF Core migrations are, for the migrations view (M), when lazyrunner shouldn't find them itself (the model snapshots in the app's project and the projects it builds). dotnet ef runs with this app's project as the startup project (its Development settings, the database picked with d) and its last build. |
 | `migrations.project` | path |  | The project with the migrations, when it isn't the app's own. Example: `"src/Shop.Data/Shop.Data.csproj"`. |
 | `migrations.contexts` | array of strings |  | Its DbContexts. Without them, those of the model snapshots in project, else what dotnet ef dbcontext list finds. Example: `["ShopDbContext"]`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU. |
+| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
+| `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
+| `health.gcPercent` | number |  | Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20. Example: `15`. |
+| `health.heapGrowthPercent` | number |  | Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20. Example: `30`. |
+| `health.exceptionsPerSecond` | number |  | Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10. Example: `5`. |
 | `health.path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
 | `health.expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
 
@@ -154,11 +158,15 @@ A folder with package.json, run with npm run <script>. It needs no build from la
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed until a call is seen (a .NET app's own calls are seen in its log without this). Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU. |
+| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
+| `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
+| `health.gcPercent` | number |  | Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20. Example: `15`. |
+| `health.heapGrowthPercent` | number |  | Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20. Example: `30`. |
+| `health.exceptionsPerSecond` | number |  | Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10. Example: `5`. |
 | `health.path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
 | `health.expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
 
@@ -223,11 +231,15 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed. Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU. |
+| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
+| `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
+| `health.gcPercent` | number |  | Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20. Example: `15`. |
+| `health.heapGrowthPercent` | number |  | Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20. Example: `30`. |
+| `health.exceptionsPerSecond` | number |  | Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10. Example: `5`. |
 | `health.path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
 | `health.expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
 
@@ -251,7 +263,7 @@ Docker Compose services as one app: starting it runs docker compose up for them,
 
 #### An app's health ("health")
 
-Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU.
+Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
@@ -259,6 +271,10 @@ Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) 
 | `errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
+| `threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
+| `gcPercent` | number |  | Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20. Example: `15`. |
+| `heapGrowthPercent` | number |  | Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20. Example: `30`. |
+| `exceptionsPerSecond` | number |  | Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10. Example: `5`. |
 | `path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
 | `expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
 

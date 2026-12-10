@@ -97,7 +97,7 @@ fn moving(ui: &Ui) -> bool {
 }
 
 /// How far into a motion that began `at` it is now, 0 to 1, while it lasts `length` and motion runs.
-fn into(ui: &Ui, at: Option<Instant>, length: Duration) -> Option<f64> {
+pub(super) fn into(ui: &Ui, at: Option<Instant>, length: Duration) -> Option<f64> {
     let since = ui.now.saturating_duration_since(at?);
     (moving(ui) && since < length).then(|| since.as_secs_f64() / length.as_secs_f64())
 }
@@ -302,7 +302,7 @@ fn put(row: Vec<Seg>, x: usize, part: Seg) -> Vec<Seg> {
 }
 
 /// `row` with its cells `from..to` in `fg`: no background, so the empty cells stay empty.
-fn tint(row: Vec<Seg>, from: usize, to: usize, fg: C) -> Vec<Seg> {
+pub(super) fn tint(row: Vec<Seg>, from: usize, to: usize, fg: C) -> Vec<Seg> {
     let mut out = cells(&row, 0, from);
     out.extend(cells(&row, from, to).into_iter().map(|part| Seg { fg, style: None, ..part }));
     out.extend(cells(&row, to, usize::MAX));
@@ -411,7 +411,7 @@ pub fn job_mark(ui: &Ui, job: &Job) -> Seg {
 }
 
 /// `text` in a colour `share` of the way from `from` to `to`, when the theme says what they are.
-fn mixed(ui: &Ui, text: String, (from, to): (C, C), share: f64) -> Seg {
+pub(super) fn mixed(ui: &Ui, text: String, (from, to): (C, C), share: f64) -> Seg {
     let (Some(a), Some(b)) = (ui.theme.rgb(from), ui.theme.rgb(to)) else {
         return seg(text, if share < 0.5 { from } else { to });
     };
@@ -421,7 +421,7 @@ fn mixed(ui: &Ui, text: String, (from, to): (C, C), share: f64) -> Seg {
 }
 
 /// How far through its cycle of `period` the clock is, 0 to 1.
-fn phase(ui: &Ui, period: Duration) -> f64 {
+pub(super) fn phase(ui: &Ui, period: Duration) -> f64 {
     let since = ui.now.saturating_duration_since(ui.started).as_millis();
     (since % period.as_millis()) as f64 / period.as_millis() as f64
 }

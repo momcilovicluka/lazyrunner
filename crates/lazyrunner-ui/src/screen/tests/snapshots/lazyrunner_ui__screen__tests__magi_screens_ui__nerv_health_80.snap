@@ -16,6 +16,8 @@ expression: narrow
  │ UNIT · ORDERS               EXTERNAL │
  │ cpu 12%   mem 3000 MB ▲              │
  │ p95 -  5xx -  0.0 req/s              │
+ │ ⚙ looking for its .NET process       │
+ │                                      │
  │ ⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀ │
  │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀ │
  │ ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
@@ -23,8 +25,6 @@ expression: narrow
  │ ! memory 3000 MB for 1m30s (a)       │
  ╲──────────────────────────────────────╱
  ╱──────────────────────────────────────╲
- │ UNIT · BILLING   主 電 源  · MAIN POWER │
- │ cpu -   mem -                        │
 ─ L O G S  記 録  ────────────────────────────────────────────────────────────────
  lazyrunner   ⠋ starting (1/2 up)… ▰▱   ⎇ main   DB ShopLocal @ localhost  MAGI
   r  restart   w  open   /  search   S  stop all         :  commands   x  menu

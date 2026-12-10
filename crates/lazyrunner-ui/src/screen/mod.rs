@@ -38,6 +38,7 @@ pub mod ghost;
 pub mod graph;
 pub mod health;
 pub mod health_draw;
+pub mod health_runtime;
 pub mod held;
 pub mod icons;
 pub mod jobs;
@@ -587,6 +588,8 @@ pub struct Ui {
     pub help_typing: bool,
     pub key_counts: HashMap<String, usize>,
     pub health_edit: Option<health::Editing>,
+    /// What moves on the Health cards' runtime rows and charts (#119).
+    pub health_runtime: health_runtime::Motion,
     /// The capture whose chart opened on its own (#83), by when it was done.
     pub profile_seen: Option<Instant>,
     /// What each view had when it was last open: the panel's chips say what's new since.
@@ -782,6 +785,7 @@ impl Ui {
             help_typing: false,
             key_counts: HashMap::new(),
             health_edit: None,
+            health_runtime: health_runtime::Motion::default(),
             profile_seen: None,
             seen: seen::Seen::default(),
             problems: problems::Cache::default(),

@@ -41,6 +41,31 @@ pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
     seen
 }
 
+/// The processes of the tree under `root`, each with its depth (the root's is 0); none once the root is gone.
+pub fn tree_depths(root: u32) -> Vec<(u32, usize)> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    if system.process(Pid::from_u32(root)).is_none() {
+        return Vec::new();
+    }
+    let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
+    for (pid, process) in system.processes() {
+        if let Some(parent) = process.parent() {
+            children.entry(parent).or_default().push(*pid);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut found = Vec::new();
+    let mut pending = vec![(Pid::from_u32(root), 0)];
+    while let Some((pid, depth)) = pending.pop() {
+        if seen.insert(pid) {
+            found.push((pid.as_u32(), depth));
+            pending.extend(children.get(&pid).into_iter().flatten().map(|child| (*child, depth + 1)));
+        }
+    }
+    found
+}
+
 /// CPU and memory of whole process trees (dotnet run and its API, npm and node): what an app costs.
 pub struct TreeSampler {
     system: System,
@@ -101,6 +126,12 @@ mod tests {
     #[test]
     fn a_tree_holds_its_root() {
         assert!(tree_pids(&[std::process::id()]).contains(&std::process::id()));
+    }
+
+    #[test]
+    fn a_tree_says_how_deep_each_process_is() {
+        assert!(tree_depths(std::process::id()).contains(&(std::process::id(), 0)));
+        assert_eq!(tree_depths(u32::MAX - 7), Vec::new(), "no such process: no tree");
     }
 
     #[test]

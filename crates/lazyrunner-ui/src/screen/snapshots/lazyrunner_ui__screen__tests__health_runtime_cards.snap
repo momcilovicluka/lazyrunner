@@ -1,0 +1,45 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests.rs
+expression: frame
+---
+ ⋈ STACK   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Map  Code  Health    ● 2 healthy · △ 0 warning · ✗ 0 failing · 3 stopped · no alerts
+ h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
+ Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back
+ memory ▕░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 0 MB of 16.0 GB · 16.0 GB free
+ cpu    ▕░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 0% of the machine · 100% headroom
+         ■ Orders  ■ Billing
+
+ ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮   Orders · targets
+ │ ◆ Orders                        ● up │ │ ■ Billing                       ● up │                     target       now
+ │ cpu -   mem -                        │ │ cpu -   mem -                        │   p95              1000 ms         -
+ │ p95 -  5xx -  0.0 req/s              │ │ p95 -  5xx -  0.0 req/s              │   5xx                 5.0%         -
+ │ heap ▕█████████▋  ▏  179 MB  gc 3%   │ │ ⚙ pid 4242 refuses                   │   memory           2048 MB         -
+ │ tp •··•··•▸ 8t 0q  ex 4/s ▄▄▄▄▄      │ │ another user's or an admin's         │   cpu                  90%         -
+ │                                      │ │                                      │   memory growth       +20%         -
+ │         cpu · no samples yet         │ │         cpu · no samples yet         │   thread pool     0 queued  0 queued ✓
+ │                                      │ │                                      │   time in gc           20%        3% ✓
+ │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │   heap growth         +20%         -
+ │ ✓ within its targets                 │ │ ✓ within its targets                 │   exceptions        10.0/s     4.0/s ✓
+ ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯
+ ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮   ALERTS
+ │ ■ Shop                     ○ stopped │ │ ■ Docs                     ○ stopped │   none
+ │ cpu -   mem -                        │ │ cpu -   mem -                        │
+ │ no requests logged (not a .NET API)  │ │ no requests logged (not a .NET API)  │   SLOWEST ENDPOINTS · 5 min
+ │ no .NET runtime to read              │ │ no .NET runtime to read              │   none in the last 5 minutes
+ │                                      │ │                                      │
+ │                                      │ │                                      │   PROFILE
+ │          cpu · not running           │ │          cpu · not running           │   p profiles its CPU
+ │                                      │ │                                      │
+ │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │
+ │ not running                          │ │ not running                          │
+ ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯
+ ╭──────────────────────────────────────╮
+ │ ■ Console                  ○ stopped │
+ │ cpu -   mem -                        │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ● all up (2)   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  r  restart   w  open   /  search   S  stop all                                                 :  commands   x  menu   ?  keys
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)

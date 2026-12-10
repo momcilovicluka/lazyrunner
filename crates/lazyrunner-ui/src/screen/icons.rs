@@ -139,6 +139,8 @@ pub enum Icon {
     PullRequest,
     /// Background jobs (#120).
     Jobs,
+    /// A .NET app's runtime: its garbage collection, heap, thread pool and exceptions (#119).
+    Runtime,
     /// A parsed view's entry with more lines than it shows, folded or open (#27).
     Fold {
         open: bool,
@@ -328,6 +330,8 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::PullRequest, true) => "\u{f407}", // git pull request
         (Icon::Jobs, false) => "⧗",
         (Icon::Jobs, true) => "\u{f017}", // clock
+        (Icon::Runtime, false) => "⚙",
+        (Icon::Runtime, true) => "\u{f0e4}", // dashboard
         (Icon::Fold { open: false }, false) => "▸",
         (Icon::Fold { open: false }, true) => "\u{f054}", // chevron right
         (Icon::Fold { open: true }, false) => "▾",
@@ -515,6 +519,7 @@ mod tests {
             Icon::Worktree,
             Icon::PullRequest,
             Icon::Jobs,
+            Icon::Runtime,
             Icon::Fold { open: false },
             Icon::Fold { open: true },
         ];

@@ -18,6 +18,7 @@ use anyhow::Result;
 use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::ipc;
 use lazyrunner_core::paths::Paths;
+use lazyrunner_core::run::health::Metric;
 use lazyrunner_core::run::instances;
 use lazyrunner_ui::agent::{AGENT_LABEL, PROTOCOL};
 use serde_json::{Value, json};
@@ -50,7 +51,7 @@ const WAIT_DEFAULT_SECS: u64 = 120;
 const WAIT_MAX_SECS: u64 = 600;
 /// What a tool answers at most; more is cut, with a note to ask for less.
 const MAX_ANSWER_CHARS: usize = 60_000;
-const WAITS: [&str; 9] = [
+const WAITS: [&str; 10] = [
     "ready",
     "build_done",
     "tests_done",
@@ -60,7 +61,11 @@ const WAITS: [&str; 9] = [
     "pull_done",
     "request",
     "error",
+    RUNTIME_ALERT,
 ];
+/// wait's condition for a .NET app's runtime alert (#119): thread pool starvation, time in GC, a heap that only
+/// grows, exceptions.
+const RUNTIME_ALERT: &str = "runtime_alert";
 const NOT_OPEN: &str = "not_running: lazyrunner isn't open - ask the user to open it in the project's folder (run \
                         lazyrunner in a terminal there), then try again.";
 /// Before and after the folders: lazyrunners are open, but none for the agent's folder.
@@ -507,6 +512,7 @@ impl<C: Channel> Server<C> {
                 }
                 let summary = match &mine {
                     Some(run) => own_done(run, status, &built),
+                    None if condition == RUNTIME_ALERT => runtime_alert(status, args["app"].as_str()),
                     None => done(condition, status, &built),
                 };
                 if let Some(summary) = summary {
@@ -598,6 +604,24 @@ fn own_done((part, id): &(&'static str, u64), status: &Value, built: &HashSet<St
         }
     };
     Some(format!("your {part} run {id} {state} - {usual}"))
+}
+
+/// The open runtime alerts in `status`, of `app` when one is named, as wait says them; none while there's none.
+fn runtime_alert(status: &Value, app: Option<&str>) -> Option<String> {
+    let runtime =
+        |alert: &&Value| Metric::ALL.iter().any(|metric| metric.runtime() && alert["metric"] == metric.name());
+    let said: Vec<String> = status["alerts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(runtime)
+        .filter(|alert| alert["acknowledged"] != true && app.is_none_or(|app| alert["app"] == app))
+        .map(|alert| {
+            let field = |name: &str| alert[name].as_str().unwrap_or_default().to_string();
+            format!("{}: {} {} (target {})", field("app"), field("metric"), field("value"), field("target"))
+        })
+        .collect();
+    (!said.is_empty()).then(|| format!("{} - get_health has the counters", said.join("; ")))
 }
 
 /// How the wait ended, when the condition holds; `built`: the apps seen building while waiting.
@@ -1205,7 +1229,18 @@ mod task_wait {
 
     use serde_json::json;
 
-    use super::done;
+    use super::{done, runtime_alert};
+
+    #[test]
+    fn runtime_alert_waits_for_an_open_runtime_alert_of_the_app_named() {
+        let alert = |app: &str, metric: &str, acknowledged: bool| json!({ "app": app, "metric": metric, "value": "40 queued", "target": "0 queued", "acknowledged": acknowledged });
+        let quiet = json!({ "alerts": [alert("orders", "p95", false), alert("orders", "thread pool", true)] });
+        assert_eq!(runtime_alert(&quiet, None), None, "a p95 alert and an acknowledged one");
+        let starving = json!({ "alerts": [alert("orders", "thread pool", false)] });
+        assert_eq!(runtime_alert(&starving, Some("basket")), None, "another app's");
+        let said = runtime_alert(&starving, Some("orders")).unwrap();
+        assert_eq!(said, "orders: thread pool 40 queued (target 0 queued) - get_health has the counters");
+    }
 
     #[test]
     fn pull_done_waits_for_the_pull() {

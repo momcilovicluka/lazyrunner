@@ -280,7 +280,7 @@ at once while the palette wipes away.
 | `M` | **Migrations**: the EF Core migrations, applied and pending, per DbContext; apply or roll back (below) |
 | `A` | **Audit**: outdated and vulnerable packages, per app, and what fixes each (below) |
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
-| `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, its alerts (below). `K` opens on the tab used last |
+| `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
 | `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
 | `L` | **lazygit** (or your `gitTool`) without leaving lazyrunner (below) |
@@ -1431,8 +1431,8 @@ free (`2.9 GB of 16 GB · 13 GB free`, `12% of the machine · 88% headroom`). Th
 its probe (`● up 12 ms`, not responding, starting, stopped), its CPU and memory, its p95 latency, 5xx rate and requests
 a second over the last minute (the .NET apps whose requests are logged) - each against its target, `△` near it and
 `▲` over it - and a chart of its last minute, a filled braille area with the target dotted across and what's over it
-red; `v` switches what the cards chart (CPU, memory, p95, 5xx, requests a second), the same on every card, so their
-spikes line up. A card's border says how it is: red failing, amber warning. Beside the cards (under them when it's
+red; `v` switches what the cards chart (CPU, memory, p95, 5xx, requests a second, then a .NET app's time in GC, heap,
+thread pool queue and exceptions a second), the same on every card, so their spikes line up, drawing in from the left. A card's border says how it is: red failing, amber warning. Beside the cards (under them when it's
 narrow), the picked app's panel: its targets against its readings (`✓` `△` `✗`), its slowest endpoints of the last five
 minutes with their errors, its alerts, and its last profile (`p` profiles it, #83). At the bottom, the log of recent
 alerts and recoveries with their times. The pointer on a chart says that moment's reading (`memory 1.8 GB of 2048 MB
@@ -1455,6 +1455,42 @@ its column. The targets come from the profile, per app, else p95 1000 ms, 5% 5xx
 
 `path` is the app's own health endpoint, which the response-time probe asks for instead of the Swagger page; with
 `expectedStatus` another answer counts as not responding.
+
+**Runtime health** (#119): a .NET app's card has two rows more, read from the runtime itself every second - its
+garbage collection, heap, thread pool and exceptions:
+
+```
+heap ▕█████████▋  ▏  179 MB  gc 3%
+tp •··•··•▸ 8t 0q  ex 4/s ▄▄▄▄▄
+```
+
+The heap bar against its last minute and the time in GC; the thread pool as a funnel its work items flow through,
+its threads and queue length; the exceptions a second with their sparkline. `get_status` has the rest of each second:
+gen 0, 1 and 2 collections a minute, the allocation rate, completed work items and lock contentions a second, the
+working set. The column's info line says it in brief, `⚙ gc 3% · tp 0q` - first, in amber, while something's wrong.
+Each has an alert with a target `,` edits (the profile's `health`, else these):
+
+| Alert | When | Target |
+|-------|------|--------|
+| thread pool starvation | its queue is over the target and has risen for 5 s without dropping, while its threads climbed about one every two seconds or faster (the pool injecting threads it can't keep up with) | `threadPoolQueue` 0 |
+| time in GC | over the target for 30 s | `gcPercent` 20 |
+| heap growth (a leak suspect) | its lowest over the last minute is still more than the target above its lowest of 10 minutes before, and it never dropped back to that low in between | `heapGrowthPercent` 20 |
+| exceptions | more a second than the target for 10 s | `exceptionsPerSecond` 10 |
+
+`Enter` on a card whose thread pool starves charts its queue instead of going to its column, and `p` profiles it - the
+CPU flame chart shows what the pool's threads are busy with. Its heap's tide eases to each reading, overshooting a
+little, and drops at once when the heap shrinks; a gen 0 collection sparks at the bar's tip, a gen 1 flashes along it,
+a gen 2 sends a shockwave across the card. A starving pool's beads pile up at its spout while the card's border throbs
+amber to red; recovering, a cyan wash crosses the row as the pile drains. Each second with exceptions throws a red
+spark off the sparkline. With reduced motion nothing moves: the values change in place, and an alert turns the border
+red at once.
+
+Nothing changes in the app: lazyrunner asks the runtime for its `System.Runtime` counters over the diagnostics channel
+every .NET process opens (a named pipe on Windows, a socket in the temp folder elsewhere) - what `dotnet-counters`
+does, with no tool to install - one session per app, of the process holding its port (not `dotnet run` above it),
+stopped when the app stops or lazyrunner quits, and started again when it drops. It can't reach an app in Docker or
+under IIS Express (no channel it can see), another user's, or one elevated while lazyrunner isn't; the card says
+which. .NET 5 and later.
 
 **Profiling** (`Alt+p`, or `p` on a Health card, a Map box or a request in `H`): where an app's CPU time
 goes. lazyrunner samples the running app - the process holding its port, not `dotnet run` or `npm` - for 10 s while it
@@ -1741,7 +1777,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 
 | Tool | What it does |
 |------|--------------|
-| `get_status` | Each app's state, port, url and error count, and its environment overrides (secrets masked); what's busy; the test totals; the settings; what's on screen |
+| `get_status` | Each app's state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |
 | `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
@@ -1749,14 +1785,14 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
-| `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines |
+| `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test or the affected suites |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |
-| `get_health` | The Health tab: each app's p95, 5xx rate, memory, CPU and memory growth against its targets, its breaches and how long each has lasted, and the alerts; `get_status` lists the alerts too |
+| `get_health` | The Health tab: each app's p95, 5xx rate, memory, CPU and memory growth - and a .NET app's thread pool, time in GC, heap growth and exceptions - against its targets, its breaches and how long each has lasted, and the alerts; `get_status` lists the alerts too |
 | `get_build` | A .NET app's build as a map: each project's state, its own time against its usual, and the critical path - the running build, else the last |
 | `get_dependencies` | The code map: the apps and their projects, every project with how many it depends on and how many use it, the cycles and the links a rule doesn't allow; or for one app, project, namespace, folder, module, component or source file, what it depends on and what uses it, each with its depth and the way to it, its own parts, the rules it breaks and what only Nx links it to |
 | `get_timeline` | The timeline: every app's output in the order it came, each line with how long ago and its app; one app, `grep`, errors only |
