@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.161.1] - 2026-12-10
+
+### Fixed
+- A crash or power cut at the wrong moment could leave the registry of open lazyrunners zeroed, and from then on no lazyrunner could register: agents were told lazyrunner wasn't open, and the headless one they started timed out. Shared files are now on the disk before they replace the old ones, and a registry that isn't readable JSON is set aside as `instances.json.broken` and started again.
+
 ## [1.161.0] - 2026-12-10
 
 ### Added
