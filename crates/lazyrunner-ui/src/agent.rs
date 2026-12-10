@@ -123,7 +123,7 @@ fn respond(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
     controller.acting_for(Some(identity.clone()));
     let answer = answer(ui, controller, request, op, args, &identity);
     controller.acting_for(None);
-    let followed = request["follow"].as_bool() != Some(false) && !poll;
+    let followed = (request["follow"].as_bool() != Some(false) || crate::screen::follow::leads(ui, &identity)) && !poll;
     if !QUIET.contains(&op) {
         crate::screen::agent_chips::called(ui, &identity, op, answer.as_ref().err().map(|(code, _)| *code), poll);
     }
