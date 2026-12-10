@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.161.2] - 2026-12-10
+
+### Fixed
+- A client that only watches - one whose calls ask not to be followed, such as a dashboard reading lazyrunner every half minute - still never starts follow mode or takes the lead by itself, but once you hand it the lead with `F` its calls move the screen like an agent's; before, picking it showed nothing.
+
 ## [1.161.1] - 2026-12-10
 
 ### Fixed

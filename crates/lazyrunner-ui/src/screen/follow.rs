@@ -144,6 +144,12 @@ fn next_leader(ui: &Ui) -> Option<String> {
     recent.into_iter().find(|identity| !ui.follow.visited.contains(identity))
 }
 
+/// Whether you follow `identity` now: then even its calls that ask not to be followed (a dashboard's reads) move the
+/// screen - you picked it with F.
+pub fn leads(ui: &Ui, identity: &str) -> bool {
+    ui.follow.on && ui.follow.client == identity
+}
+
 /// `identity` leads from now: the chip's name rolls to it.
 fn lead(ui: &mut Ui, identity: &str) {
     if ui.follow.client != identity {

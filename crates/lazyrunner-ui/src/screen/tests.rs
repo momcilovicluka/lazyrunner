@@ -3629,6 +3629,24 @@ async fn a_client_that_only_watches_is_never_followed() {
 }
 
 #[tokio::test]
+async fn a_client_that_only_watches_is_followed_once_you_pick_it_with_f() {
+    let mut screen = screen("follow-watcher-picked", json!({ "followAgent": true }));
+    let watch = |screen: &mut Screen| {
+        let request = json!({ "v": crate::agent::PROTOCOL, "op": "timeline", "args": {}, "client": "dashboard", "follow": false });
+        crate::agent::handle(&mut screen.ui, &mut screen.controller, &request)
+    };
+    assert_eq!(watch(&mut screen)["ok"], true);
+    assert!(!screen.ui.follow.on, "it doesn't start following by itself");
+    screen.press("F");
+    if !screen.ui.follow.client.starts_with("dashboard") {
+        screen.press("F");
+    }
+    assert!(screen.ui.follow.on && screen.ui.follow.client.starts_with("dashboard"), "{}", screen.ui.follow.client);
+    assert_eq!(watch(&mut screen)["ok"], true);
+    assert!(!screen.ui.follow.ticker.is_empty(), "picked, its calls move the screen");
+}
+
+#[tokio::test]
 async fn an_agent_lists_every_action_runs_one_by_its_key_and_presses_keys() {
     let mut screen = screen("agent-drive", json!({}));
     let listed = agent(&mut screen, "actions", json!({}), None);
