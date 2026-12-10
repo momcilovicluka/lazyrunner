@@ -27,7 +27,8 @@ const BORDER: &str = "╂";
 const BORDER_LINE: &str = "BORDER LINE";
 const LIFE: (&str, &str) = ("生命", "LIFE");
 /// The LIFE bars: their rows, each this share of a target (to half as much again), the SAFETY LINE at the target; the first bar's
-/// cells in and each one's after the last; the metrics' names under them, in `Metric::ALL`'s order.
+/// cells in and each one's after the last; the metrics' names under them, in `Metric::ALL`'s order (the runtime's
+/// aren't among them).
 const LIFE_ROWS: usize = 3;
 const LIFE_STEP: f64 = 0.5;
 const TARGET: f64 = 1.0;
@@ -98,7 +99,7 @@ pub fn life(ui: &Ui, controller: &Controller, index: usize) -> Vec<Vec<Seg>> {
     let share = |metric: Metric| {
         controller.reading(index, metric).map_or(0.0, |(value, _)| value / metric.target(health).max(f64::EPSILON))
     };
-    let shares: Vec<f64> = Metric::ALL.into_iter().map(share).collect();
+    let shares: Vec<f64> = Metric::ALL.into_iter().filter(|metric| !metric.runtime()).map(share).collect();
     let (lead, every) = LIFE_SPACING;
     let names: String = SHORT_NAMES.iter().map(|name| format!("{name:<every$}")).collect();
     let named = vec![

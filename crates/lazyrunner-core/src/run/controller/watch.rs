@@ -192,6 +192,7 @@ impl Controller {
             for state in &mut self.states {
                 state.flush_log();
             }
+            self.tick_runtime();
             self.tick_health(now);
             self.tick_headless(now);
         }

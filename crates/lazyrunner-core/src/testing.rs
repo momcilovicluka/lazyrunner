@@ -177,7 +177,7 @@ pub fn npm_app(dir: &Path, scripts: &str) {
 }
 
 /// The target framework of the installed .NET SDK ("net10.0"), so the sample APIs build on it.
-fn dotnet_framework() -> String {
+pub fn dotnet_framework() -> String {
     let version = std::process::Command::new("dotnet")
         .arg("--version")
         .output()

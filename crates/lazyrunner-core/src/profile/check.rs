@@ -140,7 +140,18 @@ pub const FIELDS: Fields = Fields {
     when: &["packageScript"],
     ready: &["file"],
     migrations: &["project", "contexts"],
-    health: &["p95Ms", "errorRate", "memoryMb", "cpuPercent", "path", "expectedStatus"],
+    health: &[
+        "p95Ms",
+        "errorRate",
+        "memoryMb",
+        "cpuPercent",
+        "threadPoolQueue",
+        "gcPercent",
+        "heapGrowthPercent",
+        "exceptionsPerSecond",
+        "path",
+        "expectedStatus",
+    ],
 };
 
 impl Fields {
@@ -169,21 +180,34 @@ impl Fields {
     }
 }
 
-/// An app's `"health"`: its targets are positive numbers (the 5xx rate a share, CPU a percent), its path starts with
-/// /, its status is an HTTP one.
+/// An app's `"health"`: its targets are positive numbers (the 5xx rate a share, CPU and GC percents), the thread pool
+/// queue's 0 or more, its path starts with /, its status is an HTTP one.
 fn check_health(health: &Value, at: &str, problems: &mut Vec<String>) {
     if !health.is_object() {
         problems.push(format!("{at} must be an object, e.g. {{ \"p95Ms\": 500, \"path\": \"/healthz\" }}"));
         return;
     }
     known_fields(health, FIELDS.health, at, problems);
-    for (name, most) in [("p95Ms", f64::MAX), ("memoryMb", f64::MAX), ("cpuPercent", 100.0), ("errorRate", 1.0)] {
+    let positive = [
+        ("p95Ms", f64::MAX),
+        ("memoryMb", f64::MAX),
+        ("cpuPercent", 100.0),
+        ("errorRate", 1.0),
+        ("gcPercent", 100.0),
+        ("heapGrowthPercent", f64::MAX),
+        ("exceptionsPerSecond", f64::MAX),
+    ];
+    for (name, most) in positive {
         let value = field(health, name);
         if !value.is_null() && !value.as_f64().is_some_and(|value| value > 0.0 && value <= most) {
             let range =
                 if most == f64::MAX { "a number above 0".to_string() } else { format!("above 0, at most {most}") };
             problems.push(format!("{at}.{name} must be {range}"));
         }
+    }
+    let queue = field(health, "threadPoolQueue");
+    if !queue.is_null() && !queue.as_f64().is_some_and(|value| value >= 0.0) {
+        problems.push(format!("{at}.threadPoolQueue must be 0 or more"));
     }
     let path = field(health, "path");
     if !path.is_null() && !text(path).starts_with('/') {
@@ -822,6 +846,15 @@ mod tests {
             "p59Ms",
         ] {
             assert!(problems.iter().any(|problem| problem.contains(said)), "{said}: {problems:?}");
+        }
+        let mut runtime = Vec::new();
+        let queue_zero = serde_json::json!({ "threadPoolQueue": 0, "gcPercent": 25, "exceptionsPerSecond": 5 });
+        check_health(&queue_zero, "apps[0].health", &mut runtime);
+        assert!(runtime.is_empty(), "{runtime:?}");
+        let bad_runtime = serde_json::json!({ "threadPoolQueue": -1, "gcPercent": 120, "heapGrowthPercent": 0 });
+        check_health(&bad_runtime, "apps[0].health", &mut runtime);
+        for said in ["threadPoolQueue must be 0 or more", "gcPercent must be", "heapGrowthPercent must be"] {
+            assert!(runtime.iter().any(|problem| problem.contains(said)), "{said}: {runtime:?}");
         }
     }
 

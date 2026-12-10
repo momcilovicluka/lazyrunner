@@ -24,8 +24,6 @@ use super::{Overlay, Ui};
 const CARD: usize = 40;
 const GAP: usize = 1;
 const CARD_ROWS: usize = 10;
-/// Seconds between a chart's samples.
-const SAMPLE_SECONDS: usize = 2;
 /// A card's chart's rows.
 const CHART_ROWS: usize = 3;
 /// The side panel's width, and the gap before it.
@@ -39,6 +37,8 @@ const BAR: usize = 20;
 /// A new alert's card pulses twice: each pulse this long.
 const PULSE: Duration = Duration::from_millis(300);
 const PULSES: u32 = 2;
+/// A percent as a share.
+const PERCENT: f64 = 100.0;
 /// The sustained-time bar's cells.
 const SUSTAINED: usize = 10;
 
@@ -73,11 +73,15 @@ pub fn order(controller: &Controller, sort: usize) -> Vec<usize> {
     order
 }
 
-/// A target's value as `,` shows it to edit.
+/// A target's value as `,` shows it to edit: a heap's growth in percent, as it's set.
 fn target_text(controller: &Controller, app: usize, field: usize) -> String {
-    let (_, metric) = lazyrunner_core::run::controller::TARGETS[field];
+    let Some(&(_, metric)) = controller.targets(app).get(field) else { return String::new() };
     let target = metric.target(&controller.apps[app].health);
-    if metric == Metric::Errors { format!("{target}") } else { format!("{target:.0}") }
+    match metric {
+        Metric::Errors => format!("{target}"),
+        Metric::Leak => format!("{:.0}", target * PERCENT),
+        _ => format!("{target:.0}"),
+    }
 }
 
 /// Whether the tab takes typed text: a target being edited.
@@ -88,7 +92,8 @@ pub fn typing(ui: &Ui) -> bool {
 /// The keys while a target is edited: `j` `k` another, digits, `Enter` saves it, `Esc` done.
 fn edit_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let Some(mut editing) = ui.health_edit.clone() else { return false };
-    let fields = lazyrunner_core::run::controller::TARGETS.len();
+    let targets = controller.targets(editing.app);
+    let fields = targets.len().max(1);
     match name {
         "Escape" | "," => {
             ui.health_edit = None;
@@ -103,7 +108,7 @@ fn edit_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             editing.text.pop();
         }
         "Enter" => {
-            let (field, _) = lazyrunner_core::run::controller::TARGETS[editing.field];
+            let Some(&(field, _)) = targets.get(editing.field) else { return true };
             let key = controller.apps[editing.app].key.clone();
             match editing.text.trim().parse::<f64>() {
                 Ok(value) => {
@@ -130,6 +135,7 @@ fn edit_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
 pub fn open(ui: &mut Ui, _controller: &mut Controller) {
     ui.stack_tab = super::stack::Tab::Health;
     ui.overlay = Some(Overlay::Health { index: 0, opened: ui.now });
+    ui.health_runtime.drawn = Some(ui.now);
 }
 
 fn view(ui: &Ui) -> Option<(usize, Instant)> {
@@ -218,6 +224,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         "a" => return true,
         "v" => {
             ui.health_chart = (ui.health_chart + 1) % Chart::ALL.len();
+            ui.health_runtime.drawn = Some(ui.now);
             return true;
         }
         "Enter" => {
@@ -244,9 +251,20 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     true
 }
 
-/// `Enter`: a card's column, an endpoint's row in the requests view.
+/// `Enter`: a starving thread pool's chart, offering a profile; else a card's column, an endpoint's row in the
+/// requests view.
 fn enter(ui: &mut Ui, controller: &mut Controller, picked: usize) {
     let apps = controller.apps.len();
+    if picked < apps && starving_alert(controller, picked) {
+        ui.health_chart = Chart::ALL.iter().position(|&chart| chart == Chart::ThreadPool).unwrap_or_default();
+        ui.health_runtime.drawn = Some(ui.now);
+        let name = &controller.apps[picked].name;
+        controller.add_log(
+            format!("{name}'s thread pool starves - p profiles its CPU"),
+            lazyrunner_core::output::Hue::Yellow,
+        );
+        return;
+    }
     if picked < apps {
         ui.overlay = None;
         ui.focus = picked;
@@ -281,11 +299,27 @@ pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, d
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     view(ui).is_some()
         && super::stack::moving(ui)
-        && (!controller.health.breaches.is_empty() || !controller.health.recovered.is_empty())
+        && (!controller.health.breaches.is_empty()
+            || !controller.health.recovered.is_empty()
+            || super::health_runtime::animating(ui, controller))
+}
+
+/// Whether app `index` has a thread pool starvation alert.
+fn starving_alert(controller: &Controller, index: usize) -> bool {
+    controller
+        .health
+        .of(&controller.apps[index].key)
+        .any(|breach| breach.metric == Metric::Starvation && breach.alert())
+}
+
+/// A card's rows: `CARD_ROWS`, and the runtime's when any app is a .NET one.
+fn card_rows(controller: &Controller) -> usize {
+    let runtime = controller.apps.iter().any(|app| app.is_dotnet());
+    CARD_ROWS + if runtime { super::health_runtime::ROWS } else { 0 }
 }
 
 /// How close a reading is to its target: red over it, amber near it.
-fn tone(value: f64, target: f64) -> C {
+pub(super) fn tone(value: f64, target: f64) -> C {
     match () {
         _ if value > target => C::Red,
         _ if value > target * NEAR => C::Yellow,
@@ -351,11 +385,18 @@ fn readings(controller: &Controller, index: usize, rolled: &Rolled) -> [Vec<Seg>
 /// A card's chart of `chart` over its last minute, and the line under it.
 fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> Vec<Vec<Seg>> {
     let chart = Chart::ALL[ui.health_chart % Chart::ALL.len()];
-    let caption = |extra: String| vec![seg(format!("{} · last 60 s{extra} · v another", chart.name()), C::DarkGray)];
+    let offer = chart == Chart::ThreadPool && starving_alert(controller, index);
+    let caption = |extra: String| {
+        if offer {
+            vec![seg(format!("{} starves · p profile it", chart.name()), C::Yellow)]
+        } else {
+            vec![seg(format!("{} · last 60 s{extra} · v another", chart.name()), C::DarkGray)]
+        }
+    };
     match health_draw::series(controller, index, chart).filter(|(values, _)| !values.is_empty()) {
         Some((values, target)) => {
             let rows = health_draw::area(&values, target, (inner, CHART_ROWS), C::DarkCyan);
-            let rows = nerv::lit(ui, rows, &values);
+            let rows = super::health_runtime::drawn_in(ui, nerv::lit(ui, rows, &values));
             let mut rows: Vec<Vec<Seg>> = rows
                 .into_iter()
                 .map(|row| {
@@ -382,7 +423,11 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
         }
         None => {
             let up = controller.states[index].is_up();
-            let why = if up { "no samples yet" } else { "not running" };
+            let why = match () {
+                _ if chart.runtime() && !controller.apps[index].is_dotnet() => "not a .NET app",
+                _ if up => "no samples yet",
+                _ => "not running",
+            };
             let said =
                 nerv::locked(ui).filter(|_| !up).map_or_else(|| format!("{} · {why}", chart.name()), String::from);
             let mut rows: Vec<Vec<Seg>> = (0..CHART_ROWS).map(|_| Vec::new()).collect();
@@ -393,13 +438,13 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
     }
 }
 
-/// The reading under the pointer on a chart: its value against the target, and how long ago it was (samples are 2 s
-/// apart).
+/// The reading under the pointer on a chart: its value against the target, and how long ago it was (its samples are
+/// `Chart::seconds` apart).
 fn moment(values: &[f32], target: Option<f64>, chart: Chart, (cell, cells): (usize, usize)) -> Vec<Seg> {
     let at = (cell * 2 * values.len() / (cells * 2).max(1)).min(values.len().saturating_sub(1));
     let value = f64::from(values[at]);
-    let ago = (values.len() - 1 - at) * SAMPLE_SECONDS;
-    let said = chart.metric().map_or_else(|| format!("{value:.1}/s"), |metric| metric.say(value));
+    let ago = (values.len() - 1 - at) * chart.seconds();
+    let said = chart.say(value);
     let color = target.map_or(C::White, |target| tone(value, target));
     let against =
         target.zip(chart.metric()).map_or(String::new(), |(target, metric)| format!(" of {}", metric.say(target)));
@@ -473,6 +518,11 @@ fn border(ui: &Ui, controller: &Controller, index: usize, picked: bool) -> C {
 fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled: &Rolled) -> Vec<Vec<Seg>> {
     let app = &controller.apps[index];
     let edge = border(ui, controller, index, picked);
+    let throb = super::health_runtime::border_throb(ui, controller, index).filter(|_| edge != C::White);
+    let paint = |text: String| match throb {
+        Some(share) => super::jobs_motion::mixed(ui, text, (C::Yellow, C::Red), share),
+        None => seg(text, edge),
+    };
     let inner = CARD - 4;
     let icon = icons::app(ui.nerd, app, controller.framework(&app.key));
     let name = nerv::unit(ui, &app.name).unwrap_or_else(|| format!("{icon} {}", app.name));
@@ -483,17 +533,21 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
     title.extend(state_said);
     let [first, second] = readings(controller, index, rolled);
     let mut lines = vec![title, first, second];
+    if card_rows(controller) > CARD_ROWS {
+        lines.extend(super::health_runtime::rows(ui, controller, index));
+    }
     lines.extend(chart_rows(ui, controller, index, inner));
     lines.push(state_line(ui, controller, index));
     let [top_left, top_right, bottom_left, bottom_right] = nerv::corners(ui);
-    let mut rows = vec![vec![seg(format!("{top_left}{}{top_right}", "─".repeat(CARD - 2)), edge)]];
+    let mut rows = vec![vec![paint(format!("{top_left}{}{top_right}", "─".repeat(CARD - 2)))]];
     for line in lines {
-        let mut row = vec![seg("│ ", edge)];
+        let mut row = vec![paint("│ ".into())];
         row.extend(super::columns::fit(line, inner));
-        row.push(seg(" │", edge));
+        row.push(paint(" │".into()));
         rows.push(row);
     }
-    rows.push(vec![seg(format!("{bottom_left}{}{bottom_right}", "─".repeat(CARD - 2)), edge)]);
+    rows.push(vec![paint(format!("{bottom_left}{}{bottom_right}", "─".repeat(CARD - 2)))]);
+    let rows = super::health_runtime::shockwave(ui, controller, index, rows, CARD);
     rows.into_iter().map(|row| aim(row, Target::Item(index))).collect()
 }
 
@@ -585,6 +639,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
         " h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it · Enter its \
          column, an endpoint's requests · O open in editor · Tab the map · Esc back"
     };
+    super::health_runtime::note(ui, controller);
     let mut lines = vec![super::columns::fit(header(ui, controller), cells)];
     lines.extend(super::viewbar::keys(hint, cells));
     let apps = controller.apps.len();
@@ -607,13 +662,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     ui.health_columns = across;
     let mut body: Vec<Vec<Seg>> = Vec::new();
     let mut picked_rows = 0..0;
+    let card_rows = card_rows(controller);
     for (row, chunk) in order(controller, ui.health_sort).chunks(across).enumerate() {
         let cards: Vec<Vec<Vec<Seg>>> =
             chunk.iter().map(|&at| card(ui, controller, (at, at == picked), &rolled)).collect();
         if chunk.contains(&picked) {
-            picked_rows = row * CARD_ROWS..(row + 1) * CARD_ROWS;
+            picked_rows = row * card_rows..(row + 1) * card_rows;
         }
-        for line in 0..CARD_ROWS {
+        for line in 0..card_rows {
             let mut joined = vec![seg(" ", C::Gray)];
             for (at, card) in cards.iter().enumerate() {
                 if at > 0 {

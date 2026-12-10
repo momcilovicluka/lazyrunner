@@ -52,6 +52,7 @@ mod pull_steps;
 #[cfg(test)]
 mod pull_tests;
 mod queries;
+mod runtime;
 pub mod save_points;
 mod session;
 pub mod settings;
@@ -412,6 +413,11 @@ pub struct Controller {
     /// own).
     pub jobs: crate::run::jobs::Board,
     pub jobs_dashboard: fn(&crate::run::jobs_dashboard::Command) -> Result<(), String>,
+    /// Each .NET app's runtime as read over its diagnostics channel (#119), by key, the sessions reading them, and
+    /// whether they're read at all (the tests that pretend apps run turn it off).
+    pub runtime: HashMap<String, crate::run::runtime::Runtime>,
+    runtime_sessions: HashMap<String, crate::run::runtime::Session>,
+    pub read_runtime: bool,
     /// The apps shared through a tunnel (#102).
     tunnels: tunnels::Tunnels,
     /// The faults set on the calls between apps (#105).
@@ -654,6 +660,9 @@ impl Controller {
             pull_requests: crate::run::pulls::read,
             jobs: Default::default(),
             jobs_dashboard: crate::run::jobs_dashboard::send,
+            runtime: HashMap::new(),
+            runtime_sessions: HashMap::new(),
+            read_runtime: true,
             tunnels: Default::default(),
             faults: Default::default(),
             traces: Default::default(),
@@ -981,6 +990,7 @@ impl Controller {
             Event::Jobs { generation, read } => self.jobs_read(generation, read),
             Event::JobFailure { id, failure } => _ = self.jobs.failures.insert(id, Some(failure)),
             Event::JobsSent { command, result } => self.jobs_sent(command, result),
+            Event::Runtime { key, root, news } => self.runtime_news(key, root, news),
         }
     }
 
@@ -1167,6 +1177,7 @@ impl Controller {
             self.save_runs();
         }
         self.end_every_live_level();
+        self.stop_runtime();
         self.stop_tests(true);
         self.stop_migrations();
         if self.building.is_some() || self.build_waiting() {

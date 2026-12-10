@@ -29,6 +29,7 @@ pub mod cron;
 pub mod database_files;
 pub mod db_links;
 pub mod db_sync;
+pub mod diagnostics;
 pub mod diff;
 pub mod divergence;
 pub mod entries;
@@ -45,6 +46,7 @@ pub mod jobs_dashboard;
 pub mod live_level;
 pub mod migrations;
 pub mod net;
+pub mod nettrace;
 pub mod openapi;
 pub mod otlp;
 pub mod outside;
@@ -55,6 +57,9 @@ pub mod pull;
 pub mod pulls;
 pub mod query;
 pub mod requests;
+pub mod runtime;
+#[cfg(test)]
+mod runtime_e2e;
 pub mod save_points;
 pub mod secrets;
 pub mod session;
@@ -272,6 +277,13 @@ pub enum Event {
     JobsSent {
         command: jobs_dashboard::Command,
         result: Result<(), String>,
+    },
+    /// A .NET app's runtime session (#119), for its process tree under `root`: how it reaches the runtime, or a
+    /// second's counters.
+    Runtime {
+        key: String,
+        root: u32,
+        news: runtime::News,
     },
 }
 

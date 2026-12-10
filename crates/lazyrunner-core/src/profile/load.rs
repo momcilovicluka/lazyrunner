@@ -430,6 +430,10 @@ fn to_health(health: &Value) -> super::Health {
         error_bp: rate.map_or(defaults.error_bp, |rate| (rate.clamp(0.0, 1.0) * 10_000.0).round() as u32),
         memory_mb: whole("memoryMb", defaults.memory_mb),
         cpu_percent: whole("cpuPercent", defaults.cpu_percent),
+        thread_pool_queue: whole("threadPoolQueue", defaults.thread_pool_queue),
+        gc_percent: whole("gcPercent", defaults.gc_percent),
+        heap_growth_percent: whole("heapGrowthPercent", defaults.heap_growth_percent),
+        exceptions_per_second: whole("exceptionsPerSecond", defaults.exceptions_per_second),
     }
 }
 
@@ -467,5 +471,11 @@ mod health_tests {
         assert_eq!((health.p95_ms, health.error_bp, health.memory_mb, health.cpu_percent), (500, 200, 2048, 90));
         assert_eq!((health.path.as_deref(), health.expected_status), (Some("/healthz"), Some(200)));
         assert_eq!(to_health(&Value::Null), crate::profile::Health::default());
+        let runtime =
+            to_health(&serde_json::json!({ "gcPercent": 30, "threadPoolQueue": 5, "exceptionsPerSecond": 2 }));
+        assert_eq!(
+            (runtime.gc_percent, runtime.thread_pool_queue, runtime.exceptions_per_second, runtime.heap_growth_percent),
+            (30, 5, 2, 20)
+        );
     }
 }

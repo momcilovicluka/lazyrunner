@@ -394,6 +394,11 @@ pub fn health(controller: &Controller) -> Value {
                 "memory": reading(Metric::Memory),
                 "cpu": reading(Metric::Cpu),
                 "memoryGrowth": reading(Metric::Growth),
+                "threadPool": reading(Metric::Starvation),
+                "gc": reading(Metric::Gc),
+                "heapGrowth": reading(Metric::Leak),
+                "exceptions": reading(Metric::Exceptions),
+                "runtime": runtime(controller, &app.key),
                 "breaches": controller.health.of(&app.key).map(breach).collect::<Vec<_>>(),
             })
         })
@@ -402,7 +407,31 @@ pub fn health(controller: &Controller) -> Value {
         "apps": apps,
         "alerts": alerts(controller),
         "note": "A reading over its target for a minute is an alert until the app recovers; a on the Health tab \
-                 acknowledges it. Targets come from the profile's health, else p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU.",
+                 acknowledges it. Targets come from the profile's health, else p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; \
+                 a .NET app's runtime: a thread pool queue rising 5 s while threads climb, 20% GC for 30 s, a heap \
+                 20% over its low of 10 minutes ago, 10 exceptions/s for 10 s.",
+    })
+}
+
+/// A .NET app's runtime (#119) for get_status and the Health view: its latest second of counters, rates per second
+/// and collections per minute; or why it can't be read. Null for an app that isn't .NET or isn't up.
+pub fn runtime(controller: &Controller, key: &str) -> Value {
+    let Some(runtime) = controller.runtime_of(key) else { return Value::Null };
+    let Some(second) = runtime.latest() else { return json!({ "unavailable": runtime.reach.said() }) };
+    let tenths = |value: f64| (value * 10.0).round() / 10.0;
+    json!({
+        "gc_percent": tenths(second.gc_percent),
+        "gen0_per_min": tenths(second.per_minute(second.gen0)),
+        "gen1_per_min": tenths(second.per_minute(second.gen1)),
+        "gen2_per_min": tenths(second.per_minute(second.gen2)),
+        "heap_mb": tenths(second.heap_mb),
+        "alloc_mb_per_sec": tenths(second.allocated_mb_per_second()),
+        "threads": second.threads,
+        "queue": second.queue,
+        "completed_per_sec": tenths(second.per_second(second.completed)),
+        "exceptions_per_sec": tenths(second.exceptions_per_second()),
+        "contentions_per_sec": tenths(second.per_second(second.contentions)),
+        "working_set_mb": tenths(second.working_set_mb),
     })
 }
 

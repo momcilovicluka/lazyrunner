@@ -121,6 +121,7 @@ fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Sc
     controller.db_label = Some("ShopLocal @ localhost".into());
     controller.log.clear();
     controller.pull_requests = |_| lazyrunner_core::run::pulls::Pulls::Missing; // never the real gh
+    controller.read_runtime = false;
     let started = Instant::now();
     controller.session_started = started; // the session counts from the frozen clock, however long setting up took
     let (mut ui, _) = Ui::new(&controller, None, started);
@@ -5805,7 +5806,7 @@ async fn the_health_tab_holds_each_app_to_its_targets_and_says_its_alerts() {
     screen.press("v");
     assert!(screen.render(130, 40).contains("memory · last 60 s · ┄ 2048 MB"), "v: the cards chart memory");
     screen.controller.health.note("Orders memory 3000 MB, over its 2048 MB target for 1m00s", false);
-    let frame = screen.render(130, 60);
+    let frame = screen.render(130, 66);
     assert!(frame.contains("RECENT ALERTS") && frame.contains("! Orders memory 3000 MB"), "the log: {frame}");
 
     screen.ui.hover = Some(Target::Chart { app: 0, cell: 35 });
@@ -5841,6 +5842,101 @@ async fn the_health_tab_holds_each_app_to_its_targets_and_says_its_alerts() {
     assert_eq!(endpoints, (true, Some("orders".to_string())), "Enter on an endpoint: its row in H");
     screen.press("Esc K");
     assert!(matches!(screen.ui.overlay, Some(Overlay::Health { .. })), "K reopens the tab used last");
+}
+
+/// A .NET app's last minute of runtime counters: its heap growing, its thread pool's queue rising while its threads
+/// climb from `starving_from` on, a few exceptions a second.
+fn runtime_seconds(starving_from: usize) -> Vec<lazyrunner_core::run::runtime::Counters> {
+    (0..60usize)
+        .map(|at| {
+            let rising = at.saturating_sub(starving_from) as f64;
+            lazyrunner_core::run::runtime::Counters {
+                gc_percent: 3.0,
+                gen0: 4.0,
+                gen1: 1.0,
+                gen2: f64::from(u8::from(at % 20 == 0)),
+                heap_mb: 120.0 + at as f64,
+                allocated: 8_000_000.0,
+                threads: 8.0 + rising,
+                queue: rising * 6.0,
+                completed: 30.0,
+                exceptions: 4.0,
+                contentions: 0.0,
+                working_set_mb: 310.0,
+                interval: 1.0,
+            }
+        })
+        .collect()
+}
+
+/// #119: a .NET app's runtime on its Health card - heap and GC, the thread pool and exceptions - or why it can't be
+/// read; the runtime charts; a starving thread pool's alert, Enter on it showing the pool's chart and offering p; the
+/// column's info line; the targets `,` edits; an agent's get_status, get_health and its motion.
+#[tokio::test]
+async fn the_health_tab_reads_a_dotnet_apps_runtime_and_says_when_its_thread_pool_starves() {
+    use lazyrunner_core::run::health::Metric;
+    use lazyrunner_core::run::runtime::Reach;
+    let mut screen = screen("runtime", json!({}));
+    screen.running();
+    screen.controller.states[1].up_generation = Some(1);
+    screen.controller.pretend_runtime("orders", Reach::Reading(4100), &runtime_seconds(usize::MAX));
+    screen.controller.pretend_runtime("billing", Reach::Refused(4242), &[]);
+    screen.press("K Tab Tab");
+    let frame = screen.render(130, 44);
+    insta::assert_snapshot!("health_runtime_cards", frame);
+    for said in
+        ["heap ▕", "179 MB  gc 3%", "tp ", "8t 0q", "ex 4/s", "pid 4242 refuses", "another user's or an admin's"]
+    {
+        assert!(frame.contains(said), "{said}: {frame}");
+    }
+    assert!(frame.contains("thread pool") && frame.contains("time in gc"), "Orders' runtime targets: {frame}");
+    screen.press("v v v v v");
+    let frame = screen.render(130, 44);
+    assert!(frame.contains("gc · last 60 s · ┄ 20%"), "v: the cards chart time in GC: {frame}");
+    screen.press("v");
+    assert!(screen.render(130, 44).contains("heap · last 60 s"), "then the heap");
+    screen.ui.hover = Some(Target::Chart { app: 0, cell: 35 });
+    assert!(screen.render(130, 44).contains("heap 178 MB · 1 s ago"), "{}", screen.render(130, 44));
+    screen.ui.hover = None;
+
+    screen.controller.pretend_runtime("orders", Reach::Reading(4100), &runtime_seconds(50));
+    let now = screen.ui.now;
+    let starving = screen.controller.runtime_of("orders").is_some_and(|runtime| runtime.starving(0.0));
+    assert!(starving, "the queue rose five seconds while the threads climbed");
+    screen.controller.health.step("orders", Metric::Starvation, Some((54.0, 0.0)), now);
+    screen.press("g Enter");
+    assert!(screen.last_log().contains("Orders's thread pool starves - p profiles its CPU"), "{}", screen.last_log());
+    let frame = screen.render(130, 44);
+    insta::assert_snapshot!("health_thread_pool_starving", frame);
+    assert!(frame.contains("thread pool starves · p profile it"), "Enter: the pool's chart: {frame}");
+
+    screen.press(",");
+    let frame = screen.render(130, 44);
+    assert!(frame.contains("exceptionsPerSecond") && frame.contains("heapGrowthPercent"), "{frame}");
+    screen.press("k Backspace Backspace 5 Enter");
+    assert_eq!(screen.controller.apps[0].health.exceptions_per_second, 5, "{}", screen.last_log());
+    screen.press("Esc l l ,");
+    assert!(!screen.render(130, 44).contains("gcPercent"), "Shop isn't .NET: no runtime targets");
+    screen.press("Esc Esc Esc");
+
+    let columns = screen.render(160, 30);
+    assert!(columns.contains("⚙ gc 3% · tp 54q"), "the column's info line, first while it starves: {columns}");
+    let status = agent(&mut screen, "status", json!({}), None);
+    let orders = &status["result"]["apps"][0]["runtime"];
+    assert_eq!((orders["gc_percent"].clone(), orders["queue"].clone()), (json!(3.0), json!(54.0)), "{status}");
+    assert_eq!(orders["gen0_per_min"], 240.0, "{status}");
+    assert!(status["result"]["apps"][1]["runtime"]["unavailable"].as_str().unwrap().contains("refuses"), "{status}");
+    assert!(status["result"]["apps"][2].get("runtime").is_none(), "Shop isn't .NET: {status}");
+    let health = agent(&mut screen, "health", json!({}), None);
+    assert_eq!(health["result"]["apps"][0]["threadPool"]["value"], "54 queued", "{health}");
+    assert_eq!(health["result"]["apps"][0]["exceptions"]["target"], "5.0/s", "{health}");
+
+    screen.press("K");
+    assert!(!super::health::animating(&screen.ui, &screen.controller), "reduced motion: nothing moves");
+    (screen.ui.motion.enabled, screen.ui.reduced_motion) = (true, false);
+    screen.render(130, 44);
+    assert!(super::health::animating(&screen.ui, &screen.controller), "beads piling up, the border throbbing");
+    (screen.ui.motion.enabled, screen.ui.reduced_motion) = (false, true);
 }
 
 /// Every screen starts with the bar of screens: another screen's key, or a click on its name, goes there - on the app

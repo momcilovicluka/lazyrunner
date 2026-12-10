@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.162.0] - 2026-12-10
+
+### Added
+- .NET runtime health (#119): lazyrunner reads each running .NET app's runtime counters itself - over the runtime's own diagnostics channel, no extra tool - and the Health tab shows them per app: time in GC, collections, heap size, allocation rate, thread pool threads and queue, exceptions and lock contention, drawn in as they arrive. It warns about thread pool starvation, a long time in GC, a heap that keeps growing (a leak suspect) and a burst of exceptions; their targets can be set in the profile. Agents get the readings in `get_status` and `get_health`, and can `wait` for a `runtime_alert`.
+
 ## [1.161.2] - 2026-12-10
 
 ### Fixed

@@ -1,5 +1,5 @@
-//! Health (#35) in the controller: once a second every app that's up is read against its targets; an alert is
-//! logged, notified and flashes the app's title twice, and so its recovery is logged.
+//! Health (#35) in the controller: once a second every app that's up is read against its targets - a .NET app's
+//! runtime too (#119) - an alert is logged, notified and flashes the app's title twice, and so its recovery is logged.
 
 use std::time::{Duration, Instant};
 
@@ -8,11 +8,23 @@ use crate::output::Hue;
 use crate::run::format_duration;
 use crate::run::health::{Breach, Change, FEWEST_REQUESTS, Metric};
 
-/// The targets `,` edits on the Health tab: their names in the config, the metric each holds.
-pub const TARGETS: [(&str, Metric); 4] =
-    [("p95Ms", Metric::P95), ("errorRate", Metric::Errors), ("memoryMb", Metric::Memory), ("cpuPercent", Metric::Cpu)];
+/// The targets `,` edits on the Health tab: their names in the config, the metric each holds. The runtime's are a
+/// .NET app's only.
+pub const TARGETS: [(&str, Metric); 8] = [
+    ("p95Ms", Metric::P95),
+    ("errorRate", Metric::Errors),
+    ("memoryMb", Metric::Memory),
+    ("cpuPercent", Metric::Cpu),
+    ("threadPoolQueue", Metric::Starvation),
+    ("gcPercent", Metric::Gc),
+    ("heapGrowthPercent", Metric::Leak),
+    ("exceptionsPerSecond", Metric::Exceptions),
+];
 /// The config's per-machine targets, by app key.
 const OVERRIDES: &str = "healthTargets";
+/// The most a share or a percent target may be.
+const WHOLE_SHARE: f64 = 1.0;
+const WHOLE_PERCENT: f64 = 100.0;
 
 /// A new alert's title flash: two pulses.
 const ALERT_FLASH: Duration = Duration::from_millis(2000);
@@ -27,7 +39,7 @@ impl Controller {
                 continue;
             }
             for metric in Metric::ALL {
-                let reading = self.reading(index, metric);
+                let reading = self.judged(index, metric);
                 match self.health.step(&key, metric, reading, now) {
                     Some(Change::Fired(breach)) => self.alerted(index, &breach, now),
                     Some(Change::Recovered(breach, lasted)) => self.recovered(index, &breach, lasted),
@@ -51,8 +63,30 @@ impl Controller {
             Metric::Memory => state.memory_mb.map(f64::from),
             Metric::Cpu => state.cpu.map(f64::from),
             Metric::Growth => state.memory_growth(),
+            Metric::Starvation | Metric::Gc | Metric::Exceptions | Metric::Leak if !app.is_dotnet() => None,
+            Metric::Starvation => self.runtime_now(&app.key).map(|counters| counters.queue),
+            Metric::Gc => self.runtime_now(&app.key).map(|counters| counters.gc_percent),
+            Metric::Exceptions => self.runtime_now(&app.key).map(|counters| counters.exceptions_per_second()),
+            Metric::Leak => self.runtime.get(&app.key).and_then(|runtime| runtime.leak()),
         };
         value.map(|value| (value, metric.target(&app.health)))
+    }
+
+    /// App `index`'s reading of `metric` as the alerts judge it: a queue is over its target only while the thread
+    /// pool starves.
+    fn judged(&self, index: usize, metric: Metric) -> Option<(f64, f64)> {
+        let reading = self.reading(index, metric);
+        if metric != Metric::Starvation {
+            return reading;
+        }
+        let starving = |target: f64| self.runtime.get(&self.apps[index].key).is_some_and(|run| run.starving(target));
+        reading.map(|(queue, target)| if starving(target) { (queue, target) } else { (queue.min(target), target) })
+    }
+
+    /// The targets `,` edits for app `index`: the runtime's only on a .NET app.
+    pub fn targets(&self, index: usize) -> Vec<(&'static str, Metric)> {
+        let dotnet = self.apps.get(index).is_some_and(|app| app.is_dotnet());
+        TARGETS.into_iter().filter(|(_, metric)| dotnet || !metric.runtime()).collect()
     }
 
     fn alerted(&mut self, index: usize, breach: &Breach, now: Instant) {
@@ -63,6 +97,18 @@ impl Controller {
                 format!("! {name}'s memory keeps growing: {said} over the last minute"),
                 format!("{name}'s memory keeps growing"),
                 format!("{said} over the last minute"),
+            ),
+            Metric::Starvation => (
+                format!(
+                    "! {name}'s thread pool starves: {said} and rising while threads climb - p on Health profiles it"
+                ),
+                format!("{name}'s thread pool starves"),
+                format!("{said} and rising while threads climb"),
+            ),
+            Metric::Leak => (
+                format!("! {name}'s heap only grows: {said} in 10 minutes, never back to its low - a leak suspect"),
+                format!("{name}'s heap: a leak suspect"),
+                format!("{said} in 10 minutes, never back to its low"),
             ),
             metric => {
                 let (what, target) = (metric.name(), metric.say(breach.target));
@@ -85,6 +131,8 @@ impl Controller {
         let after = format_duration(lasted.as_secs_f64());
         let log = match breach.metric {
             Metric::Growth => format!("✓ {name}'s memory stopped growing after {after}"),
+            Metric::Starvation => format!("✓ {name}'s thread pool caught up after {after}"),
+            Metric::Leak => format!("✓ {name}'s heap dropped back to its low after {after}"),
             metric => format!("✓ {name} {} back under {} after {after}", metric.name(), metric.say(breach.target)),
         };
         self.health.note(log.trim_start_matches("✓ "), true);
@@ -109,18 +157,33 @@ impl Controller {
             if let Some(cpu) = whole("cpuPercent") {
                 app.health.cpu_percent = cpu;
             }
+            let runtime = [
+                ("threadPoolQueue", &mut app.health.thread_pool_queue),
+                ("gcPercent", &mut app.health.gc_percent),
+                ("heapGrowthPercent", &mut app.health.heap_growth_percent),
+                ("exceptionsPerSecond", &mut app.health.exceptions_per_second),
+            ];
+            for (name, target) in runtime {
+                if let Some(value) = whole(name) {
+                    *target = value;
+                }
+            }
         }
     }
 
-    /// `,` on the Health tab: app `key`'s target `field` (one of [`TARGETS`]) set to `value` on this machine.
+    /// `,` on the Health tab: app `key`'s target `field` (one of [`TARGETS`]) set to `value` on this machine. The
+    /// thread pool's queue may be 0.
     pub fn set_health_target(&mut self, key: &str, field: &str, value: f64) -> Result<(), String> {
         let most = match field {
-            "errorRate" => 1.0,
-            "cpuPercent" => 100.0,
+            "errorRate" => WHOLE_SHARE,
+            "cpuPercent" | "gcPercent" => WHOLE_PERCENT,
             _ => f64::MAX,
         };
-        if !(value > 0.0 && value <= most) {
-            let range = if most == f64::MAX { "above 0".to_string() } else { format!("above 0, at most {most}") };
+        let zero_allowed = field == "threadPoolQueue";
+        let above = if zero_allowed { value >= 0.0 } else { value > 0.0 };
+        if !(above && value <= most) {
+            let least = if zero_allowed { "0 or more" } else { "above 0" };
+            let range = if most == f64::MAX { least.to_string() } else { format!("{least}, at most {most}") };
             return Err(format!("{field} must be {range}"));
         }
         let mut overrides = self.config[OVERRIDES].clone();
@@ -132,7 +195,11 @@ impl Controller {
         self.apply_health_targets();
         let name = self.app(key).map_or_else(|| key.to_string(), |app| app.name.clone());
         let metric = TARGETS.iter().find(|(name, _)| *name == field).map(|(_, metric)| *metric);
-        let said = metric.map_or_else(|| value.to_string(), |metric| metric.say(value));
+        let said = match metric {
+            Some(Metric::Leak) => Metric::Leak.say(value / WHOLE_PERCENT),
+            Some(metric) => metric.say(value),
+            None => value.to_string(),
+        };
         self.add_log(format!("{name}'s {field} target: {said} (kept on this machine)"), Hue::Gray);
         Ok(())
     }

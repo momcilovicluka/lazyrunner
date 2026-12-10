@@ -1,0 +1,46 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests.rs
+expression: frame
+---
+ ⋈ STACK   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Map  Code  Health    ● 1 healthy · △ 0 warning · ✗ 1 failing · 3 stopped · ! 1 alert
+ h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
+ Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back
+ memory ▕░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 0 MB of 16.0 GB · 16.0 GB free
+ cpu    ▕░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏ 0% of the machine · 100% headroom
+         ■ Orders  ■ Billing
+
+ ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮   Orders · targets
+ │ ◆ Orders                        ● up │ │ ■ Billing                       ● up │                     target       now
+ │ cpu -   mem -                        │ │ cpu -   mem -                        │   p95              1000 ms         -
+ │ p95 -  5xx -  0.0 req/s              │ │ p95 -  5xx -  0.0 req/s              │   5xx                 5.0%         -
+ │ heap ▕█████████▋  ▏  179 MB  gc 3%   │ │ ⚙ pid 4242 refuses                   │   memory           2048 MB         -
+ │ tp ·••••••▸ 17t 54q  ex 4/s ▄▄▄▄▄    │ │ another user's or an admin's         │   cpu                  90%         -
+ │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣾ │ │                                      │   memory growth       +20%         -
+ │ ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣶⣿⣿ │ │     thread pool · no samples yet     │   thread pool     0 queued 54 queued ✗
+ │ ⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⠀⡀⣰⣿⣿⣿⣿ │ │                                      │   time in gc           20%        3% ✓
+ │ thread pool starves · p profile it   │ │ thread pool · last 60 s · v another  │   heap growth         +20%         -
+ │ ! thread pool 54 queued for 0s (a)   │ │ ✓ within its targets                 │   exceptions        10.0/s     4.0/s ✓
+ ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯
+ ╭──────────────────────────────────────╮ ╭──────────────────────────────────────╮   ALERTS
+ │ ■ Shop                     ○ stopped │ │ ■ Docs                     ○ stopped │   ! thread pool > 0 queued for 0s · a acknowled
+ │ cpu -   mem -                        │ │ cpu -   mem -                        │
+ │ no requests logged (not a .NET API)  │ │ no requests logged (not a .NET API)  │   SLOWEST ENDPOINTS · 5 min
+ │ no .NET runtime to read              │ │ no .NET runtime to read              │   none in the last 5 minutes
+ │                                      │ │                                      │
+ │                                      │ │                                      │   PROFILE
+ │     thread pool · not a .NET app     │ │     thread pool · not a .NET app     │   p profiles its CPU
+ │                                      │ │                                      │
+ │ thread pool · last 60 s · v another  │ │ thread pool · last 60 s · v another  │
+ │ not running                          │ │ not running                          │
+ ╰──────────────────────────────────────╯ ╰──────────────────────────────────────╯
+ ╭──────────────────────────────────────╮
+ │ ■ Console                  ○ stopped │
+ │ cpu -   mem -                        │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ● all up (2)   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  r  restart   w  open   /  search   S  stop all                                                 :  commands   x  menu   ?  keys
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)
+ 12:00:00   Orders's thread pool starves - p profiles its CPU
