@@ -38,7 +38,7 @@ jobs:
         run: |
           dotnet restore services/Orders/Orders.csproj
           dotnet restore services/Billing/Billing.csproj
-      - uses: charmbracelet/vhs-action@v2
+      - uses: charmbracelet/vhs-action@v3
         with:
           path: docs/demo.tape
           install-fonts: true
