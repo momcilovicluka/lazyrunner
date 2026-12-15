@@ -3614,6 +3614,11 @@ async fn a_key_that_rests_while_following_shakes_and_flashes_the_keys_row_and_it
     screen.ui.now += Duration::from_millis(500);
     assert_ne!(format!("{first:?}"), format!("{:?}", tile(&mut screen)), "F pulses while following");
     assert!(crate::screen::follow::animating(&screen.ui), "drawn every frame meanwhile");
+    assert_eq!(
+        crate::screen::follow::blend((200, 100, 220), (0, 0, 0), 0.85),
+        (30, 15, 33),
+        "nearly gone at its dimmest"
+    );
 
     screen.press("r");
     assert!(screen.ui.shake_at.is_some(), "the keys row shakes");

@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.162.2] - 2026-12-15
+
+### Fixed
+- While following an agent, the keys row's `F` pulsed between magenta and dark magenta, nearly alike in many themes. It now glows and fades all but into the panel and back, its letter fading the other way, so it's plain to see (#124).
+
 ## [1.162.1] - 2026-12-15
 
 ### Changed

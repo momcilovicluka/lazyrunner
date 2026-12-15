@@ -37,6 +37,12 @@ const QUIET: Duration = Duration::from_secs(120);
 const KEYS_BACK: &str = "  your keys back   ";
 /// How long the `F` tile takes to go dark and bright again while following.
 const PULSE: Duration = Duration::from_millis(1000);
+/// How far the `F` tile's brightest goes toward white, and its darkest toward the panel's background.
+const GLOW: f64 = 0.35;
+const FADE: f64 = 0.85;
+/// The panel's background when the theme doesn't say it, and white, for the `F` tile's pulse.
+const DARK: (u8, u8, u8) = (0, 0, 0);
+const WHITE: (u8, u8, u8) = (255, 255, 255);
 /// How long the keys row flashes after a key that rests, and each flash's half.
 const REFUSED: Duration = Duration::from_millis(480);
 const REFUSED_BLINK: Duration = Duration::from_millis(120);
@@ -662,19 +668,27 @@ pub fn ticker(ui: &Ui, cells: usize) -> Vec<Seg> {
     flashed(ui, vec![tile(ui), seg(KEYS_BACK, C::DarkGray), seg(said, C::Magenta)])
 }
 
-/// The keys row's `F` while following: going dark and bright again, so the keys are plainly the agent's.
+/// The keys row's `F` while following: glowing, then all but gone into the panel and back, its letter the other way
+/// round - so the keys are plainly the agent's.
 fn tile(ui: &Ui) -> Seg {
     if !super::stack::moving(ui) {
         return on(" F ", C::Black, C::Magenta);
     }
     let share = (1.0 - (std::f64::consts::TAU * super::jobs_motion::phase(ui, PULSE)).cos()) / 2.0;
-    let (Some(bright), Some(dark)) = (ui.theme.rgb(C::Magenta), ui.theme.rgb(C::DarkMagenta)) else {
-        return on(" F ", C::Black, if share < 0.5 { C::Magenta } else { C::DarkMagenta });
+    let Some(magenta) = ui.theme.rgb(C::Magenta) else {
+        return if share < 0.5 { on(" F ", C::Black, C::Magenta) } else { seg(" F ", C::Magenta) };
     };
-    let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * share).round() as u8;
-    let fg = ui.theme.rgb(C::Black).map_or(Color::Black, |(r, g, b)| Color::Rgb(r, g, b));
-    let bg = Color::Rgb(mix(bright.0, dark.0), mix(bright.1, dark.1), mix(bright.2, dark.2));
-    styled(" F ", Style::new().fg(fg).bg(bg))
+    let dark = ui.theme.background().or_else(|| ui.theme.rgb(C::Black)).unwrap_or(DARK);
+    let letter = ui.theme.rgb(C::Black).unwrap_or(DARK);
+    let (glow, faded) = (blend(magenta, WHITE, GLOW), blend(magenta, dark, FADE));
+    let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
+    styled(" F ", Style::new().fg(rgb(blend(letter, magenta, share))).bg(rgb(blend(glow, faded, share))))
+}
+
+/// `from`, `share` of the way to `to`.
+pub(crate) fn blend(from: (u8, u8, u8), to: (u8, u8, u8), share: f64) -> (u8, u8, u8) {
+    let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * share.clamp(0.0, 1.0)).round() as u8;
+    (mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2))
 }
 
 /// The keys row in purple while it flashes for a key that rested: blinking, or held with reduced motion.
