@@ -140,6 +140,8 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
             super::follow::toggle(ui, controller);
         } else if bound.as_deref().is_some_and(|bound| super::magi::keys(ui).iter().any(|key| key == bound)) {
             super::magi::toggle(ui, controller);
+        } else {
+            super::follow::refused(ui);
         }
         return;
     }

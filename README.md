@@ -1839,7 +1839,8 @@ the stack map, the code map, the ports, the audit, the durations, the timeline, 
 changelog, whichever it reads - and outlines what it read for a few seconds. When it asks you first (switching the
 database, reverting a migration), the screen already shows what it asks about. The agent is told to work through
 lazyrunner's tools rather than by hand - `database` with `add` rather than editing secrets.json - so you see it. Your keys rest meanwhile (all but `F`, and
-`Ctrl+C`; the mouse too), the header says whom you follow, and the keys row tells its last calls in words. `F` again
+`Ctrl+C`; the mouse too) - its `F` pulses, and a key you press shakes the keys row and flashes it purple - the header
+says whom you follow, and the keys row tells its last calls in words. `F` again
 gives you the keys back and puts the screen back as it was; the places the agent took you stay in the jump list
 (`Ctrl+O`); `F` once more follows again, on the screen the agent is at. With `followAgent` (`, F`, on by default) an
 agent's call starts following - not again while that agent works, once you've taken the keys back - and while the

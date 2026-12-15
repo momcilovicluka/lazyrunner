@@ -35,7 +35,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize) -> Vec<Vec<Seg>>
     rows.push(rule);
     rows.push(header(ui, controller, cells));
     rows.push(if ui.follow.on {
-        super::follow::ticker(ui, cells)
+        super::screens::shaken(ui, super::follow::ticker(ui, cells))
     } else {
         super::screens::shaken(ui, hints(ui, controller, cells))
     });
