@@ -3604,6 +3604,40 @@ async fn follow_mode_shows_what_the_agent_reads_while_your_keys_rest() {
 }
 
 #[tokio::test]
+async fn a_key_that_rests_while_following_shakes_and_flashes_the_keys_row_and_its_f_pulses() {
+    let mut screen = screen("follow-refused", json!({}));
+    screen.ui.motion.enabled = true;
+    screen.press("F");
+    let keys_row = |screen: &mut Screen| crate::screen::panel::rows(&mut screen.ui, &screen.controller, 80)[2].clone();
+    let tile = |screen: &mut Screen| keys_row(screen).into_iter().find(|part| part.text.contains('F')).unwrap();
+    let first = tile(&mut screen);
+    screen.ui.now += Duration::from_millis(500);
+    assert_ne!(format!("{first:?}"), format!("{:?}", tile(&mut screen)), "F pulses while following");
+    assert!(crate::screen::follow::animating(&screen.ui), "drawn every frame meanwhile");
+
+    screen.press("r");
+    assert!(screen.ui.shake_at.is_some(), "the keys row shakes");
+    let row = keys_row(&mut screen);
+    assert!(row[0].text == " ", "shifted a cell");
+    assert!(
+        row.iter().skip(1).all(|part| part.bg == Some(crate::screen::theme::C::Magenta)),
+        "and flashes purple: {row:?}"
+    );
+    screen.ui.now += Duration::from_millis(600);
+    assert!(
+        keys_row(&mut screen)
+            .iter()
+            .all(|part| part.bg != Some(crate::screen::theme::C::Magenta) || part.text.contains('F')),
+        "over"
+    );
+
+    screen.press("F");
+    assert!(!screen.ui.follow.on);
+    screen.ui.now += Duration::from_millis(600);
+    assert!(!crate::screen::follow::animating(&screen.ui), "the keys yours again: nothing pulses");
+}
+
+#[tokio::test]
 async fn follow_agent_follows_an_agents_call_until_you_take_the_keys_back_while_it_works() {
     let mut screen = screen("follow-auto", json!({ "followAgent": true }));
     agent(&mut screen, "status", json!({}), None);

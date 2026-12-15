@@ -8,7 +8,8 @@
 //! It follows one agent, its leader (1.158.0): the first to call once it's on (or the one whose screen `F` showed).
 //! The others' calls run and are logged with who made them, but never move the screen, take keys or open views. With
 //! several agents about, `F` hands the lead to the next one that called in the last 10 minutes - and, once each has
-//! led, gives the keys back. The panel's chip names the leader; a new one's name rolls in like an odometer.
+//! led, gives the keys back. The panel's chip names the leader; a new one's name rolls in like an odometer. While
+//! following, the keys row's `F` pulses, and a key that rests shakes the row and flashes it purple (#124).
 
 use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
+use ratatui::style::{Color, Style};
 use serde_json::Value;
 
 use super::actions::Run;
@@ -23,7 +25,7 @@ use super::jumps::{self, Place};
 use super::motion::Spot;
 use super::mouse::Target;
 use super::requests::{self, Tab};
-use super::seg::{Seg, on, seg};
+use super::seg::{Seg, on, seg, styled};
 use super::suites::{self, Row};
 use super::theme::C;
 use super::{Overlay, Ui, columns};
@@ -33,6 +35,11 @@ const TICKER: usize = 4;
 /// An agent quiet this long is done: `followAgent` follows the next call again.
 const QUIET: Duration = Duration::from_secs(120);
 const KEYS_BACK: &str = "  your keys back   ";
+/// How long the `F` tile takes to go dark and bright again while following.
+const PULSE: Duration = Duration::from_millis(1000);
+/// How long the keys row flashes after a key that rests, and each flash's half.
+const REFUSED: Duration = Duration::from_millis(480);
+const REFUSED_BLINK: Duration = Duration::from_millis(120);
 /// A new leader's name rolls in over this long.
 pub const ROLL: Duration = Duration::from_millis(200);
 const LETTERS: u32 = 26;
@@ -57,6 +64,8 @@ pub struct Follow {
     last: Option<(String, Value, Value)>,
     /// A notification said an agent is at work while the terminal was in the background (again once it's been seen).
     pub notified: bool,
+    /// When a key was pressed that rests while following: the keys row flashes.
+    pub refused: Option<Instant>,
 }
 
 /// F: follow the agent, hand the lead to the next agent that called lately, or take the keys back - the screen back
@@ -597,10 +606,23 @@ pub fn chip_name(ui: &Ui, controller: &Controller) -> String {
     rolling(&from, &to, share)
 }
 
-/// Whether the leader's name rolls.
+/// Whether the leader's name rolls, the `F` tile pulses or the keys row flashes.
 pub fn animating(ui: &Ui) -> bool {
     let moving = ui.motion.enabled && !ui.reduced_motion;
-    moving && ui.follow.led.as_ref().is_some_and(|(_, at)| ui.now.saturating_duration_since(*at) < ROLL)
+    let rolling = ui.follow.led.as_ref().is_some_and(|(_, at)| ui.now.saturating_duration_since(*at) < ROLL);
+    (moving && (rolling || ui.follow.on)) || flashing(ui)
+}
+
+/// A key that rests while following (#124): the keys row shakes as a key that does nothing shakes the hints, and
+/// flashes purple - `F` gives the keys back.
+pub fn refused(ui: &mut Ui) {
+    ui.shake_at = Some(ui.now);
+    ui.follow.refused = Some(ui.now);
+}
+
+/// Whether the keys row flashes for a key that rested.
+fn flashing(ui: &Ui) -> bool {
+    ui.follow.refused.is_some_and(|at| ui.now.saturating_duration_since(at) < REFUSED)
 }
 
 /// `to`, `share` of the way from `from`, as an odometer turns: each letter's wheel turns forward through the alphabet
@@ -637,5 +659,30 @@ pub fn ticker(ui: &Ui, cells: usize) -> Vec<Seg> {
     let count = said.chars().count();
     let said =
         if count > room { format!("…{}", said.chars().skip(count + 1 - room).collect::<String>()) } else { said };
-    vec![on(" F ", C::Black, C::Magenta), seg(KEYS_BACK, C::DarkGray), seg(said, C::Magenta)]
+    flashed(ui, vec![tile(ui), seg(KEYS_BACK, C::DarkGray), seg(said, C::Magenta)])
+}
+
+/// The keys row's `F` while following: going dark and bright again, so the keys are plainly the agent's.
+fn tile(ui: &Ui) -> Seg {
+    if !super::stack::moving(ui) {
+        return on(" F ", C::Black, C::Magenta);
+    }
+    let share = (1.0 - (std::f64::consts::TAU * super::jobs_motion::phase(ui, PULSE)).cos()) / 2.0;
+    let (Some(bright), Some(dark)) = (ui.theme.rgb(C::Magenta), ui.theme.rgb(C::DarkMagenta)) else {
+        return on(" F ", C::Black, if share < 0.5 { C::Magenta } else { C::DarkMagenta });
+    };
+    let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * share).round() as u8;
+    let fg = ui.theme.rgb(C::Black).map_or(Color::Black, |(r, g, b)| Color::Rgb(r, g, b));
+    let bg = Color::Rgb(mix(bright.0, dark.0), mix(bright.1, dark.1), mix(bright.2, dark.2));
+    styled(" F ", Style::new().fg(fg).bg(bg))
+}
+
+/// The keys row in purple while it flashes for a key that rested: blinking, or held with reduced motion.
+fn flashed(ui: &Ui, row: Vec<Seg>) -> Vec<Seg> {
+    let Some(at) = ui.follow.refused.filter(|_| flashing(ui)) else { return row };
+    let blink = ui.now.saturating_duration_since(at).as_millis() / REFUSED_BLINK.as_millis();
+    if super::stack::moving(ui) && blink % 2 == 1 {
+        return row;
+    }
+    row.into_iter().map(|part| Seg { fg: C::Black, bg: Some(C::Magenta), style: None, ..part }).collect()
 }

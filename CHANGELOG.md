@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.162.1] - 2026-12-15
+
+### Changed
+- Following an agent shows plainly that the keys are its (#124, thanks @ognjen004028): the keys row's `F` pulses while you follow, and a key you press meanwhile shakes the keys row and flashes it purple, so it's clear `F` gives the keys back. With reduced motion the `F` stays still and the row turns purple without blinking.
+
 ## [1.162.0] - 2026-12-10
 
 ### Added
