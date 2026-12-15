@@ -94,6 +94,11 @@
       "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } },
       "description": "Optional. Environment variables the apps get only in a linked worktree, never in the main checkout: by an app's key, or * for every app (an app's own win over *'s). {slot} in a value is the worktree's slot number, {worktree} its folder's name. They come after the slot's moved ports and before the start sheet's overrides (x then e), which still win - e.g. to keep a second copy of the stack from running the background jobs.",
       "examples": [{ "*": { "Jobs__Enabled": "false" }, "api": { "Cache__Prefix": "{worktree}" } }]
+    },
+    "logs": {
+      "type": "string", "enum": ["lazyrunner"], "x-section": "Apps",
+      "description": "Optional. lazyrunner receives the .NET apps' structured logs, as a Seq on localhost would: each app whose projects reference Serilog.Sinks.Seq starts with Seq__ServerUrl pointing at a free local port of lazyrunner's (never 5341) and Seq__ApiKey set, and its events show in its column as its console would print them. An app whose own args or env set a Seq key (\"--Seq:ApiKey=\") keeps that choice. Nothing is written to the app's settings or user secrets. Off without it: the apps start exactly as they do now.",
+      "examples": ["lazyrunner"]
     }
   },
   "allOf": [{

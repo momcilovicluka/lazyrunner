@@ -34,6 +34,8 @@ pub const SLOT_CHECK: &str = "Slot";
 pub const SQLPACKAGE_CHECK: &str = "SqlPackage";
 /// The row of a database another checkout's lazyrunner uses too (#36).
 pub const SHARED_CHECK: &str = "Shared database";
+/// The Seq receiver's row (`"logs": "lazyrunner"`).
+pub const LOGS_CHECK: &str = "Logs";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -273,6 +275,10 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
         }));
     }
     checks.push(project_check(controller));
+    if controller.project.receive_logs {
+        let (port, root, apps) = (controller.logs.port, controller.root.clone(), controller.apps.clone());
+        checks.push(check(Kind::Project, LOGS_CHECK, move || logs_report(port, &root, &apps)));
+    }
     let mut branch = controller.branch.clone();
     for app in controller.apps.iter().filter(|app| app.traits().variants) {
         if let Some(mode) = controller.mode(&app.key) {
@@ -593,6 +599,28 @@ fn command_packages_check(
             Some(true) => (Status::Ok, format!("{place}in sync with {files}")),
         }
     })
+}
+
+/// Which .NET apps send their structured logs to lazyrunner's port, and why each other one doesn't.
+fn logs_report(port: Option<u16>, root: &std::path::Path, apps: &[App]) -> Outcome {
+    let Some(port) = port else {
+        return (Status::Warn, "no local port to listen on - the apps keep their own Seq settings".into());
+    };
+    let reaches: Vec<(&str, super::seq::Reach)> =
+        apps.iter().filter_map(|app| Some((app.key.as_str(), super::seq::reach(root, app)?))).collect();
+    let sending: Vec<&str> =
+        reaches.iter().filter(|(_, reach)| *reach == super::seq::Reach::Sends).map(|(key, _)| *key).collect();
+    let mut said = Vec::new();
+    if !sending.is_empty() {
+        said.push(format!("receiving from {} on port {port}", sending.join(", ")));
+    }
+    let others = reaches.iter().filter(|(_, reach)| *reach != super::seq::Reach::Sends);
+    said.extend(others.map(|(key, reach)| reach.said(key)));
+    match (sending.is_empty(), said.is_empty()) {
+        (_, true) => (Status::Skip, "no .NET app to receive from".into()),
+        (true, false) => (Status::Skip, said.join(" · ")),
+        (false, false) => (Status::Ok, said.join(" · ")),
+    }
 }
 
 fn project_check(controller: &Controller) -> Check {

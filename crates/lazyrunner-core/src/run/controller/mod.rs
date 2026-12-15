@@ -39,6 +39,7 @@ mod instances;
 mod jobs;
 mod launch;
 mod live_levels;
+mod logs;
 mod migrations;
 mod npm_ci;
 mod overrides;
@@ -425,6 +426,8 @@ pub struct Controller {
     /// The spans the apps sent (#97), and the port lazyrunner receives them on.
     pub traces: crate::run::otlp::Traces,
     pub otlp_port: Option<u16>,
+    /// The Seq receiver (`"logs": "lazyrunner"`): its port and the structured events the apps sent.
+    pub logs: logs::Receiver,
     task_results: HashMap<String, tasks::TaskResult>,
     metric_roots: Arc<Mutex<Vec<(String, u32)>>>,
     /// The bookmarks kept in the state folder (#84), oldest first.
@@ -518,6 +521,7 @@ impl Controller {
         let metric_roots = Arc::new(Mutex::new(Vec::new()));
         watch::spawn_metrics(Arc::clone(&metric_roots), events.clone());
         let otlp_port = crate::run::otlp::listen(events.clone());
+        let logs = logs::Receiver::start(project.receive_logs, events.clone());
         let memory = memory::Peaks::load(&state_dir);
         let mut controller = Self {
             timings: Timings::load(&state_dir),
@@ -667,6 +671,7 @@ impl Controller {
             faults: Default::default(),
             traces: Default::default(),
             otlp_port,
+            logs,
             task_results: HashMap::new(),
             metric_roots,
             save_points,
@@ -972,6 +977,7 @@ impl Controller {
             Event::TraceInstalled { result } => self.trace_installed(result),
             Event::CoverageInstalled { result } => self.coverage_installed(result),
             Event::Spans(spans) => self.traces.add(spans),
+            Event::LogEvents(events) => self.log_events_arrived(events),
             Event::AuditInstalled { key, result } => self.audit_installed(key, result),
             Event::HookFailed { event, run, problem } => self.hook_failed(&event, &run, &problem),
             Event::ComposeServices { key, generation, services } => self.compose_arrived(key, generation, services),

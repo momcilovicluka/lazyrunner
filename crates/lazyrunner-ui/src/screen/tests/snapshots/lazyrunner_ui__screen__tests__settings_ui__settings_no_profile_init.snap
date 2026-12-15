@@ -13,7 +13,7 @@ expression: frame
    Presets            │     [x] ▸ Console (npm) An npm app ("type": "npm")
    Code map           │     [x] ▸ Shop (npm)    An npm app ("type": "npm")
    Database           │     + add               a adds one
-                      │
+                      │   Logs                   ▾                              Optional. lazyrunner receives…
  No profile yet:      │
  pick the apps found, │
  then Ctrl+S          │

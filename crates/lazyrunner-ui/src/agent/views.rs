@@ -532,9 +532,23 @@ pub fn profile(controller: &Controller, key: &str) -> Answer {
     }))
 }
 
+/// The Seq receiver (`"logs": "lazyrunner"`): whether it's on, its port (none when it couldn't listen), and the events
+/// each .NET app sent it.
+pub(crate) fn log_receiver(controller: &Controller) -> Value {
+    if !controller.project.receive_logs && controller.logs.port.is_none() {
+        return json!({ "on": false });
+    }
+    let dotnet = controller.apps.iter().filter(|app| app.is_dotnet());
+    let events: serde_json::Map<String, Value> =
+        dotnet.map(|app| (app.key.clone(), json!(controller.logs.events.received(&app.key)))).collect();
+    json!({ "on": true, "port": controller.logs.port, "events": events })
+}
+
 #[cfg(test)]
 mod tests {
     use lazyrunner_core::output::Hue;
+    use lazyrunner_core::run::Event;
+    use lazyrunner_core::run::log_events::parse;
 
     use super::*;
 
@@ -561,5 +575,19 @@ mod tests {
         assert!(timeline(&ui, &controller, &json!({ "min_level": "loud" })).is_err());
         let text = timeline(&ui, &controller, &json!({ "count": 1 })).unwrap();
         assert_eq!(text["text"], "-1.5s orders | fail: Order 9 was not found", "the text as before");
+    }
+
+    #[tokio::test]
+    async fn the_log_receiver_says_its_port_and_each_dotnet_apps_events() {
+        let (_temp, mut controller) = super::super::testing::controller("agent-log-receiver");
+        assert_eq!(log_receiver(&controller), json!({ "on": false }));
+        controller.logs.port = Some(47999);
+        let batch =
+            "{\"@t\":\"2026-12-15T09:30:01Z\",\"@mt\":\"Placed\"}\n{\"@t\":\"2026-12-15T09:30:02Z\",\"@mt\":\"Paid\"}";
+        controller.handle(Event::LogEvents(parse(batch, "orders", 10)));
+        let said = log_receiver(&controller);
+        assert_eq!((said["on"].clone(), said["port"].clone()), (json!(true), json!(47999)));
+        assert_eq!((said["events"]["orders"].clone(), said["events"]["billing"].clone()), (json!(2), json!(0)));
+        assert!(said["events"].get("shop").is_none(), "an npm app sends none");
     }
 }

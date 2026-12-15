@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use crate::apptypes;
 use crate::json::{field, list, truthy};
 use crate::profile::{self, Found, ProfileDirs, Project, REPO_PROFILE_FILE, Source};
+use crate::run::seq;
 
 /// What opens a field in the settings editor, as `profile check` says it (#115).
 pub const OPEN_FIELD: &str = "lazyrunner settings";
@@ -204,7 +205,23 @@ pub fn checkout_problems(project: &Project, root: &Path) -> Vec<Problem> {
             format!("{} both use port {port} on this branch - only one can listen on it", names.join(" and "));
         problems.push(Problem::new(Severity::Error, "apps", message));
     }
+    problems.extend(own_seq_notes(project, root));
     problems
+}
+
+/// With `"logs": "lazyrunner"`, a note for each .NET app whose own args or env set Seq: they keep it, so its
+/// structured logs don't come to lazyrunner.
+fn own_seq_notes(project: &Project, root: &Path) -> Vec<Problem> {
+    if !project.receive_logs {
+        return Vec::new();
+    }
+    let reaches = project.apps.iter().enumerate().filter_map(|(index, app)| Some((index, app, seq::reach(root, app)?)));
+    reaches
+        .filter(|(_, _, reach)| matches!(reach, seq::Reach::Own { .. }))
+        .map(|(index, app, reach)| {
+            Problem::new(Severity::Info, format!("apps[{index}] ({})", app.key), reach.said(&app.key))
+        })
+        .collect()
 }
 
 fn plural(count: usize, word: &str) -> String {

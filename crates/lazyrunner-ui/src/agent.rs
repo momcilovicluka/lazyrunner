@@ -361,6 +361,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
             "suites_with_results": totals.ran,
         },
         "settings": { "restartOnCodeChange": controller.setting(Toggle::RestartOnCodeChange) },
+        "log_receiver": views::log_receiver(controller),
         "ui": ui_block(ui, controller),
         "log": controller.log.iter().rev().take(STATUS_LOG).rev().map(|entry| entry.text.clone()).collect::<Vec<_>>(),
     });

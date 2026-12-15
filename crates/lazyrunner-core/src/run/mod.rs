@@ -44,6 +44,7 @@ pub mod instances;
 pub mod jobs;
 pub mod jobs_dashboard;
 pub mod live_level;
+pub mod log_events;
 pub mod migrations;
 pub mod net;
 pub mod nettrace;
@@ -62,6 +63,7 @@ pub mod runtime;
 mod runtime_e2e;
 pub mod save_points;
 pub mod secrets;
+pub mod seq;
 pub mod session;
 pub mod slots;
 pub mod sql;
@@ -203,6 +205,8 @@ pub enum Event {
     },
     /// Spans an app sent its OpenTelemetry exporter's way (#97).
     Spans(Vec<otlp::Span>),
+    /// Structured log events an app sent lazyrunner's Seq receiver (`"logs": "lazyrunner"`).
+    LogEvents(Vec<log_events::LogEvent>),
     /// dotnet-trace's install (the startup checklist's fix) is done.
     TraceInstalled {
         result: Result<(), String>,

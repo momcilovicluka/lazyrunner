@@ -16,7 +16,7 @@ expression: frame
          │ Worktree env  Project › Project  Optional. Environment variables the apps get only in a …│
          │ Worktree slots  lazyrunner › Running  How many linked worktrees run side by side: each t…│
          │ Worktree leases  lazyrunner › Running  The slot each linked worktree holds, by its folde…│
-         │ Apps  lazyrunner › This project  Each app's own settings on this machine, by its key; th…│
+         │ Logs  Project › Apps  Optional. lazyrunner receives the .NET apps' structured logs, as a…│
          └ Enter goes to it · ↑ ↓ · Esc ────────────────────────────────────────────────────────────┘
 
 

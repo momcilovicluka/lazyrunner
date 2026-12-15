@@ -1572,6 +1572,21 @@ from its trace instead of its log: nested, timed exactly, with the SQL and URLs,
 that decided its length - lit and the rest dimmed; its title says `exact, from OpenTelemetry`. Apps without
 OpenTelemetry are unchanged.
 
+**Structured logs, lazyrunner as Seq** (`"logs": "lazyrunner"` in the profile, off without it): lazyrunner listens for
+Seq's ingestion API (`/api/events/raw`, which Serilog.Sinks.Seq posts to, and `/ingest/clef`; CLEF and the older
+`{"Events":[...]}` JSON) on a free localhost port of its own - never 5341, so a real Seq keeps working beside it. Each
+.NET app whose project, or a project it references, references `Serilog.Sinks.Seq` starts with
+`Seq__ServerUrl=http://127.0.0.1:<port>/<app key>` and `Seq__ApiKey=lazyrunner`, so an app that turns Serilog on only
+when both are set sends its events to lazyrunner instead of its configured Seq - nothing is written to its
+appsettings, user secrets or the profile, and a `dotnet run` outside lazyrunner is as before. The events show in the
+app's column as Serilog's console sink prints them (`[10:00:00 INF] message`, level-coloured, the exception under it),
+except those its console printed already; each is kept whole (time, level, template, message, exception, properties),
+the newest 5,000 per app. An app whose own `"args"` or `"env"` set a Seq key keeps that choice - command-line
+arguments beat environment variables in .NET, and the profile's come after lazyrunner's own - so with
+`"args": ["--Seq:ApiKey="]` its requests still come from its console; `profile check` says so for each such app. The
+startup checklist's `Logs` row names the apps it receives from and why any other isn't, and `get_status` has the
+receiver's port and each app's event count. Without the key the apps start exactly as they did.
+
 A request that runs the same query 10 times or more (its parameters aside) looks like an N+1 - a loop loading one row
 at a time: its row says `N+1`, its details show the query, how often and how long it ran, and its endpoint's say how
 many of its requests do it. lazyrunner sums a request's database commands up as it finishes, so they stay after its
