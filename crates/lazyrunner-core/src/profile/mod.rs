@@ -307,6 +307,8 @@ pub struct Project {
     /// What only the linked worktrees' apps get (`"worktreeEnv"`, #36): by an app's key or `*` for every app, each
     /// variable's value with `{slot}` and `{worktree}` in it.
     pub worktree_env: WorktreeEnv,
+    /// lazyrunner receives the .NET apps' Seq events (`"logs": "lazyrunner"`): off without it.
+    pub receive_logs: bool,
     pub root: Option<PathBuf>,
     pub source: Source,
     /// What trust is given to: the file as written.
@@ -335,6 +337,7 @@ impl Project {
             pulling: sources::Pulling::default(),
             worktree_files: None,
             worktree_env: WorktreeEnv::new(),
+            receive_logs: false,
             root: Some(root.to_path_buf()),
             source: Source::Repo,
             file_hash: String::new(),

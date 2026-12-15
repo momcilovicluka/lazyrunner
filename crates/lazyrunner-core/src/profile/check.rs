@@ -48,6 +48,7 @@ pub const FIELDS: Fields = Fields {
         "migrateAfterPull",
         "worktreeFiles",
         "worktreeEnv",
+        "logs",
     ],
     detect: &["anyFile"],
     dotnet: &[
@@ -292,8 +293,17 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     check_tasks(field(data, "tasks"), &mut problems);
     check_worktree_files(field(data, super::load::WORKTREE_FILES), &mut problems);
     check_worktree_env(field(data, super::load::WORKTREE_ENV), &keys, &mut problems);
+    check_logs(field(data, super::load::LOGS), &mut problems);
     super::sources::check(data, &mut problems);
     problems
+}
+
+/// `logs`: "lazyrunner", the one place it can send the .NET apps' structured logs for now.
+fn check_logs(logs: &Value, problems: &mut Vec<String>) {
+    let (name, value) = (super::load::LOGS, super::load::LOGS_TO_LAZYRUNNER);
+    if !logs.is_null() && logs.as_str() != Some(value) {
+        problems.push(format!("{name} must be \"{value}\" (lazyrunner receives the .NET apps' Seq events)"));
+    }
 }
 
 /// What `worktreeEnv`'s apps are named by besides their keys: every app.

@@ -443,6 +443,22 @@ impl AppState {
         self.flash_until = Some(now + ERROR_FLASH);
     }
 
+    /// A structured event the app sent (`"logs": "lazyrunner"`): its lines in its level's colours, counted and
+    /// flashing the title as the same lines on its console would.
+    pub fn add_event(&mut self, lines: &[(String, Hue)], now: Instant) {
+        for (text, hue) in lines {
+            self.add_line(text, *hue, now);
+        }
+        match lines.first().map(|(_, hue)| *hue) {
+            Some(Hue::Red) => {
+                self.errors += 1;
+                self.flash_until = Some(now + ERROR_FLASH);
+            }
+            Some(Hue::Yellow) => self.warnings += 1,
+            _ => {}
+        }
+    }
+
     /// Line `number` was logged in request `id`'s scope.
     fn tag(&mut self, id: String, number: u64) {
         match self.scoped.iter_mut().find(|(known, _)| *known == id) {

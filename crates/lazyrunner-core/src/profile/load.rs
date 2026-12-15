@@ -13,6 +13,9 @@ use crate::json::{self, field, list, text, truthy};
 pub const WORKTREE_FILES: &str = "worktreeFiles";
 /// The profile's field of what only the linked worktrees' apps get (#36, 1.159.0).
 pub const WORKTREE_ENV: &str = "worktreeEnv";
+/// The profile's field of where the .NET apps' structured logs go, and its value that has lazyrunner receive them.
+pub const LOGS: &str = "logs";
+pub const LOGS_TO_LAZYRUNNER: &str = "lazyrunner";
 
 /// A profile lazyrunner knows besides a repo's own.
 #[derive(Clone, Debug)]
@@ -221,6 +224,7 @@ fn to_project(data: &Value, path: &Path) -> Project {
         pulling: super::sources::to_pulling(data),
         worktree_files: field(data, WORKTREE_FILES).as_array().map(|globs| globs.iter().map(text).collect()),
         worktree_env: to_worktree_env(field(data, WORKTREE_ENV)),
+        receive_logs: text(field(data, LOGS)) == LOGS_TO_LAZYRUNNER,
         root: None,
         source: Source::Given,
         file_hash: String::new(),

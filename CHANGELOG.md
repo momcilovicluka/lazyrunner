@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.163.0] - 2026-12-15
+
+### Added
+- lazyrunner receives the apps' structured logs, as a Seq on localhost would: with `"logs": "lazyrunner"` in the profile, each .NET app whose projects reference Serilog.Sinks.Seq starts pointed at a free local port of lazyrunner's (never 5341), and its events show in its column as its console would print them - also for apps that log only to Seq and print nothing. An app whose own args or env set a Seq key keeps that choice, nothing is written to its settings or secrets, and without the key the apps start exactly as before. `get_status` and the startup checklist say what it receives.
+
 ## [1.162.2] - 2026-12-15
 
 ### Fixed
