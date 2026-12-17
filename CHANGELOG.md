@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.163.1] - 2026-12-17
+
+### Fixed
+- The log receiver closed a connection it refused - a batch too big, or without its length - with the app's data still unread, which on Windows resets it, so the app could lose the answer. It now reads what's left, bounded, before closing.
+
 ## [1.163.0] - 2026-12-15
 
 ### Added

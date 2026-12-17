@@ -40,6 +40,8 @@ const MAX_HEADERS: usize = 100;
 /// Connections served at once, and how long one may wait for its next request.
 const MAX_CONNECTIONS: usize = 32;
 const IDLE: Duration = Duration::from_secs(120);
+/// How long a refused connection's rest is read before it's closed, so the refusal reaches the client.
+const DRAIN: Duration = Duration::from_secs(2);
 const ACCEPTED: &str = "201 Created";
 const ACCEPTED_BODY: &str = r#"{"MinimumLevelAccepted":null}"#;
 const NOT_FOUND: &str = "404 Not Found";
@@ -178,6 +180,7 @@ fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
             Ok(Some(posted)) => handle(posted, events),
             Err(refusal) => {
                 let _ = writer.write_all(answer(refusal, "").as_bytes());
+                close_gently(&writer, &mut reader);
                 return;
             }
         };
@@ -185,6 +188,15 @@ fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
             return;
         }
     }
+}
+
+/// Closes a refused connection without resetting it: this side says it's done, and what the client still sends is read
+/// and dropped (up to [`MAX_BODY`], for [`DRAIN`] at most) - closing on unread data resets the connection on Windows,
+/// and the client can lose the refusal.
+fn close_gently(writer: &TcpStream, reader: &mut BufReader<TcpStream>) {
+    let _ = writer.shutdown(std::net::Shutdown::Write);
+    let _ = reader.get_ref().set_read_timeout(Some(DRAIN));
+    let _ = std::io::copy(&mut reader.by_ref().take(MAX_BODY as u64), &mut std::io::sink());
 }
 
 /// The answer to a request, its events sent on.
