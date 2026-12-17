@@ -6921,6 +6921,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 mod adopt_ui;
 mod agents_ui;
 mod branches_ui;
+mod event_requests_ui;
 mod folds_ui;
 mod hidden_ui;
 mod jobs_ui;

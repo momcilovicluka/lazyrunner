@@ -8,7 +8,7 @@ use std::sync::mpsc::{TryRecvError, channel};
 use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, endpoints};
+use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, Source, endpoints};
 use unicode_width::UnicodeWidthStr;
 
 use super::columns::{contains_ignore_case, fit, line_color};
@@ -47,6 +47,8 @@ const SPARK_MAX: usize = 60;
 const N_PLUS_ONE_SQL: usize = 160;
 /// An endpoint with fewer requests isn't compared with.
 const USUAL_MIN: usize = 5;
+/// What a request's details say of one read from its app's structured events.
+const FROM_EVENTS: &str = " · from its events";
 const SPARKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const ENDPOINT_SORTS: [&str; 5] = ["total", "avg", "max", "count", "errors"];
 
@@ -968,7 +970,8 @@ fn request_details(
         ),
         seg(format!(" · {} ms", ms(request.ms)), ms_color(request.ms)),
     ]);
-    lines.push(vec![seg(format!("{name} · {at}{proto}"), C::DarkGray)]);
+    let source = if request.source == Source::Events { FROM_EVENTS } else { "" };
+    lines.push(vec![seg(format!("{name} · {at}{proto}{source}"), C::DarkGray)]);
     let same = controller.requests.items.iter().filter(|other| {
         other.app == request.app && other.method == request.method && other.endpoint == request.endpoint
     });
@@ -1277,8 +1280,8 @@ fn request_rows(
     out
 }
 
-/// The .NET apps up but without ASP.NET's own log in their output ("Now listening on"): they log somewhere else
-/// (Serilog to Seq, say), so their requests can't show here - and what to do about it.
+/// The .NET apps up but without ASP.NET's own log in their output ("Now listening on") nor events sent to lazyrunner:
+/// they log somewhere else (Serilog to Seq, say), so their requests can't show here - and what to do about it.
 fn silent_apps(controller: &Controller) -> Vec<Vec<Seg>> {
     let silent: Vec<&str> = controller
         .apps
@@ -1287,6 +1290,7 @@ fn silent_apps(controller: &Controller) -> Vec<Vec<Seg>> {
         .filter(|(app, state)| {
             app.is_dotnet()
                 && state.is_up()
+                && controller.logs.events.received(&app.key) == 0
                 && !state.output.newest_first(0).any(|line| line.text.contains("Now listening on"))
         })
         .map(|(app, _)| app.name.as_str())

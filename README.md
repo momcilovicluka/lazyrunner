@@ -1515,8 +1515,10 @@ checklist says when it's missing, and `f` on its line installs it (`dotnet tool 
 
 An API that logs through Serilog (or anything else that replaces ASP.NET's logging) to somewhere other than the
 console - Seq, Application Insights - prints no request for lazyrunner to read, and the view says which one when it
-stays empty. `"args"` in that app's profile passes it what turns that off for local runs, after `dotnet run ... --`;
-an app that only logs to Seq when it has a Seq key, say:
+stays empty. With `"logs": "lazyrunner"` in the profile (below), an app that sends to Seq sends its events to
+lazyrunner instead and its requests come from them: nothing to pass it. Without it, `"args"` in that app's profile
+passes it what turns that off for local runs, after `dotnet run ... --`; an app that only logs to Seq when it has a
+Seq key, say:
 
 ```json
 { "key": "api", "type": "dotnet", "project": "src/Api/Api.csproj", "launchProfile": "Api", "args": ["--Seq:ApiKey="] }
@@ -1583,9 +1585,20 @@ app's column as Serilog's console sink prints them (`[10:00:00 INF] message`, le
 except those its console printed already; each is kept whole (time, level, template, message, exception, properties),
 the newest 5,000 per app. An app whose own `"args"` or `"env"` set a Seq key keeps that choice - command-line
 arguments beat environment variables in .NET, and the profile's come after lazyrunner's own - so with
-`"args": ["--Seq:ApiKey="]` its requests still come from its console; `profile check` says so for each such app. The
-startup checklist's `Logs` row names the apps it receives from and why any other isn't, and `get_status` has the
-receiver's port and each app's event count. Without the key the apps start exactly as they did.
+`"args": ["--Seq:ApiKey="]` its requests still come from its console; `profile check` says so for each such app, and
+that once it's removed its requests come from its events. The startup checklist's `Logs` row names the apps it
+receives from and why any other isn't, and `get_status` has the receiver's port and each app's event count. Without
+the key the apps start exactly as they did.
+
+**Requests from events**: an app that sends its events gets its requests from them, exact rather than read from
+console text - Serilog's request log (`UseSerilogRequestLogging`: `RequestMethod`, `RequestPath`, `StatusCode`,
+`Elapsed`) or ASP.NET's `Request finished` (`Method`, the URL's parts, `StatusCode`, `ElapsedMilliseconds`; its
+`Request starting` says what was sent) - and those events stay out of its column, as their console lines do. A
+request's details list the events logged in it (its `RequestId`, else its trace), the EF Core commands among them
+from their `elapsed` and `commandText`, and its timeline places each by when it was logged; they say `from its
+events`, and while the profile receives events `get_requests` and `get_request` add `"source": "events"` (or
+`"console"`). An app that logs to its console and to Seq both shows each request once: matched by `RequestId` when
+its console line has one, else by method, path and status a few seconds apart, the event's version kept.
 
 A request that runs the same query 10 times or more (its parameters aside) looks like an N+1 - a loop loading one row
 at a time: its row says `N+1`, its details show the query, how often and how long it ran, and its endpoint's say how

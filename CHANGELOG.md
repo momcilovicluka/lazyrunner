@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.164.0] - 2026-12-17
+
+### Added
+- Requests from the apps' structured logs: with `"logs": "lazyrunner"`, an app that sends its events to lazyrunner gets its requests in the Requests view (`H`) from them, exactly - method, path, status and time from Serilog's request logging or ASP.NET's own request events, and its log lines and database commands from the events that share its RequestId, placed by their own time. A request seen both on the console and as an event shows once. An app that logs only to Seq no longer needs `--Seq:ApiKey=` to show its requests. `get_requests` and `get_request` say where each request came from.
+
 ## [1.163.1] - 2026-12-17
 
 ### Fixed

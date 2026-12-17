@@ -93,11 +93,31 @@ pub fn of(request: &Request, output: &Output) -> Option<Waterfall> {
         (None, Some((first, last))) if last >= first => (first..=last).collect(),
         _ => return None,
     };
+    if let Some(timed) = request.timed.as_ref().filter(|timed| timed.len() == numbers.len()) {
+        return Some(of_timed(request.ms, &numbers, timed, output));
+    }
     let lines: Vec<(u64, &OutputLine)> =
         numbers.iter().filter_map(|&number| Some((number, output.numbered(number, number).next()?))).collect();
     let end = request.ended.or_else(|| lines.last().map(|(_, line)| line.born))?;
     let start = end.checked_sub(Duration::from_secs_f64(request.ms.max(0.0) / 1000.0)).unwrap_or(end);
     Some(from_lines(request.ms, start, &lines))
+}
+
+/// The waterfall of a request of `total` ms whose lines `numbers` were logged `timed` ms from its start (its events
+/// said when).
+fn of_timed(total: f64, numbers: &[u64], timed: &[f64], output: &Output) -> Waterfall {
+    let start = Instant::now();
+    let lines: Vec<(u64, OutputLine)> = numbers
+        .iter()
+        .zip(timed)
+        .filter_map(|(&number, &offset)| {
+            let mut line = output.numbered(number, number).next()?.clone();
+            line.born = start + Duration::from_secs_f64(offset.clamp(0.0, total.max(0.0)) / 1000.0);
+            Some((number, line))
+        })
+        .collect();
+    let lines: Vec<(u64, &OutputLine)> = lines.iter().map(|(number, line)| (*number, line)).collect();
+    from_lines(total, start, &lines)
 }
 
 /// A request still running, started at `started` when its app had printed `from` lines: its spans so far, up to `now`.
@@ -322,5 +342,43 @@ mod tests {
         assert_eq!(waterfall.spans.len(), 1, "{:?}", waterfall.spans);
         assert_eq!(waterfall.spans[0].repeats.len(), 12);
         assert!((waterfall.spans[0].start - 5.0).abs() < 1.0 && (waterfall.spans[0].end() - 120.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_request_from_events_places_its_lines_by_when_its_events_say_not_when_they_came() {
+        let came = Instant::now();
+        let mut output = Output::new(100);
+        output.push("[10:00:00 INF] Executed DbCommand (200ms) [Parameters=[], CommandType='Text']", came);
+        output.push("  SELECT * FROM Orders", came);
+        output.push("[10:00:00 INF] Saved", came);
+        let request = Request {
+            seq: 1,
+            at: jiff::ZonedDateTime::now(),
+            app: "orders".into(),
+            method: "GET".into(),
+            path: "/api/orders".into(),
+            endpoint: "/api/orders".into(),
+            status: 200,
+            ms: 1000.0,
+            length: String::new(),
+            content: String::new(),
+            proto: String::new(),
+            sent_content: String::new(),
+            sent_length: String::new(),
+            logs: None,
+            mixed: false,
+            exact: Some(vec![1, 2, 3]),
+            db: None,
+            ended: None,
+            outside: false,
+            served: None,
+            request_id: None,
+            source: super::super::requests::Source::Events,
+            timed: Some(vec![300.0, 300.0, 900.0]),
+        };
+        let waterfall = of(&request, &output).expect("its lines");
+        let db = &waterfall.spans[0];
+        assert_eq!((db.kind, db.start, db.ms, db.label.as_str()), (Kind::Db, 100.0, 200.0, "SELECT * FROM Orders"));
+        assert!((waterfall.unaccounted - 800.0).abs() < 1.0, "{}", waterfall.unaccounted);
     }
 }

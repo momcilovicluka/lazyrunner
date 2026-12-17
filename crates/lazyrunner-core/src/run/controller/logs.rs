@@ -1,14 +1,16 @@
 //! The Seq receiver's side of the controller (`"logs": "lazyrunner"`): a .NET app that references Serilog.Sinks.Seq
 //! starts with its Seq settings pointing at lazyrunner, unless its own args or env set Seq, and the events it sends
-//! are kept and shown in its column - but for those its console printed already.
+//! are kept and shown in its column - but for those its console printed already, and a request's own log, which makes
+//! it a request in the requests view instead.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::Controller;
+use super::{Controller, watch};
 use crate::run::Event;
+use crate::run::event_requests::{self, Pending};
 use crate::run::log_events::{Events, LogEvent};
 use crate::run::seq::{self, Reach};
 use crate::run::tools::ServerCommand;
@@ -18,12 +20,14 @@ use crate::run::tools::ServerCommand;
 const CONSOLE_LOOKBACK: usize = 200;
 
 /// The receiver: its port (none while the profile leaves it off, or when no port could be had), the events
-/// received, and the lines of each app's column the events printed (first and last number, the newest last).
+/// received, the lines of each app's column the events printed (first and last number, the newest last), and the
+/// events kept for the requests they were logged in.
 #[derive(Debug, Default)]
 pub struct Receiver {
     pub port: Option<u16>,
     pub events: Events,
     printed: HashMap<String, VecDeque<(u64, u64)>>,
+    pending: Pending,
 }
 
 impl Receiver {
@@ -60,27 +64,56 @@ impl Controller {
         command
     }
 
-    /// Events the apps sent: each kept, and shown in its app's column unless its console printed it already.
+    /// Events the apps sent: each kept, and shown in its app's column unless its console printed it already; one that
+    /// says a request finished is that request, with the events logged in it.
     pub(super) fn log_events_arrived(&mut self, events: Vec<LogEvent>) {
-        let now = (self.now)();
         for event in events {
             let Some(index) = self.index(&event.app) else { continue };
-            if !self.on_console(index, &event) {
-                let first = self.states[index].output.total() + 1;
-                self.states[index].add_event(&event.lines(), now);
-                let last = self.states[index].output.total();
-                self.logs.remember(&event.app, first, last);
+            let counts = self.apps[index].traits().counts_requests;
+            let lines = self.show_event(index, &event, counts && event_requests::is_request_log(&event));
+            if counts && let Some(request) = self.logs.pending.read(&event, lines) {
+                self.event_request(index, request, &event);
             }
             self.logs.events.add(event);
         }
     }
 
-    /// Whether the app's console printed the event's message among its newest lines (an app that logs to the console
-    /// and to Seq both).
-    fn on_console(&self, index: usize, event: &LogEvent) -> bool {
+    /// Shows an event in its app's column, unless its console printed it already or it's a request's own log without
+    /// an exception (that goes to the log file only, as its console line would): the numbers of the lines it's on.
+    fn show_event(&mut self, index: usize, event: &LogEvent, request_log: bool) -> Vec<u64> {
+        let lines = event.lines();
+        if request_log && event.exception.is_none() {
+            self.states[index].log_event(&lines);
+            return Vec::new();
+        }
+        let total = self.states[index].output.total();
+        if let Some(number) = self.on_console(index, event) {
+            let last = (number + lines.len() as u64).saturating_sub(1).min(total);
+            return (number..=last).collect();
+        }
+        self.states[index].add_event(&lines, (self.now)());
+        let last = self.states[index].output.total();
+        self.logs.remember(&event.app, total + 1, last);
+        (total + 1..=last).collect()
+    }
+
+    /// A request an app's events say it served (but lazyrunner's own probe of it), with the requests its console said.
+    fn event_request(&mut self, index: usize, request: crate::run::requests::Finished, event: &LogEvent) {
+        if request.path == watch::probe_path(&self.apps[index]) {
+            return;
+        }
+        let at = event.at.to_zoned_datetime(jiff::tz::TimeZone::system());
+        if self.requests.merge(&event.app, request, at) {
+            self.states[index].requests += 1;
+        }
+    }
+
+    /// The newest of the app's newest lines where its console printed the event's message (an app that logs to the
+    /// console and to Seq both): its number.
+    fn on_console(&self, index: usize, event: &LogEvent) -> Option<u64> {
         let message = event.first_line();
         if message.is_empty() {
-            return false;
+            return None;
         }
         let output = &self.states[index].output;
         let total = output.total();
@@ -89,7 +122,8 @@ impl Controller {
             .newest_first(0)
             .take(CONSOLE_LOOKBACK)
             .zip(numbers)
-            .any(|(line, number)| !self.logs.printed_by_events(&event.app, number) && line.text.contains(message))
+            .find(|(line, number)| !self.logs.printed_by_events(&event.app, *number) && line.text.contains(message))
+            .map(|(_, number)| number)
     }
 }
 
@@ -101,6 +135,7 @@ mod tests {
     use super::*;
     use crate::paths::Paths;
     use crate::profile::{ProfileDirs, import};
+    use crate::run::requests::Source;
     use crate::testing::TempDir;
 
     const SINK: &str = r#"<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Serilog.Sinks.Seq" Version="8.0.0" /></ItemGroup></Project>"#;
@@ -198,7 +233,7 @@ mod tests {
         assert_eq!(
             notes(&on),
             [
-                "apps[0] (web): web keeps Seq off (--Seq:ApiKey=); its structured logs reach lazyrunner once that's removed"
+                "apps[0] (web): web keeps Seq off (--Seq:ApiKey=); once that's removed its structured logs reach lazyrunner and its requests come from them"
             ]
         );
         assert!(notes(&off).is_empty(), "nothing said while off");
@@ -240,5 +275,54 @@ mod tests {
         assert_eq!(on.states[1].errors, 1);
         assert_eq!((on.logs.events.received("admin"), on.logs.events.received("nobody")), (4, 0));
         assert_eq!(on.logs.events.kept("admin").count(), 4);
+    }
+
+    /// What an app logging to its console and to Seq both sends for two requests, `NOW` its time: the first printed on
+    /// the console too, the second only sent - each with a line logged in it and Serilog's request log.
+    const BOTH_WAYS: &str = concat!(
+        r#"{"@t":"NOW","@mt":"Loading {Order}","Order":42,"SourceContext":"Shop.Orders","RequestId":"0HN1:00000001","@tr":"aaaa"}"#,
+        "\n",
+        r#"{"@t":"NOW","@mt":"HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms","@r":["12.3456"],"RequestMethod":"GET","RequestPath":"/api/orders/42","StatusCode":200,"Elapsed":12.345612,"SourceContext":"Serilog.AspNetCore.RequestLoggingMiddleware","RequestId":"0HN1:00000001","ConnectionId":"0HN1","@tr":"aaaa"}"#,
+        "\n",
+        r#"{"@t":"NOW","@mt":"Saving {Order}","Order":7,"SourceContext":"Shop.Orders","RequestId":"0HN1:00000002","@tr":"bbbb"}"#,
+        "\n",
+        r#"{"@t":"NOW","@mt":"HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms","@r":["30.0000"],"RequestMethod":"POST","RequestPath":"/api/orders","StatusCode":201,"Elapsed":30.0,"SourceContext":"Serilog.AspNetCore.RequestLoggingMiddleware","RequestId":"0HN1:00000002","ConnectionId":"0HN1","@tr":"bbbb"}"#,
+        "\n",
+    );
+
+    #[tokio::test]
+    async fn a_request_seen_on_the_console_and_as_an_event_shows_once_from_its_events() {
+        let temp = TempDir::new("logs-requests");
+        let mut on = controller(&temp, Some("lazyrunner"));
+        let generation = on.states[1].generation;
+        let console = |line: &str| Event::Output {
+            tag: crate::run::Tag::App { key: "admin".into(), generation },
+            line: line.into(),
+        };
+        on.handle(console("[09:30:01 INF] Loading 42"));
+        on.handle(console("[09:30:01 INF] HTTP GET /api/orders/42 responded 200 in 12.3456 ms"));
+        assert_eq!(on.requests.items.len(), 1);
+        assert_eq!(on.requests.items[0].source, Source::Console);
+        let batch = BOTH_WAYS.replace("NOW", &jiff::Timestamp::now().to_string());
+        on.handle(Event::LogEvents(crate::run::log_events::parse(&batch, "admin", 100)));
+        let seen: Vec<(u64, &str, &str, Source)> = on
+            .requests
+            .items
+            .iter()
+            .map(|request| (request.seq, request.method.as_str(), request.path.as_str(), request.source))
+            .collect();
+        assert_eq!(
+            seen,
+            [(1, "GET", "/api/orders/42", Source::Events), (2, "POST", "/api/orders", Source::Events)],
+            "the first once, its events' version"
+        );
+        assert_eq!(on.requests.items[0].ms, 12.345612);
+        assert_eq!(on.states[1].requests, 2, "each counted once");
+        let shown: Vec<String> = on.states[1].output.newest_first(0).map(|line| line.text.clone()).collect();
+        assert!(!shown.iter().any(|text| text.contains("responded")), "requests stay out of the column: {shown:?}");
+        assert_eq!(shown.iter().filter(|text| text.contains("Loading 42")).count(), 1, "{shown:?}");
+        let (loading, saving) = (on.states[1].output.total() - 1, on.states[1].output.total());
+        assert_eq!(on.requests.items[0].exact, Some(vec![loading]), "the console's line, by its event");
+        assert_eq!(on.requests.items[1].exact, Some(vec![saving]));
     }
 }
