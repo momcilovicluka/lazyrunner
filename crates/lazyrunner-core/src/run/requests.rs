@@ -96,6 +96,32 @@ pub struct Finished {
     pub outside: bool,
     /// Where the app served it, when its line names this machine: it's sent again there.
     pub served: Option<Served>,
+    /// Its RequestId, when its log says it.
+    pub request_id: Option<String>,
+    /// Where it was read from: its app's console or its structured events.
+    pub source: Source,
+    /// When each of its `exact` lines was logged, in ms from its start, when its events said so.
+    pub timed: Option<Vec<f64>>,
+}
+
+/// Where a request was read from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// Its app's console log lines.
+    #[default]
+    Console,
+    /// Its app's structured events (`"logs": "lazyrunner"`): exact.
+    Events,
+}
+
+impl Source {
+    /// Its name in the agent tools' answers.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Console => "console",
+            Self::Events => "events",
+        }
+    }
 }
 
 /// The address on this machine an app served a request on: https or http, and the port.
@@ -142,6 +168,11 @@ pub fn db_summary<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<DbSumm
             in_command = false;
         }
     }
+    summarize(&commands)
+}
+
+/// A request's EF Core commands - how long each took and its SQL - summed up; `None` without any.
+pub fn summarize(commands: &[(f64, String)]) -> Option<DbSummary> {
     if commands.is_empty() {
         return None;
     }
@@ -173,7 +204,7 @@ pub enum Line {
     /// A request started.
     Started(Started),
     /// A finished request.
-    Finished(Finished),
+    Finished(Box<Finished>),
 }
 
 /// An entry's scope line: `Some(the RequestId)` - `Some(None)` when its scopes have none (outside a request);
@@ -187,7 +218,7 @@ pub fn scope(text: &str) -> Option<Option<String>> {
 pub fn classify(text: &str, header: &mut bool) -> Line {
     if std::mem::take(header) {
         return finished(text)
-            .map(Line::Finished)
+            .map(|request| Line::Finished(Box::new(request)))
             .or_else(|| starting(text).map(Line::Started))
             .unwrap_or(Line::Hidden);
     }
@@ -199,7 +230,7 @@ pub fn classify(text: &str, header: &mut bool) -> Line {
         return Line::Hidden;
     }
     if let Some(request) = finished(text) {
-        return Line::Finished(request);
+        return Line::Finished(Box::new(request));
     }
     starting(text).map_or(Line::Other, Line::Started)
 }
@@ -222,7 +253,7 @@ fn starting(text: &str) -> Option<Started> {
 }
 
 /// A logged url's path and query.
-fn path_of(url: &str) -> String {
+pub(crate) fn path_of(url: &str) -> String {
     let path = match url.find("://") {
         Some(at) => url[at + 3..].find('/').map_or("/", |slash| &url[at + 3 + slash..]),
         None => url,
@@ -268,7 +299,7 @@ fn scheme_host(url: &str) -> Option<(String, String)> {
 }
 
 /// Whether a request's URL names another host than this machine (it came through a tunnel).
-fn outside(url: &str) -> bool {
+pub(crate) fn outside(url: &str) -> bool {
     scheme_host(url).is_some_and(|(_, host)| !host.is_empty() && !LOCAL_HOSTS.contains(&host.as_str()))
 }
 
@@ -279,7 +310,7 @@ pub fn is_local(url: &str) -> bool {
 }
 
 /// Where a logged URL says its app served it, when that's this machine.
-fn served(url: &str) -> Option<Served> {
+pub(crate) fn served(url: &str) -> Option<Served> {
     if !is_local(url) {
         return None;
     }
@@ -390,6 +421,11 @@ pub struct Request {
     pub outside: bool,
     /// See [`Finished::served`].
     pub served: Option<Served>,
+    /// See [`Finished::request_id`].
+    pub request_id: Option<String>,
+    pub source: Source,
+    /// See [`Finished::timed`].
+    pub timed: Option<Vec<f64>>,
 }
 
 /// The requests served, oldest first.
@@ -402,51 +438,61 @@ pub struct Requests {
 impl Requests {
     pub fn add(&mut self, app: &str, request: Finished, at: jiff::ZonedDateTime) {
         self.seq += 1;
-        let Finished {
-            method,
-            path,
-            status,
-            ms,
-            length,
-            content,
-            proto,
-            sent_content,
-            sent_length,
-            logs,
-            mixed,
-            exact,
-            db,
-            ended,
-            outside,
-            served,
-        } = request;
-        let endpoint = endpoint(&path);
-        let seq = self.seq;
-        self.items.push_back(Request {
-            seq,
-            at,
-            app: app.into(),
-            method,
-            path,
-            endpoint,
-            status,
-            ms,
-            length,
-            content,
-            proto,
-            sent_content,
-            sent_length,
-            logs,
-            mixed,
-            exact,
-            db,
-            ended,
-            outside,
-            served,
-        });
+        self.items.push_back(made(self.seq, app, request, at));
         while self.items.len() > MAX_REQUESTS {
             self.items.pop_front();
         }
+    }
+}
+
+/// Request `seq` of app `app`, finished at `at`.
+pub(crate) fn made(seq: u64, app: &str, request: Finished, at: jiff::ZonedDateTime) -> Request {
+    let Finished {
+        method,
+        path,
+        status,
+        ms,
+        length,
+        content,
+        proto,
+        sent_content,
+        sent_length,
+        logs,
+        mixed,
+        exact,
+        db,
+        ended,
+        outside,
+        served,
+        request_id,
+        source,
+        timed,
+    } = request;
+    let endpoint = endpoint(&path);
+    Request {
+        seq,
+        at,
+        app: app.into(),
+        method,
+        path,
+        endpoint,
+        status,
+        ms,
+        length,
+        content,
+        proto,
+        sent_content,
+        sent_length,
+        logs,
+        mixed,
+        exact,
+        db,
+        ended,
+        outside,
+        served,
+        request_id,
+        source,
+        timed,
     }
 }
 

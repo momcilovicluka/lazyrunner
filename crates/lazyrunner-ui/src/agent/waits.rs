@@ -46,7 +46,7 @@ pub fn next_request(controller: &mut Controller, args: &Value, client: &str) -> 
         return Ok(json!({ "next": next, "doing": format!("waits for the next {wanted}") }));
     }
     let Some(first) = found.last() else { return Ok(json!({ "next": next, "request": null })) };
-    Ok(json!({ "next": next, "request": request_row(first), "more": found.len() - 1 }))
+    Ok(json!({ "next": next, "request": request_row(controller, first), "more": found.len() - 1 }))
 }
 
 /// The oldest error after `since` (each app's line number, by its key) in one app or any, and how many more came;

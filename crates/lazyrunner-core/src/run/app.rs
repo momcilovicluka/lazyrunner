@@ -400,12 +400,13 @@ impl AppState {
                         let lines = numbers.iter().filter_map(|number| self.output.numbered(*number, *number).next());
                         request.db = requests::db_summary(lines.map(|line| line.text.as_str()));
                         (request.exact, request.mixed) = (Some(numbers), false);
+                        request.request_id = Some(id);
                     } else if let Some((first, last)) = request.logs {
                         request.db =
                             requests::db_summary(self.output.numbered(first, last).map(|line| line.text.as_str()));
                     }
                     self.log_line(&text);
-                    return Some(request);
+                    return Some(*request);
                 }
             }
         }
@@ -456,6 +457,13 @@ impl AppState {
             }
             Some(Hue::Yellow) => self.warnings += 1,
             _ => {}
+        }
+    }
+
+    /// An event's lines for the log file only: a request's own log, as its console line would be.
+    pub fn log_event(&mut self, lines: &[(String, Hue)]) {
+        for (text, _) in lines {
+            self.log_line(text);
         }
     }
 

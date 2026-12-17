@@ -908,9 +908,10 @@ impl Controller {
                         self.calls.add(calls, now);
                     }
                     // lazyrunner's own probe of the app isn't one of its requests.
-                    if let Some(request) = request.filter(|request| request.path != watch::probe_path(&app)) {
+                    if let Some(request) = request.filter(|request| request.path != watch::probe_path(&app))
+                        && self.requests.merge(&key, request, jiff::ZonedDateTime::now())
+                    {
                         self.states[index].requests += 1;
-                        self.requests.add(&key, request, jiff::ZonedDateTime::now());
                     }
                 }
             }

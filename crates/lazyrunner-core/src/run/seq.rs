@@ -54,6 +54,9 @@ const SEQ_PREFIXES: [&str; 2] = ["seq:", "seq__"];
 /// What may start a command-line argument before its configuration key.
 const ARG_MARKS: [char; 2] = ['-', '/'];
 
+/// What removing an app's own Seq setting would bring.
+const ONCE_REMOVED: &str = "once that's removed its structured logs reach lazyrunner and its requests come from them";
+
 /// Whether, and why not, a .NET app's structured events come to lazyrunner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reach {
@@ -72,7 +75,7 @@ impl Reach {
             Self::Sends => format!("{key} sends its structured logs to lazyrunner"),
             Self::Own { said, off } => {
                 let does = if *off { "keeps Seq off" } else { "sets Seq itself" };
-                format!("{key} {does} ({said}); its structured logs reach lazyrunner once that's removed")
+                format!("{key} {does} ({said}); {ONCE_REMOVED}")
             }
             Self::NoSink => format!("{key}: no {SINK_PACKAGE} in its projects"),
         }
@@ -368,7 +371,7 @@ mod tests {
         assert_eq!(reach(&root, &app), Some(off.clone()));
         assert_eq!(
             off.said("web"),
-            "web keeps Seq off (--Seq:ApiKey=); its structured logs reach lazyrunner once that's removed"
+            "web keeps Seq off (--Seq:ApiKey=); once that's removed its structured logs reach lazyrunner and its requests come from them"
         );
         let (root, app) = dotnet(&temp, SINK_PACKAGE, &["/seq:serverurl", "http://127.0.0.1:5341"], &[]);
         assert_eq!(reach(&root, &app), Some(Reach::Own { said: "/seq:serverurl".into(), off: false }));

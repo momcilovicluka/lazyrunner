@@ -477,6 +477,9 @@ Content-Length: {}
             ended: None,
             outside: false,
             served: None,
+            request_id: None,
+            source: Default::default(),
+            timed: None,
         };
         let fall = traces.waterfall(&request).expect("its trace");
         assert!(fall.exact && (fall.ms - 100.0).abs() < 0.001);

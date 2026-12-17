@@ -14,7 +14,7 @@ use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::impact::Impact;
-use lazyrunner_core::run::requests::{Endpoint, Request, endpoints};
+use lazyrunner_core::run::requests::{Endpoint, Request, Source, endpoints};
 use lazyrunner_core::run::suites::{Outcome, Suite};
 use lazyrunner_core::run::{Command, Controller, Origin};
 use serde_json::{Value, json};
@@ -554,8 +554,9 @@ fn ms(ms: f64) -> f64 {
     (ms * 10.0).round() / 10.0
 }
 
-/// A request in a list: `id` is what get_request takes; `n_plus_one` (the times one query ran) when it looks like one.
-fn request_row(request: &Request) -> Value {
+/// A request in a list: `id` is what get_request takes; `n_plus_one` (the times one query ran) when it looks like one;
+/// `source` (its app's console or its events) when the profile receives the apps' events.
+fn request_row(controller: &Controller, request: &Request) -> Value {
     let mut row = json!({
         "id": request.seq,
         "at": request.at.strftime(lazyrunner_core::time::RFC_3339_SECONDS).to_string(),
@@ -568,6 +569,9 @@ fn request_row(request: &Request) -> Value {
     });
     if let Some(repeated) = request.db.as_ref().and_then(|db| db.repeated.as_ref()) {
         row["n_plus_one"] = json!(repeated.count);
+    }
+    if controller.logs.port.is_some() {
+        row["source"] = json!(request.source.name());
     }
     row
 }
@@ -648,7 +652,7 @@ fn requests(controller: &Controller, args: &Value) -> Answer {
         list.sort_by(|a, b| b.ms.total_cmp(&a.ms));
     }
     answer["matching"] = json!(list.len());
-    let shown: Vec<Value> = list.iter().take(limit).map(|request| request_row(request)).collect();
+    let shown: Vec<Value> = list.iter().take(limit).map(|request| request_row(controller, request)).collect();
     if shown.iter().any(|row| !row["n_plus_one"].is_null()) {
         answer["note"] = json!(N_PLUS_ONE);
     }
@@ -665,7 +669,7 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
     let Some(request) = controller.requests.items.iter().find(|request| request.seq == id) else {
         return Err(("not_found", format!("no request {id}: lazyrunner keeps the newest ones while it runs")));
     };
-    let mut answer = request_row(request);
+    let mut answer = request_row(controller, request);
     answer["protocol"] = json!(request.proto);
     answer["sent"] = json!({ "content_type": request.sent_content, "length": request.sent_length });
     answer["returned"] = json!({ "content_type": request.content, "length": request.length });
@@ -686,11 +690,16 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
         };
         answer["compare"] = views::compare(request, baseline);
     }
-    let Some((first, last)) = request.logs else {
-        answer["log"] = json!({
-            "known": false,
-            "why": "its app logs no \"Request starting\" line for it (Serilog's request log says only when one finished)",
-        });
+    let Some((first, last)) = request.logs.filter(|_| request.source == Source::Console) else {
+        let Some(log) = views::event_log(controller, request, REQUEST_LOG_LINES) else {
+            answer["log"] = json!({
+                "known": false,
+                "why": "its app logs no \"Request starting\" line for it (Serilog's request log says only when one finished)",
+            });
+            return Ok(answer);
+        };
+        answer["log"] = log;
+        answer["database"] = database(request);
         return Ok(answer);
     };
     let output = controller.state(&request.app).map(|state| &state.output);
@@ -710,6 +719,13 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
         "note": request.mixed.then_some(MIXED),
         "text": lines.join("\n"),
     });
+    answer["database"] = database(request);
+    Ok(answer)
+}
+
+/// A request's database commands for get_request: how many, their time and share of the request's, the slowest, and
+/// the query it ran over and over.
+fn database(request: &Request) -> Value {
     let db = request.db.clone().unwrap_or_default();
     let share = if request.ms > 0.0 { (db.total_ms / request.ms * 100.0).round() / 100.0 } else { 0.0 };
     let repeated = db.repeated.map(|repeated| {
@@ -721,14 +737,13 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
                      for all of them fixes it",
         })
     });
-    answer["database"] = json!({
+    json!({
         "commands": db.commands,
         "total_ms": ms(db.total_ms),
         "slowest_ms": ms(db.slowest_ms),
         "share_of_request": share,
         "repeated": repeated,
-    });
-    Ok(answer)
+    })
 }
 
 /// Starts finding the test suites (reading the projects), the first time they're asked for.

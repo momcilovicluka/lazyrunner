@@ -656,6 +656,9 @@ mod tests {
             ended: None,
             outside: false,
             served: None,
+            request_id: None,
+            source: Default::default(),
+            timed: None,
         };
         assert!(ran_in(&request, 15) && !ran_in(&request, 21));
         request.exact = Some(vec![30]);

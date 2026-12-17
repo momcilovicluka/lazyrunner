@@ -11,6 +11,7 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::branches::{self, Branch};
 use lazyrunner_core::run::health::{Breach, Metric};
 use lazyrunner_core::run::pulls::Pull;
+use lazyrunner_core::run::requests::{Request, Source};
 use lazyrunner_core::run::{history, instances, worktrees};
 use serde_json::{Value, json};
 
@@ -433,6 +434,31 @@ pub fn runtime(controller: &Controller, key: &str) -> Value {
         "contentions_per_sec": tenths(second.per_second(second.contentions)),
         "working_set_mb": tenths(second.working_set_mb),
     })
+}
+
+/// The log lines of a request read from its app's events, for get_request: exactly its own (by RequestId), the newest
+/// `most`; none for one read from its console.
+pub(super) fn event_log(controller: &Controller, request: &Request, most: usize) -> Option<Value> {
+    if request.source != Source::Events {
+        return None;
+    }
+    let numbers = request.exact.as_ref()?;
+    let output = &controller.state(&request.app)?.output;
+    let kept: Vec<(u64, &OutputLine)> =
+        numbers.iter().filter_map(|&number| Some((number, output.numbered(number, number).next()?))).collect();
+    let lines: Vec<String> = kept
+        .iter()
+        .skip(kept.len().saturating_sub(most))
+        .map(|(number, line)| format!("{number} {}", line.text))
+        .collect();
+    Some(json!({
+        "known": true,
+        "count": numbers.len(),
+        "kept": kept.len(),
+        "errors": kept.iter().filter(|(_, line)| crate::screen::copy::is_error(line)).count(),
+        "possibly_mixed": false,
+        "text": lines.join("\n"),
+    }))
 }
 
 /// A request's waterfall (#38) for get_request: its spans in the order they started and its time in the app itself.
