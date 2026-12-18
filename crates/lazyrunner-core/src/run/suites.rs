@@ -283,7 +283,7 @@ impl Suite {
     /// requested test the last run didn't have joins, and so does a new failure. Returns how many of the requested
     /// tests ran.
     pub fn merge(&mut self, fresh: Vec<TestResult>, requested: &[String]) -> usize {
-        let asked = |name: &String| requested.contains(name);
+        let asked = |name: &String| asked_for(requested, name);
         let mut ran = 0;
         let mut merged = Vec::new();
         for test in std::mem::take(&mut self.tests) {
@@ -628,14 +628,37 @@ fn split_stack(text: &str) -> (String, String) {
 
 // ---------------------------------------------------------------- running them
 
+/// What a name in a run's list ends with when it stands for every test under a class or namespace
+/// (`Shop.Tests.CartTests.*`), or a jest or vitest `describe` (`cart.*`).
+pub const UNDER: &str = ".*";
+/// What follows a class's name in its tests' full names (.NET), or a `describe`'s (jest, vitest).
+const NAME_PARTS: [char; 2] = ['.', ' '];
+
+/// The class a test's full name is in (`Shop.Tests.CartTests` of `Shop.Tests.CartTests.Adds(1, 2)`).
+pub fn class_of(test: &str) -> Option<&str> {
+    let method = test.split_once('(').map_or(test, |(method, _)| method);
+    method.rsplit_once('.').map(|(class, _)| class)
+}
+
+/// Whether a run of `requested` asked for `name`: by its full name, or as a test under a class, namespace or
+/// `describe` asked for with [`UNDER`] - not one whose name only starts the same (`CartTestsSlow`, `cartography`).
+pub fn asked_for(requested: &[String], name: &str) -> bool {
+    requested.iter().any(|asked| match asked.strip_suffix(UNDER) {
+        Some(prefix) => name.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(NAME_PARTS)),
+        None => asked == name,
+    })
+}
+
 /// The `--filter` that runs these .NET tests: exact names (running Adds doesn't also run Adds_two); a parameterised
-/// case (`Method(1, 2)`) runs with all of its method's cases.
+/// case (`Method(1, 2)`) runs with all of its method's cases; a class or namespace ([`UNDER`]) with every test in it,
+/// and not those of a class whose name only starts the same (`CartTests.` doesn't take `CartTestsSlow`).
 pub fn dotnet_filter(names: &[String]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for name in names {
-        let (method, exact) = match name.split_once('(') {
-            Some((method, _)) => (method, false),
-            None => (name.as_str(), true),
+        let (method, exact) = match (name.strip_suffix('*').filter(|_| name.ends_with(UNDER)), name.split_once('(')) {
+            (Some(prefix), _) => (prefix, false),
+            (None, Some((method, _))) => (method, false),
+            (None, None) => (name.as_str(), true),
         };
         let mut escaped = String::new();
         for c in method.chars() {
@@ -652,9 +675,16 @@ pub fn dotnet_filter(names: &[String]) -> String {
     parts.join("|")
 }
 
-/// The `--testNamePattern` (jest) or `-t` (vitest) that runs exactly these tests by their full names.
+/// The `--testNamePattern` (jest) or `-t` (vitest) that runs exactly these tests by their full names, and every test
+/// whose name starts with one asked for with [`UNDER`].
 pub fn name_pattern(names: &[String]) -> String {
-    let names: Vec<String> = names.iter().map(|name| regex::escape(name)).collect();
+    let names: Vec<String> = names
+        .iter()
+        .map(|name| match name.strip_suffix(UNDER) {
+            Some(prefix) => format!("{}[ .].*", regex::escape(prefix)),
+            None => regex::escape(name),
+        })
+        .collect();
     format!("^(?:{})$", names.join("|"))
 }
 
@@ -781,6 +811,21 @@ mod tests {
         assert_eq!(suite.done, 2);
         assert_eq!(suite.output, ["  Failed Totals [1 s]", "Total tests: 2"]);
         assert_eq!(suite.lines.len(), 5, "the log keeps everything");
+    }
+
+    #[test]
+    fn a_class_runs_every_test_in_it_and_none_of_a_class_whose_name_only_starts_the_same() {
+        let class = format!("Shop.Tests.CartTests{UNDER}");
+        assert_eq!(dotnet_filter(std::slice::from_ref(&class)), "FullyQualifiedName~Shop.Tests.CartTests.");
+        assert_eq!(class_of("Shop.Tests.CartTests.Adds(1, 2)"), Some("Shop.Tests.CartTests"));
+        let asked = [class];
+        assert!(asked_for(&asked, "Shop.Tests.CartTests.Adds") && asked_for(&asked, "Shop.Tests.CartTests.Totals(2)"));
+        assert!(
+            !asked_for(&asked, "Shop.Tests.CartTestsSlow.Adds") && !asked_for(&asked, "Shop.Tests.OrderTests.Adds")
+        );
+        let describe = [format!("cart{UNDER}")];
+        assert_eq!(name_pattern(&describe), r"^(?:cart[ .].*)$");
+        assert!(asked_for(&describe, "cart totals") && !asked_for(&describe, "cartography totals"));
     }
 
     #[test]

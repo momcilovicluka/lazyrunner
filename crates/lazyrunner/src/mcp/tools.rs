@@ -205,12 +205,13 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "run_tests",
-            "Runs every suite, one suite, its failed tests, one test, or the suites what changed affects. Then wait \
-             for tests_done.",
+            "Runs every suite, one suite, its failed tests, one test or class, or the suites what changed affects. \
+             Then wait for tests_done.",
             json!({
                 "suite": { "type": "string", "description": "A suite's key or name (list_tests); all without it" },
                 "failed_only": { "type": "boolean" },
                 "test": { "type": "string", "description": "One test's full name; needs its suite" },
+                "class": { "type": "string", "description": "A class or namespace's full name; needs its suite" },
                 "affected": { "type": "boolean" },
             }),
             &[],
@@ -579,7 +580,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_625;
+    const BUDGET: usize = 25_730;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

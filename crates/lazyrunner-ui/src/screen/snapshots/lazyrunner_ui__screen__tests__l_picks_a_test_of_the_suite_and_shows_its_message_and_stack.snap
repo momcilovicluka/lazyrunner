@@ -4,7 +4,7 @@ expression: screen.frame()
 ---
   K  E  H  M  A ⚗ TESTS   P  D  ~  d
   3 suites · ✓ 2   ✗ 1   – 1    all  failed  flaky  affected
- j k choose a test · r run it · w watch only it · y copy it · f failed again · s stop · h back to the suites
+ j k choose · r run it · c its class · w watch only it · y copy it · f failed again · s stop · h back
  ▾ Backend · dotnet test           1 failed │ Orders.Tests   3 tests · r runs the picked one
  ▾ 1 Orders                        1 failed │  ✗ Orders.Tests.CartTests.Totals(2, 3)                     41 ms
    ▸ ✗ Orders.Tests                   ✓1 ×1 │  – Orders.Tests.CartTests.Later
