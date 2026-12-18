@@ -279,8 +279,19 @@ impl Controller {
         self.queue_suite(key, Some(vec![test.to_string()]));
         let now = (self.now)();
         self.tests_started.get_or_insert(now);
-        self.add_log(format!("Running 1 test: {test}"), Hue::Cyan);
+        let said = match test.strip_suffix(suites::UNDER) {
+            Some(class) => format!("Running the tests in {class}"),
+            None => format!("Running 1 test: {test}"),
+        };
+        self.add_log(said, Hue::Cyan);
         self.pump_tests();
+    }
+
+    /// Runs every test under `class` - a class's or a namespace's full name - in one run of its suite; their results
+    /// join the suite's, as one test's do.
+    pub fn run_class(&mut self, key: &str, class: &str) {
+        let class = class.trim_end_matches(['*', '.']);
+        self.run_test(key, &format!("{class}{}", suites::UNDER));
     }
 
     /// Puts a suite in the queue (only the `rerun` tests, when there are some); its name.
@@ -550,7 +561,7 @@ impl Controller {
         };
         // A run of some tests only is a run of those in their history.
         let ran_now: Vec<suites::TestResult> =
-            tests.iter().filter(|test| !failed_only || requested.contains(&test.name)).cloned().collect();
+            tests.iter().filter(|test| !failed_only || suites::asked_for(&requested, &test.name)).cloned().collect();
         let code = suite.code.take();
         let base = suite.base.take();
         let ran = if failed_only {
@@ -1217,6 +1228,22 @@ mod tests {
         let cart = sample.suite("npm:cart").unwrap();
         assert_eq!((cart.passed, cart.failed, cart.rerun.len()), (2, 0, 0));
         assert!(log(&sample).contains("✓ cart (1 test again) - 2 passed"), "{}", log(&sample));
+    }
+
+    #[tokio::test]
+    async fn a_class_runs_in_one_run_of_its_suite() {
+        let temp = TempDir::new("suites-class");
+        let (mut sample, mut events) = controller(&temp);
+        sample.run_tests(&keys(&["cart"]), false);
+        run_until(&mut sample, &mut events, |sample| !sample.tests_active()).await;
+        sample.run_class("npm:cart", "cart.");
+        assert_eq!(sample.suite("npm:cart").unwrap().rerun, [format!("cart{}", crate::run::suites::UNDER)]);
+        assert_eq!(log(&sample).lines().last(), Some("Running the tests in cart"));
+        sample.run_class("npm:cart", "checkout");
+        assert_eq!(log(&sample).lines().last(), Some("cart is already running."));
+        run_until(&mut sample, &mut events, |sample| !sample.tests_active()).await;
+        let cart = sample.suite("npm:cart").unwrap();
+        assert_eq!((cart.passed + cart.failed, cart.rerun.len()), (2, 0), "the suite's tests kept: {}", log(&sample));
     }
 
     #[tokio::test]

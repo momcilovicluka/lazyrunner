@@ -1336,6 +1336,9 @@ fn run_tests(controller: &mut Controller, args: &Value) -> Result<String, Refusa
         Some(wanted) => vec![find_suite(suites, wanted)?.key.clone()],
         None => suites.iter().filter(|suite| !suite.untested).map(|suite| suite.key.clone()).collect(),
     };
+    if args["test"].is_string() && args["class"].is_string() {
+        return Err(("bad_args", "\"test\" or \"class\", not both".into()));
+    }
     let what = if let Some(test) = args["test"].as_str() {
         let (Some(_), [key]) = (args["suite"].as_str(), picked.as_slice()) else {
             return Err(("bad_args", "a single test needs its \"suite\" too".into()));
@@ -1343,6 +1346,16 @@ fn run_tests(controller: &mut Controller, args: &Value) -> Result<String, Refusa
         let key = key.clone();
         controller.run_test(&key, test);
         format!("run {} ({key})", clean(test, TEST_NAME_CHARS))
+    } else if let Some(class) = args["class"].as_str() {
+        if class.trim_end_matches(['*', '.']).trim().is_empty() {
+            return Err(("bad_args", "\"class\" is a class's or namespace's full name".into()));
+        }
+        let (Some(_), [key]) = (args["suite"].as_str(), picked.as_slice()) else {
+            return Err(("bad_args", "a class needs its \"suite\" too".into()));
+        };
+        let key = key.clone();
+        controller.run_class(&key, class);
+        format!("run the tests in {} ({key})", clean(class, TEST_NAME_CHARS))
     } else {
         controller.run_tests(&picked, failed_only);
         let which = if args["suite"].is_string() { picked.join(", ") } else { "every suite".into() };

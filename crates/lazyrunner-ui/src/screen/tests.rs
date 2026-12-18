@@ -2038,6 +2038,27 @@ async fn an_agent_asks_for_one_tests_history_by_its_name_or_a_part_only_it_has()
 }
 
 #[tokio::test]
+async fn a_class_to_run_needs_its_suite_and_comes_instead_of_a_test() {
+    let mut screen = screen("run-class", json!({}));
+    with_suites(&mut screen);
+    let class = "Orders.Tests.CartTests";
+    let alone = agent(&mut screen, "run_tests", json!({ "class": class }), None);
+    assert_eq!(
+        (alone["code"].clone(), alone["error"].clone()),
+        (json!("bad_args"), json!("a class needs its \"suite\" too"))
+    );
+    let both = json!({ "suite": "dotnet:orders", "class": class, "test": format!("{class}.Adds") });
+    let both = agent(&mut screen, "run_tests", both, None);
+    assert_eq!(
+        (both["code"].clone(), both["error"].clone()),
+        (json!("bad_args"), json!("\"test\" or \"class\", not both"))
+    );
+    let empty = agent(&mut screen, "run_tests", json!({ "suite": "dotnet:orders", "class": ".*" }), None);
+    assert_eq!(empty["code"], "bad_args", "not every test: {empty}");
+    assert!(!screen.controller.tests_active(), "nothing ran");
+}
+
+#[tokio::test]
 async fn following_an_agent_reading_a_tests_history_picks_that_test() {
     let mut screen = screen("test-history-follow", json!({}));
     with_suites(&mut screen);

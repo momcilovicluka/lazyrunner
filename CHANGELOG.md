@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.165.0] - 2026-12-18
+
+### Added
+- One test class at a time: `c` in the tests view's test picker (`l`) runs every test in the picked test's class, in one run of its suite, and their results join the suite's as one test's do. Agents get the same with `run_tests`'s `class` - a class's or a namespace's full name, with its suite - so a quick repro no longer needs `dotnet test --filter`. .NET runs it with `FullyQualifiedName~` and the class's name and a dot, so `CartTests` doesn't take `CartTestsSlow`; jest and vitest with a name prefix.
+
 ## [1.164.0] - 2026-12-17
 
 ### Added

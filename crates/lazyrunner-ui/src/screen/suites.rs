@@ -13,7 +13,7 @@ use lazyrunner_core::links;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::format_duration;
-use lazyrunner_core::run::suites::{Outcome, Status, Suite, TestResult};
+use lazyrunner_core::run::suites::{self, Outcome, Status, Suite, TestResult};
 use lazyrunner_core::run::test_history::{ABSENT, Story, Tally};
 
 use super::columns::{bar, chunk, fit, linked, spinner};
@@ -460,7 +460,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     true
 }
 
-/// Picking a test (l): j k choose, r / Enter run it, y copy it, h / Esc / Tab back to the suites; false for the
+/// Picking a test (l): j k choose, r / Enter run it, c run its class, y copy it, h / Esc / Tab back to the suites; false for the
 /// keys the suites handle (s, o, R, ...).
 fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let rows = shown_rows(controller, ui.tests_only, &ui.tests_query);
@@ -492,6 +492,14 @@ fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
                 ui.again = Some(super::repeat::Again::Test { suite: key.clone(), test: test.clone() });
             }
         }
+        "c" => match names.get(*at).and_then(|test| suites::class_of(test)) {
+            Some(class) => {
+                let test = format!("{class}{}", suites::UNDER);
+                controller.run_test(&key, &test);
+                ui.again = Some(super::repeat::Again::Test { suite: key.clone(), test });
+            }
+            None => controller.add_log("This test's name has no class - r runs it.", Hue::DarkGray),
+        },
         "O" => {
             if let Some(test) = names.get(*at).cloned() {
                 super::editor::test(ui, controller, &key, &test);
@@ -855,7 +863,7 @@ pub fn wiping(ui: &Ui) -> bool {
 
 fn hint(width: usize, picking: bool) -> Vec<Vec<Seg>> {
     let text = if picking {
-        " j k choose a test · r run it · w watch only it · y copy it · f failed again · s stop · h back to the suites"
+        " j k choose · r run it · c its class · w watch only it · y copy it · f failed again · s stop · h back"
     } else {
         " j k choose · 1-9 an app · < > first / last · r run it (a side or an app: all of it) · R run all · Alt+r \
          run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · w / W watch · v all / \
@@ -1202,7 +1210,10 @@ fn details(ui: &mut Ui, controller: &Controller, suite: &Suite, width: usize) ->
     match suite.status {
         Status::Running => {
             let only = match suite.rerun.as_slice() {
-                [test] => format!(" · {}", end_of(test, 60)),
+                [test] => match test.strip_suffix(suites::UNDER) {
+                    Some(class) => format!(" · the tests in {}", end_of(class, 60)),
+                    None => format!(" · {}", end_of(test, 60)),
+                },
                 [] => String::new(),
                 _ => " · failed tests only".to_string(),
             };
@@ -1541,6 +1552,10 @@ fn expected(suite: &Suite) -> Option<usize> {
     match suite.rerun.len() {
         0 if suite.tests.is_empty() => None,
         0 => Some(suite.tests.len()),
+        _ if suite.rerun.iter().any(|name| name.ends_with(suites::UNDER)) => {
+            let known = suite.tests.iter().filter(|test| suites::asked_for(&suite.rerun, &test.name)).count();
+            (known > 0).then_some(known)
+        }
         asked => Some(asked),
     }
 }
