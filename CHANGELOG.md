@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.165.1] - 2026-12-18
+
+### Fixed
+- Following an agent that reads, checks or applies migrations, the migrations view stayed on its first context. It now selects the context the agent's call names - by its key or name - keeping the migration picked in it when it's the one already selected, and dropping a `/` filter that hides it. A call that names no context leaves the view where it is, or opens it where `M` does.
+
 ## [1.165.0] - 2026-12-18
 
 ### Added

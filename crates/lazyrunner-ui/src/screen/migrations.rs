@@ -143,6 +143,26 @@ pub fn open(ui: &mut Ui, controller: &mut Controller) {
     }
 }
 
+/// Follow mode: the view on the context an agent's call is about - `wanted`, by its key or name, with the filter
+/// dropped when it hides it; without one, where it already is, or where `M` opens it.
+pub fn follow(ui: &mut Ui, controller: &Controller, wanted: Option<&str>) {
+    let all = contexts(controller);
+    let named = wanted.and_then(|wanted| {
+        all.iter()
+            .position(|context| context.key().eq_ignore_ascii_case(wanted) || context.name.eq_ignore_ascii_case(wanted))
+    });
+    let (index, picking) = match (named, &ui.overlay) {
+        (Some(at), Some(Overlay::Migrations { index, picking })) if *index == at => (at, *picking),
+        (Some(at), _) => (at, None),
+        (None, Some(Overlay::Migrations { index, picking })) => (*index, *picking),
+        (None, _) => (opening(all), None),
+    };
+    if named.is_some() && !shown(ui, controller).contains(&index) {
+        ui.list_filter = list_filter::ListFilter::default();
+    }
+    ui.overlay = Some(Overlay::Migrations { index, picking });
+}
+
 /// The context the view opens on: the one with the newest pending migration, else the one with the newest migration
 /// (their ids start with when they were made), else the first.
 fn opening(contexts: &[Context]) -> usize {

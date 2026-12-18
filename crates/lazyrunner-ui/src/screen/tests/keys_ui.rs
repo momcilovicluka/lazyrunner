@@ -25,6 +25,41 @@ fn with_contexts(screen: &mut Screen) {
     screen.ui.overlay = Some(Overlay::Migrations { index: 0, picking: None });
 }
 
+/// An agent's call on the migrations, followed: where the view stands - the context, the migration picked - and the
+/// filter's text.
+fn followed(screen: &mut Screen, op: &str, args: serde_json::Value) -> ((usize, Option<usize>), String) {
+    let result = json!({ "doing": "check" });
+    super::super::follow::agent_call(&mut screen.ui, &mut screen.controller, op, &args, &result, "claude-code");
+    match screen.ui.overlay {
+        Some(Overlay::Migrations { index, picking }) => ((index, picking), screen.ui.list_filter.text.clone()),
+        _ => panic!("the migrations view after {op}"),
+    }
+}
+
+#[tokio::test]
+async fn following_an_agent_on_the_migrations_selects_the_context_its_call_is_about() {
+    use super::super::list_filter::ListFilter;
+    use super::super::screens::Screen as View;
+    let mut screen = screen("follow-migrations", json!({}));
+    with_contexts(&mut screen);
+    (screen.ui.overlay, screen.ui.follow.on) = (None, true);
+    let audit = json!({ "context": "AuditDbContext" });
+    assert_eq!(followed(&mut screen, "apply_migrations", audit.clone()).0, (1, None));
+    assert_eq!(followed(&mut screen, "migrations", json!({})).0, (1, None), "no context named: it stays");
+    screen.ui.overlay = None;
+    assert_eq!(followed(&mut screen, "migrations", json!({})).0, (0, None), "where M opens");
+
+    screen.ui.overlay = Some(Overlay::Migrations { index: 1, picking: Some(1) });
+    screen.ui.list_filter = ListFilter { screen: Some(View::Migrations), text: "DbContext".into(), typing: false };
+    let same = followed(&mut screen, "check_migrations", json!({ "context": "auditdbcontext" }));
+    assert_eq!(same, ((1, Some(1)), "DbContext".into()), "the same one: its migration and the filter kept");
+    let other = followed(&mut screen, "check_migrations", json!({ "context": "ShopDbContext" }));
+    assert_eq!(other, ((0, None), "DbContext".into()), "another one: its list");
+    screen.ui.list_filter.text = "Shop".into();
+    let hidden = followed(&mut screen, "apply_migrations", audit);
+    assert_eq!(hidden, ((1, None), String::new()), "the filter hid it: dropped");
+}
+
 #[tokio::test]
 async fn the_keys_problems_durations_and_the_timeline_dont_use_do_what_they_do_on_the_columns() {
     let mut screen = screen("keys-fall-through", json!({}));
