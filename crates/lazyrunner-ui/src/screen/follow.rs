@@ -376,9 +376,7 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             Some(result["doing"].as_str().map_or(read, str::to_string))
         }
         "migrations" | "check_migrations" | "apply_migrations" => {
-            if !matches!(ui.overlay, Some(Overlay::Migrations { .. })) {
-                ui.overlay = Some(Overlay::Migrations { index: 0, picking: None });
-            }
+            super::migrations::follow(ui, controller, args["context"].as_str());
             Some(result["doing"].as_str().map_or("read the migrations".to_string(), str::to_string))
         }
         "start" | "stop" | "restart" | "build" => {
