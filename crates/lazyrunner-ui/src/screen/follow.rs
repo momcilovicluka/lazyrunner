@@ -408,6 +408,10 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_view(ui, controller, "worktrees", Run::Worktrees);
             Some("read the worktrees".to_string())
         }
+        "lint" | "run_lint" | "stop_lint" => {
+            super::lint::follow(ui, controller, op, args);
+            Some(result["doing"].as_str().map_or("read the lint results".to_string(), str::to_string))
+        }
         "jobs" => {
             open_view(ui, controller, "jobs", Run::Jobs);
             Some("read the background jobs".to_string())
@@ -565,6 +569,7 @@ fn busy_view(ui: &Ui, controller: &Controller) -> bool {
     match ui.overlay {
         Some(Overlay::Tests { .. }) => controller.tests_active(),
         Some(Overlay::Migrations { .. }) => controller.migrations_active(),
+        Some(Overlay::Lint(_)) => controller.lint_active(),
         _ => false,
     }
 }

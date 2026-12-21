@@ -56,6 +56,7 @@ const MINIMAL: Bindings = &[
     ("migrations", &[]),
     ("audit", &[]),
     ("ports", &[]),
+    ("lint", &[]),
     ("stack", &[]),
     ("code-map", &[]),
     ("git", &["Alt+g"]),

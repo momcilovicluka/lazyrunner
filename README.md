@@ -280,6 +280,7 @@ at once while the palette wipes away.
 | `M` | **Migrations**: the EF Core migrations, applied and pending, per DbContext; apply or roll back (below) |
 | `A` | **Audit**: outdated and vulnerable packages, per app, and what fixes each (below) |
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
+| `I` | **Lint**: what ESLint found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
 | `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
 | `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
@@ -1796,6 +1797,13 @@ database screen's Sources section already opens and closes its servers with `Ent
 an agent's tools still read the whole list (`get_screen` shows the screen as it is).
 
 ## Lint
+
+`I` shows what lint found (#125). The Projects tab has a row per project that lints - a spinner while it lints, its
+errors, warnings and how many `--fix` clears, `clean`, or `can't lint` and why - and when it last linted; `Tab` the
+Rules tab: each rule with its findings across the projects, the most first. `Enter` lists the picked project's or rule's
+findings, by file and line (a project that can't lint: its setup errors with their hints), and `o` opens the picked one
+in your editor at its line and column. `r` lints the picked project, `R` every one. Following an agent, its lint calls
+open the view on the project they name - its findings when it reads them.
 
 An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints, on one app (`app`),
 or on some of its projects (`project`, a name or a list), one project after another in one run that takes a slot at

@@ -54,6 +54,7 @@ pub mod keys;
 pub mod launch;
 pub mod link_card;
 pub mod links;
+pub mod lint;
 pub mod list_filter;
 pub mod log_levels;
 pub mod low_memory;
@@ -283,6 +284,7 @@ pub enum Overlay {
     },
     /// `Alt+j`: the background jobs (#120); its tab, the row picked on each, a failed job's exception open.
     Jobs(Box<jobs::View>),
+    Lint(Box<lint::View>),
     /// `Alt+.`: the last few repeatable actions; the picked one.
     Repeats {
         index: usize,
@@ -435,6 +437,7 @@ impl Overlay {
             Self::BranchChanges { .. } => "branch changes",
             Self::Worktrees { .. } => "worktrees",
             Self::Jobs(_) => "jobs",
+            Self::Lint(_) => "lint",
             Self::Timeline(_) => "timeline",
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
@@ -1088,6 +1091,7 @@ impl Ui {
             || low_memory::animating(self)
             || worktrees::animating(self, controller)
             || jobs::animating(self, controller)
+            || lint::animating(self, controller)
             || bookmarks::animating(self)
             || spec::animating(self)
             || phases::animating(self)
@@ -1288,6 +1292,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::BranchChanges { .. }
             | Overlay::Worktrees { .. }
             | Overlay::Jobs(_)
+            | Overlay::Lint(_)
             | Overlay::Confirm(_)
             | Overlay::Pull(_)
             | Overlay::Changelog { .. }
@@ -1412,6 +1417,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::BranchChanges { .. }) => return branch_changes::rows(ui, controller, width, rows),
         Some(Overlay::Worktrees { .. }) => return worktrees::rows(ui, controller, width, rows),
         Some(Overlay::Jobs(_)) => return jobs::rows(ui, controller, width, rows),
+        Some(Overlay::Lint(_)) => return lint::rows(ui, controller, width, rows),
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),
