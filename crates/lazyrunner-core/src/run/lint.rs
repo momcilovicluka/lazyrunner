@@ -74,6 +74,13 @@ impl Target {
         }
     }
 
+    /// Its own folder: an Nx project's, or the app's.
+    pub fn dir(&self) -> &Path {
+        match &self.linter {
+            Linter::Nx { dir, .. } | Linter::Eslint { dir } => dir,
+        }
+    }
+
     /// Where its run writes ESLint's JSON, from [`Self::workspace`].
     pub fn output(&self) -> String {
         let safe: String =
@@ -184,8 +191,8 @@ pub fn needs_legacy_mode(workspace: &Path) -> bool {
 }
 
 /// What runs a target: `nx run <project>:lint` with ESLint's JSON written to [`Target::output`] (`--skip-nx-cache` when
-/// asked), or ESLint itself on the app's folder.
-pub fn command(target: &Target, skip_cache: bool) -> Result<Spec> {
+/// asked), or ESLint itself on the app's folder - on `files` alone when there are some.
+pub fn command(target: &Target, skip_cache: bool, files: &[PathBuf]) -> Result<Spec> {
     let node = tools::find_on_path("node").ok_or_else(|| anyhow!("node was not found on PATH - install Node.js"))?;
     match &target.linter {
         Linter::Nx { workspace, project, .. } => {
@@ -199,13 +206,19 @@ pub fn command(target: &Target, skip_cache: bool) -> Result<Spec> {
             if target.structured() {
                 args.extend(["--format=json".into(), format!("--outputFile={}", target.output()).into()]);
             }
+            let patterns = files.iter().map(|file| format!("--lintFilePatterns={}", from(workspace, file)).into());
+            args.extend(patterns);
             // Without its daemon: it would live in this run's process tree and go when the run ends.
             let env = vec![("NX_DAEMON".into(), "false".into())];
             Ok(Spec { program: node, args, dir: workspace.clone(), env })
         }
         Linter::Eslint { dir } => {
             let Some(eslint) = eslint_script(dir) else { bail!("{} has no ESLint in node_modules", dir.display()) };
-            let mut args: Vec<OsString> = vec![eslint.into_os_string(), ".".into()];
+            let mut args: Vec<OsString> = vec![eslint.into_os_string()];
+            match files {
+                [] => args.push(".".into()),
+                files => args.extend(files.iter().map(|file| from(dir, file).into())),
+            }
             args.extend(["--format", "json", "--output-file"].map(OsString::from));
             args.push(target.output().into());
             let env = if needs_legacy_mode(dir) { vec![(LEGACY_ENV.into(), "false".into())] } else { Vec::new() };
@@ -422,6 +435,11 @@ fn parser_project(file: &str, message: &str) -> SetupError {
 }
 
 /// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes.
+/// A file's path from `folder`, with `/`: what Nx's and ESLint's patterns take.
+fn from(folder: &Path, file: &Path) -> String {
+    file.strip_prefix(folder).unwrap_or(file).to_string_lossy().replace('\\', "/")
+}
+
 fn relative(root: &Path, path: &str) -> String {
     let path = path.replace('\\', "/");
     let base = format!("{}/", root.to_string_lossy().replace('\\', "/").trim_end_matches('/'));

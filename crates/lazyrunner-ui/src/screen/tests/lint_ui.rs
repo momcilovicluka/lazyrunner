@@ -168,3 +168,23 @@ async fn following_an_agent_that_lints_opens_the_view_on_its_project() {
     let rule = call(&mut screen, "lint", json!({ "rule": "no-console" }));
     assert_eq!(rule.findings, Some(Findings::Rule("no-console".into())));
 }
+
+#[tokio::test]
+async fn an_agent_lints_just_some_files_or_what_changed() {
+    let mut screen = screen("lint-scope", json!({}));
+    nx_workspace(&screen);
+    let a = "web/shop/apps/portal/src/a.ts";
+    write(screen.controller.root.join(a), "let x = 1;");
+    write(screen.controller.root.join("web/shop/README.md"), "#");
+
+    let ran = ask(&mut screen, "run_lint", json!({ "files": [a, "web/shop/README.md"] }));
+    assert_eq!(ran["doing"], "lint 1 file in 1 project (left out: web/shop/README.md)", "{ran}");
+    assert!(screen.controller.log.iter().any(|entry| entry.text == "▸ Lint: portal (1 file)"));
+    let outside = agent(&mut screen, "run_lint", json!({ "files": ["web/shop/apps/portal/src/gone.ts"] }), None);
+    assert_eq!(outside["code"], "nothing_to_do", "{outside}");
+    assert!(outside["error"].as_str().unwrap().ends_with("gone.ts (not found)"), "{outside}");
+    let elsewhere = agent(&mut screen, "run_lint", json!({ "files": [a], "project": "ui" }), None);
+    assert_eq!(elsewhere["code"], "nothing_to_do", "only in the projects picked: {elsewhere}");
+    let affected = agent(&mut screen, "run_lint", json!({ "affected": true, "base": "main" }), None);
+    assert_eq!(affected["code"], "bad_args", "no git here: {affected}");
+}

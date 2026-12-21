@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
 use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, SetupError, Status, Target};
+use lazyrunner_core::run::lint_scope;
 use serde_json::{Value, json};
 
 use super::{Answer, CLIENT_CHARS, Refusal, app_index, clean};
@@ -19,6 +20,9 @@ const PAGE: usize = 200;
 const MAX_PAGE: usize = 1_000;
 const GROUPS: [&str; 3] = ["rule", "file", "project"];
 const NOT_RUN: &str = "not_run";
+/// The files left out of a run that its answer names, and how long each may be.
+const NAMED_FILES: usize = 10;
+const PATH_CHARS: usize = 260;
 
 /// The targets `app` (a key or name; every app without it or with "all") and `project` (a name or key, or a list of
 /// them) pick.
@@ -62,14 +66,79 @@ pub fn run(controller: &mut Controller, args: &Value) -> Result<String, Refusal>
     if controller.lint_active() {
         return Err(("busy", "lint is running - wait for lint_done, or stop_lint".into()));
     }
+    let skip_cache = args["skip_cache"].as_bool().unwrap_or(false);
     let targets = picked(controller, args)?;
+    if let Some(files) = files(args)? {
+        return run_files(controller, &targets, &files, skip_cache);
+    }
     let keys: Vec<String> = targets.iter().map(|target| target.key.clone()).collect();
-    controller.run_lint(&keys, args["skip_cache"].as_bool().unwrap_or(false));
+    if args["affected"].as_bool().unwrap_or(false) {
+        return run_affected(controller, &keys, args, skip_cache);
+    }
+    controller.run_lint(&keys, skip_cache);
     let names: Vec<&str> = targets.iter().map(|target| target.name.as_str()).collect();
     Ok(match names.as_slice() {
         [one] => format!("lint {one}"),
         many => format!("lint {} projects", many.len()),
     })
+}
+
+/// `files`: a path or a list, from the repo or absolute.
+fn files(args: &Value) -> Result<Option<Vec<String>>, Refusal> {
+    match &args["files"] {
+        Value::Null => Ok(None),
+        Value::String(one) => Ok(Some(vec![one.clone()])),
+        Value::Array(many) => Ok(Some(many.iter().filter_map(Value::as_str).map(str::to_string).collect())),
+        _ => Err(("bad_args", "\"files\" is a path, or a list of them".into())),
+    }
+}
+
+/// run_lint with `files`: those files alone, in the projects (of those picked) they're in.
+fn run_files(
+    controller: &mut Controller,
+    targets: &[Target],
+    files: &[String],
+    skip_cache: bool,
+) -> Result<String, Refusal> {
+    let (there, gone): (Vec<String>, Vec<String>) = files
+        .iter()
+        .cloned()
+        .partition(|file| controller.root.join(lint_scope::from_root(&controller.root, file)).is_file());
+    let (owned, mut left) = lint_scope::owners(&controller.root, targets, &there);
+    left.extend(gone.iter().map(|file| format!("{file} (not found)")));
+    let named: Vec<String> = left.iter().take(NAMED_FILES).map(|file| clean(file, PATH_CHARS)).collect();
+    let more = left.len().saturating_sub(NAMED_FILES);
+    let left = if more == 0 { named.join(", ") } else { format!("{} and {more} more", named.join(", ")) };
+    if owned.is_empty() {
+        return Err(("nothing_to_do", format!("none of these is a file ESLint reads in a project that lints: {left}")));
+    }
+    let count: usize = owned.values().map(Vec::len).sum();
+    let projects = owned.len();
+    controller.run_lint_files(owned, skip_cache);
+    let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
+    let projects = if projects == 1 { "1 project".to_string() } else { format!("{projects} projects") };
+    let skipped = if left.is_empty() { String::new() } else { format!(" (left out: {left})") };
+    Ok(format!("lint {files} in {projects}{skipped}"))
+}
+
+/// run_lint with `affected`: the projects (of those picked) with a file changed since `base`, up to `head`.
+fn run_affected(
+    controller: &mut Controller,
+    keys: &[String],
+    args: &Value,
+    skip_cache: bool,
+) -> Result<String, Refusal> {
+    let changes = controller
+        .lint_changes(args["base"].as_str(), args["head"].as_str())
+        .map_err(|error| ("bad_args", clean(&error, CLIENT_CHARS)))?;
+    let affected: Vec<String> = changes.keys.iter().filter(|key| keys.contains(key)).cloned().collect();
+    let base = clean(&changes.base, CLIENT_CHARS);
+    if affected.is_empty() {
+        return Err(("nothing_to_do", format!("no file a project lints changed since {base}")));
+    }
+    controller.run_lint(&affected, skip_cache);
+    let projects = if affected.len() == 1 { "1 project".to_string() } else { format!("{} projects", affected.len()) };
+    Ok(format!("lint {projects} changed since {base} ({} changed files)", changes.files.len()))
 }
 
 /// The lint part of the status: what the last results found, while there are some.

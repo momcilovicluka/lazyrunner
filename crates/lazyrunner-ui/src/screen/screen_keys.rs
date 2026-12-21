@@ -315,6 +315,7 @@ const LINT: Keys = &[
     ("Enter", "its findings, or why it can't lint"),
     ("o", "the finding in the editor, at its line"),
     ("r", "lint the project"),
+    ("c", "lint the projects changed since the default branch"),
     ("R", "lint every project"),
     ("Esc q I", "back"),
 ];
