@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.165.2] - 2026-12-21
+
+### Fixed
+- Two tests failed when the machine was busy: the jobs trigger test took the first event it got for the dashboard's answer, and the live log level test read a fresh ten minutes on an older clock, so it showed 11m. They now wait for their own answer and read the countdown on the clock it started on.
+
 ## [1.165.1] - 2026-12-18
 
 ### Fixed
