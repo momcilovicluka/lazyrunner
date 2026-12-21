@@ -185,6 +185,11 @@ pub trait Commands: Send + Sync {
         test_command(runner, results, names)
     }
 
+    /// A lint target's run, ESLint's JSON written where the target says (#125).
+    fn lint(&self, target: &super::lint::Target, skip_cache: bool) -> Result<Spec> {
+        super::lint::command(target, skip_cache)
+    }
+
     /// A test suite's full run that also collects its code coverage into the folder `coverage` (#33).
     fn covered_test(&self, runner: &Runner, results: &Path, coverage: &Path) -> Result<Spec> {
         covered_test_command(runner, results, coverage)

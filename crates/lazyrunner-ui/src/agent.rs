@@ -29,6 +29,7 @@ pub(crate) mod drive;
 pub(crate) mod history;
 pub(crate) mod jobs;
 pub(crate) mod levels;
+pub(crate) mod lint;
 pub(crate) mod query;
 pub(crate) mod replay;
 pub(crate) mod settings;
@@ -175,6 +176,7 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "tests" => tests(controller, args),
         "migrations" => Ok(migrations(controller)),
         "audit" => Ok(audit(controller)),
+        "lint" => lint::results(controller, args),
         "ports" => Ok(ports(controller)),
         "worktrees" => Ok(views::worktrees(controller)),
         "branches" => Ok(views::branches(controller)),
@@ -216,12 +218,12 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "replay" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| replay::plan(controller, args, &identity))
         }
-        op @ ("start" | "stop" | "restart" | "build" | "run_tests" | "stop_tests" | "check_migrations"
-        | "run_action" | "press_keys" | "switch_database" | "add_database" | "install_packages"
-        | "apply_migrations" | "kill_port_holder" | "set_setting" | "run_task" | "profile" | "open_in_editor"
-        | "save_point" | "rewind" | "copy_database" | "backup_database" | "export_database"
-        | "import_database" | "drop_database" | "pull_database" | "update_database" | "link_database"
-        | "sync_databases") => {
+        op @ ("start" | "stop" | "restart" | "build" | "run_tests" | "stop_tests" | "run_lint" | "stop_lint"
+        | "check_migrations" | "run_action" | "press_keys" | "switch_database" | "add_database"
+        | "install_packages" | "apply_migrations" | "kill_port_holder" | "set_setting" | "run_task"
+        | "profile" | "open_in_editor" | "save_point" | "rewind" | "copy_database" | "backup_database"
+        | "export_database" | "import_database" | "drop_database" | "pull_database" | "update_database"
+        | "link_database" | "sync_databases") => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| act(ui, controller, op, args, &identity))
         }
         other => Err(("unknown_op", format!("no op '{}'", clean(other, CLIENT_CHARS)))),
@@ -345,6 +347,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
             "getting_ready": getting_ready,
             "npm": controller.npm_ci.as_ref().map(|job| job.key.clone()),
             "tests": controller.tests_active(),
+            "lint": controller.lint_active(),
             "migrations": controller.migrations_active(),
             "profiling": controller.profiling.is_some(),
             "database": controller.database_busy(),
@@ -367,6 +370,10 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
     });
     if !controller.live_levels().is_empty() {
         status["live_log_levels"] = live_levels(controller);
+    }
+    let lint = lint::status(controller);
+    if !lint.is_null() {
+        status["lint"] = lint;
     }
     status
 }
@@ -1241,6 +1248,11 @@ fn act(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, client:
         "stop_tests" => {
             controller.stop_tests(false);
             "stop the tests".into()
+        }
+        "run_lint" => lint::run(controller, args)?,
+        "stop_lint" => {
+            controller.stop_lint();
+            "stop the lint run".into()
         }
         "run_action" => drive::run_action(ui, controller, args)?,
         "press_keys" => drive::press_keys(ui, controller, args)?,

@@ -44,6 +44,7 @@ pub mod impact;
 pub mod instances;
 pub mod jobs;
 pub mod jobs_dashboard;
+pub mod lint;
 pub mod live_level;
 pub mod log_events;
 pub mod migrations;
@@ -123,6 +124,11 @@ pub enum Tag {
     },
     /// A tunnel sharing an app (#102).
     Tunnel {
+        key: String,
+        job: u64,
+    },
+    /// A lint target's run (#125).
+    Lint {
         key: String,
         job: u64,
     },

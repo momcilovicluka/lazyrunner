@@ -1795,6 +1795,27 @@ again. The triangle turns, the rows fold up or unfold down and the count fades i
 database screen's Sources section already opens and closes its servers with `Enter`. Folding is only what you see:
 an agent's tools still read the whole list (`get_screen` shows the screen as it is).
 
+## Lint
+
+An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints, on one app (`app`),
+or on some of its projects (`project`, a name or a list), one project after another in one run that takes a slot at
+the run gate like a build. An Nx workspace's projects with a `lint` target run through it - `nx run <project>:lint` with
+ESLint's JSON formatter, so the executor keeps its handling of the config - and an npm app without Nx runs ESLint itself
+on its folder (with `ESLINT_USE_FLAT_CONFIG=false` when it's ESLint 9 or later with only `.eslintrc` files, said in the
+result). A project whose Nx run came from the cache without its results lints again without it; `skip_cache: true`
+skips the cache from the start. Each project's result lands in the log as one line, and is kept for the next session.
+
+`get_lint_results` answers what the last runs found: each project's status (`passed`, `failed`, `setup_error`,
+`not_run`), errors, warnings and how many `--fix` clears, the rules' tallies with how many projects each is in, and the
+setup errors - each once, with the projects it kept from linting, the output line it came from and a hint: a lint
+executor that isn't installed (`@nx/linter:eslint` names `@nx/eslint:lint`), a plugin or shared config the ESLint config
+loads that isn't installed (naming the config file), ESLint 9 with no flat config, no `node_modules`, a file outside
+every tsconfig its `parserOptions.project` lists. With `project`, `file` (a path or part of one), `rule`, `errors_only` or
+`fixable` it lists the findings - file from the repo, line, column, rule, message, fixable - errors first, 200 at a time
+(`limit`, `offset`, `next_offset`), while the tallies count them all; `group_by` `rule`, `file` or `project` answers
+the counts that way instead. `wait` for `lint_done` waits for the run; `get_status` says what the last results found
+under `lint`, and how the caller's own run went under `mine`. `stop_lint` stops it.
+
 ## Agents (MCP)
 
 `lazyrunner mcp` is an MCP server for an agent such as Claude Code. The agent reads and drives the lazyrunner you have
@@ -1815,8 +1836,9 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
-| `wait` | Until `ready`, `build_done`, `tests_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
+| `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
+| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app or some of its Nx projects; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
@@ -1929,7 +1951,7 @@ branch fix/login, headless, detached)`.
 
 Several agents can share one worktree, and several worktrees one machine.
 
-- **The run gate.** Builds and test runs take a slot before they start, counted over every lazyrunner open on the
+- **The run gate.** Builds, test runs and lint runs take a slot before they start, counted over every lazyrunner open on the
   machine: `parallelRuns` (2 unless you set it) at once. One more waits: its column says `queued behind fix-login
   (claude-code · reviewer): build Orders` with a slowly breathing dot, the log says so once, and it starts as a slot
   frees - checked twice a second while something waits - a bright pulse running along its column's top rule as the

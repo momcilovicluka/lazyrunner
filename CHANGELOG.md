@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.166.0] - 2026-12-21
+
+### Added
+- Lint through MCP (#125, thanks @ognjen004028): `run_lint` runs ESLint on every npm app that lints, on one app, or on some of its Nx projects - through their `lint` target, with ESLint's JSON - one after another in one run that takes a slot at the run gate like a build. `get_lint_results` answers each project's status, errors, warnings and how many `--fix` clears, the rules' tallies, and with a filter (`project`, `file`, `rule`, `errors_only`, `fixable`) the findings, 200 at a time; `group_by` counts them by rule, file or project. A project that can't lint is a setup error said once with the projects it stops and a hint - a lint executor that isn't installed (`@nx/linter:eslint` names `@nx/eslint:lint`), an ESLint plugin or shared config that isn't, ESLint 9 with no flat config, no `node_modules`, a file outside the tsconfigs its parser uses - instead of a wall of output. `wait` for `lint_done`, `stop_lint`, and `get_status` says what the last results found under `lint`. A Lint view, linting what changed, `fix` and ESLint's suppressions come next.
+
 ## [1.165.2] - 2026-12-21
 
 ### Fixed

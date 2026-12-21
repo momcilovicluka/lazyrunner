@@ -38,6 +38,7 @@ mod impact;
 mod instances;
 mod jobs;
 mod launch;
+mod lint;
 mod live_levels;
 mod logs;
 mod migrations;
@@ -318,6 +319,8 @@ pub struct Controller {
     /// app, its command, when).
     audit_batch: Option<(Instant, usize)>,
     audit_install_failed: Option<(String, String, Vec<String>, Instant)>,
+    /// The lint runs and the targets' last results (#125).
+    lint: lint::LintState,
     /// The audit's entry for the solution's projects no app builds, looked for once.
     audit_rest: std::sync::OnceLock<Option<App>>,
     /// The port map (P): each app's port, who holds it and who held it over the last minute.
@@ -486,6 +489,7 @@ impl Controller {
         let apps = project.active_apps(&config, &config_file.path)?;
         let state_dir = paths.project_state(&project.id)?;
         let own_dir = own_state::own_state_dir(&state_dir, &root);
+        let lint = lint::LintState::new(crate::run::lint::load(&own_dir));
         let log_path = paths.state_dir.join("lazyrunner.log");
         if std::fs::metadata(&log_path).is_ok_and(|meta| meta.len() > LOG_FILE_CAP) {
             let _ = std::fs::rename(&log_path, log_path.with_extension("prev.log"));
@@ -558,6 +562,7 @@ impl Controller {
             audit_installing: None,
             audit_landed: HashMap::new(),
             audit_batch: None,
+            lint,
             audit_install_failed: None,
             audit_rest: std::sync::OnceLock::new(),
             port_map: Ports::default(),
@@ -924,6 +929,8 @@ impl Controller {
             Event::Exited { tag: Tag::NpmCi { key, job }, code } => self.npm_ci_exited(&key, job, code),
             Event::Exited { tag: Tag::Task { key, job }, code } => self.task_exited(&key, job, code),
             Event::Exited { tag: Tag::Tunnel { key, job }, code } => self.tunnel_exited(&key, job, code),
+            Event::Output { tag: Tag::Lint { key, job }, line } => self.lint_output(&key, job, &line),
+            Event::Exited { tag: Tag::Lint { key, job }, code } => self.lint_exited(&key, job, code),
             Event::Output { tag: Tag::Suite { key, job }, line } => self.suite_output(&key, job, &line),
             Event::Exited { tag: Tag::Suite { key, job }, code } => self.suite_exited(&key, job, code),
             Event::Output { tag: Tag::TestBuild { job }, line } => self.test_build_output(job, &line),

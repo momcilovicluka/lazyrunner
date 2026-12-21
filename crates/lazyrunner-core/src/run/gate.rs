@@ -24,20 +24,25 @@ const QUEUED: &str = "queued";
 /// Who the user's own runs are, where an agent's identity would be.
 pub const YOU: &str = "you";
 
-/// What takes a slot: an app's build (a start's builds, `b`, an agent's build) or a test run (its test build too).
+/// What takes a slot: an app's build (a start's builds, `b`, an agent's build), a test run (its test build too) or a
+/// lint run (#125).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Op {
     #[default]
     Build,
     Tests,
+    Lint,
 }
 
 impl Op {
+    pub const ALL: [Self; 3] = [Self::Build, Self::Tests, Self::Lint];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Build => "build",
             Self::Tests => "tests",
+            Self::Lint => "lint",
         }
     }
 }
@@ -93,7 +98,11 @@ impl Gate {
     }
 
     fn of(value: &Value) -> Self {
-        let part = |name: &str| -> Vec<Slot> { serde_json::from_value(value[name].clone()).unwrap_or_default() };
+        // One by one: a slot another version wrote (an op this one doesn't know) is left out, not all of them.
+        let part = |name: &str| -> Vec<Slot> {
+            let slots = value[name].as_array().into_iter().flatten();
+            slots.filter_map(|slot| serde_json::from_value(slot.clone()).ok()).collect()
+        };
         Self { runs: part(RUNS), queued: part(QUEUED) }
     }
 

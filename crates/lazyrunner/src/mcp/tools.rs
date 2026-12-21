@@ -57,6 +57,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         "app": { "type": "string", "description": format!("An app's key (get_status lists them{apps}), or \"all\" (the default)") },
     });
     let database = json!({ "type": "string", "description": "A database's name or label (the one in use by default)" });
+    let project = json!({ "description": "A project, or a list" });
+    let key = json!({ "type": "string" });
     vec![
         tool(
             "get_status",
@@ -218,6 +220,32 @@ pub fn list(apps: &str) -> Vec<Value> {
             false,
         ),
         tool("stop_tests", "Stops the tests that run or wait.", json!({}), &[], false),
+        tool(
+            "run_lint",
+            "ESLint on every app that lints, an app, or Nx projects (their lint target). Then wait for lint_done.",
+            json!({ "app": key.clone(), "project": project.clone(), "skip_cache": { "type": "boolean" } }),
+            &[],
+            false,
+        ),
+        tool(
+            "get_lint_results",
+            "Last lint results: projects, setup errors with hints, rule counts; filtered, the findings (200 per \
+             offset).",
+            json!({
+                "app": key.clone(),
+                "project": project,
+                "file": key.clone(),
+                "rule": key,
+                "errors_only": { "type": "boolean" },
+                "fixable": { "type": "boolean" },
+                "group_by": { "type": "string", "enum": ["rule", "file", "project"] },
+                "limit": { "type": "integer" },
+                "offset": { "type": "integer" },
+            }),
+            &[],
+            true,
+        ),
+        tool("stop_lint", "Stops the lint run.", json!({}), &[], false),
         tool(
             "list_actions",
             "A fallback - use the dedicated tools first: every action as the command palette lists it, and every \
@@ -580,7 +608,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 25_730;
+    const BUDGET: usize = 27_020;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

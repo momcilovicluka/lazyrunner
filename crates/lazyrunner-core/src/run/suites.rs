@@ -483,7 +483,7 @@ fn nx_suites(workspace: &Path) -> Vec<Suite> {
 
 /// Every file under `root`, breadth first, not into links, build output, packages or other checkouts, and only so
 /// far.
-fn walk(root: &Path, mut visit: impl FnMut(&Path)) {
+pub(crate) fn walk(root: &Path, mut visit: impl FnMut(&Path)) {
     let mut budget = SEARCH_BUDGET;
     let mut folders = VecDeque::from([root.to_path_buf()]);
     while let Some(folder) = folders.pop_front() {
