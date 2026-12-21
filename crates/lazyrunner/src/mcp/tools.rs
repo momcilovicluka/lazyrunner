@@ -222,8 +222,17 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool("stop_tests", "Stops the tests that run or wait.", json!({}), &[], false),
         tool(
             "run_lint",
-            "ESLint on every app that lints, an app, or Nx projects (their lint target). Then wait for lint_done.",
-            json!({ "app": key.clone(), "project": project.clone(), "skip_cache": { "type": "boolean" } }),
+            "ESLint on every app that lints, an app, Nx projects, some files, or projects changed since base. Then \
+             wait for lint_done.",
+            json!({
+                "app": key.clone(),
+                "project": project.clone(),
+                "files": { "type": "array", "items": { "type": "string" } },
+                "affected": { "type": "boolean" },
+                "base": key.clone(),
+                "head": key.clone(),
+                "skip_cache": { "type": "boolean" },
+            }),
             &[],
             false,
         ),
@@ -608,7 +617,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 27_020;
+    const BUDGET: usize = 27_170;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

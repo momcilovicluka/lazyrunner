@@ -28,8 +28,8 @@ const PLACE_CELLS: usize = 48;
 const BAR_LIST: &str = "lint";
 const BAR_FINDINGS: &str = "lint findings";
 const FOOTERS: [&str; 2] = [
-    "j k pick · Enter findings · r lints it · R lints all · Tab rules · Esc closes",
-    "j k pick · Enter findings · R lints all · Tab projects · Esc closes",
+    "j k pick · Enter findings · r lints it · c what changed · R all · Tab rules · Esc closes",
+    "j k pick · Enter findings · c lints what changed · R all · Tab projects · Esc closes",
 ];
 const FINDINGS_FOOTER: &str = "j k pick · o opens it in the editor · Esc back";
 const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
@@ -186,6 +186,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             let all = controller.lint_targets().iter().map(|target| target.key.clone()).collect();
             lint_these(ui, controller, all);
         }
+        "c" => lint_changed(ui, controller),
         _ => return false,
     }
     true
@@ -230,6 +231,25 @@ fn lint_these(ui: &mut Ui, controller: &mut Controller, keys: Vec<String>) {
         controller.run_lint(&keys, false);
     }
     with(ui, |view| view.note = note);
+}
+
+/// `c`: the projects with a file changed since the default branch, uncommitted changes too.
+fn lint_changed(ui: &mut Ui, controller: &mut Controller) {
+    if controller.lint_active() {
+        lint_these(ui, controller, vec![String::new()]);
+        return;
+    }
+    let note = match controller.lint_changes(None, None) {
+        Err(error) => format!("Can't tell what changed: {error}"),
+        Ok(changes) if changes.keys.is_empty() => format!("No file a project lints changed since {}", changes.base),
+        Ok(changes) => {
+            controller.run_lint(&changes.keys, false);
+            let projects = changes.keys.len();
+            let projects = if projects == 1 { "1 project".to_string() } else { format!("{projects} projects") };
+            format!("Linting {projects} changed since {}", changes.base)
+        }
+    };
+    with(ui, |view| view.note = Some(note));
 }
 
 /// `o`: the picked finding in the editor, at its line and column.
@@ -418,6 +438,8 @@ fn findings_lines(
     let mut lines = vec![findings_header(controller, which, &found), Vec::new()];
     if let Findings::Project(key) = which {
         lines.extend(setup_lines(controller, key, inner));
+        let notes = controller.lint_results().get(key).map(|result| result.notes.clone()).unwrap_or_default();
+        lines.extend(notes.iter().map(|note| vec![seg(ellipsis(&format!(" {note}"), inner), C::DarkGray)]));
     }
     if found.is_empty() {
         lines.push(vec![seg(" No findings.", C::DarkGray)]);

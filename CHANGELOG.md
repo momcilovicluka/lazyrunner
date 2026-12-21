@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.168.0] - 2026-12-21
+
+### Added
+- Lint only what changed (#125, thanks @ognjen004028). `run_lint`'s `files` lints just those files, each in the project whose folder it's deepest in, through its lint target (`--lintFilePatterns`) or ESLint: what they find replaces what those files had in the project's last result, and the rest of it stays, with a note saying so. A file no project owns, one ESLint doesn't read or one that isn't there is left out and named. `affected: true` lints the projects with a file changed since `base` - the default branch unless named - up to `head`, or without one the working tree, uncommitted changes and new files included. `c` in the Lint view lints the projects changed since the default branch.
+
 ## [1.167.0] - 2026-12-21
 
 ### Added

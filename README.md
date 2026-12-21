@@ -1802,7 +1802,8 @@ an agent's tools still read the whole list (`get_screen` shows the screen as it 
 errors, warnings and how many `--fix` clears, `clean`, or `can't lint` and why - and when it last linted; `Tab` the
 Rules tab: each rule with its findings across the projects, the most first. `Enter` lists the picked project's or rule's
 findings, by file and line (a project that can't lint: its setup errors with their hints), and `o` opens the picked one
-in your editor at its line and column. `r` lints the picked project, `R` every one. Following an agent, its lint calls
+in your editor at its line and column. `r` lints the picked project, `R` every one, and `c` those with a file changed
+since the default branch - committed on this branch or not yet. Following an agent, its lint calls
 open the view on the project they name - its findings when it reads them.
 
 An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints, on one app (`app`),
@@ -1812,6 +1813,14 @@ ESLint's JSON formatter, so the executor keeps its handling of the config - and 
 on its folder (with `ESLINT_USE_FLAT_CONFIG=false` when it's ESLint 9 or later with only `.eslintrc` files, said in the
 result). A project whose Nx run came from the cache without its results lints again without it; `skip_cache: true`
 skips the cache from the start. Each project's result lands in the log as one line, and is kept for the next session.
+
+`files` (paths from the repo, or absolute) lints just those files, each in the project whose folder it's deepest in,
+through the same target (`--lintFilePatterns`) or ESLint: what they find replaces what those files had in the
+project's last result, and the rest of it stays, with a note saying so. A file no project owns, one ESLint doesn't read
+(not `.js`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.html` and their kin) or one that isn't there is left out and named in the
+answer. `affected: true` lints the projects with a file changed since `base` - the default branch (`origin/main`)
+unless named - up to `head`, or, without one, the working tree, uncommitted changes and new files included. A project
+counts as changed when one of its own files did; what imports it doesn't.
 
 `get_lint_results` answers what the last runs found: each project's status (`passed`, `failed`, `setup_error`,
 `not_run`), errors, warnings and how many `--fix` clears, the rules' tallies with how many projects each is in, and the
@@ -1846,7 +1855,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
-| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app or some of its Nx projects; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
+| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app, some of its Nx projects, some files or what changed since a branch; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
