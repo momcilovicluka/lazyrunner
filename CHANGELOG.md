@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.167.0] - 2026-12-21
+
+### Added
+- The Lint view (#125, thanks @ognjen004028): `I` shows what lint found. Projects: a row per project that lints - a spinner while it lints, its errors, warnings and how many `--fix` clears, `clean`, or `can't lint` and why - and when it last linted, under a line that totals them; `Tab` Rules: each rule with its findings across the projects, the most first. `Enter` lists the picked project's or rule's findings by file and line (a project that can't lint: its setup errors with their hints), `o` opens the picked one in your editor at its line and column; `r` lints the picked project, `R` every one. Following an agent, `run_lint` opens the view on the project it lints and `get_lint_results` on the findings it reads. The one-hand key preset leaves `I` unbound - the palette has it.
+
 ## [1.166.0] - 2026-12-21
 
 ### Added

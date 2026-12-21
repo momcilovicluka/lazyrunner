@@ -1,0 +1,506 @@
+//! `I` (#125): what lint found, in two tabs. Projects: a row each with its status - linting with a spinner, clean,
+//! its errors and warnings, can't lint and why - how many `--fix` clears, and when it last linted. Rules: each rule's
+//! findings across the projects, the most first. `Enter` shows the picked project's or rule's findings (a project
+//! that can't lint: its setup errors with their hints), `o` opens the picked finding in the editor at its line; `r`
+//! lints the picked project, `R` every one. An agent's `run_lint` and `get_lint_results` open it on their project.
+
+use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::audit::age;
+use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, RuleTally, Status, Target};
+use serde_json::Value;
+use unicode_width::UnicodeWidthStr;
+
+use super::icons::{self, Icon};
+use super::seg::{Seg, ellipsis, focus_row, pad, seg};
+use super::theme::C;
+use super::{Overlay, Ui, keys};
+
+const TITLE: &str = "Lint";
+const TAB_GAP: &str = " · ";
+/// How wide the box is at most, and the rows it keeps for its frame, header and notes.
+const INNER: usize = 132;
+const FRAME_ROWS: usize = 8;
+const NAME_CELLS: usize = 30;
+const COUNT_CELLS: usize = 12;
+const AGE_CELLS: usize = 12;
+const RULE_CELLS: usize = 44;
+const PLACE_CELLS: usize = 48;
+const BAR_LIST: &str = "lint";
+const BAR_FINDINGS: &str = "lint findings";
+const FOOTERS: [&str; 2] = [
+    "j k pick · Enter findings · r lints it · R lints all · Tab rules · Esc closes",
+    "j k pick · Enter findings · R lints all · Tab projects · Esc closes",
+];
+const FINDINGS_FOOTER: &str = "j k pick · o opens it in the editor · Esc back";
+const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
+                             lint target, or uses ESLint.";
+const NOT_RUN: &str = "Nothing has linted yet - R lints every project.";
+const CLEAN: &str = "clean";
+const FIXABLE: &str = "fixable";
+const NOT_LINTED: &str = "not linted";
+const LINTING: &str = "linting";
+const CANT_LINT: &str = "can't lint";
+const STOPPED: &str = "stopped";
+
+/// The view's tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Projects,
+    Rules,
+}
+
+impl Tab {
+    fn place(self) -> usize {
+        match self {
+            Self::Projects => 0,
+            Self::Rules => 1,
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::Projects => Self::Rules,
+            Self::Rules => Self::Projects,
+        }
+    }
+}
+
+/// Whose findings show: a project's (by its key) or a rule's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Findings {
+    Project(String),
+    Rule(String),
+}
+
+/// What the view shows: its tab, the row picked on each, and the findings open with the one picked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct View {
+    pub tab: Tab,
+    pub picks: [usize; 2],
+    pub findings: Option<Findings>,
+    pub finding: usize,
+    pub note: Option<String>,
+}
+
+pub fn open(ui: &mut Ui, controller: &mut Controller) {
+    controller.find_lint_targets();
+    ui.overlay = Some(Overlay::Lint(Box::default()));
+}
+
+/// An agent's lint call: the view, on the project it names - its findings when it read them (`get_lint_results`
+/// with a project), a rule's when it asked for one.
+pub fn follow(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value) {
+    if view(ui).is_none() {
+        open(ui, controller);
+    }
+    let project = args["project"].as_str().and_then(|wanted| {
+        controller.lint_targets().iter().position(|target| target.key == wanted || target.name == wanted)
+    });
+    let read = op == "lint";
+    let findings = match (args["rule"].as_str(), project) {
+        (Some(rule), _) if read => Some(Findings::Rule(rule.to_string())),
+        (None, Some(at)) if read => Some(Findings::Project(controller.lint_targets()[at].key.clone())),
+        _ => None,
+    };
+    let Some(view) = view_mut(ui) else { return };
+    if let Some(at) = project {
+        (view.tab, view.picks[Tab::Projects.place()]) = (Tab::Projects, at);
+    }
+    if findings.is_some() || !read {
+        (view.findings, view.finding) = (findings, 0);
+    }
+}
+
+pub fn showing(ui: &Ui) -> bool {
+    view(ui).is_some()
+}
+
+/// The spinner turns while a run lints with the view open.
+pub fn animating(ui: &Ui, controller: &Controller) -> bool {
+    showing(ui) && controller.lint_active()
+}
+
+fn view(ui: &Ui) -> Option<&View> {
+    match &ui.overlay {
+        Some(Overlay::Lint(view)) => Some(view),
+        _ => None,
+    }
+}
+
+fn view_mut(ui: &mut Ui) -> Option<&mut View> {
+    match &mut ui.overlay {
+        Some(Overlay::Lint(view)) => Some(view),
+        _ => None,
+    }
+}
+
+/// The rules' tallies over every target's last results.
+fn rules(controller: &Controller) -> Vec<RuleTally> {
+    let results = controller.lint_results();
+    let found = controller.lint_targets().iter().filter_map(|target| {
+        results.get(&target.key).map(|result| result.findings.iter().map(|finding| (target.key.as_str(), finding)))
+    });
+    lint::by_rule(found.flatten())
+}
+
+/// The findings open, each with its project's name: by file and line.
+fn found<'a>(controller: &'a Controller, which: &Findings) -> Vec<(&'a str, &'a Finding)> {
+    let results = controller.lint_results();
+    let mut found: Vec<(&str, &Finding)> = controller
+        .lint_targets()
+        .iter()
+        .filter(|target| !matches!(which, Findings::Project(key) if *key != target.key))
+        .filter_map(|target| results.get(&target.key).map(|result| (target.name.as_str(), result)))
+        .flat_map(|(name, result)| result.findings.iter().map(move |finding| (name, finding)))
+        .filter(|(_, finding)| !matches!(which, Findings::Rule(rule) if finding.rule_name() != rule))
+        .collect();
+    found.sort_by(|(_, a), (_, b)| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
+    found
+}
+
+/// A key in the view: whether it took it - the rest go to the panel's actions.
+pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
+    let Some(view) = view(ui).cloned() else { return false };
+    if let Some(which) = &view.findings {
+        return findings_key(ui, controller, which, name);
+    }
+    let rows = match view.tab {
+        Tab::Projects => controller.lint_targets().len(),
+        Tab::Rules => rules(controller).len(),
+    };
+    let at = view.picks[view.tab.place()];
+    match name {
+        "Escape" | "q" | "I" => ui.overlay = None,
+        "Tab" => with(ui, |view| (view.tab, view.note) = (view.tab.other(), None)),
+        "j" | "DownArrow" | "k" | "UpArrow" => {
+            let by = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
+            with(ui, |view| view.picks[view.tab.place()] = keys::wrapped(at, by, rows.max(1)));
+        }
+        "Enter" => enter(ui, controller, view.tab, at),
+        "r" if view.tab == Tab::Projects => {
+            let picked = controller.lint_targets().get(at).map(|target| target.key.clone());
+            lint_these(ui, controller, picked.into_iter().collect());
+        }
+        "R" => {
+            let all = controller.lint_targets().iter().map(|target| target.key.clone()).collect();
+            lint_these(ui, controller, all);
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn findings_key(ui: &mut Ui, controller: &mut Controller, which: &Findings, name: &str) -> bool {
+    let count = found(controller, which).len();
+    match name {
+        "Escape" | "q" => with(ui, |view| (view.findings, view.finding) = (None, 0)),
+        "j" | "DownArrow" | "k" | "UpArrow" => {
+            let by = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
+            with(ui, |view| view.finding = keys::wrapped(view.finding, by, count.max(1)));
+        }
+        "o" | "Enter" => open_finding(ui, controller, which),
+        _ => return false,
+    }
+    true
+}
+
+fn with(ui: &mut Ui, change: impl FnOnce(&mut View)) {
+    if let Some(view) = view_mut(ui) {
+        change(view);
+    }
+}
+
+/// `Enter`: the picked project's or rule's findings.
+fn enter(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize) {
+    let which = match tab {
+        Tab::Projects => controller.lint_targets().get(at).map(|target| Findings::Project(target.key.clone())),
+        Tab::Rules => rules(controller).get(at).map(|tally| Findings::Rule(tally.rule.clone())),
+    };
+    with(ui, |view| (view.findings, view.finding, view.note) = (which, 0, None));
+}
+
+/// `r` / `R`: a run of these - refused while one lints.
+fn lint_these(ui: &mut Ui, controller: &mut Controller, keys: Vec<String>) {
+    if keys.is_empty() {
+        return;
+    }
+    let note = controller.lint_active().then(|| "Lint is running - this waits until it's done".to_string());
+    if note.is_none() {
+        controller.run_lint(&keys, false);
+    }
+    with(ui, |view| view.note = note);
+}
+
+/// `o`: the picked finding in the editor, at its line and column.
+fn open_finding(ui: &mut Ui, controller: &mut Controller, which: &Findings) {
+    let at = view(ui).map_or(0, |view| view.finding);
+    let picked =
+        found(controller, which).get(at).map(|(_, finding)| (finding.file.clone(), finding.line, finding.column));
+    let Some((file, line, column)) = picked else { return };
+    let path = controller.root.join(&file);
+    let number = |value: u64| u32::try_from(value).ok().filter(|value| *value > 0);
+    super::links::open_file(ui, controller, &path, number(line), number(column));
+    with(ui, |view| view.note = Some(format!("opened {file}:{line} in the editor")));
+}
+
+pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
+    let Some(view) = view(ui).cloned() else { return Vec::new() };
+    let inner = cells.saturating_sub(8).clamp(20, INNER);
+    let room = rows.saturating_sub(FRAME_ROWS).max(1);
+    let (mut lines, footer) = match &view.findings {
+        Some(which) => (findings_lines(ui, controller, which, view.finding, (inner, room)), FINDINGS_FOOTER),
+        None => (body(ui, controller, &view, (inner, room)), FOOTERS[view.tab.place()]),
+    };
+    if let Some(note) = &view.note {
+        lines.extend([Vec::new(), vec![seg(format!(" {note}"), C::Yellow)]]);
+    }
+    let title = title(ui, controller, &view);
+    super::overlays::boxed(&title, lines, footer, cells, rows, inner)
+}
+
+fn title(ui: &Ui, controller: &Controller, view: &View) -> String {
+    let lead = icons::titled(ui.nerd, Icon::Lint, TITLE);
+    let projects = controller.lint_targets().len();
+    let rules = rules(controller).len();
+    let tabs = match view.tab {
+        Tab::Projects => format!("[Projects {projects}]{TAB_GAP}Rules {rules}"),
+        Tab::Rules => format!("Projects {projects}{TAB_GAP}[Rules {rules}]"),
+    };
+    format!("{lead}  {tabs}")
+}
+
+/// The summary over every project, what a run is at, then the tab's rows around the picked one.
+fn body(ui: &mut Ui, controller: &Controller, view: &View, (inner, room): (usize, usize)) -> Vec<Vec<Seg>> {
+    let targets = controller.lint_targets();
+    if targets.is_empty() {
+        return vec![vec![seg(format!(" {NOTHING_LINTS}"), C::DarkGray)]];
+    }
+    let mut lines = vec![summary(ui, controller), Vec::new()];
+    let rows: Vec<Vec<Seg>> = match view.tab {
+        Tab::Projects => targets.iter().map(|target| project_row(ui, controller, target, inner)).collect(),
+        Tab::Rules => rules(controller).iter().map(|tally| rule_row(tally, inner)).collect(),
+    };
+    if rows.is_empty() {
+        lines.push(vec![seg(" No findings.", C::DarkGray)]);
+        return lines;
+    }
+    let index = view.picks[view.tab.place()].min(rows.len() - 1);
+    window(ui, &mut lines, rows, (BAR_LIST, index), (inner, room));
+    lines
+}
+
+/// The rows that fit around the picked one, it on the bar.
+fn window(
+    ui: &mut Ui,
+    lines: &mut Vec<Vec<Seg>>,
+    rows: Vec<Vec<Seg>>,
+    (list, index): (&'static str, usize),
+    (inner, room): (usize, usize),
+) {
+    let bar = ui.motion.bar_of(list, index, ui.now);
+    let room = room.saturating_sub(lines.len()).max(1);
+    let first = index.saturating_sub(room.saturating_sub(1)).min(rows.len().saturating_sub(room));
+    for (at, row) in rows.into_iter().enumerate().skip(first).take(room) {
+        lines.push(if at == bar { focus_row(row, inner) } else { row });
+    }
+}
+
+/// `2 errors · 1 warning · 2 fixable · 15 projects · 1 can't lint`, and `linting 3/15` while a run lints.
+fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
+    let results: Vec<&LintResult> =
+        controller.lint_targets().iter().filter_map(|target| controller.lint_results().get(&target.key)).collect();
+    if results.is_empty() && !controller.lint_active() {
+        return vec![seg(format!(" {NOT_RUN}"), C::DarkGray)];
+    }
+    let total = |count: fn(&LintResult) -> usize| results.iter().map(|result| count(result)).sum::<usize>();
+    let errors = total(|result| result.count(Level::Error));
+    let warnings = total(|result| result.count(Level::Warning));
+    let fixable = total(LintResult::fixable);
+    let cant = results.iter().filter(|result| result.status == Status::SetupError).count();
+    let fg = match (errors, warnings) {
+        (0, 0) => C::Green,
+        (0, _) => C::Yellow,
+        _ => C::Red,
+    };
+    let mut line = vec![seg(format!(" {}", lint::summary(errors, warnings, fixable)), fg)];
+    line.push(seg(format!("{TAB_GAP}{} projects", controller.lint_targets().len()), C::DarkGray));
+    if cant > 0 {
+        line.push(seg(format!("{TAB_GAP}{cant} {CANT_LINT}"), C::Yellow));
+    }
+    if controller.lint_active() {
+        let (done, of) = controller.lint_progress();
+        let spinner = super::columns::spinner(ui);
+        line.push(seg(format!("{TAB_GAP}{spinner} {LINTING} {done}/{of}"), C::Cyan));
+    }
+    line
+}
+
+/// A project's row: its status glyph and name, what it found or why it can't lint, and when it linted.
+fn project_row(ui: &Ui, controller: &Controller, target: &Target, inner: usize) -> Vec<Seg> {
+    let result = controller.lint_results().get(&target.key);
+    let running = controller.lint_running() == Some(target.key.as_str());
+    let (glyph, fg) = match result {
+        _ if running => (super::columns::spinner(ui).to_string(), C::Cyan),
+        None => ("·".into(), C::DarkGray),
+        Some(result) => status_glyph(result),
+    };
+    let name = pad(&ellipsis(&target.name, NAME_CELLS), NAME_CELLS);
+    let mut row = vec![seg(format!(" {glyph} "), fg), seg(name, C::White)];
+    let Some(result) = result.filter(|_| !running) else {
+        row.push(seg(if running { LINTING } else { NOT_LINTED }, C::DarkGray));
+        return row;
+    };
+    match result.status {
+        Status::SetupError => {
+            let why = result.setup_errors.first().map_or(String::new(), |error| format!(" - {}", error.message));
+            let room = inner.saturating_sub(NAME_CELLS + AGE_CELLS + 4);
+            row.push(seg(pad(&ellipsis(&format!("{CANT_LINT}{why}"), room), room), C::Yellow));
+        }
+        Status::Cancelled => row.push(seg(pad(STOPPED, COUNT_CELLS * 3), C::DarkGray)),
+        Status::Passed | Status::Failed => row.extend(counts(result)),
+    }
+    row.push(seg(format!(" {}", age(result.at)), C::DarkGray));
+    row
+}
+
+fn status_glyph(result: &LintResult) -> (String, C) {
+    let (glyph, fg) = match result.status {
+        Status::SetupError => ("!", C::Yellow),
+        Status::Cancelled => ("–", C::DarkGray),
+        _ if result.count(Level::Error) > 0 => ("✗", C::Red),
+        _ if result.count(Level::Warning) > 0 => ("⚠", C::Yellow),
+        _ => ("✓", C::Green),
+    };
+    (glyph.into(), fg)
+}
+
+/// A project's errors, warnings and fixable findings - `clean` when it has none.
+fn counts(result: &LintResult) -> Vec<Seg> {
+    let (errors, warnings, fixable) = (result.count(Level::Error), result.count(Level::Warning), result.fixable());
+    if errors + warnings == 0 {
+        return vec![seg(pad(CLEAN, COUNT_CELLS * 3), C::Green)];
+    }
+    let cell = |count: usize, word: &str, fg: C| {
+        let fg = if count == 0 { C::DarkGray } else { fg };
+        let word = if count == 1 || word == FIXABLE { word.to_string() } else { format!("{word}s") };
+        seg(pad(&format!("{count} {word}"), COUNT_CELLS), fg)
+    };
+    vec![cell(errors, "error", C::Red), cell(warnings, "warning", C::Yellow), cell(fixable, FIXABLE, C::Cyan)]
+}
+
+fn rule_row(tally: &RuleTally, inner: usize) -> Vec<Seg> {
+    let (glyph, fg) = match tally.severity {
+        Level::Error => ("✗", C::Red),
+        Level::Warning => ("⚠", C::Yellow),
+    };
+    let rule_cells = RULE_CELLS.min(inner.saturating_sub(COUNT_CELLS * 3 + 4));
+    let projects = if tally.projects == 1 { "1 project".to_string() } else { format!("{} projects", tally.projects) };
+    let fixable = if tally.fixable == 0 { String::new() } else { format!("{} {FIXABLE}", tally.fixable) };
+    vec![
+        seg(format!(" {glyph} "), fg),
+        seg(pad(&ellipsis(&tally.rule, rule_cells), rule_cells), C::White),
+        seg(pad(&tally.count.to_string(), COUNT_CELLS / 2), fg),
+        seg(pad(&projects, COUNT_CELLS), C::DarkGray),
+        seg(fixable, C::Cyan),
+    ]
+}
+
+/// A project's or a rule's findings: what it is, a project's setup errors with their hints, then the findings.
+fn findings_lines(
+    ui: &mut Ui,
+    controller: &Controller,
+    which: &Findings,
+    picked: usize,
+    (inner, room): (usize, usize),
+) -> Vec<Vec<Seg>> {
+    let found = found(controller, which);
+    let mut lines = vec![findings_header(controller, which, &found), Vec::new()];
+    if let Findings::Project(key) = which {
+        lines.extend(setup_lines(controller, key, inner));
+    }
+    if found.is_empty() {
+        lines.push(vec![seg(" No findings.", C::DarkGray)]);
+        return lines;
+    }
+    let by_rule = matches!(which, Findings::Rule(_));
+    let widest = |cells: fn(&(&str, &Finding), bool) -> usize| found.iter().map(|each| cells(each, by_rule)).max();
+    let place_cells = widest(|(_, finding), _| place(finding).width()).unwrap_or_default().min(PLACE_CELLS);
+    let beside_cells = widest(|each, by_rule| beside(each, by_rule).width()).unwrap_or_default().min(NAME_CELLS);
+    let rows: Vec<Vec<Seg>> =
+        found.iter().map(|each| finding_row(each, by_rule, (place_cells, beside_cells), inner)).collect();
+    let index = picked.min(rows.len() - 1);
+    window(ui, &mut lines, rows, (BAR_FINDINGS, index), (inner, room));
+    lines
+}
+
+fn findings_header(controller: &Controller, which: &Findings, found: &[(&str, &Finding)]) -> Vec<Seg> {
+    let named = match which {
+        Findings::Project(key) => controller.lint_target(key).map_or(key.as_str(), |target| target.name.as_str()),
+        Findings::Rule(rule) => rule.as_str(),
+    };
+    let count = |level: Level| found.iter().filter(|(_, finding)| finding.severity == level).count();
+    let fixable = found.iter().filter(|(_, finding)| finding.fixable).count();
+    let cant = match which {
+        Findings::Project(key) => {
+            controller.lint_results().get(key).is_some_and(|result| result.status == Status::SetupError)
+        }
+        Findings::Rule(_) => false,
+    };
+    let said = match cant {
+        true if found.is_empty() => CANT_LINT.to_string(),
+        _ => lint::summary(count(Level::Error), count(Level::Warning), fixable),
+    };
+    vec![seg(format!(" {named}"), C::White), seg(format!("{TAB_GAP}{said}"), C::DarkGray)]
+}
+
+/// Why a project can't lint: each setup error, its hint below it.
+fn setup_lines(controller: &Controller, key: &str, inner: usize) -> Vec<Vec<Seg>> {
+    let Some(result) = controller.lint_results().get(key) else { return Vec::new() };
+    let mut lines = Vec::new();
+    for error in &result.setup_errors {
+        let message = ellipsis(&format!(" ! {}: {}", error.kind.name(), error.message), inner);
+        lines.push(vec![seg(message, C::Yellow)]);
+        lines.push(vec![seg(ellipsis(&format!("   {}", error.hint), inner), C::Gray)]);
+        if let Some(file) = &error.file {
+            lines.push(vec![seg(ellipsis(&format!("   {file}"), inner), C::DarkGray)]);
+        }
+    }
+    if !lines.is_empty() {
+        lines.push(Vec::new());
+    }
+    lines
+}
+
+/// `✗ src/app/cart.ts:12:5  no-unused-vars  'x' is assigned a value but never used` - a rule's findings name their
+/// project instead of the rule.
+fn finding_row(
+    found: &(&str, &Finding),
+    by_rule: bool,
+    (place_cells, beside_cells): (usize, usize),
+    inner: usize,
+) -> Vec<Seg> {
+    let finding = found.1;
+    let (glyph, fg) = match finding.severity {
+        Level::Error => ("✗", C::Red),
+        Level::Warning => ("⚠", C::Yellow),
+    };
+    let fixed = if finding.fixable { " (fixable)" } else { "" };
+    let room = inner.saturating_sub(place_cells + beside_cells + 7);
+    vec![
+        seg(format!(" {glyph} "), fg),
+        seg(pad(&ellipsis(&place(finding), place_cells), place_cells + 2), C::White),
+        seg(pad(&ellipsis(beside(found, by_rule), beside_cells), beside_cells + 2), C::DarkGray),
+        seg(ellipsis(&format!("{}{fixed}", finding.message), room), C::Gray),
+    ]
+}
+
+/// Where a finding is: `src/app/cart.ts:12:5`.
+fn place(finding: &Finding) -> String {
+    format!("{}:{}:{}", finding.file, finding.line, finding.column)
+}
+
+/// What's beside a finding's place: its rule, or a rule's finding its project.
+fn beside<'a>((project, finding): &(&'a str, &'a Finding), by_rule: bool) -> &'a str {
+    if by_rule { project } else { finding.rule_name() }
+}

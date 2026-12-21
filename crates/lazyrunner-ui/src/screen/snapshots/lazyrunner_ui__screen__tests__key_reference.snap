@@ -14,21 +14,21 @@ expression: screen.frame()
   │   b B         Build · focused / all                                               M           Migrati… │
   │   .           Repeat the last action                                              A           Audit: … │
   │   Alt+.       Repeat one of the last few actions                                  P           Ports: … │
-  │   q           Quit                                                                K           Stack: … │
-  │   Alt+x       The focused app's crashes this session                              K Tab       Code ma… │
-  │ Tools                                                                             T           Tests: … │
-  │   d           Switch database                                                     L           lazygit… │
-  │   i           Install packages: npm ci or npm install                             x           Menu fo… │
-  │   i c         npm ci                                                              F           Follow … │
-  │   i n         npm install                                                       View                 … │
-  │   w W         Open in the browser · focused / all                                 /           Search … │
-  │   o           Open the focused app's log file                                     z           Zoom th… │
-  │   O           Open the focused app's last error in your editor                    Ctrl+O      Jump ba… │
-  │   e           Start sheet: what the focused app is started with                   Alt+→       Jump fo… │
-  │   p           Run the focused app on another launch profile or npm variant        f           Filter … │
-  │   Alt+l       Log levels of the focused app                                       v           Raw / p… │
-  │   Alt+g       What changed for running on the last branch switch                  m           Mark a … │
-  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           [           Older m… │
-  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      ]           Newer m… │
+  │   q           Quit                                                                I           Lint: w… │
+  │   Alt+x       The focused app's crashes this session                              K           Stack: … │
+  │ Tools                                                                             K Tab       Code ma… │
+  │   d           Switch database                                                     T           Tests: … │
+  │   i           Install packages: npm ci or npm install                             L           lazygit… │
+  │   i c         npm ci                                                              x           Menu fo… │
+  │   i n         npm install                                                         F           Follow … │
+  │   w W         Open in the browser · focused / all                               View                 … │
+  │   o           Open the focused app's log file                                     /           Search … │
+  │   O           Open the focused app's last error in your editor                    z           Zoom th… │
+  │   e           Start sheet: what the focused app is started with                   Ctrl+O      Jump ba… │
+  │   p           Run the focused app on another launch profile or npm variant        Alt+→       Jump fo… │
+  │   Alt+l       Log levels of the focused app                                       f           Filter … │
+  │   Alt+g       What changed for running on the last branch switch                  v           Raw / p… │
+  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           m           Mark a … │
+  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      [           Older m… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

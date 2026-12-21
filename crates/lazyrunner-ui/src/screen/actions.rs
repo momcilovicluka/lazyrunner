@@ -78,6 +78,8 @@ pub enum Run {
     Worktrees,
     /// `Alt+j`: the background jobs of the apps that run Hangfire (#120).
     Jobs,
+    /// `I`: what lint found, per project and per rule (#125).
+    Lint,
     /// In a linked worktree: a copy of the database for it - or its copy in use again (#36).
     WorktreeDatabaseCopy,
     /// In a linked worktree using its copy: main's database again (#36).
@@ -368,6 +370,14 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Ports: who holds each app's port",
             "free, its app, something else, reserved by Windows - and the last minute",
             Run::Ports,
+        )
+        .safe(),
+        action(
+            "Tools",
+            "I",
+            "Lint: what ESLint found in each project",
+            "errors, warnings, fixable - per project and per rule; r lints one, R all",
+            Run::Lint,
         )
         .safe(),
         action(

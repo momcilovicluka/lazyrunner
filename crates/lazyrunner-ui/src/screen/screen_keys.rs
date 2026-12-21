@@ -309,6 +309,16 @@ const JOBS: Keys = &[
     ("Esc q Alt+j", "back"),
 ];
 
+const LINT: Keys = &[
+    ("j k", "choose a project, a rule or a finding"),
+    ("Tab", "Projects / Rules"),
+    ("Enter", "its findings, or why it can't lint"),
+    ("o", "the finding in the editor, at its line"),
+    ("r", "lint the project"),
+    ("R", "lint every project"),
+    ("Esc q I", "back"),
+];
+
 /// Every screen's keys, by its title, for a filtered key reference.
 pub const ALL: [(&str, Keys); 19] = [
     ("Stack", MAP),
@@ -356,6 +366,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Worktrees { tab: super::branches::Tab::Branches, .. } => ("Branches", BRANCHES),
         Overlay::Worktrees { .. } => ("Worktrees", WORKTREES),
         Overlay::Jobs(_) => ("Background jobs", JOBS),
+        Overlay::Lint(_) => ("Lint", LINT),
         _ => return None,
     })
 }

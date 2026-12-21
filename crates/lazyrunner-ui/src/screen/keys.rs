@@ -580,6 +580,11 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::BranchChanges { .. }) => super::branch_changes::key(ui, controller, name),
         Some(Overlay::Worktrees { .. }) => super::worktrees::key(ui, controller, name, key),
         Some(Overlay::Jobs(_)) => super::jobs::key(ui, controller, name),
+        Some(Overlay::Lint(_)) => {
+            if !super::lint::key(ui, controller, name) {
+                from_view(ui, controller, name);
+            }
+        }
         Some(Overlay::Timeline(_)) => {
             if !super::timeline::key(ui, controller, name, key) {
                 from_view(ui, controller, name);
@@ -936,6 +941,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::BranchChanges => super::branch_changes::open(ui),
         Run::Worktrees => super::worktrees::open(ui, controller),
         Run::Jobs => super::jobs::open(ui, controller),
+        Run::Lint => super::lint::open(ui, controller),
         database @ (Run::WorktreeDatabaseCopy | Run::WorktreeDatabaseShared) => {
             super::worktree_db::run(controller, database)
         }
