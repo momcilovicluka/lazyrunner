@@ -237,8 +237,15 @@ async fn the_yes_sends_the_trigger_to_the_dashboard_and_a_sign_in_it_wants_is_sa
         other => panic!("asked first, not {:?}", other.as_ref().map(Overlay::kind)),
     }
     screen.press("y");
-    let sent = tokio::time::timeout(std::time::Duration::from_secs(5), screen.events.recv()).await.unwrap().unwrap();
-    screen.controller.handle(sent);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let event = tokio::time::timeout_at(deadline, screen.events.recv()).await.unwrap().unwrap();
+        let sent = matches!(event, lazyrunner_core::run::Event::JobsSent { .. });
+        screen.controller.handle(event);
+        if sent {
+            break;
+        }
+    }
     super::super::jobs::tick(&mut screen.ui, &mut screen.controller);
     let frame = frame(&mut screen);
     assert!(view(&screen).is_some(), "back on the jobs after the yes");

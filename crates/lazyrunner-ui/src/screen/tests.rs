@@ -3291,6 +3291,7 @@ async fn set_log_level_raises_a_category_live_its_title_says_so_and_it_goes_back
 
     screen.press("Alt+l j t");
     assert_eq!(screen.last_log(), format!("Orders logs {EF} at Information for 10 min"), "the box's t, again");
+    screen.ui.now = Instant::now();
     let frame = screen.render(240, 30);
     assert!(line_with(&frame, EF).contains("live Information 10m"), "{frame}");
     screen.press("Esc");
