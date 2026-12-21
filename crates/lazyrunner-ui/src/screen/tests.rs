@@ -6949,6 +6949,7 @@ mod hidden_ui;
 mod jobs_ui;
 mod keymap_ui;
 mod keys_ui;
+mod lint_ui;
 mod magi_audit_ui;
 mod magi_code_ui;
 mod magi_database_ui;

@@ -51,10 +51,11 @@ const WAIT_DEFAULT_SECS: u64 = 120;
 const WAIT_MAX_SECS: u64 = 600;
 /// What a tool answers at most; more is cut, with a note to ask for less.
 const MAX_ANSWER_CHARS: usize = 60_000;
-const WAITS: [&str; 10] = [
+const WAITS: [&str; 11] = [
     "ready",
     "build_done",
     "tests_done",
+    "lint_done",
     "migrations_checked",
     "task_done",
     "profile_done",
@@ -412,6 +413,9 @@ impl<C: Channel> Server<C> {
             "profile_app" => self.agent("profile", args).await,
             "get_profile" => self.agent("profile_view", args).await,
             "stop_tests" => self.agent("stop_tests", json!({})).await,
+            "run_lint" => self.agent("run_lint", args).await,
+            "get_lint_results" => self.agent("lint", args).await,
+            "stop_lint" => self.agent("stop_lint", json!({})).await,
             "get_migrations" => self.agent("migrations", json!({})).await,
             "get_view" => self.view(args).await,
             "database" => self.database(args).await,
@@ -576,12 +580,13 @@ fn building(status: &Value) -> bool {
     !building_keys(status).is_empty() || status["busy"]["rebuild_pending"] == true
 }
 
-/// The caller's own build or test run that `build_done` or `tests_done` waits for: its part of the status and its id,
+/// The caller's own build, test or lint run that `build_done`, `tests_done` or `lint_done` waits for: its part of the status and its id,
 /// while it runs or waits at the run gate.
 fn own_run(condition: &str, status: &Value) -> Option<(&'static str, u64)> {
     let part = match condition {
         "build_done" => "build",
         "tests_done" => "tests",
+        "lint_done" => "lint",
         _ => return None,
     };
     let run = &status["mine"][part];
@@ -598,6 +603,7 @@ fn own_done((part, id): &(&'static str, u64), status: &Value, built: &HashSet<St
     let state = run["state"].as_str().unwrap_or("over");
     let usual = match *part {
         "build" => build_summary(status, built),
+        "lint" => lint_summary(status),
         _ => {
             let tests = &status["tests"];
             format!("tests: {} passed, {} failed, {} skipped", tests["passed"], tests["failed"], tests["skipped"])
@@ -647,6 +653,7 @@ fn done(condition: &str, status: &Value, built: &HashSet<String>) -> Option<Stri
             let tests = &status["tests"];
             Some(format!("tests: {} passed, {} failed, {} skipped", tests["passed"], tests["failed"], tests["skipped"]))
         }
+        "lint_done" if busy["lint"] != true => Some(lint_summary(status)),
         "migrations_checked" if busy["migrations"] != true => Some("migrations checked (get_migrations)".into()),
         "profile_done" if busy["profiling"] != true => Some("the capture is done (get_profile)".into()),
         "pull_done" if busy["pull"] != true => Some("the pull is done (database op files says how it went)".into()),
@@ -657,6 +664,22 @@ fn done(condition: &str, status: &Value, built: &HashSet<String>) -> Option<Stri
         }
         _ => None,
     }
+}
+
+/// What the lint results found, for wait's lint_done.
+fn lint_summary(status: &Value) -> String {
+    let lint = &status["lint"];
+    if lint.is_null() {
+        return "nothing has linted".into();
+    }
+    let stuck = match lint["setup_errors"].as_u64().unwrap_or(0) {
+        0 => String::new(),
+        count => format!(", {count} can't lint"),
+    };
+    format!(
+        "lint: {} errors, {} warnings, {} fixable{stuck} (get_lint_results)",
+        lint["errors"], lint["warnings"], lint["fixable"]
+    )
 }
 
 /// How the tasks' last runs went, for wait's task_done.
@@ -711,7 +734,7 @@ fn build_summary(status: &Value, built: &HashSet<String>) -> String {
 fn busy(status: &Value) -> String {
     let busy = &status["busy"];
     let queued: Vec<&str> =
-        ["build", "tests"].iter().filter_map(|part| status["mine"][*part]["queued"].as_str()).collect();
+        ["build", "tests", "lint"].iter().filter_map(|part| status["mine"][*part]["queued"].as_str()).collect();
     if !queued.is_empty() {
         return format!("your run is {}", queued.join(", "));
     }
@@ -734,6 +757,9 @@ fn busy(status: &Value) -> String {
     }
     if busy["tests"] == true {
         doing.push("running tests".into());
+    }
+    if busy["lint"] == true {
+        doing.push("linting".into());
     }
     if busy["migrations"] == true {
         doing.push("checking migrations".into());
@@ -925,7 +951,7 @@ mod tests {
         let with = |kind: io::ErrorKind| server(move |_, _| Err(io::Error::new(kind, "no")));
         let closed = with(io::ErrorKind::NotFound);
         let (answer, _) = ask(&closed, list).await;
-        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 45));
+        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 48));
         let status_call = call(2, "get_status", json!({}));
         let answer = ask(&closed, status_call.clone()).await.0.unwrap();
         assert_eq!(answer["result"]["isError"], true);
@@ -1229,7 +1255,7 @@ mod task_wait {
 
     use serde_json::json;
 
-    use super::{done, runtime_alert};
+    use super::{done, own_done, runtime_alert};
 
     #[test]
     fn runtime_alert_waits_for_an_open_runtime_alert_of_the_app_named() {
@@ -1248,6 +1274,18 @@ mod task_wait {
         assert_eq!(done("pull_done", &pulling, &HashSet::new()), None);
         let said = done("pull_done", &json!({ "busy": { "pull": false } }), &HashSet::new()).unwrap();
         assert!(said.starts_with("the pull is done"), "{said}");
+    }
+
+    #[test]
+    fn lint_done_waits_for_the_lint_run_then_says_what_it_found() {
+        let linting = json!({ "busy": { "lint": true }, "lint": null });
+        assert_eq!(done("lint_done", &linting, &HashSet::new()), None);
+        let found = json!({ "busy": { "lint": false }, "lint": { "errors": 3, "warnings": 1, "fixable": 2, "setup_errors": 1 } });
+        let said = done("lint_done", &found, &HashSet::new()).unwrap();
+        assert_eq!(said, "lint: 3 errors, 1 warnings, 2 fixable, 1 can't lint (get_lint_results)");
+        let mine = json!({ "mine": { "lint": { "run": 4, "state": "failed", "over": true } }, "lint": found["lint"] });
+        let said = own_done(&("lint", 4), &mine, &HashSet::new()).unwrap();
+        assert!(said.starts_with("your lint run 4 failed - lint: 3 errors"), "{said}");
     }
 
     #[test]

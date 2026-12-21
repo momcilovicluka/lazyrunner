@@ -75,6 +75,7 @@ pub struct GateState {
     owner: String,
     build: Option<Ask>,
     tests: Option<Ask>,
+    lint: Option<Ask>,
     checked: Option<Instant>,
     runs: VecDeque<RunRecord>,
     next_run: u64,
@@ -83,7 +84,7 @@ pub struct GateState {
 impl Default for GateState {
     fn default() -> Self {
         let owner = format!("{}-{}", std::process::id(), OWNERS.fetch_add(1, Ordering::Relaxed));
-        Self { owner, build: None, tests: None, checked: None, runs: VecDeque::new(), next_run: 0 }
+        Self { owner, build: None, tests: None, lint: None, checked: None, runs: VecDeque::new(), next_run: 0 }
     }
 }
 
@@ -106,6 +107,7 @@ impl Controller {
         match op {
             Op::Build => self.gate.build.as_ref(),
             Op::Tests => self.gate.tests.as_ref(),
+            Op::Lint => self.gate.lint.as_ref(),
         }
     }
 
@@ -113,6 +115,7 @@ impl Controller {
         match op {
             Op::Build => &mut self.gate.build,
             Op::Tests => &mut self.gate.tests,
+            Op::Lint => &mut self.gate.lint,
         }
     }
 
@@ -139,6 +142,7 @@ impl Controller {
                 [one] => format!("tests: {}", self.suite(one).map_or(one.as_str(), |suite| suite.name.as_str())),
                 many => format!("tests: {} suites", many.len().max(self.run_keys.len())),
             },
+            Op::Lint => format!("lint: {}", self.lint_what()),
         }
     }
 
@@ -217,7 +221,7 @@ impl Controller {
 
     /// Everything this lazyrunner holds or waits for at the gate goes back: it quits or hands over.
     pub(super) fn gate_release_all(&mut self) {
-        for op in [Op::Build, Op::Tests] {
+        for op in Op::ALL {
             if let Some(ask) = self.ask_mut(op).take() {
                 self.set_run_state(ask.run, RunState::Cancelled);
             }
@@ -228,7 +232,7 @@ impl Controller {
     /// On the tick, while a run waits: the gate asked again (every [`ASK_EVERY`] at most); a run whose turn came
     /// starts.
     pub(super) fn tick_gate(&mut self, now: Instant) {
-        let waiting = [Op::Build, Op::Tests].into_iter().filter(|op| self.ask_of(*op).is_some_and(|ask| !ask.held));
+        let waiting = Op::ALL.into_iter().filter(|op| self.ask_of(*op).is_some_and(|ask| !ask.held));
         let waiting: Vec<Op> = waiting.collect();
         if waiting.is_empty() || self.gate.checked.is_some_and(|at| now.saturating_duration_since(at) < ASK_EVERY) {
             return;
@@ -244,6 +248,7 @@ impl Controller {
                     self.note_suites(&keys, "");
                     self.pump_tests();
                 }
+                Op::Lint => self.pump_lint(),
             }
         }
     }
@@ -286,12 +291,23 @@ impl Controller {
         if let Some(ask) = mine(Op::Build) {
             return Some(self.build_doing(ask));
         }
+        if let Some(ask) = mine(Op::Lint) {
+            return Some(self.lint_doing(ask));
+        }
         let ask = mine(Op::Tests)?;
         if !ask.held {
             return Some(queued_doing(ask));
         }
         let (done, total) = self.test_progress();
         Some(AgentDoing { text: format!("testing {done}/{total}"), progress: Some((done, total)), running: true })
+    }
+
+    fn lint_doing(&self, ask: &Ask) -> AgentDoing {
+        if !ask.held {
+            return queued_doing(ask);
+        }
+        let (done, total) = self.lint_progress();
+        AgentDoing { text: format!("linting {done}/{total}"), progress: Some((done, total)), running: true }
     }
 
     fn build_doing(&self, ask: &Ask) -> AgentDoing {

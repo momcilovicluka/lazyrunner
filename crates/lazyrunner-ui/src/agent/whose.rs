@@ -198,7 +198,7 @@ fn kept(run: &TestRunResults, suite: Option<&str>, note: Option<&str>) -> Value 
     answer
 }
 
-/// How the caller's own build and test run are doing, for the status: each one's id, state and what it waits behind.
+/// How the caller's own build, test run and lint run are doing, for the status: each one's id, state and what it waits behind.
 pub fn mine(controller: &Controller, identity: &str) -> Value {
     let one = |op: Op| {
         controller.latest_run(op, Some(identity)).map(|run| {
@@ -211,22 +211,25 @@ pub fn mine(controller: &Controller, identity: &str) -> Value {
             })
         })
     };
-    json!({ "build": one(Op::Build), "tests": one(Op::Tests) })
+    json!({ "build": one(Op::Build), "tests": one(Op::Tests), "lint": one(Op::Lint) })
 }
 
-/// What an action's answer adds when its build or test run waits at the run gate, and the test run's id.
+/// What an action's answer adds when its build, test or lint run waits at the run gate, and the test or lint run's id.
 pub fn gated(controller: &Controller, op: &str, answer: &mut Value) {
     let gate_op = match op {
         "build" | "start" | "restart" => Op::Build,
         "run_tests" => Op::Tests,
+        "run_lint" => Op::Lint,
         _ => return,
     };
     let note = controller.gate_note(gate_op);
     if !note.is_empty() {
         answer["queued"] = json!(note);
     }
-    if gate_op == Op::Tests {
-        answer["run"] = json!(controller.test_run_id());
+    match gate_op {
+        Op::Tests => answer["run"] = json!(controller.test_run_id()),
+        Op::Lint => answer["run"] = json!(controller.lint_run_id()),
+        Op::Build => {}
     }
 }
 
