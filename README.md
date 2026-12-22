@@ -1825,6 +1825,24 @@ answer. `affected: true` lints the projects with a file changed since `base` - t
 unless named - up to `head`, or, without one, the working tree, uncommitted changes and new files included. A project
 counts as changed when one of its own files did; what imports it doesn't.
 
+The profile says what lints where lazyrunner shouldn't work it out. An app's `"lint"` is `false` to leave it out, or its
+own command and variables; a command app, which lazyrunner doesn't lint by itself, lints with a `run`. The profile's
+top-level `"lint"` names folders that aren't apps - an end-to-end test project - each a project like the others, by its
+key:
+
+```json
+"apps": [
+  { "key": "shop", "type": "npm", "lint": { "run": "npm run lint -- --format json", "env": { "CI": "true" } }, ... },
+  { "key": "docs", "type": "npm", "lint": false, ... }
+],
+"lint": [{ "key": "e2e", "dir": "tests/e2e" }]
+```
+
+Without a `run`, a folder lints with ESLint itself, from its node_modules or a parent folder's, and does all the rest of
+this section. A `run` that asks for ESLint's JSON (`--format json`) is told where to write it (`--output-file` is added
+to its end, and `--fix` for a fix), so its findings come back too; any other only passes or fails. A `run` always lints
+all it lints: with `files`, its files are left out and named.
+
 `fix: true` runs ESLint's `--fix` first; what's left is the result, which names the files it changed. `suppress` -
 `"all"`, or a list of rules - makes the errors there are now a baseline, in ESLint's own `eslint-suppressions.json` in
 the folder ESLint runs in (an Nx workspace's root): how many errors of each rule each file may have. Commit it, and only

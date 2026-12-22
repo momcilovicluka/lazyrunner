@@ -16,7 +16,7 @@ use super::drive::confirmed;
 use super::{ASK_THEM, Answer, CLIENT_CHARS, NEEDS_CONFIRM, Refusal, app_index, clean};
 
 const NOTHING_LINTS: &str = "no app lints: an npm app lints when it's an Nx workspace with projects that have a lint \
-                             target, or uses ESLint";
+                             target, or uses ESLint - or the profile's \"lint\" says what does";
 /// Findings answered at once unless `limit` says otherwise, and at most.
 const PAGE: usize = 200;
 const MAX_PAGE: usize = 1_000;
@@ -163,7 +163,11 @@ fn run_files(
         .iter()
         .cloned()
         .partition(|file| controller.root.join(lint_scope::from_root(&controller.root, file)).is_file());
-    let (owned, mut left) = lint_scope::owners(&controller.root, targets, &there);
+    let (mut owned, mut left) = lint_scope::owners(&controller.root, targets, &there);
+    for target in targets.iter().filter(|target| !target.takes_files()) {
+        let whole = owned.remove(&target.key).unwrap_or_default();
+        left.extend(whole.iter().map(|file| format!("{file} ({}'s own command lints its whole folder)", target.name)));
+    }
     left.extend(gone.iter().map(|file| format!("{file} (not found)")));
     let named: Vec<String> = left.iter().take(NAMED_FILES).map(|file| clean(file, PATH_CHARS)).collect();
     let more = left.len().saturating_sub(NAMED_FILES);
@@ -295,7 +299,8 @@ fn projects(controller: &Controller, targets: &[Target]) -> Value {
                 Some(result) => result.status.name(),
                 None => NOT_RUN,
             };
-            let mut entry = json!({ "key": target.key, "name": target.name, "app": target.app, "status": status });
+            let app = (!target.app.is_empty()).then_some(&target.app);
+            let mut entry = json!({ "key": target.key, "name": target.name, "app": app, "status": status });
             if let Some(result) = result {
                 entry["errors"] = json!(result.count(Level::Error) + result.suppressed());
                 entry["new"] = json!(result.count(Level::Error));

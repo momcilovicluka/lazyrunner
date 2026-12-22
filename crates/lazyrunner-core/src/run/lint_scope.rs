@@ -104,7 +104,13 @@ mod tests {
     use crate::testing::{TempDir, write};
 
     fn target(key: &str, dir: PathBuf) -> Target {
-        Target { key: key.into(), name: key.into(), app: "shop".into(), linter: Linter::Eslint { dir } }
+        Target {
+            key: key.into(),
+            name: key.into(),
+            app: "shop".into(),
+            linter: Linter::Eslint { dir },
+            env: Vec::new(),
+        }
     }
 
     #[test]

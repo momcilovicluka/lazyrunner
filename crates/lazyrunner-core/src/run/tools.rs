@@ -142,6 +142,11 @@ pub fn task_spec(root: &Path, task: &Task) -> Result<Spec> {
     spec_in(root.join(&task.cwd), &[], None, &task.env, &task.run)
 }
 
+/// A command of the profile's to start in `dir`.
+pub fn command_in(dir: PathBuf, run: &[String]) -> Result<Spec> {
+    spec_in(dir, &[], None, &[], run)
+}
+
 /// How to run npm: on Windows `node npm-cli.js` (npm.cmd adds a cmd.exe layer), else `npm`.
 pub fn npm_launcher() -> Result<(PathBuf, Vec<OsString>)> {
     let Some(npm) = find_on_path("npm") else { bail!("npm was not found on PATH - install Node.js") };

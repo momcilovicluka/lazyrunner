@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.170.0] - 2026-12-22
+
+### Added
+- Lint settings in the profile (#125, thanks @ognjen004028). An app's `"lint"` is `false` to leave it out, or its own command and variables: `{ "run": "npm run lint -- --format json", "env": { "CI": "true" } }`; a command app lints with a `run`. The profile's top-level `"lint"` names folders that aren't apps - `[{ "key": "e2e", "dir": "tests/e2e" }]` - each a project like the others in the Lint view and for an agent. Without a `run` a folder lints with ESLint itself, from its node_modules or a parent folder's, and is fixed and suppressed like the rest. A `run` that asks for ESLint's JSON (`--format json`) is told where to write it, so its findings come back; any other only passes or fails, and `files` doesn't narrow either.
+
+### Changed
+- An Nx run that fails to start says why (`Failed to load 1 default Nx plugin(s)`) rather than its last line.
+
 ## [1.169.1] - 2026-12-22
 
 ### Fixed

@@ -827,3 +827,40 @@ fn tasks_load_as_commands_and_say_what_they_need() {
         assert!(said.contains(expected), "{expected}: {said}");
     }
 }
+
+#[test]
+fn lint_settings_load_per_app_and_for_folders_and_say_what_they_need() {
+    let temp = TempDir::new("lint-settings");
+    let file = temp.join("profile.json");
+    let app = |key: &str, lint: serde_json::Value| json!({ "key": key, "name": key, "type": "command", "run": "x", "lint": lint });
+    let run = json!({ "run": "npm run lint -- --format json", "env": { "CI": "true" } });
+    let mut profile = command_profile(json!([app("api", json!(false)), app("web", run)]));
+    profile["lint"] = json!([{ "key": "e2e", "dir": "tests/e2e" }]);
+    save(&profile, &file);
+    let lint = import(&file, &dirs(&temp)).unwrap().lint;
+    assert!(lint.apps["api"].off && !lint.apps["web"].off);
+    assert_eq!(lint.apps["web"].run, ["npm", "run", "lint", "--", "--format", "json"]);
+    assert_eq!(lint.apps["web"].env, [("CI".to_string(), "true".to_string())]);
+    assert_eq!((lint.folders[0].key.as_str(), lint.folders[0].dir.clone()), ("e2e", native("tests/e2e")));
+    assert!(schema_errors(&profile).is_empty(), "{:?}", schema_errors(&profile));
+
+    let mut wrong = command_profile(json!([app("api", json!(true)), app("web", json!({ "rnu": "x", "run": "" }))]));
+    wrong["lint"] = json!([
+        { "key": "web", "dir": "web" },
+        { "key": "e2e" },
+        { "key": "e2e", "dir": "C:/elsewhere", "env": { "CI": 1 } }
+    ]);
+    let said = check::validate(&wrong, true).join("\n");
+    for expected in [
+        ".lint must be false, or an object",
+        "rnu",
+        ".lint.run must be a command",
+        "lint[0].key 'web' is an app's",
+        "lint[1] (e2e).dir is required",
+        "lint[2].key 'e2e' is used twice",
+        "lint[2].env must name text values",
+        "lint[2].dir",
+    ] {
+        assert!(said.contains(expected), "{expected}: {said}");
+    }
+}

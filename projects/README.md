@@ -94,6 +94,7 @@ What a project is for lazyrunner: the file that marks its repo, the folder whose
 | `watch` | array of paths | yes | The folder whose changes need a rebuild of the .NET apps (unchanged builds are skipped; restart on code change). One folder for now. Example: `["services"]`. |
 | `apps` | array | yes | The apps lazyrunner runs, left to right as its columns: .NET apps, npm apps and command apps (the tables below). |
 | `tasks` | array of objects |  | Optional. One-off commands run from the palette or by an agent (the task table below). Example: `[{"key":"seed","name":"Seed the database","run":"python seed.py"}]`. |
+| `lint` | array of objects |  | Optional. Folders that lint but aren't an app's - an end-to-end test project - beside the npm apps, whose lint lazyrunner finds itself (the lint folder table below). Example: `[{"key":"e2e","dir":"tests/e2e"}]`. |
 | `presets` | object |  | Optional. This profile's own presets, by name: a command app's "preset" finds them before yours and lazyrunner's (the preset table below). Example: `{"fastapi":{"run":"uvicorn main:app --port {port}","install":"uv sync"}}`. |
 | `layers` | object |  | Optional. Rules for the code map (K, then Tab): each key a project's name (* for anything, e.g. *.Api), and the projects it must not reference - a link that does is marked as a rule break. Nx's module boundaries (.eslintrc.json's depConstraints) are read as well. Example: `{"Orders.Core":{"mustNotReference":["Orders.Api"]}}`. |
 | `databaseSources` | array of objects |  | Optional. The other environments a copy of the database is pulled from (p on the database screen, the database source table below): one database each, or a whole server whose databases are listed and picked - never a password: one is asked for once and kept in the OS's credential store, one per server and login. The same list under the project in lazyrunner.config.json is this machine's only, and wins by name. The database screen's Sources section adds and edits them (a), changing only this key. Example: `[{"name":"qa-shop","server":"qa-sql.example.com,1433","database":"Shop","auth":"sql","user":"reader"},{"name":"qa","server":"qa-sql.example.com,1433","auth":"sql","user":"reader"},{"name":"staging","connectionStringEnv":"SHOP_STAGING_DB"}]`. |
@@ -156,6 +157,9 @@ A folder with package.json, run with npm run <script>. It needs no build from la
 | `variants` | array of objects | yes | How it runs, chosen again on every start: the first variant whose when.packageScript package.json has. One without when always applies, so only the last can leave it out. Example: `[{"script":"dev","port":5173}]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them). Example: `{"VITE_API_URL":"http://localhost:5001"}`. |
 | `tests` | array of strings |  | Optional. Test suites that belong to this app in the tests view (T), whatever lazyrunner works out: .NET test projects by path from the repo root or by name, Nx projects by name. Without it a .NET test project belongs to the app whose project it references, an npm or Nx suite to the npm app whose folder it runs in. Example: `["admin","shared-ui"]`. |
+| `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint; a command app only with a run here. |
+| `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
+| `lint.env` | object |  | Optional. Variables its lint gets on top of lazyrunner's own, with a run or without. Example: `{"NODE_OPTIONS":"--max-old-space-size=8192"}`. |
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed until a call is seen (a .NET app's own calls are seen in its log without this). Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
@@ -229,6 +233,9 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
+| `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint; a command app only with a run here. |
+| `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
+| `lint.env` | object |  | Optional. Variables its lint gets on top of lazyrunner's own, with a run or without. Example: `{"NODE_OPTIONS":"--max-old-space-size=8192"}`. |
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed. Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
@@ -320,6 +327,17 @@ A one-off command run from the palette (: then its name) or by an agent (run_tas
 | `run` | text or list | yes | The command, as a command app's run. Example: `"python seed.py"`. |
 | `cwd` | path |  | Optional. Where it runs, from the repo root (the root without it). Example: `"tools"`. |
 | `env` | object |  | Optional. Variables it gets on top of lazyrunner's own; {cwd} is its folder. Example: `{"SEED":"demo"}`. |
+
+#### A lint folder ("lint")
+
+A folder that lints but isn't an app's. It's a project like the others in the Lint view (I) and for an agent's run_lint, by its key.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `key` | app key | yes | Short name, unique among the lint folders and the apps. Example: `"e2e"`. |
+| `dir` | path | yes | The folder it lints, from the repo root: ESLint runs in it. Example: `"tests/e2e"`. |
+| `run` | text or list |  | Optional. The command that lints it; without it, ESLint itself on the folder - from its node_modules or a parent's. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npx eslint . --format json"`. |
+| `env` | object |  | Optional. Variables it gets on top of lazyrunner's own. Example: `{"CI":"true"}`. |
 
 #### A database source ("databaseSources")
 

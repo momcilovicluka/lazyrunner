@@ -283,6 +283,24 @@ pub struct Task {
     pub env: Vec<(String, String)>,
 }
 
+/// What the profile says lints (`"lint"`, #125): an app's own - nothing (`off`), or its command and variables - or a
+/// folder that isn't an app's, from the repo root. Without a command, ESLint itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LintEntry {
+    pub key: String,
+    pub dir: String,
+    pub off: bool,
+    pub run: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+/// The profile's lint settings: the apps' by key, and the folders that aren't apps.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LintSettings {
+    pub apps: std::collections::BTreeMap<String, LintEntry>,
+    pub folders: Vec<LintEntry>,
+}
+
 /// `worktreeEnv`: by an app's key (or `*`), its variables and their values.
 pub type WorktreeEnv = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
@@ -300,6 +318,8 @@ pub struct Project {
     pub layers: Vec<Layer>,
     /// One-off commands (`"tasks"`).
     pub tasks: Vec<Task>,
+    /// What lints, where lazyrunner shouldn't work it out (`"lint"`).
+    pub lint: LintSettings,
     /// Where a copy of the database is pulled from, and what runs on it after (#110).
     pub pulling: sources::Pulling,
     /// The ignored files a new worktree gets a copy of (`"worktreeFiles"`, #36): globs; lazyrunner's when not set.
@@ -334,6 +354,7 @@ impl Project {
             apps: Vec::new(),
             layers: Vec::new(),
             tasks: Vec::new(),
+            lint: LintSettings::default(),
             pulling: sources::Pulling::default(),
             worktree_files: None,
             worktree_env: WorktreeEnv::new(),

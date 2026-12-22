@@ -67,7 +67,7 @@ impl LintState {
 impl Controller {
     /// The lint targets, found again.
     pub fn find_lint_targets(&mut self) -> &[Target] {
-        self.lint.targets = lint::discover(&self.root, &self.apps);
+        self.lint.targets = lint::discover(&self.root, &self.apps, &self.project.lint);
         self.mark_lint();
         &self.lint.targets
     }
@@ -229,7 +229,7 @@ impl Controller {
     /// Runs `target` with its results file cleared first, so one from before isn't read as this run's.
     /// `retried`: again without Nx's cache.
     fn spawn_lint(&mut self, target: &Target, retried: bool) {
-        let output = target.workspace().join(target.output());
+        let output = target.output_file();
         let _ = std::fs::remove_file(&output);
         if let Some(folder) = output.parent() {
             let _ = std::fs::create_dir_all(folder);
@@ -278,7 +278,7 @@ impl Controller {
         let seconds = (self.now)().saturating_duration_since(job.started).as_secs_f64();
         let cached = code == Some(0) && target.structured() && !job.retried;
         let mut linted = None;
-        let mut result = match std::fs::read_to_string(target.workspace().join(target.output())) {
+        let mut result = match std::fs::read_to_string(target.output_file()) {
             Ok(text) => match lint::parse(&text, &self.root) {
                 Ok(Parsed { findings, files, linted: parsed, fixed, setup_errors }) => {
                     linted = Some(parsed);
@@ -293,7 +293,12 @@ impl Controller {
                 self.pump_lint();
                 return;
             }
-            Err(_) if !target.structured() => unstructured(&target, &job.output, code),
+            Err(_) if !target.structured() => match lint::classify(&job.output, target.workspace()) {
+                error if code != Some(0) && error.kind != lint::SetupKind::Crashed => {
+                    LintResult { setup_errors: vec![error], ..LintResult::default() }.judged()
+                }
+                _ => unstructured(&target, &job.output, code),
+            },
             Err(_) => {
                 let error = lint::classify(&job.output, target.workspace());
                 let output = if error.kind == lint::SetupKind::Crashed { tail(&job.output) } else { Vec::new() };
@@ -315,7 +320,7 @@ impl Controller {
             result = scoped(self.lint.results.get(key), result, files);
         }
         result = self.marked(&target, result);
-        if matches!(target.linter, Linter::Eslint { .. }) && lint::needs_legacy_mode(target.workspace()) {
+        if target.legacy() {
             result
                 .notes
                 .push(format!("ran with {}=false: ESLint 9 or later and only .eslintrc files", lint::LEGACY_ENV));
@@ -432,13 +437,12 @@ fn unstructured(target: &Target, output: &[String], code: Option<i32>) -> LintRe
         Some(0) => LintResult::default(),
         _ => failed(output, format!("exit code {}", code.map_or("-".into(), |code| code.to_string()))),
     };
-    let executor = match &target.linter {
-        Linter::Nx { executor, .. } => executor.as_str(),
-        Linter::Eslint { .. } => "eslint",
-    };
-    result
-        .notes
-        .push(format!("its lint target runs {executor}, which doesn't write ESLint's JSON - only whether it passed"));
+    result.notes.push(match &target.linter {
+        Linter::Nx { executor, .. } => {
+            format!("its lint target runs {executor}, which doesn't write ESLint's JSON - only whether it passed")
+        }
+        _ => "its command doesn't ask for ESLint's JSON (--format json) - only whether it passed".into(),
+    });
     result
 }
 
@@ -551,6 +555,7 @@ mod tests {
                 name: name.into(),
                 app: "web".into(),
                 linter: Linter::Eslint { dir: workspace },
+                env: Vec::new(),
             }
         };
         let workspace = temp.join("spa");
@@ -563,7 +568,8 @@ mod tests {
             dir: workspace,
             executor: "@nx/eslint:lint".into(),
         };
-        let cached = Target { key: "nx:spa:cached".into(), name: "cached".into(), app: "spa".into(), linter };
+        let cached =
+            Target { key: "nx:spa:cached".into(), name: "cached".into(), app: "spa".into(), linter, env: Vec::new() };
         controller.lint.targets = vec![eslint("portal"), eslint("broken"), cached];
         (controller, rx)
     }
