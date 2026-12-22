@@ -39,6 +39,9 @@ pub mod graph;
 pub mod health;
 pub mod health_draw;
 pub mod health_runtime;
+pub mod heatmap;
+pub mod heatmap_motion;
+pub mod heatmap_paint;
 pub mod held;
 pub mod icons;
 pub mod jobs;
@@ -624,6 +627,8 @@ pub struct Ui {
     pub specs: spec::Specs,
     /// The spec tab's values per endpoint and its last send's answer.
     pub spec_memory: spec::Memory,
+    /// The heatmap tab: what it shows, its cursor, its grid and what moves (#122).
+    pub heatmap: heatmap::State,
     /// The tunnels' public URLs already copied (#102).
     pub shared: Vec<String>,
     /// When each app's public URL was copied (its host shimmers).
@@ -806,6 +811,7 @@ impl Ui {
             repeat_left: None,
             specs: spec::Specs::new(),
             spec_memory: spec::Memory::default(),
+            heatmap: heatmap::State::default(),
             shared: Vec::new(),
             tunnel_copied: HashMap::new(),
             phases: phases::Phases::default(),
@@ -1058,6 +1064,7 @@ impl Ui {
             || ports::animating(self, controller)
             || stack::animating(self, controller)
             || code::animating(self, controller)
+            || heatmap_motion::animating(self)
             || health::animating(self, controller)
             || flame::animating(self)
             || request_waterfall::animating(self)

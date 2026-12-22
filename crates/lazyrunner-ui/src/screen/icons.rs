@@ -127,6 +127,8 @@ pub enum Icon {
     Code,
     Endpoints,
     Spec,
+    /// The requests heatmap (#122).
+    Heatmap,
     /// A snapshot of the run (#106).
     Camera,
     /// A whole server among the database sources (#114).
@@ -320,6 +322,8 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Endpoints, true) => "\u{f0ca}", // list
         (Icon::Spec, false) => "¶",
         (Icon::Spec, true) => "\u{f15c}", // file text
+        (Icon::Heatmap, false) => "▤",
+        (Icon::Heatmap, true) => "\u{f00a}", // th: a grid
         (Icon::Camera, false) => "◉",
         (Icon::Camera, true) => "\u{f030}", // camera
         (Icon::Server, false) => "≡",
@@ -517,6 +521,7 @@ mod tests {
             Icon::Code,
             Icon::Endpoints,
             Icon::Spec,
+            Icon::Heatmap,
             Icon::Camera,
             Icon::Server,
             Icon::Coverage,

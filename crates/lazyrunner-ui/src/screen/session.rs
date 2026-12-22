@@ -54,9 +54,11 @@ pub fn snapshot(ui: &Ui, controller: &Controller) -> Value {
         Some(Overlay::Requests(open)) => {
             view["requests"] = json!({
                 "endpoints": open.tab == requests::Tab::Endpoints,
+                "heatmap": open.tab == requests::Tab::Heatmap,
                 "filter": open.filter,
                 "errorsOnly": open.errors_only,
                 "endpoint": open.endpoint,
+                "window": open.window,
             });
         }
         Some(Overlay::Tests { .. }) => view["tests"] = json!({ "query": ui.tests_query }),
@@ -123,9 +125,13 @@ fn filters(ui: &mut Ui, view: &Value) {
             if kept["endpoints"].as_bool().unwrap_or(false) {
                 open.tab = requests::Tab::Endpoints;
             }
+            if kept["heatmap"].as_bool().unwrap_or(false) {
+                open.tab = requests::Tab::Heatmap;
+            }
             open.filter = text(&kept["filter"]);
             open.errors_only = kept["errorsOnly"].as_bool().unwrap_or(false);
             open.endpoint = serde_json::from_value(kept["endpoint"].clone()).ok().flatten();
+            open.window = serde_json::from_value(kept["window"].clone()).ok().flatten();
         }
         Some(Overlay::Tests { .. }) => ui.tests_query = text(&view["tests"]["query"]),
         Some(Overlay::Audit { filter, only, .. }) => {

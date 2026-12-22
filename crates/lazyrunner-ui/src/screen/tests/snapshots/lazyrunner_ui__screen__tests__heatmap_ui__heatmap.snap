@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/heatmap_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ requests  endpoints  spec  heatmap    36 shown · 3 errors · avg 288 ms
+ Tab requests · h j k l move · Enter the cell's requests · v shows (p95 ms) · s sort (busiest) · + - zoom (10 s) · a app · / filter · y copy as a table · o log
+ O open in editor · c clear · Esc back
+ p95 ms · 10 s a column · the last 10 minutes   ░ <50  ▒ <200  ▓ <1000  █ slower
+                                             09:32       09:33       09:34       09:35       09:36       09:37       09:38       09:39       09:40       09:41
+                                       ──────────────────────────────────────────────────────────⎇ ──────────────────────────────────▸ ────────────────────! ──
+ Orders   GET    /api/orders/{id}        ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒  ░░  ██  ██  ██  ██  ██  ██
+ Billing  GET    /api/invoices/{id}                                                                                                                    ▒▒▒▒▒▒
+
+
+
+
+
+
+ GET /api/orders/{id} · Orders · 09:41:20–09:41:30 · 1 request · p50 1200 ms · p95 1200 ms · 0 5xx
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                                                             :  commands   x  menu   ?  keys   ,  settings

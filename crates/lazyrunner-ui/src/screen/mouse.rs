@@ -70,7 +70,8 @@ pub enum Target {
     Health,
     /// The branch on the panel's status line: a click shows what changed for running on the last switch (#104).
     Branch,
-    /// A cell of a Health card's chart: its app, its cell (the pointer on it shows that moment's reading).
+    /// A cell of a Health card's chart: its app, its cell (the pointer on it shows that moment's reading); or of the
+    /// requests heatmap: its row, its column.
     Chart { app: usize, cell: usize },
     /// A step of the pull graph on the database screen (#110), by its place: a click picks it.
     Step(usize),
@@ -224,6 +225,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::marks::click(ui, controller, target)
         || super::db_sync::click(ui, controller, target)
         || super::spec::click(ui, controller, target)
+        || super::heatmap::click(ui, controller, target, double)
         || super::theme_picker::click(ui, target)
         || super::pull_view::click(ui, target, double)
     {

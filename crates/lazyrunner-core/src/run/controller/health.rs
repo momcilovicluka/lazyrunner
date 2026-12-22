@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use super::Controller;
 use crate::output::Hue;
-use crate::run::format_duration;
 use crate::run::health::{Breach, Change, FEWEST_REQUESTS, Metric};
+use crate::run::{format_duration, moments};
 
 /// The targets `,` edits on the Health tab: their names in the config, the metric each holds. The runtime's are a
 /// .NET app's only.
@@ -120,7 +120,9 @@ impl Controller {
                 )
             }
         };
-        self.health.note(log.trim_start_matches("! "), false);
+        let said = log.trim_start_matches("! ");
+        self.moments.note(moments::Kind::Alert, Some(&self.apps[index].key), said, now);
+        self.health.note(said, false);
         self.add_log(log, Hue::Red);
         self.notifications.push((title, message));
         self.states[index].flash_until = Some(now + ALERT_FLASH);

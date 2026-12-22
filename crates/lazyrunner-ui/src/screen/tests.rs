@@ -6945,6 +6945,7 @@ mod agents_ui;
 mod branches_ui;
 mod event_requests_ui;
 mod folds_ui;
+mod heatmap_ui;
 mod hidden_ui;
 mod jobs_ui;
 mod keymap_ui;

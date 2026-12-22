@@ -26,6 +26,7 @@ mod confirm;
 pub(crate) mod databases;
 pub(crate) mod db_sync;
 pub(crate) mod drive;
+pub(crate) mod heatmap;
 pub(crate) mod history;
 pub(crate) mod jobs;
 pub(crate) mod levels;
@@ -184,6 +185,7 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "worktrees" => Ok(views::worktrees(controller)),
         "branches" => Ok(views::branches(controller)),
         "jobs" => Ok(jobs::view(controller)),
+        "heatmap" => heatmap::view(crate::screen::heatmap::now(ui), controller, args),
         "stack" => {
             controller.find_configured_calls();
             Ok(stack(controller))

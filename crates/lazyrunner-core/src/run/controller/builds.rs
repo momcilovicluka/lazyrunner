@@ -19,6 +19,7 @@ use crate::run::child::{Child, Spec};
 use crate::run::diff;
 use crate::run::gate::Op;
 use crate::run::history::Kind;
+use crate::run::moments;
 use crate::run::tools;
 
 /// A failed build's errors shown in the panel's log (o opens the full log).
@@ -348,6 +349,7 @@ impl Controller {
             self.notifications
                 .push((format!("{} build failed", app.name), format!("{} errors - see lazyrunner", errors.len())));
             let said = format!("{} build failed: {} errors", app.name, errors.len());
+            self.moments.note(moments::Kind::BuildFailed, Some(key), said.clone(), (self.now)());
             self.happened("build.failed", Some(key), said, event);
             self.add_log(
                 format!("✗ {} build failed after {whole}s ({} errors) - o opens the full log", app.name, errors.len()),
@@ -407,7 +409,9 @@ impl Controller {
         event["duration_ms"] = json!(millis(seconds));
         event["warnings"] = json!(warnings.len());
         self.announce(event.clone());
-        self.happened("build.passed", Some(key), format!("{} {summary}", app.name), event);
+        let said = format!("{} {summary}", app.name);
+        self.moments.note(moments::Kind::Built, Some(key), said.clone(), (self.now)());
+        self.happened("build.passed", Some(key), said, event);
         self.build_queue.retain(|queued| queued != key);
         self.built.push(key.to_string());
         self.next_build();

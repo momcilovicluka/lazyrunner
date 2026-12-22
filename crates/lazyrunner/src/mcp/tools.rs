@@ -1,12 +1,24 @@
 //! The tools `lazyrunner mcp` offers: their names, what they do and their arguments, as an agent reads them.
 
+use lazyrunner_core::run::heatmap::ZOOMS;
 use serde_json::{Value, json};
 
 use super::{WAIT_MAX_SECS, WAITS};
 
 /// The views `get_view` reads, each the lazyrunner op that answers it.
-pub const VIEWS: [&str; 10] =
-    ["changelog", "durations", "ports", "audit", "checks", "snapshot", "settings", "worktrees", "branches", "jobs"];
+pub const VIEWS: [&str; 11] = [
+    "changelog",
+    "durations",
+    "ports",
+    "audit",
+    "checks",
+    "snapshot",
+    "settings",
+    "worktrees",
+    "branches",
+    "jobs",
+    "heatmap",
+];
 /// Where set_setting saves (#115): every project's, this project's, or a pending change to the profile.
 const SCOPES: [&str; 3] = ["global", "project", "profile"];
 /// The `database` tool's ops, each with the lazyrunner op that does it.
@@ -567,12 +579,14 @@ pub fn list(apps: &str) -> Vec<Value> {
              durations (D) - builds, starts, installs, test suites and tasks against their usual times; ports (P) - \
              each app's port and who holds it; audit (A) - outdated and vulnerable packages as last scanned, with \
              fixes; checks - the startup checks; snapshot - this run, masked, as , A v writes it for a teammate; \
-             settings - every setting and profile field: value, where it comes from, default.",
+             settings - every setting and profile field: value, where it comes from, default; heatmap - each \
+             endpoint's p95 over time, with restarts, builds, switches and alerts.",
             json!({
                 "view": { "type": "string", "enum": VIEWS },
                 "count": { "type": "integer", "minimum": 1, "maximum": 20, "description": "changelog: how many versions (3)" },
-                "kind": { "type": "string", "description": "durations: build, start, npm, test or task" },
+                "kind": { "type": "string", "description": "durations: build, start, npm, test or task; heatmap: p95, errors or count" },
                 "rerun": { "type": "boolean", "description": "checks: run them again" },
+                "seconds": { "type": "integer", "enum": ZOOMS, "description": "heatmap: a column's (10)" },
             }),
             &["view"],
             true,
@@ -623,7 +637,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 27_410;
+    const BUDGET: usize = 27_640;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

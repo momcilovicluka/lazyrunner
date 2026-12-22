@@ -7,8 +7,10 @@ use crate::run::app::{RUN_HEADER, Status};
 use crate::run::build;
 use crate::run::child::Child;
 use crate::run::net::{self, Listening};
-use crate::run::{Tag, outside, tools};
+use crate::run::{Tag, moments, outside, tools};
 
+/// An app's first run here, as its generation counts them.
+const FIRST_RUN: u64 = 1;
 /// How long a stopped app's port may stay held.
 const STOP_SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
 
@@ -295,6 +297,12 @@ impl Controller {
                 state.label = Some(command.label);
                 state.script = command.script;
                 state.env_at_start = overrides;
+                let (kind, what) = if generation > FIRST_RUN {
+                    (moments::Kind::Restarted, "started again")
+                } else {
+                    (moments::Kind::Started, "started")
+                };
+                self.moments.note(kind, Some(key), format!("{} {what}", app.name), now);
                 self.update_metric_roots();
             }
             Err(error) => {

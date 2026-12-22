@@ -94,6 +94,7 @@ use super::build::Timings;
 use super::child::{Child, Guard};
 use super::diff;
 use super::history::{Durations, Kind};
+use super::moments;
 use super::net::{Listening, ProbeResult};
 use super::ports::Ports;
 use super::watcher::CodeWatcher;
@@ -274,6 +275,8 @@ pub struct Controller {
     migrations_check: bool,
     /// The HTTP requests the .NET apps served (H).
     pub requests: super::requests::Requests,
+    /// The starts, builds, switches and alerts, for the requests heatmap's time axis (#122).
+    pub moments: super::moments::Moments,
     /// Each app against its targets: breaches, alerts, the p95 and 5xx series (#35).
     pub health: super::health::Watch,
     /// The calls the apps made to each other (#51).
@@ -538,6 +541,7 @@ impl Controller {
             migration_queue: VecDeque::new(),
             migrations_check: false,
             requests: Default::default(),
+            moments: Default::default(),
             health: Default::default(),
             calls: Default::default(),
             configured_calls: Vec::new(),
@@ -729,6 +733,12 @@ impl Controller {
 
     /// Runs the project in `root` (another worktree of it, say).
     pub fn set_root(&mut self, root: &Path) {
+        let opening = self.root.as_os_str().is_empty();
+        if !opening && self.root != root {
+            let name =
+                root.file_name().map_or_else(|| root.display().to_string(), |name| name.to_string_lossy().into());
+            self.moments.note(moments::Kind::Worktree, None, format!("switched to the worktree {name}"), (self.now)());
+        }
         self.root = root.to_path_buf();
         self.command_watchers = self
             .apps

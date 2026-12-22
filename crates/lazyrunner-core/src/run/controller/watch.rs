@@ -14,7 +14,7 @@ use crate::profile::{self, AppKind, Ready, trust};
 use crate::run::app::{Status, push_history};
 use crate::run::history::Kind;
 use crate::run::net::{self, Listening, ProbeResult};
-use crate::run::{Event, format_duration, outside, secrets, tools};
+use crate::run::{Event, format_duration, moments, outside, secrets, tools};
 
 const LISTENING_EVERY: Duration = Duration::from_secs(1);
 /// A port snapshot that hasn't come back by then never will (its task died): ask again.
@@ -453,6 +453,7 @@ impl Controller {
         }
         let previous = std::mem::replace(&mut self.branch, branch.clone());
         self.pending_branch = None;
+        self.moments.note(moments::Kind::Branch, None, format!("branch {previous} → {branch}"), now);
         self.note_branch_changes(&previous, &branch);
         self.test_profile_change();
         self.apply_launch_choices();

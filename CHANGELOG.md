@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.173.0] - 2026-12-22
+
+### Added
+- The requests heatmap (#122): a fourth tab in `H` that shows when an endpoint went wrong. A row per endpoint, the busiest first, and a column for every 10 s of the last 10 minutes; `+` `-` zoom from 1 s to 1 minute a column. A cell is its endpoint's p95; `v` switches to the error rate and to how many requests. The apps' starts and restarts, builds, branch and worktree switches and Health alerts are marked on the time axis, so a slow column lines up with its cause. `h` `j` `k` `l` or a click move over the cells, and the lines under the grid say the cell's numbers and what happened then. `Enter`, or a double click, lists the cell's requests and `h` there comes back; `s` sorts by the busiest, the worst p95 or the most errors, `y` copies the grid as a text table. The shades read in greyscale and without colours too. The grid develops as it opens, a new cell fades in and one that gets a 5xx flares - none of it with reduced motion.
+- `get_view` with `view: "heatmap"` gives an agent the grid as a matrix: the 40 worst endpoints by p95, or by `kind` their `errors` rate or `count`, with what happened in that time.
+
 ## [1.172.0] - 2026-12-22
 
 ### Changed

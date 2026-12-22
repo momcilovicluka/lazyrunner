@@ -143,7 +143,10 @@ mod tests {
         for (folder, branch) in [(&a, "a"), (&b, "b")] {
             git(&main, &["worktree", "add", "-q", "-b", branch, &folder.display().to_string()]);
         }
+        assert!(controller.moments.items.is_empty(), "opening isn't a switch");
         controller.set_root(&a);
+        let moment = controller.moments.items.back().map(|moment| (moment.kind, moment.text.as_str()));
+        assert_eq!(moment, Some((crate::run::moments::Kind::Worktree, "switched to the worktree wt-a")));
         let own_a = controller.own_state().to_path_buf();
         assert!(own_a.starts_with(controller.state_folder().join("worktrees")), "{}", own_a.display());
         controller.save_session(json!({ "view": "a" }));
