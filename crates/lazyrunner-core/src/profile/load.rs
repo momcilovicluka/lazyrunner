@@ -8,9 +8,12 @@ use sha2::{Digest, Sha256};
 
 use super::{App, AppKind, Migrations, ProfileDirs, Project, REPO_PROFILE_FILE, Ready, Source, Variant, check, native};
 use crate::json::{self, field, list, text, truthy};
+use crate::run::compare_path::Pattern;
 
 /// The profile's field of the ignored files a new worktree gets a copy of (#36).
 pub const WORKTREE_FILES: &str = "worktreeFiles";
+/// The profile's field of what a comparison of two worktrees' answers leaves out (#118).
+pub const COMPARE_IGNORE: &str = "compareIgnore";
 /// The profile's field of what only the linked worktrees' apps get (#36, 1.159.0).
 pub const WORKTREE_ENV: &str = "worktreeEnv";
 /// The profile's field of where the .NET apps' structured logs go, and its value that has lazyrunner receive them.
@@ -226,6 +229,10 @@ fn to_project(data: &Value, path: &Path) -> Project {
         lint: to_lint(data),
         pulling: super::sources::to_pulling(data),
         worktree_files: field(data, WORKTREE_FILES).as_array().map(|globs| globs.iter().map(text).collect()),
+        compare_ignore: list(field(data, COMPARE_IGNORE))
+            .iter()
+            .filter_map(|path| Pattern::parse(&text(path)).ok())
+            .collect(),
         worktree_env: to_worktree_env(field(data, WORKTREE_ENV)),
         receive_logs: text(field(data, LOGS)) == LOGS_TO_LAZYRUNNER,
         root: None,

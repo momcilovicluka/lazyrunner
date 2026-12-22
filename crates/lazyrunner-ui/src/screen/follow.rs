@@ -332,7 +332,7 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_request(ui, id);
             Some(format!("opened request {id}"))
         }
-        "replay" => {
+        "replay" | "compare" => {
             open_request(ui, args["id"].as_u64()?);
             result["doing"].as_str().map(str::to_string)
         }

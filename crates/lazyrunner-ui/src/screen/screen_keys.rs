@@ -98,6 +98,7 @@ const REQUESTS: Keys = &[
     ("/", "filter"),
     ("y", "copy as"),
     ("m", "baseline"),
+    ("C", "compare with another worktree"),
     ("p", "profile its app"),
     (".", "send it again"),
     ("u", "edit its URL and send"),
@@ -108,6 +109,17 @@ const REQUESTS: Keys = &[
     ("c", "clear (asked first)"),
     ("g G", "first / last"),
     ("Esc q H", "back (Esc: the filter first)"),
+];
+const COMPARE: Keys = &[
+    ("j k", "choose"),
+    ("n N", "next / previous difference"),
+    ("Tab", "the differences / the two bodies"),
+    ("y", "copy the comparison"),
+    (".", "send it again"),
+    ("C", "compare with another worktree"),
+    ("g G", "first / last"),
+    ("Esc q h", "back to the requests"),
+    ("H", "close"),
 ];
 const SPEC: Keys = &[
     ("Tab", "heatmap"),
@@ -343,13 +355,14 @@ const LINT: Keys = &[
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 20] = [
+pub const ALL: [(&str, Keys); 21] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
     ("Flame graph", FLAME),
     ("Problems", PROBLEMS),
     ("Requests", REQUESTS),
+    ("Compare", COMPARE),
     ("Spec", SPEC),
     ("Heatmap", HEATMAP),
     ("Migrations", MIGRATIONS),
@@ -380,6 +393,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Requests(view) if view.tab == Tab::Spec => ("Spec", SPEC),
         Overlay::Requests(view) if view.tab == Tab::Heatmap => ("Heatmap", HEATMAP),
         Overlay::Requests(_) => ("Requests", REQUESTS),
+        Overlay::Compare(_) => ("Compare", COMPARE),
         Overlay::Migrations { .. } => ("Migrations", MIGRATIONS),
         Overlay::Audit { .. } => ("Audit", AUDIT),
         Overlay::Tests { .. } => ("Tests", TESTS),

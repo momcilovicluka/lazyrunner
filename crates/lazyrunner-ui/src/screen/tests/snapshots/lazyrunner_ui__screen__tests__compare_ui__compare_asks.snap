@@ -1,0 +1,22 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
+ Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter · y copy (curl…)
+ m baseline · C compare · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log
+                         ┌─ Compare ────────────────────────────────────────────────────────────────────┐
+                         │ Send POST /api/orders in main, then in sample-fix?                           │
+                         │ It changes data: each one repeats what the request did.                      │
+                         │ Both write to Shop - the second call sees the first one's data.              │
+                         │ Its 52-byte body isn't in the log, so it's sent without one.                 │
+                         │                                                                              │
+                         │  y  sends both    n  / Enter / Esc no                                        │
+                         └──────────────────────────────────────────────────────────────────────────────┘
+
+
+ POST /api/orders   201 · 48 ms · 512 bytes · application/json · Orders · 09:41:07
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  s  stop   S  stop all                                                            :  commands   x  menu   ?  keys   ,  settings

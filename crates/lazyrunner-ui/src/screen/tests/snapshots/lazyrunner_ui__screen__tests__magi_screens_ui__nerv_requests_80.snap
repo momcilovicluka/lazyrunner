@@ -5,9 +5,9 @@ expression: narrow
   K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
  requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
  Tab requests/endpoints · j k choose · Enter details · v errors only · a app
- s sort (time) · / filter · y copy (curl…) · m baseline · p profile its app
- . send again · u edit its URL and send · ] [ its bars · w open · o log
- O open in editor · c clear · Esc back
+ s sort (time) · / filter · y copy (curl…) · m baseline · C compare
+ p profile its app · . send again · u edit its URL and send · ] [ its bars
+ w open · o log · O open in editor · c clear · Esc back
  ┌ 高 調 波  · HARMONICS ─────────────────────────────────────────────────────────┐
  │ ORDERS   ⣀⣀⡀⠀⠀⠀⠀⠀⠀⢀⣀⣀⣀⣀⣀⣀⣀⡀⠀⠀⠀⠀⠀⠀⢀⣀⣀⣀⣀⣀⣀⣀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⣀⣀⣀⣀⣀⠀⠀           NORMAL │
  │          ⠀⠀⠉⠉⠉⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠀⠉⠉⠉⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠈⠉⠉⠉⠉⠉⠉⠉⠁⠀⠀⠀⠀⠀⠀⠈⠉⠉                  │

@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.175.0] - 2026-12-22
+
+### Added
+- Comparing a request with another worktree (#118): `C` on a request in `H` sends it to this worktree's app, then to the same app in another worktree that has a lazyrunner open, and shows where the two answers differ - status, headers and JSON fields, with how long each took. It asks which worktree when there's more than one. `j` `k` choose a difference and show it in full, `n` `N` go from one to the next, `Tab` shows the two bodies, `y` copies the comparison and `.` sends it again.
+- What differs every time isn't a difference: moments a few minutes apart, trace ids, the worktrees' own ports and cookies are listed as ignored. `compareIgnore` in the project's file adds paths of your own, like `$.etag` or `$.items[*].version`.
+- A request that isn't a GET, HEAD or OPTIONS is asked about first, since it writes in both worktrees; the question names the database when both use the same one. The app's log keeps no headers or body, so it goes with those it was last sent with from the spec tab, and otherwise without. Secrets are masked in what's shown and copied.
+- Agents have it as `compare`, with `headers` and `body` as in `replay_request`: neither reaches lazyrunner's screen or log.
+
 ## [1.174.1] - 2026-12-22
 
 ### Fixed

@@ -16,6 +16,8 @@ pub mod code;
 pub mod code_draw;
 pub mod code_search;
 pub mod columns;
+pub mod compare;
+mod compare_paint;
 pub mod copy;
 pub mod coverage;
 pub mod crashes;
@@ -392,6 +394,8 @@ pub enum Overlay {
     },
     /// `H`: the HTTP requests the .NET apps served.
     Requests(Box<requests::View>),
+    /// `C` on a request: how another worktree's app answers it (#118).
+    Compare(Box<compare::View>),
     /// `T`: the test suites; the selected one, how far its details are scrolled, and the test picked in it (`l`).
     Tests {
         index: usize,
@@ -444,6 +448,7 @@ impl Overlay {
             Self::Timeline(_) => "timeline",
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
+            Self::Compare(_) => "compare",
             Self::Install { .. } => "install",
             Self::Copy { .. } => "copy",
             Self::Places { .. } => "places",
@@ -629,6 +634,10 @@ pub struct Ui {
     pub spec_memory: spec::Memory,
     /// The heatmap tab: what it shows, its cursor, its grid and what moves (#122).
     pub heatmap: heatmap::State,
+    /// The worktree a request was last compared with: the default the next time.
+    pub compared_with: Option<PathBuf>,
+    /// The comparisons being sent, their view open or not.
+    pub comparing: Vec<compare::Sent>,
     /// The tunnels' public URLs already copied (#102).
     pub shared: Vec<String>,
     /// When each app's public URL was copied (its host shimmers).
@@ -812,6 +821,8 @@ impl Ui {
             specs: spec::Specs::new(),
             spec_memory: spec::Memory::default(),
             heatmap: heatmap::State::default(),
+            compared_with: None,
+            comparing: Vec::new(),
             shared: Vec::new(),
             tunnel_copied: HashMap::new(),
             phases: phases::Phases::default(),
@@ -1065,6 +1076,7 @@ impl Ui {
             || stack::animating(self, controller)
             || code::animating(self, controller)
             || heatmap_motion::animating(self)
+            || compare_paint::animating(self)
             || health::animating(self, controller)
             || flame::animating(self)
             || request_waterfall::animating(self)
@@ -1427,6 +1439,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),
+        Some(Overlay::Compare(_)) => return compare_paint::rows(ui, controller, width, rows),
         Some(Overlay::Install { .. }) => return overlays::install(ui, controller, width, rows),
         Some(Overlay::Copy { .. }) => return overlays::copy(ui, controller, width, rows),
         Some(Overlay::Places { .. }) => return editor::rows(ui, controller, width, rows),

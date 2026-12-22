@@ -51,6 +51,7 @@ pub const FIELDS: Fields = Fields {
         "migrateAfterPull",
         "worktreeFiles",
         "worktreeEnv",
+        "compareIgnore",
         "logs",
     ],
     detect: &["anyFile"],
@@ -304,6 +305,7 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     check_lint(field(data, super::load::LINT), &keys, &mut problems);
     check_worktree_files(field(data, super::load::WORKTREE_FILES), &mut problems);
     check_worktree_env(field(data, super::load::WORKTREE_ENV), &keys, &mut problems);
+    check_compare_ignore(field(data, super::load::COMPARE_IGNORE), &mut problems);
     check_logs(field(data, super::load::LOGS), &mut problems);
     super::sources::check(data, &mut problems);
     problems
@@ -350,6 +352,25 @@ fn check_worktree_files(globs: &Value, problems: &mut Vec<String>) {
             "{} must list globs, e.g. [\".env*\", \"**/appsettings.*.local.json\"]",
             super::load::WORKTREE_FILES
         ));
+    }
+}
+
+/// `compareIgnore`: JSON paths, each one that reads as one.
+fn check_compare_ignore(paths: &Value, problems: &mut Vec<String>) {
+    if paths.is_null() {
+        return;
+    }
+    let name = super::load::COMPARE_IGNORE;
+    let Some(paths) = paths.as_array() else {
+        problems.push(format!("{name} must list JSON paths, e.g. [\"$.items[*].updatedAt\"]"));
+        return;
+    };
+    for path in paths {
+        match path.as_str().map(crate::run::compare_path::Pattern::parse) {
+            Some(Ok(_)) => {}
+            Some(Err(why)) => problems.push(format!("{name}: {why}")),
+            None => problems.push(format!("{name} must list JSON paths as texts, not {path}")),
+        }
     }
 }
 
@@ -959,6 +980,21 @@ mod tests {
         for said in ["worktreeEnv.* must name text values", "worktreeEnv.web is no app's key", "must be an object"] {
             assert!(problems.iter().any(|problem| problem.contains(said)), "{said}: {problems:?}");
         }
+    }
+
+    #[test]
+    fn compare_ignore_lists_json_paths() {
+        let check = |paths: serde_json::Value| {
+            let mut problems = Vec::new();
+            check_compare_ignore(&paths, &mut problems);
+            problems
+        };
+        assert!(check(serde_json::json!(["$.items[*].updatedAt", "$..version"])).is_empty());
+        assert!(check(Value::Null).is_empty(), "it's optional");
+        assert!(check(serde_json::json!("$.version"))[0].contains("must list JSON paths"));
+        let problems = check(serde_json::json!(["items", 7]));
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].starts_with("compareIgnore: \"items\" must start with $"), "{problems:?}");
     }
 
     #[test]

@@ -126,7 +126,7 @@ impl Screen {
     pub fn of(overlay: Option<&Overlay>) -> Option<Self> {
         Some(match overlay? {
             Overlay::Stack { .. } | Overlay::Code(_) | Overlay::Health { .. } | Overlay::Flame(_) => Self::Stack,
-            Overlay::Requests(_) => Self::Requests,
+            Overlay::Requests(_) | Overlay::Compare(_) => Self::Requests,
             Overlay::Migrations { .. } => Self::Migrations,
             Overlay::Audit { .. } => Self::Audit,
             Overlay::Lint(_) => Self::Lint,
@@ -374,6 +374,7 @@ pub(super) fn looked_at(ui: &Ui, controller: &Controller) -> Option<usize> {
         Some(Overlay::Ports { .. }) => super::ports::picked_app(ui, controller),
         Some(Overlay::Lint(_)) => super::lint::looked_at(ui, controller),
         Some(Overlay::Flame(view)) => Some(view.app.clone()),
+        Some(Overlay::Compare(view)) => Some(view.request.app.clone()),
         _ => None,
     };
     key.as_deref().and_then(place)

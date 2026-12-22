@@ -10,6 +10,7 @@ mod branches;
 mod builds;
 mod causes;
 mod code_map;
+pub mod compare;
 pub mod compose;
 mod coverage;
 mod handover;

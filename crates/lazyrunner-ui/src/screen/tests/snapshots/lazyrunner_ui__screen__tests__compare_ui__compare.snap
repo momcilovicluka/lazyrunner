@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Δ Compare  main ▌▐ sample-fix   GET /api/orders/43 · Orders   4 differences · 2 ignored
+ j k choose · n N next difference · Tab the two bodies · y copy · . send again · C another worktree · Esc back
+ main       200  █████████████████████████                                                                         12 ms ✓
+ sample-fix 200  █████████████████████████████████████████████████████████████████████████████████████████████████ 48 ms
+ ~ $.total  12.5                                                ▌▐ 15
+ ~ $.version  3                                                 ▌▐ 4                                                      ignored
+ ~ $.placedAt  "2026-10-22T09:41:07Z"                           ▌▐ "2026-10-22T09:41:08Z"                                 ignored
+ ~ $.lines[id=1].qty  2                                         ▌▐ 3
+ + $.discount  5                                                ▌▐ —
+ − $.note  —                                                    ▌▐ "gift"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ $.total
+ main        12.5
+ sample-fix  15
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  s  stop   S  stop all                                                            :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing GET /api/orders/43 with sample-fix…
