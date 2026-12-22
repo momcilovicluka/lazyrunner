@@ -88,6 +88,8 @@ pub enum SavePointYes {
     GoToWorktree(std::path::PathBuf),
     /// `t` on a recurring job or `r` on a failed one (#120): the app's Hangfire dashboard asked to do it.
     Jobs(lazyrunner_core::run::jobs_dashboard::Kind, String),
+    /// `f`, `s` or `p` in the lint view (#125): these projects linted with `--fix`, or their suppressions written.
+    Lint(Vec<String>, lazyrunner_core::run::lint_baseline::How),
 }
 
 /// What a migration's yes begins with while another checkout's lazyrunner shares the database (#36).

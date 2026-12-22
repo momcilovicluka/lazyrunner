@@ -676,10 +676,11 @@ fn lint_summary(status: &Value) -> String {
         0 => String::new(),
         count => format!(", {count} can't lint"),
     };
-    format!(
-        "lint: {} errors, {} warnings, {} fixable{stuck} (get_lint_results)",
-        lint["errors"], lint["warnings"], lint["fixable"]
-    )
+    let errors = match lint["suppressed"].as_u64().unwrap_or(0) {
+        0 => format!("{} errors", lint["errors"]),
+        suppressed => format!("{} new errors, {suppressed} suppressed", lint["new"]),
+    };
+    format!("lint: {errors}, {} warnings, {} fixable{stuck} (get_lint_results)", lint["warnings"], lint["fixable"])
 }
 
 /// How the tasks' last runs went, for wait's task_done.

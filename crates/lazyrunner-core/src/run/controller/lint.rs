@@ -11,36 +11,39 @@ use serde_json::json;
 
 use super::Controller;
 use super::gate::RunState;
+use super::lint_writes::plural;
 use crate::output::Hue;
 use crate::run::child::Child;
 use crate::run::gate::Op;
-use crate::run::lint::{self, Finding, KEPT_OUTPUT, Level, LintResult, Linter, Results, Status, Target};
+use crate::run::lint::{self, Finding, KEPT_OUTPUT, Level, LintResult, Linter, Parsed, Results, Status, Target};
+use crate::run::lint_baseline::How;
 use crate::run::lint_scope;
 use crate::run::{Tag, format_duration};
 
-/// A target while it lints: its output so far (why it failed, when it writes no results), and whether it's the run
+/// A target while it lints: when it began (Unix seconds too), its output so far (why it failed, when it writes no results), and whether it's the run
 /// again without Nx's cache.
 struct LintJob {
     key: String,
     id: u64,
     started: Instant,
+    at: i64,
     output: Vec<String>,
     retried: bool,
     _child: Child,
 }
 
 /// The lint runs: the targets' last results, the targets found, the run's targets still to go and the one linting,
-/// the run's targets, when it began, whether it skips Nx's cache, its id, the setup errors it has said, and the files
+/// the run's targets, when it began, how it goes, its id, the setup errors it has said, and the files
 /// of the targets it lints only some of.
 #[derive(Default)]
 pub struct LintState {
-    results: Results,
-    targets: Vec<Target>,
+    pub(super) results: Results,
+    pub(super) targets: Vec<Target>,
     queue: Vec<String>,
     job: Option<LintJob>,
     run_keys: Vec<String>,
     started: Option<Instant>,
-    skip_cache: bool,
+    pub(super) how: How,
     run: u64,
     said: Vec<String>,
     files: BTreeMap<String, Vec<String>>,
@@ -65,6 +68,7 @@ impl Controller {
     /// The lint targets, found again.
     pub fn find_lint_targets(&mut self) -> &[Target] {
         self.lint.targets = lint::discover(&self.root, &self.apps);
+        self.mark_lint();
         &self.lint.targets
     }
 
@@ -122,17 +126,16 @@ impl Controller {
         self.lint_target(key).map_or_else(|| key.to_string(), |target| target.name.clone())
     }
 
-    /// Lints these targets (found by [`Self::find_lint_targets`]), one after another in one run at the run gate;
-    /// `skip_cache`: Nx runs them again rather than replaying a cached run.
-    pub fn run_lint(&mut self, keys: &[String], skip_cache: bool) {
-        self.start_lint(keys, BTreeMap::new(), skip_cache);
+    /// Lints these targets (found by [`Self::find_lint_targets`]), one after another in one run at the run gate.
+    pub fn run_lint(&mut self, keys: &[String], how: How) {
+        self.start_lint(keys, BTreeMap::new(), how);
     }
 
     /// Lints only these files (from the repo's root, by their target's key): what they find replaces what those files
     /// had, and the rest of each target's last result stays.
-    pub fn run_lint_files(&mut self, files: BTreeMap<String, Vec<String>>, skip_cache: bool) {
+    pub fn run_lint_files(&mut self, files: BTreeMap<String, Vec<String>>, how: How) {
         let keys: Vec<String> = files.keys().cloned().collect();
-        self.start_lint(&keys, files, skip_cache);
+        self.start_lint(&keys, files, how);
     }
 
     /// What changed since `base` (the default branch without one) up to `head` (the working tree without one), and
@@ -149,23 +152,26 @@ impl Controller {
         Ok(LintChanges { base, files, keys: owned.into_keys().collect() })
     }
 
-    fn start_lint(&mut self, keys: &[String], files: BTreeMap<String, Vec<String>>, skip_cache: bool) {
+    /// A run that writes leaves out the targets that run a command of their own: it isn't ESLint's to fix or read.
+    fn start_lint(&mut self, keys: &[String], files: BTreeMap<String, Vec<String>>, how: How) {
         if self.lint_active() {
             self.add_log("Lint is already running", Hue::Gray);
             return;
         }
-        let keys: Vec<String> = keys.iter().filter(|key| self.lint_target(key).is_some()).cloned().collect();
+        let lints = |key: &&String| self.lint_target(key).is_some_and(|target| !how.writes() || target.structured());
+        let keys: Vec<String> = keys.iter().filter(lints).cloned().collect();
         if keys.is_empty() {
             self.add_log("Nothing to lint", Hue::Gray);
             return;
         }
         let started = (self.now)();
         let lint = &mut self.lint;
-        (lint.queue, lint.run_keys, lint.skip_cache, lint.started) = (keys.clone(), keys, skip_cache, Some(started));
+        let cache = if how.skip_cache { " (without Nx's cache)" } else { "" };
+        let fix = if how.fix { " --fix" } else { "" };
+        (lint.queue, lint.run_keys, lint.how, lint.started) = (keys.clone(), keys, how, Some(started));
         lint.said.clear();
         lint.files = files;
-        let cache = if skip_cache { " (without Nx's cache)" } else { "" };
-        self.add_log(format!("▸ Lint: {}{cache}", self.lint_what()), Hue::Cyan);
+        self.add_log(format!("▸ Lint{fix}: {}{cache}", self.lint_what()), Hue::Cyan);
         let go = self.gate_go(Op::Lint);
         self.lint.run = self.lint_run_id();
         if go {
@@ -175,14 +181,11 @@ impl Controller {
 
     /// The target named `name` as though its last run had just found `findings` (tests and screenshots).
     pub fn pretend_linted(&mut self, name: &str, findings: Vec<Finding>) {
-        let Some(key) = self.lint.targets.iter().find(|target| target.name == name).map(|target| target.key.clone())
-        else {
-            return;
-        };
+        let Some(target) = self.lint.targets.iter().find(|target| target.name == name).cloned() else { return };
         let files =
             findings.iter().map(|finding| finding.file.as_str()).collect::<std::collections::HashSet<_>>().len();
-        let result = LintResult { findings, files, ..LintResult::default() }.judged();
-        self.lint_landed(&key, result, 1.0);
+        let result = self.marked(&target, LintResult { findings, files, ..LintResult::default() }.judged());
+        self.lint_landed(&target.key, result, 1.0);
     }
 
     /// Stops the lint run: the target linting and those waiting.
@@ -218,30 +221,32 @@ impl Controller {
                     let result = LintResult { setup_errors: vec![problem], ..LintResult::default() };
                     self.lint_landed(&key, result.judged(), 0.0);
                 }
-                None => self.spawn_lint(&target, self.lint.skip_cache, false),
+                None => self.spawn_lint(&target, false),
             }
         }
     }
 
     /// Runs `target` with its results file cleared first, so one from before isn't read as this run's.
-    fn spawn_lint(&mut self, target: &Target, skip_cache: bool, retried: bool) {
+    /// `retried`: again without Nx's cache.
+    fn spawn_lint(&mut self, target: &Target, retried: bool) {
         let output = target.workspace().join(target.output());
         let _ = std::fs::remove_file(&output);
         if let Some(folder) = output.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
+        let how = How { skip_cache: self.lint.how.skip_cache || retried, ..self.lint.how.clone() };
         let files: Vec<PathBuf> =
             self.lint.files.get(&target.key).into_iter().flatten().map(|file| self.root.join(file)).collect();
-        let spawned =
-            self.commands.lint(target, skip_cache, &files).map_err(|error| error.to_string()).and_then(|spec| {
-                self.next_job += 1;
-                let tag = Tag::Lint { key: target.key.clone(), job: self.next_job };
-                Child::spawn(&spec, tag, self.events.clone(), self.guard.as_ref()).map_err(|error| error.to_string())
-            });
+        let spawned = self.commands.lint(target, &how, &files).map_err(|error| error.to_string()).and_then(|spec| {
+            self.next_job += 1;
+            let tag = Tag::Lint { key: target.key.clone(), job: self.next_job };
+            Child::spawn(&spec, tag, self.events.clone(), self.guard.as_ref()).map_err(|error| error.to_string())
+        });
         match spawned {
             Ok(child) => {
                 let (key, id, started) = (target.key.clone(), self.next_job, (self.now)());
-                self.lint.job = Some(LintJob { key, id, started, output: Vec::new(), retried, _child: child });
+                let at = jiff::Timestamp::now().as_second();
+                self.lint.job = Some(LintJob { key, id, started, at, output: Vec::new(), retried, _child: child });
             }
             Err(error) => {
                 let result = failed(&[], format!("it couldn't start: {error}"));
@@ -272,17 +277,19 @@ impl Controller {
         };
         let seconds = (self.now)().saturating_duration_since(job.started).as_secs_f64();
         let cached = code == Some(0) && target.structured() && !job.retried;
+        let mut linted = None;
         let mut result = match std::fs::read_to_string(target.workspace().join(target.output())) {
             Ok(text) => match lint::parse(&text, &self.root) {
-                Ok((findings, files, setup_errors)) => {
-                    LintResult { findings, files, setup_errors, ..LintResult::default() }.judged()
+                Ok(Parsed { findings, files, linted: parsed, fixed, setup_errors }) => {
+                    linted = Some(parsed);
+                    LintResult { findings, files, fixed, setup_errors, ..LintResult::default() }.judged()
                 }
                 Err(error) => failed(&job.output, format!("its results couldn't be read: {error}")),
             },
             Err(_) if cached && matches!(target.linter, Linter::Nx { .. }) => {
                 let text = format!("  {} came from Nx's cache without its results - linting it again", target.name);
                 self.add_log(text, Hue::Gray);
-                self.spawn_lint(&target, true, true);
+                self.spawn_lint(&target, true);
                 self.pump_lint();
                 return;
             }
@@ -293,9 +300,21 @@ impl Controller {
                 LintResult { setup_errors: vec![error], output, ..LintResult::default() }.judged()
             }
         };
+        if self.lint.how.fix && linted.is_some() {
+            result.notes.push(format!("--fix changed {}", plural(result.fixed.len(), "file")));
+        }
+        // A file --fix rewrote is what was linted as it's now; any other, as it was when the run began.
+        let landed = jiff::Timestamp::now().as_second();
+        for finding in &mut result.findings {
+            finding.seen = if result.fixed.contains(&finding.file) { landed } else { job.at };
+        }
+        if let Some(linted) = linted {
+            self.lint_suppress(&target, &mut result, &linted);
+        }
         if let Some(files) = self.lint.files.get(key) {
             result = scoped(self.lint.results.get(key), result, files);
         }
+        result = self.marked(&target, result);
         if matches!(target.linter, Linter::Eslint { .. }) && lint::needs_legacy_mode(target.workspace()) {
             result
                 .notes
@@ -310,6 +329,12 @@ impl Controller {
         (result.at, result.seconds, result.run) = (jiff::Timestamp::now().as_second(), seconds, self.lint.run);
         let name = self.lint_name(key);
         let found = lint::summary(result.count(Level::Error), result.count(Level::Warning), result.fixable());
+        let suppressed = lint::suppressed_too(result.suppressed());
+        let fixed = match result.fixed.len() {
+            0 => String::new(),
+            files => format!(" · {} fixed", plural(files, "file")),
+        };
+        let found = format!("{found}{suppressed}{fixed}");
         let said = match (result.status, result.setup_errors.first()) {
             (Status::SetupError, Some(error)) if self.lint.said.contains(&error.message) => None,
             (Status::SetupError, Some(error)) => {
@@ -322,7 +347,7 @@ impl Controller {
             }
             (Status::Failed, _) => Some((format!("✗ Lint: {name} - {found}"), Hue::Red)),
             _ if result.count(Level::Warning) > 0 => Some((format!("Lint: {name} - {found}"), Hue::Yellow)),
-            _ => Some((format!("✓ Lint: {name} - clean"), Hue::Green)),
+            _ => Some((format!("✓ Lint: {name} - {found}"), Hue::Green)),
         };
         if let Some((text, hue)) = said {
             self.add_log(text, hue);
@@ -347,12 +372,13 @@ impl Controller {
         let errors = sum(&|result| result.count(Level::Error));
         let warnings = sum(&|result| result.count(Level::Warning));
         let fixable = sum(&LintResult::fixable);
+        let suppressed = sum(&LintResult::suppressed);
         let stuck = ran.iter().filter(|result| result.status == Status::SetupError).count();
         let failed = ran.iter().any(|result| result.status != Status::Passed);
         let state = if failed { RunState::Failed } else { RunState::Passed };
         self.gate_done(Op::Lint, state);
         if keys.len() > 1 {
-            let found = lint::summary(errors, warnings, fixable);
+            let found = lint::summary(errors, warnings, fixable) + &lint::suppressed_too(suppressed);
             let stuck = if stuck > 0 { format!(" · {stuck} can't lint") } else { String::new() };
             let took = format_duration(seconds);
             let text = format!("▸ Lint finished in {took} · {} projects · {found}{stuck}", keys.len());
@@ -362,8 +388,10 @@ impl Controller {
             "type": "lint",
             "state": state.name(),
             "run": run,
-            "errors": errors,
+            "errors": errors + suppressed,
             "warnings": warnings,
+            "suppressed": suppressed,
+            "new": errors,
             "setup_errors": stuck,
             "duration_ms": super::events::millis(seconds),
         }));
@@ -373,7 +401,7 @@ impl Controller {
 /// A run of some of a target's files: its findings in place of those files' in the last result, which keeps the rest
 /// - unless the run found nothing to go by (it can't lint, or failed without results) or there's no result to keep.
 fn scoped(previous: Option<&LintResult>, mut result: LintResult, files: &[String]) -> LintResult {
-    let count = if files.len() == 1 { "1 file".to_string() } else { format!("{} files", files.len()) };
+    let count = plural(files.len(), "file");
     let ran = result.setup_errors.is_empty() && result.output.is_empty();
     let kept = previous.filter(|previous| matches!(previous.status, Status::Passed | Status::Failed));
     match kept.filter(|_| ran) {
@@ -432,6 +460,7 @@ mod tests {
     use crate::paths::Paths;
     use crate::profile::{App, ProfileDirs, import};
     use crate::run::child::Spec;
+    use crate::run::lint_baseline::Baseline;
     use crate::run::tools::{Commands, ServerCommand};
     use crate::run::{Controller, Event};
     use crate::testing::{TempDir, sample_profile, sample_repo, write};
@@ -463,7 +492,7 @@ mod tests {
             Ok(shell("exit 0", dir))
         }
 
-        fn lint(&self, target: &Target, skip_cache: bool, files: &[PathBuf]) -> anyhow::Result<Spec> {
+        fn lint(&self, target: &Target, how: &How, files: &[PathBuf]) -> anyhow::Result<Spec> {
             let dir = target.workspace();
             let (show, copy) = if cfg!(windows) { ("type", "copy /y") } else { ("cat", "cp") };
             let script = match target.name.as_str() {
@@ -481,11 +510,12 @@ mod tests {
                     std::fs::write(dir.join("said.txt"), said)?;
                     format!("{show} said.txt&& exit 1")
                 }
-                "cached" if !skip_cache => "echo [existing outputs match the cache, left as is]".into(),
+                "cached" if !how.skip_cache => "echo [existing outputs match the cache, left as is]".into(),
                 _ => {
                     let file = dir.join("src").join("app.ts").display().to_string().replace('\\', "\\\\");
+                    let output = if how.fix { r#""output":"","# } else { "" };
                     let json = format!(
-                        r#"[{{"filePath":"{file}","messages":[{{"ruleId":"no-unused-vars","severity":2,"message":"'a' is unused","line":3,"column":7,"fix":{{}}}},{{"ruleId":"no-console","severity":1,"message":"console","line":9,"column":1}}]}}]"#
+                        r#"[{{"filePath":"{file}",{output}"messages":[{{"ruleId":"no-unused-vars","severity":2,"message":"'a' is unused","line":3,"column":7,"fix":{{}}}},{{"ruleId":"no-console","severity":1,"message":"console","line":9,"column":1}}]}}]"#
                     );
                     std::fs::write(dir.join("results.next"), json)?;
                     let output = target.output().replace('/', std::path::MAIN_SEPARATOR_STR);
@@ -557,7 +587,7 @@ mod tests {
         let temp = TempDir::new("lint-run");
         let (mut controller, mut events) = controller(&temp);
 
-        controller.run_lint(&["eslint:portal".into(), "eslint:broken".into()], false);
+        controller.run_lint(&["eslint:portal".into(), "eslint:broken".into()], How::default());
         run_until(&mut controller, &mut events).await;
 
         let said = log(&controller);
@@ -582,13 +612,13 @@ mod tests {
     async fn linting_some_files_replaces_their_findings_and_keeps_the_rest_of_the_last_run() {
         let temp = TempDir::new("lint-files");
         let (mut controller, mut events) = controller(&temp);
-        controller.run_lint(&["eslint:portal".into()], false);
+        controller.run_lint(&["eslint:portal".into()], How::default());
         run_until(&mut controller, &mut events).await;
         let app = controller.lint_results()["eslint:portal"].findings[0].file.clone();
         let other = app.replace("app.ts", "other.ts");
 
         let files = BTreeMap::from([("eslint:portal".to_string(), vec![other.clone()])]);
-        controller.run_lint_files(files, false);
+        controller.run_lint_files(files, How::default());
         run_until(&mut controller, &mut events).await;
 
         let said = log(&controller);
@@ -599,7 +629,7 @@ mod tests {
         assert_eq!(portal.notes, ["linted 1 file; the rest is from the run before"]);
 
         let files = BTreeMap::from([("eslint:portal".to_string(), vec![app])]);
-        controller.run_lint_files(files, false);
+        controller.run_lint_files(files, How::default());
         run_until(&mut controller, &mut events).await;
         let rules: Vec<&str> =
             controller.lint_results()["eslint:portal"].findings.iter().map(Finding::rule_name).collect();
@@ -611,7 +641,7 @@ mod tests {
         let temp = TempDir::new("lint-cached");
         let (mut controller, mut events) = controller(&temp);
 
-        controller.run_lint(&["nx:spa:cached".into()], false);
+        controller.run_lint(&["nx:spa:cached".into()], How::default());
         run_until(&mut controller, &mut events).await;
 
         let said = log(&controller);
@@ -620,12 +650,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_run_that_suppresses_writes_eslints_file_and_one_that_prunes_drops_what_is_gone() {
+        let temp = TempDir::new("lint-suppress");
+        let (mut controller, mut events) = controller(&temp);
+        let keys = ["eslint:portal".to_string()];
+        write(temp.join("portal").join("src").join("app.ts"), "");
+        let kept = temp.join("portal").join("eslint-suppressions.json");
+        let how = |baseline: Baseline| How { baseline: Some(baseline), ..How::default() };
+
+        controller.run_lint(&keys, how(Baseline::All));
+        run_until(&mut controller, &mut events).await;
+        let said = log(&controller);
+        let written = std::fs::read_to_string(&kept).unwrap();
+        assert!(written.contains("\"src/app.ts\"") && written.contains("no-unused-vars"), "{written}");
+        assert!(!written.contains("no-console"), "a warning is never suppressed: {written}");
+        let portal = &controller.lint_results()["eslint:portal"];
+        assert_eq!((portal.status, portal.count(Level::Error), portal.suppressed()), (Status::Passed, 0, 1), "{said}");
+        assert!(said.contains("1 error suppressed in"), "{said}");
+        assert!(said.contains("Lint: portal - 1 warning · 1 suppressed"), "{said}");
+
+        let more = written.replace("\"count\": 1", "\"count\": 3");
+        write(
+            &kept,
+            &more.replace("\"src/app.ts\"", "\"src/gone.ts\": { \"no-var\": { \"count\": 4 } }, \"src/app.ts\""),
+        );
+        controller.run_lint(&keys, How::default());
+        run_until(&mut controller, &mut events).await;
+        let notes = &controller.lint_results()["eslint:portal"].notes;
+        assert_eq!(notes, &["2 suppressions no longer needed - prune them"]);
+        controller.run_lint(&keys, how(Baseline::Prune));
+        run_until(&mut controller, &mut events).await;
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), written, "back to what's there: {}", log(&controller));
+        assert!(log(&controller).contains("6 suppressions dropped from"), "{}", log(&controller));
+    }
+
+    #[tokio::test]
+    async fn a_fix_says_what_it_changed_and_a_broken_suppressions_file_is_left_alone() {
+        let temp = TempDir::new("lint-fix");
+        let (mut controller, mut events) = controller(&temp);
+        let kept = temp.join("portal").join("eslint-suppressions.json");
+        write(&kept, "{ oops");
+
+        let how = How { fix: true, baseline: Some(Baseline::All), ..How::default() };
+        controller.run_lint(&["eslint:portal".into()], how);
+        run_until(&mut controller, &mut events).await;
+
+        let said = log(&controller);
+        let portal = &controller.lint_results()["eslint:portal"];
+        assert_eq!(portal.fixed.len(), 1, "{said}");
+        assert_eq!(portal.notes[0], "--fix changed 1 file");
+        assert!(portal.notes[1].starts_with("eslint-suppressions.json couldn't be read"), "{:?}", portal.notes);
+        assert!(said.contains("▸ Lint --fix: portal") && said.contains("· 1 file fixed"), "{said}");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ oops", "not written over");
+    }
+
+    #[tokio::test]
     async fn a_target_without_packages_lands_as_its_setup_error_without_running() {
         let temp = TempDir::new("lint-packages");
         let (mut controller, _events) = controller(&temp);
         std::fs::remove_dir_all(temp.join("portal").join("node_modules")).unwrap();
 
-        controller.run_lint(&["eslint:portal".into()], false);
+        controller.run_lint(&["eslint:portal".into()], How::default());
 
         assert!(!controller.lint_active(), "nothing ran");
         assert_eq!(controller.lint_results()["eslint:portal"].setup_errors[0].kind, lint::SetupKind::PackagesMissing);

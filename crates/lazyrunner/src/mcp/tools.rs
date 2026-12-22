@@ -223,7 +223,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool(
             "run_lint",
             "ESLint on every app that lints, an app, Nx projects, some files, or projects changed since base. Then \
-             wait for lint_done.",
+             wait for lint_done. fix, suppress (\"all\" or rules, into eslint-suppressions.json) and \
+             prune_suppressions need confirm: true.",
             json!({
                 "app": key.clone(),
                 "project": project.clone(),
@@ -232,6 +233,10 @@ pub fn list(apps: &str) -> Vec<Value> {
                 "base": key.clone(),
                 "head": key.clone(),
                 "skip_cache": { "type": "boolean" },
+                "fix": { "type": "boolean" },
+                "suppress": {},
+                "prune_suppressions": { "type": "boolean" },
+                "confirm": { "type": "boolean" },
             }),
             &[],
             false,
@@ -246,6 +251,7 @@ pub fn list(apps: &str) -> Vec<Value> {
                 "file": key.clone(),
                 "rule": key,
                 "errors_only": { "type": "boolean" },
+                "new_only": { "type": "boolean" },
                 "fixable": { "type": "boolean" },
                 "group_by": { "type": "string", "enum": ["rule", "file", "project"] },
                 "limit": { "type": "integer" },
@@ -617,7 +623,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 27_170;
+    const BUDGET: usize = 27_410;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

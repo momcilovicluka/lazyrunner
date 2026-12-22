@@ -16,8 +16,9 @@ fn ask(screen: &mut Screen, op: &str, args: serde_json::Value) -> serde_json::Va
     agent(screen, op, args, None)["result"].clone()
 }
 
-/// The shop app as an Nx workspace with two projects that lint.
-fn nx_workspace(screen: &Screen) {
+/// The shop app as an Nx workspace with two projects that lint, in a repo of the test's own.
+fn nx_workspace(screen: &mut Screen) {
+    screen.controller.root = screen.temp.join("repo");
     let shop = screen.controller.root.join("web").join("shop");
     write(shop.join("nx.json"), "{}");
     let project =
@@ -29,7 +30,7 @@ fn nx_workspace(screen: &Screen) {
 #[tokio::test]
 async fn an_agent_lints_and_a_setup_error_every_project_shares_comes_back_once_with_them_all() {
     let mut screen = screen("lint-agent", json!({}));
-    nx_workspace(&screen);
+    nx_workspace(&mut screen);
 
     let before = ask(&mut screen, "lint", json!({}));
     assert_eq!(before["projects"][0]["status"], "not_run", "{before}");
@@ -59,7 +60,7 @@ async fn an_agent_lints_and_a_setup_error_every_project_shares_comes_back_once_w
 #[tokio::test]
 async fn the_findings_come_filtered_a_page_at_a_time_and_grouped_by_file() {
     let mut screen = screen("lint-findings", json!({}));
-    nx_workspace(&screen);
+    nx_workspace(&mut screen);
     agent(&mut screen, "run_lint", json!({ "project": "portal" }), None);
     let finding = |file: &str, line: u64, severity: Level| Finding {
         file: file.into(),
@@ -69,6 +70,7 @@ async fn the_findings_come_filtered_a_page_at_a_time_and_grouped_by_file() {
         severity,
         message: "m".into(),
         fixable: severity == Level::Error,
+        ..Finding::default()
     };
     let findings = vec![
         finding("web/shop/apps/portal/a.ts", 2, Level::Warning),
@@ -108,6 +110,7 @@ fn portal_findings() -> Vec<Finding> {
         severity,
         message: format!("{rule} says so"),
         fixable: severity == Level::Error,
+        ..Finding::default()
     };
     vec![
         finding("b.ts", 5, "no-unused-vars", Level::Error),
@@ -119,7 +122,7 @@ fn portal_findings() -> Vec<Finding> {
 #[tokio::test]
 async fn the_lint_view_shows_each_project_and_rule_with_their_findings_and_why_a_project_cant_lint() {
     let mut screen = screen("lint-view", json!({}));
-    nx_workspace(&screen);
+    nx_workspace(&mut screen);
     screen.press("I");
     assert!(screen.frame().contains("Nothing has linted yet - R lints every project."));
 
@@ -149,7 +152,7 @@ async fn the_lint_view_shows_each_project_and_rule_with_their_findings_and_why_a
 #[tokio::test]
 async fn following_an_agent_that_lints_opens_the_view_on_its_project() {
     let mut screen = screen("lint-follow", json!({}));
-    nx_workspace(&screen);
+    nx_workspace(&mut screen);
     screen.controller.find_lint_targets();
     screen.controller.pretend_linted("portal", portal_findings());
     screen.ui.follow.on = true;
@@ -172,7 +175,7 @@ async fn following_an_agent_that_lints_opens_the_view_on_its_project() {
 #[tokio::test]
 async fn an_agent_lints_just_some_files_or_what_changed() {
     let mut screen = screen("lint-scope", json!({}));
-    nx_workspace(&screen);
+    nx_workspace(&mut screen);
     let a = "web/shop/apps/portal/src/a.ts";
     write(screen.controller.root.join(a), "let x = 1;");
     write(screen.controller.root.join("web/shop/README.md"), "#");
@@ -185,6 +188,117 @@ async fn an_agent_lints_just_some_files_or_what_changed() {
     assert!(outside["error"].as_str().unwrap().ends_with("gone.ts (not found)"), "{outside}");
     let elsewhere = agent(&mut screen, "run_lint", json!({ "files": [a], "project": "ui" }), None);
     assert_eq!(elsewhere["code"], "nothing_to_do", "only in the projects picked: {elsewhere}");
-    let affected = agent(&mut screen, "run_lint", json!({ "affected": true, "base": "main" }), None);
-    assert_eq!(affected["code"], "bad_args", "no git here: {affected}");
+    let affected = agent(&mut screen, "run_lint", json!({ "affected": true, "base": "nowhere" }), None);
+    assert_eq!(affected["code"], "bad_args", "no such branch: {affected}");
+}
+
+/// The shop workspace with its packages: Nx and the lint executor, as far as lazyrunner looks.
+fn with_packages(screen: &Screen) {
+    let modules = screen.controller.root.join("web").join("shop").join("node_modules");
+    write(modules.join("nx").join("package.json"), r#"{ "version": "22.7.8" }"#);
+    write(modules.join("eslint").join("package.json"), r#"{ "version": "9.39.2" }"#);
+}
+
+const SUPPRESSIONS: &str = r#"{ "apps/portal/a.ts": { "no-unused-vars": { "count": 1 } } }"#;
+
+#[tokio::test]
+async fn an_agent_sees_whats_new_apart_from_whats_suppressed_and_is_asked_before_a_run_that_writes() {
+    let mut screen = screen("lint-baseline-agent", json!({}));
+    nx_workspace(&mut screen);
+    with_packages(&screen);
+    write(screen.controller.root.join("web/shop/eslint-suppressions.json"), SUPPRESSIONS);
+    screen.controller.find_lint_targets();
+    screen.controller.pretend_linted("portal", portal_findings());
+
+    let all = ask(&mut screen, "lint", json!({ "project": "portal" }));
+    let summary = &all["summary"];
+    assert_eq!((&summary["errors"], &summary["new"], &summary["suppressed"]), (&json!(2), &json!(1), &json!(1)));
+    let new = ask(&mut screen, "lint", json!({ "new_only": true, "errors_only": true }));
+    assert_eq!(new["findings"].as_array().map(Vec::len), Some(1), "{new}");
+    assert_eq!(new["findings"][0]["file"], "web/shop/apps/portal/b.ts");
+    let status = ask(&mut screen, "status", json!({}));
+    assert_eq!((&status["lint"]["new"], &status["lint"]["suppressed"]), (&json!(1), &json!(1)), "{status}");
+
+    let fix = agent(&mut screen, "run_lint", json!({ "project": "portal", "fix": true }), None);
+    assert_eq!(fix["code"], "needs_confirm", "{fix}");
+    let prompt = fix["prompt"].as_str().unwrap();
+    assert!(prompt.starts_with("Fix portal: ESLint's --fix rewrites its files (2 fixable by the last run)."), "{fix}");
+    assert!(prompt.ends_with("rebuilds."), "what a yes does, not how to give it: {prompt}");
+    let suppress = agent(&mut screen, "run_lint", json!({ "app": "shop", "suppress": ["no-unused-vars"] }), None);
+    let asked = suppress["error"].as_str().unwrap();
+    assert!(asked.contains(
+        "Suppress 2 projects: the errors of no-unused-vars there are now go into web/shop/eslint-suppressions.json"
+    ));
+    assert!(asked.contains("1 more error by the last run, not counting projects that haven't linted"), "{asked}");
+    assert!(asked.contains("Nx's lint executor doesn't read that file"), "{asked}");
+    assert!(!screen.controller.lint_active(), "nothing ran");
+    let both = json!({ "suppress": "all", "prune_suppressions": true });
+    assert_eq!(agent(&mut screen, "run_lint", both, None)["code"], "bad_args");
+}
+
+#[tokio::test]
+async fn a_finding_whose_file_changed_since_the_run_is_stale() {
+    let mut screen = screen("lint-stale", json!({}));
+    nx_workspace(&mut screen);
+    write(screen.controller.root.join("web/shop/apps/portal/a.ts"), "var a;");
+    write(screen.controller.root.join("web/shop/apps/portal/b.ts"), "var b;");
+    screen.controller.find_lint_targets();
+    let seen = |finding: Finding| {
+        let seen = if finding.file.ends_with("a.ts") { 1 } else { i64::MAX };
+        Finding { seen, ..finding }
+    };
+    screen.controller.pretend_linted("portal", portal_findings().into_iter().map(seen).collect());
+
+    let found = ask(&mut screen, "lint", json!({ "errors_only": true }));
+    let stale = |at: usize| (found["findings"][at]["file"].clone(), found["findings"][at]["stale"].clone());
+    assert_eq!(stale(0), (json!("web/shop/apps/portal/a.ts"), json!(true)));
+    assert_eq!(stale(1), (json!("web/shop/apps/portal/b.ts"), json!(false)));
+    screen.press("I");
+    assert!(screen.frame().contains("stale"), "{}", screen.frame());
+}
+
+/// The y/n box open: what it says.
+fn asking(screen: &Screen) -> String {
+    match &screen.ui.overlay {
+        Some(Overlay::Confirm(confirm)) => confirm.lines.join(" "),
+        other => panic!("asked first, not {:?}", other.as_ref().map(Overlay::kind)),
+    }
+}
+
+#[tokio::test]
+async fn the_view_fixes_suppresses_and_prunes_only_after_a_yes() {
+    let mut screen = screen("lint-baseline-view", json!({}));
+    nx_workspace(&mut screen);
+    with_packages(&screen);
+    write(screen.controller.root.join("web/shop/eslint-suppressions.json"), SUPPRESSIONS);
+    screen.press("I");
+    screen.controller.pretend_linted("portal", portal_findings());
+    let list = screen.frame();
+    assert!(list.contains("1 error ") && list.contains("1 suppressed"), "{list}");
+
+    screen.press("f");
+    assert!(asking(&screen).starts_with("Fix portal:"), "{}", asking(&screen));
+    screen.press("n");
+    screen.frame();
+    assert!(!screen.controller.lint_active() && lint_view(&screen).findings.is_none(), "a no: the view again");
+    screen.press("s");
+    assert!(asking(&screen).starts_with("Suppress portal: the errors there are now"), "{}", asking(&screen));
+    screen.press("n");
+    screen.frame();
+    screen.press("p");
+    assert!(asking(&screen).starts_with("Prune portal:"), "{}", asking(&screen));
+    screen.press("n");
+    screen.frame();
+    screen.press("Tab s");
+    assert!(asking(&screen).contains("errors of no-console"), "the picked rule's: {}", asking(&screen));
+    screen.press("n");
+    screen.frame();
+    screen.press("Tab Enter");
+    let findings = screen.frame();
+    let (new, suppressed) = (findings.find("b.ts:5:3").unwrap(), findings.find("a.ts:1:3").unwrap());
+    assert!(new < suppressed && findings.contains("(fixable, suppressed)"), "the suppressed last:\n{findings}");
+
+    screen.press("Esc f y");
+    let fixes = screen.controller.log.iter().any(|entry| entry.text == "▸ Lint --fix: portal");
+    assert!(fixes, "a yes runs it: {}", screen.last_log());
 }

@@ -1803,7 +1803,10 @@ errors, warnings and how many `--fix` clears, `clean`, or `can't lint` and why -
 Rules tab: each rule with its findings across the projects, the most first. `Enter` lists the picked project's or rule's
 findings, by file and line (a project that can't lint: its setup errors with their hints), and `o` opens the picked one
 in your editor at its line and column. `r` lints the picked project, `R` every one, and `c` those with a file changed
-since the default branch - committed on this branch or not yet. Following an agent, its lint calls
+since the default branch - committed on this branch or not yet. `f` fixes the picked project (ESLint's `--fix`), `s`
+suppresses its errors - on the Rules tab the picked rule's, in every project - and `p` prunes the suppressions it no longer
+needs (see below), each after a yes that says what it changes. Suppressed errors are counted apart and listed last,
+dimmed; `stale` marks a project or finding whose file changed since it was linted. Following an agent, its lint calls
 open the view on the project they name - its findings when it reads them.
 
 An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints, on one app (`app`),
@@ -1822,14 +1825,29 @@ answer. `affected: true` lints the projects with a file changed since `base` - t
 unless named - up to `head`, or, without one, the working tree, uncommitted changes and new files included. A project
 counts as changed when one of its own files did; what imports it doesn't.
 
+`fix: true` runs ESLint's `--fix` first; what's left is the result, which names the files it changed. `suppress` -
+`"all"`, or a list of rules - makes the errors there are now a baseline, in ESLint's own `eslint-suppressions.json` in
+the folder ESLint runs in (an Nx workspace's root): how many errors of each rule each file may have. Commit it, and only
+new errors count. A file with one more error of a rule than it's allowed has all of them count again, as ESLint can't
+tell which is new; warnings are never suppressed. `prune_suppressions: true` drops what's allowed but gone - a run that
+finds some says so in the project's notes. All three need `confirm: true`: without it the answer says what would change -
+the projects, how many findings by the last run, the files with uncommitted changes a fix may rewrite, and that a dev
+server or `restartOnCodeChange` watching them rebuilds. They take `project`, `files` and `affected` like any run.
+
+lazyrunner reads and writes that file itself, so an Nx project and an ESLint older than 9.24 (the first whose command
+line reads it) get the same answer. Nx's lint executor doesn't read it: with @nx/eslint 22.7 `nx lint` reports the
+suppressed errors too, and its `suppressAll` option fails with "Unknown options". A CI gate on new errors has to run
+ESLint itself from the same folder (`eslint .`, with `ESLINT_USE_FLAT_CONFIG=false` for `.eslintrc` files); it then
+also fails on suppressions that need pruning, unless it has `--pass-on-unpruned-suppressions`.
+
 `get_lint_results` answers what the last runs found: each project's status (`passed`, `failed`, `setup_error`,
-`not_run`), errors, warnings and how many `--fix` clears, the rules' tallies with how many projects each is in, and the
+`not_run`), errors (`new` and `suppressed` apart), warnings and how many `--fix` clears, the rules' tallies with how many projects each is in, and the
 setup errors - each once, with the projects it kept from linting, the output line it came from and a hint: a lint
 executor that isn't installed (`@nx/linter:eslint` names `@nx/eslint:lint`), a plugin or shared config the ESLint config
 loads that isn't installed (naming the config file), ESLint 9 with no flat config, no `node_modules`, a file outside
-every tsconfig its `parserOptions.project` lists. With `project`, `file` (a path or part of one), `rule`, `errors_only` or
-`fixable` it lists the findings - file from the repo, line, column, rule, message, fixable - errors first, 200 at a time
-(`limit`, `offset`, `next_offset`), while the tallies count them all; `group_by` `rule`, `file` or `project` answers
+every tsconfig its `parserOptions.project` lists. With `project`, `file` (a path or part of one), `rule`, `errors_only`,
+`new_only` or `fixable` it lists the findings - file from the repo, line, column, rule, message, fixable, suppressed,
+stale (its file changed since) - errors first, 200 at a time (`limit`, `offset`, `next_offset`), while the tallies count them all; `group_by` `rule`, `file` or `project` answers
 the counts that way instead. `wait` for `lint_done` waits for the run; `get_status` says what the last results found
 under `lint`, and how the caller's own run went under `mine`. `stop_lint` stops it.
 
@@ -1855,7 +1873,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
-| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app, some of its Nx projects, some files or what changed since a branch; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
+| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app, some of its Nx projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |

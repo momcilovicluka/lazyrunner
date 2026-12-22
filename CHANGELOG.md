@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.169.0] - 2026-12-22
+
+### Added
+- Lint fixes and a baseline (#125, thanks @ognjen004028), each after a yes that says what it changes: the projects, how many findings by the last run, the files with uncommitted changes a fix may rewrite, and that what watches them rebuilds. `f` in the Lint view - `fix: true` for an agent's `run_lint` - runs ESLint's `--fix`, and the result names the files it changed. `s` - `suppress`, `"all"` or a list of rules - lets the errors there are now be, in ESLint's own `eslint-suppressions.json`; on the Rules tab it's the picked rule's, in every project. `p` - `prune_suppressions` - drops what's allowed but gone. Suppressed errors are counted apart from new ones in the view, the log, `get_status` and `get_lint_results`, whose `new_only` leaves them out, and a finding whose file changed since it was linted is `stale`. lazyrunner reads and writes the file itself, as Nx's lint executor (22.7) doesn't: a CI gate on new errors has to run ESLint directly, from the same folder.
+
+### Changed
+- `errors` in `get_lint_results`, `get_status` and the lint event counts the suppressed ones too; `new` and `suppressed` split it.
+
 ## [1.168.0] - 2026-12-21
 
 ### Added

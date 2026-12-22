@@ -17,6 +17,7 @@ use serde_json::Value;
 use crate::json::text as string;
 use crate::profile::{App, AppKind};
 use crate::run::child::Spec;
+use crate::run::lint_baseline::How;
 use crate::run::tools;
 
 const FILE: &str = "lint.json";
@@ -36,6 +37,8 @@ const LEGACY_CONFIGS: [&str; 6] =
     [".eslintrc.json", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.yaml", ".eslintrc.yml", ".eslintrc"];
 /// From this major version on, ESLint reads only flat config unless [`LEGACY_ENV`] says otherwise.
 const FLAT_ONLY_FROM: u64 = 9;
+/// The version ESLint's bulk suppressions came in.
+const SUPPRESSES_FROM: (u64, u64) = (9, 24);
 pub const LEGACY_ENV: &str = "ESLINT_USE_FLAT_CONFIG";
 /// The lint executors whose package went away, and the one to use now.
 const MOVED: [(&str, &str); 2] = [("@nx/linter", "@nx/eslint:lint"), ("@nrwl/linter", "@nx/eslint:lint")];
@@ -168,10 +171,16 @@ fn uses_eslint(folder: &Path) -> bool {
     depends || FLAT_CONFIGS.iter().chain(&LEGACY_CONFIGS).any(|config| folder.join(config).is_file())
 }
 
-/// The installed ESLint's major version.
-fn eslint_major(workspace: &Path) -> Option<u64> {
+/// The installed ESLint's version, major and minor.
+fn eslint_version(workspace: &Path) -> Option<(u64, u64)> {
     let manifest = crate::json::read(&workspace.join("node_modules").join("eslint").join("package.json"))?;
-    manifest["version"].as_str()?.split('.').next()?.parse().ok()
+    let mut parts = manifest["version"].as_str()?.split('.').map(str::parse);
+    Some((parts.next()?.ok()?, parts.next()?.ok()?))
+}
+
+/// Whether the installed ESLint's command line reads its suppressions file; one that can't be told is taken to.
+pub fn reads_suppressions(workspace: &Path) -> bool {
+    eslint_version(workspace).is_none_or(|version| version >= SUPPRESSES_FROM)
 }
 
 /// ESLint's command line in a workspace, where its package.json's `bin` says.
@@ -187,12 +196,13 @@ fn eslint_script(workspace: &Path) -> Option<PathBuf> {
 pub fn needs_legacy_mode(workspace: &Path) -> bool {
     let flat = FLAT_CONFIGS.iter().any(|config| workspace.join(config).is_file());
     let legacy = LEGACY_CONFIGS.iter().any(|config| workspace.join(config).is_file());
-    legacy && !flat && eslint_major(workspace).is_some_and(|major| major >= FLAT_ONLY_FROM)
+    legacy && !flat && eslint_version(workspace).is_some_and(|(major, _)| major >= FLAT_ONLY_FROM)
 }
 
 /// What runs a target: `nx run <project>:lint` with ESLint's JSON written to [`Target::output`] (`--skip-nx-cache` when
-/// asked), or ESLint itself on the app's folder - on `files` alone when there are some.
-pub fn command(target: &Target, skip_cache: bool, files: &[PathBuf]) -> Result<Spec> {
+/// asked, and always with `--fix`, which a replayed run wouldn't do), or ESLint itself on the app's folder - on `files`
+/// alone when there are some.
+pub fn command(target: &Target, how: &How, files: &[PathBuf]) -> Result<Spec> {
     let node = tools::find_on_path("node").ok_or_else(|| anyhow!("node was not found on PATH - install Node.js"))?;
     match &target.linter {
         Linter::Nx { workspace, project, .. } => {
@@ -200,8 +210,11 @@ pub fn command(target: &Target, skip_cache: bool, files: &[PathBuf]) -> Result<S
                 bail!("{} has no Nx in node_modules", workspace.display())
             };
             let mut args: Vec<OsString> = vec![nx.into_os_string(), "run".into(), format!("{project}:{TARGET}").into()];
-            if skip_cache {
+            if how.skip_cache || how.fix {
                 args.push("--skip-nx-cache".into());
+            }
+            if how.fix {
+                args.push("--fix".into());
             }
             if target.structured() {
                 args.extend(["--format=json".into(), format!("--outputFile={}", target.output()).into()]);
@@ -219,6 +232,9 @@ pub fn command(target: &Target, skip_cache: bool, files: &[PathBuf]) -> Result<S
                 [] => args.push(".".into()),
                 files => args.extend(files.iter().map(|file| from(dir, file).into())),
             }
+            if how.fix {
+                args.push("--fix".into());
+            }
             args.extend(["--format", "json", "--output-file"].map(OsString::from));
             args.push(target.output().into());
             let env = if needs_legacy_mode(dir) { vec![(LEGACY_ENV.into(), "false".into())] } else { Vec::new() };
@@ -230,9 +246,10 @@ pub fn command(target: &Target, skip_cache: bool, files: &[PathBuf]) -> Result<S
 // ---------------------------------------------------------------- what a run found
 
 /// How bad a finding is, as ESLint says it (1, 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
+    #[default]
     Warning,
     Error,
 }
@@ -248,7 +265,7 @@ impl Level {
 
 /// One thing ESLint found: where (the file from the repo's folder, forward slashes), which rule, and whether its
 /// `--fix` clears it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
     pub file: String,
     pub line: u64,
@@ -257,6 +274,12 @@ pub struct Finding {
     pub severity: Level,
     pub message: String,
     pub fixable: bool,
+    /// An error `eslint-suppressions.json` lets be.
+    #[serde(default)]
+    pub suppressed: bool,
+    /// When its file was read (Unix seconds); 0 when that isn't known.
+    #[serde(default)]
+    pub seen: i64,
 }
 
 impl Finding {
@@ -348,6 +371,9 @@ pub struct LintResult {
     pub files: usize,
     #[serde(default)]
     pub setup_errors: Vec<SetupError>,
+    /// The files `--fix` rewrote, from the repo's folder.
+    #[serde(default)]
+    pub fixed: Vec<String>,
     #[serde(default)]
     pub notes: Vec<String>,
     #[serde(default)]
@@ -355,12 +381,21 @@ pub struct LintResult {
 }
 
 impl LintResult {
+    /// The findings that count: all but the suppressed ones.
+    pub fn reported(&self) -> impl Iterator<Item = &Finding> {
+        self.findings.iter().filter(|finding| !finding.suppressed)
+    }
+
     pub fn count(&self, level: Level) -> usize {
-        self.findings.iter().filter(|finding| finding.severity == level).count()
+        self.reported().filter(|finding| finding.severity == level).count()
     }
 
     pub fn fixable(&self) -> usize {
-        self.findings.iter().filter(|finding| finding.fixable).count()
+        self.reported().filter(|finding| finding.fixable).count()
+    }
+
+    pub fn suppressed(&self) -> usize {
+        self.findings.len() - self.reported().count()
     }
 
     /// The status its findings and setup errors make.
@@ -387,18 +422,40 @@ pub fn save(state_dir: &Path, results: &Results) -> Result<()> {
     crate::config::write(&state_dir.join(FILE), &serde_json::to_value(results)?)
 }
 
-/// What ESLint's JSON says: the findings, how many files it linted, and the files outside every tsconfig the parser
-/// was told to use (setup errors, not findings). Paths from `root`, forward slashes.
-pub fn parse(text: &str, root: &Path) -> Result<(Vec<Finding>, usize, Vec<SetupError>)> {
+/// What ESLint's JSON says, paths from the repo's folder with forward slashes: the findings, how many files it linted,
+/// those of them that parsed, those `--fix` rewrote, and the files outside every tsconfig the parser was told to use
+/// (setup errors, not findings).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Parsed {
+    pub findings: Vec<Finding>,
+    pub files: usize,
+    pub linted: Vec<String>,
+    pub fixed: Vec<String>,
+    pub setup_errors: Vec<SetupError>,
+}
+
+/// Reads ESLint's JSON. The errors its suppressions file hid are findings too - [`super::lint_baseline`] says which
+/// are suppressed - while those an `eslint-disable` comment hides aren't.
+pub fn parse(text: &str, root: &Path) -> Result<Parsed> {
     let text = text.trim_start_matches('\u{feff}').trim();
     if text.is_empty() {
-        return Ok((Vec::new(), 0, Vec::new()));
+        return Ok(Parsed::default());
     }
     let files: Vec<Value> = serde_json::from_str(text)?;
-    let (mut findings, mut setup) = (Vec::new(), Vec::new());
+    let (mut findings, mut setup, mut linted, mut fixed) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for file in &files {
         let path = relative(root, &string(&file["filePath"]));
-        for message in file["messages"].as_array().into_iter().flatten() {
+        let reported = file["messages"].as_array().into_iter().flatten();
+        let hidden = file["suppressedMessages"].as_array().into_iter().flatten().filter(|message| {
+            message["suppressions"].as_array().is_some_and(|why| why.iter().any(|why| why["kind"] == "file"))
+        });
+        if !reported.clone().any(|message| message["fatal"] == true) {
+            linted.push(path.clone());
+        }
+        if file["output"].is_string() {
+            fixed.push(path.clone());
+        }
+        for message in reported.chain(hidden) {
             let text = string(&message["message"]);
             if message["fatal"] == true && text.contains("parserOptions.project") {
                 setup.push(parser_project(&path, &text));
@@ -412,10 +469,11 @@ pub fn parse(text: &str, root: &Path) -> Result<(Vec<Finding>, usize, Vec<SetupE
                 severity: if message["severity"].as_u64() == Some(2) { Level::Error } else { Level::Warning },
                 message: text,
                 fixable: !message["fix"].is_null(),
+                ..Finding::default()
             });
         }
     }
-    Ok((findings, files.len(), setup))
+    Ok(Parsed { findings, files: files.len(), linted, fixed, setup_errors: setup })
 }
 
 /// A file the parser was told to type-check through tsconfigs that don't include it.
@@ -434,13 +492,13 @@ fn parser_project(file: &str, message: &str) -> SetupError {
     error
 }
 
-/// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes.
 /// A file's path from `folder`, with `/`: what Nx's and ESLint's patterns take.
 fn from(folder: &Path, file: &Path) -> String {
     file.strip_prefix(folder).unwrap_or(file).to_string_lossy().replace('\\', "/")
 }
 
-fn relative(root: &Path, path: &str) -> String {
+/// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes.
+pub(super) fn relative(root: &Path, path: &str) -> String {
     let path = path.replace('\\', "/");
     let base = format!("{}/", root.to_string_lossy().replace('\\', "/").trim_end_matches('/'));
     match path.get(..base.len()) {
@@ -519,7 +577,7 @@ pub fn classify(lines: &[String], workspace: &Path) -> SetupError {
         error
     };
     if let Some(line) = found(&NO_FLAT) {
-        let major = eslint_major(workspace).map_or_else(String::new, |major| format!(" {major}"));
+        let major = eslint_version(workspace).map_or_else(String::new, |(major, _)| format!(" {major}"));
         let error = SetupError::new(
             SetupKind::FlatConfigMissing,
             format!("ESLint{major} found no eslint.config.* - this folder has only .eslintrc files"),
@@ -613,6 +671,11 @@ pub fn by_rule<'a>(findings: impl Iterator<Item = (&'a str, &'a Finding)>) -> Ve
     tallies
 }
 
+/// The suppressed errors, after a [`summary`]: ` · 40 suppressed`, or nothing.
+pub fn suppressed_too(count: usize) -> String {
+    if count == 0 { String::new() } else { format!(" · {count} suppressed") }
+}
+
 /// What a run found: `12 errors · 3 warnings · 5 fixable`, or `clean`.
 pub fn summary(errors: usize, warnings: usize, fixable: usize) -> String {
     let plural = |count: usize, what: &str| format!("{count} {what}{}", if count == 1 { "" } else { "s" });
@@ -692,14 +755,23 @@ mod tests {
                 { "ruleId": null, "fatal": true, "severity": 2, "line": 0, "column": 0,
                   "message": "Parsing error: ESLint was configured to run on `<tsconfigRootDir>/src/stray.ts` using `parserOptions.project`: <tsconfigRootDir>/tsconfig.app.json\nHowever, that TSConfig does not include this file." }
             ] },
-            { "filePath": r"C:\repo\spa\apps\portal\src\clean.ts", "messages": [] }
+            { "filePath": r"C:\repo\spa\apps\portal\src\clean.ts", "output": "const a = 1;", "messages": [],
+              "suppressedMessages": [
+                { "ruleId": "no-var", "severity": 2, "message": "var", "line": 1, "column": 1,
+                  "suppressions": [{ "kind": "file", "justification": "" }] },
+                { "ruleId": "no-eval", "severity": 2, "message": "eval", "line": 2, "column": 1,
+                  "suppressions": [{ "kind": "directive", "justification": "" }] }
+            ] }
         ])
         .to_string();
 
-        let (findings, files, setup) = parse(&text, root).unwrap();
+        let Parsed { findings, files, linted, fixed, setup_errors: setup } = parse(&text, root).unwrap();
 
         assert_eq!(files, 3);
-        assert_eq!(findings.len(), 2);
+        assert_eq!(linted, ["spa/apps/portal/src/app.ts", "spa/apps/portal/src/clean.ts"], "stray.ts didn't parse");
+        assert_eq!(fixed, ["spa/apps/portal/src/clean.ts"]);
+        assert_eq!(findings.len(), 3);
+        assert_eq!(findings[2].rule_name(), "no-var", "what the suppressions file hid, not what a comment did");
         assert_eq!(findings[0].file, "spa/apps/portal/src/app.ts");
         assert!(findings[0].fixable && findings[0].severity == Level::Error);
         assert!(!findings[1].fixable && findings[1].severity == Level::Warning);
@@ -768,8 +840,8 @@ mod tests {
             column: 1,
             rule: Some(rule.into()),
             severity,
-            message: String::new(),
             fixable,
+            ..Finding::default()
         };
         let found = [
             ("portal", finding("no-console", Level::Warning, false)),

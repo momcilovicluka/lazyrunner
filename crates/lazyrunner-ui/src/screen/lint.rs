@@ -2,15 +2,21 @@
 //! its errors and warnings, can't lint and why - how many `--fix` clears, and when it last linted. Rules: each rule's
 //! findings across the projects, the most first. `Enter` shows the picked project's or rule's findings (a project
 //! that can't lint: its setup errors with their hints), `o` opens the picked finding in the editor at its line; `r`
-//! lints the picked project, `R` every one. An agent's `run_lint` and `get_lint_results` open it on their project.
+//! lints the picked project, `R` every one; `f` fixes, `s` suppresses and `p` prunes its suppressions, each after a
+//! yes. An agent's `run_lint` and `get_lint_results` open it on their project.
+
+use std::collections::BTreeSet;
+use std::time::Instant;
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
 use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, RuleTally, Status, Target};
+use lazyrunner_core::run::lint_baseline::{Baseline, How};
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
 use super::icons::{self, Icon};
+use super::migrations::{Confirm, Risk, SavePointYes};
 use super::seg::{Seg, ellipsis, focus_row, pad, seg};
 use super::theme::C;
 use super::{Overlay, Ui, keys};
@@ -28,8 +34,8 @@ const PLACE_CELLS: usize = 48;
 const BAR_LIST: &str = "lint";
 const BAR_FINDINGS: &str = "lint findings";
 const FOOTERS: [&str; 2] = [
-    "j k pick · Enter findings · r lints it · c what changed · R all · Tab rules · Esc closes",
-    "j k pick · Enter findings · c lints what changed · R all · Tab projects · Esc closes",
+    "j k pick · Enter findings · r lint · f fix · s suppress · p prune · c changed · R all · Tab rules · Esc",
+    "j k pick · Enter findings · s suppresses it · c lints what changed · R all · Tab projects · Esc closes",
 ];
 const FINDINGS_FOOTER: &str = "j k pick · o opens it in the editor · Esc back";
 const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
@@ -38,9 +44,15 @@ const NOT_RUN: &str = "Nothing has linted yet - R lints every project.";
 const CLEAN: &str = "clean";
 const FIXABLE: &str = "fixable";
 const NOT_LINTED: &str = "not linted";
+const SUPPRESSED: &str = "suppressed";
+const STALE: &str = "stale";
 const LINTING: &str = "linting";
 const CANT_LINT: &str = "can't lint";
 const STOPPED: &str = "stopped";
+const RUNNING: &str = "Lint is running - this waits until it's done";
+const NOT_ESLINTS: &str = "Its lint target runs a command of its own - not ESLint's to fix or suppress";
+/// How often the files with findings are looked at for changes since they were linted.
+const STALE_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The view's tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,7 +85,8 @@ pub enum Findings {
     Rule(String),
 }
 
-/// What the view shows: its tab, the row picked on each, and the findings open with the one picked.
+/// What the view shows: its tab, the row picked on each, the findings open with the one picked, and the files that
+/// changed since they were linted, as of when it last looked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct View {
     pub tab: Tab,
@@ -81,6 +94,8 @@ pub struct View {
     pub findings: Option<Findings>,
     pub finding: usize,
     pub note: Option<String>,
+    pub stale: BTreeSet<String>,
+    pub looked: Option<Instant>,
 }
 
 pub fn open(ui: &mut Ui, controller: &mut Controller) {
@@ -135,16 +150,16 @@ fn view_mut(ui: &mut Ui) -> Option<&mut View> {
     }
 }
 
-/// The rules' tallies over every target's last results.
+/// The rules' tallies over every target's last results, the suppressed errors left out.
 fn rules(controller: &Controller) -> Vec<RuleTally> {
     let results = controller.lint_results();
     let found = controller.lint_targets().iter().filter_map(|target| {
-        results.get(&target.key).map(|result| result.findings.iter().map(|finding| (target.key.as_str(), finding)))
+        results.get(&target.key).map(|result| result.reported().map(|finding| (target.key.as_str(), finding)))
     });
     lint::by_rule(found.flatten())
 }
 
-/// The findings open, each with its project's name: by file and line.
+/// The findings open, each with its project's name: by file and line, the suppressed ones last.
 fn found<'a>(controller: &'a Controller, which: &Findings) -> Vec<(&'a str, &'a Finding)> {
     let results = controller.lint_results();
     let mut found: Vec<(&str, &Finding)> = controller
@@ -155,7 +170,9 @@ fn found<'a>(controller: &'a Controller, which: &Findings) -> Vec<(&'a str, &'a 
         .flat_map(|(name, result)| result.findings.iter().map(move |finding| (name, finding)))
         .filter(|(_, finding)| !matches!(which, Findings::Rule(rule) if finding.rule_name() != rule))
         .collect();
-    found.sort_by(|(_, a), (_, b)| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
+    found.sort_by(|(_, a), (_, b)| {
+        (a.suppressed, &a.file, a.line, a.column).cmp(&(b.suppressed, &b.file, b.line, b.column))
+    });
     found
 }
 
@@ -187,6 +204,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             lint_these(ui, controller, all);
         }
         "c" => lint_changed(ui, controller),
+        "f" | "s" | "p" => return ask(ui, controller, view.tab, at, name),
         _ => return false,
     }
     true
@@ -221,14 +239,54 @@ fn enter(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize) {
     with(ui, |view| (view.findings, view.finding, view.note) = (which, 0, None));
 }
 
+/// `f` lints the picked project with `--fix`, `s` suppresses its errors - or the picked rule's, wherever they are -
+/// and `p` drops the suppressions it no longer needs: each after a yes that says what it changes.
+fn ask(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize, name: &str) -> bool {
+    let (targets, baseline) = match tab {
+        Tab::Projects => {
+            let baseline = match name {
+                "s" => Some(Baseline::All),
+                "p" => Some(Baseline::Prune),
+                _ => None,
+            };
+            (controller.lint_targets().get(at).into_iter().collect::<Vec<_>>(), baseline)
+        }
+        Tab::Rules if name == "s" => {
+            let Some(rule) = rules(controller).get(at).map(|tally| tally.rule.clone()) else { return true };
+            let results = controller.lint_results();
+            let has = |target: &&Target| {
+                let result = results.get(&target.key);
+                result.is_some_and(|result| result.reported().any(|finding| finding.rule_name() == rule))
+            };
+            (controller.lint_targets().iter().filter(has).collect(), Some(Baseline::Rules(vec![rule])))
+        }
+        Tab::Rules => return false,
+    };
+    let keys: Vec<String> =
+        targets.into_iter().filter(|target| target.structured()).map(|target| target.key.clone()).collect();
+    if keys.is_empty() || controller.lint_active() {
+        let note = if keys.is_empty() { NOT_ESLINTS } else { RUNNING };
+        with(ui, |view| view.note = Some(note.into()));
+        return true;
+    }
+    with(ui, |view| view.note = None);
+    let how = How { fix: baseline.is_none(), baseline, ..How::default() };
+    let lines = controller.lint_consequences(&keys, None, &how);
+    let yes = Some(SavePointYes::Lint(keys, how));
+    ui.behind = ui.overlay.take();
+    let confirm = Confirm { lines, jobs: Vec::new(), risk: Risk::Apply, save_point: yes };
+    ui.overlay = Some(Overlay::Confirm(Box::new(confirm)));
+    true
+}
+
 /// `r` / `R`: a run of these - refused while one lints.
 fn lint_these(ui: &mut Ui, controller: &mut Controller, keys: Vec<String>) {
     if keys.is_empty() {
         return;
     }
-    let note = controller.lint_active().then(|| "Lint is running - this waits until it's done".to_string());
+    let note = controller.lint_active().then(|| RUNNING.to_string());
     if note.is_none() {
-        controller.run_lint(&keys, false);
+        controller.run_lint(&keys, How::default());
     }
     with(ui, |view| view.note = note);
 }
@@ -243,7 +301,7 @@ fn lint_changed(ui: &mut Ui, controller: &mut Controller) {
         Err(error) => format!("Can't tell what changed: {error}"),
         Ok(changes) if changes.keys.is_empty() => format!("No file a project lints changed since {}", changes.base),
         Ok(changes) => {
-            controller.run_lint(&changes.keys, false);
+            controller.run_lint(&changes.keys, How::default());
             let projects = changes.keys.len();
             let projects = if projects == 1 { "1 project".to_string() } else { format!("{projects} projects") };
             format!("Linting {projects} changed since {}", changes.base)
@@ -264,12 +322,23 @@ fn open_finding(ui: &mut Ui, controller: &mut Controller, which: &Findings) {
     with(ui, |view| view.note = Some(format!("opened {file}:{line} in the editor")));
 }
 
+/// Which files changed since they were linted, looked at again once it's been a while.
+fn look(ui: &mut Ui, controller: &Controller) {
+    let now = ui.now;
+    let due = |view: &View| view.looked.is_none_or(|at| now.saturating_duration_since(at) >= STALE_EVERY);
+    if view(ui).is_some_and(due) {
+        let stale = controller.stale_lint_files();
+        with(ui, |view| (view.stale, view.looked) = (stale, Some(now)));
+    }
+}
+
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
+    look(ui, controller);
     let Some(view) = view(ui).cloned() else { return Vec::new() };
     let inner = cells.saturating_sub(8).clamp(20, INNER);
     let room = rows.saturating_sub(FRAME_ROWS).max(1);
     let (mut lines, footer) = match &view.findings {
-        Some(which) => (findings_lines(ui, controller, which, view.finding, (inner, room)), FINDINGS_FOOTER),
+        Some(which) => (findings_lines(ui, controller, which, &view, (inner, room)), FINDINGS_FOOTER),
         None => (body(ui, controller, &view, (inner, room)), FOOTERS[view.tab.place()]),
     };
     if let Some(note) = &view.note {
@@ -298,7 +367,7 @@ fn body(ui: &mut Ui, controller: &Controller, view: &View, (inner, room): (usize
     }
     let mut lines = vec![summary(ui, controller), Vec::new()];
     let rows: Vec<Vec<Seg>> = match view.tab {
-        Tab::Projects => targets.iter().map(|target| project_row(ui, controller, target, inner)).collect(),
+        Tab::Projects => targets.iter().map(|target| project_row(ui, controller, target, &view.stale, inner)).collect(),
         Tab::Rules => rules(controller).iter().map(|tally| rule_row(tally, inner)).collect(),
     };
     if rows.is_empty() {
@@ -344,6 +413,7 @@ fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
         _ => C::Red,
     };
     let mut line = vec![seg(format!(" {}", lint::summary(errors, warnings, fixable)), fg)];
+    line.push(seg(lint::suppressed_too(total(LintResult::suppressed)), C::DarkGray));
     line.push(seg(format!("{TAB_GAP}{} projects", controller.lint_targets().len()), C::DarkGray));
     if cant > 0 {
         line.push(seg(format!("{TAB_GAP}{cant} {CANT_LINT}"), C::Yellow));
@@ -356,8 +426,9 @@ fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     line
 }
 
-/// A project's row: its status glyph and name, what it found or why it can't lint, and when it linted.
-fn project_row(ui: &Ui, controller: &Controller, target: &Target, inner: usize) -> Vec<Seg> {
+/// A project's row: its status glyph and name, what it found or why it can't lint, when it linted, how many errors are
+/// suppressed, and `stale` when a file with findings changed since.
+fn project_row(ui: &Ui, controller: &Controller, target: &Target, stale: &BTreeSet<String>, inner: usize) -> Vec<Seg> {
     let result = controller.lint_results().get(&target.key);
     let running = controller.lint_running() == Some(target.key.as_str());
     let (glyph, fg) = match result {
@@ -380,7 +451,13 @@ fn project_row(ui: &Ui, controller: &Controller, target: &Target, inner: usize) 
         Status::Cancelled => row.push(seg(pad(STOPPED, COUNT_CELLS * 3), C::DarkGray)),
         Status::Passed | Status::Failed => row.extend(counts(result)),
     }
-    row.push(seg(format!(" {}", age(result.at)), C::DarkGray));
+    row.push(seg(pad(&format!(" {}", age(result.at)), AGE_CELLS), C::DarkGray));
+    if result.suppressed() > 0 {
+        row.push(seg(format!(" {} {SUPPRESSED}", result.suppressed()), C::DarkGray));
+    }
+    if result.findings.iter().any(|finding| stale.contains(&finding.file)) {
+        row.push(seg(format!(" {STALE}"), C::Yellow));
+    }
     row
 }
 
@@ -431,7 +508,7 @@ fn findings_lines(
     ui: &mut Ui,
     controller: &Controller,
     which: &Findings,
-    picked: usize,
+    view: &View,
     (inner, room): (usize, usize),
 ) -> Vec<Vec<Seg>> {
     let found = found(controller, which);
@@ -449,9 +526,11 @@ fn findings_lines(
     let widest = |cells: fn(&(&str, &Finding), bool) -> usize| found.iter().map(|each| cells(each, by_rule)).max();
     let place_cells = widest(|(_, finding), _| place(finding).width()).unwrap_or_default().min(PLACE_CELLS);
     let beside_cells = widest(|each, by_rule| beside(each, by_rule).width()).unwrap_or_default().min(NAME_CELLS);
-    let rows: Vec<Vec<Seg>> =
-        found.iter().map(|each| finding_row(each, by_rule, (place_cells, beside_cells), inner)).collect();
-    let index = picked.min(rows.len() - 1);
+    let rows: Vec<Vec<Seg>> = found
+        .iter()
+        .map(|each| finding_row(each, by_rule, view.stale.contains(&each.1.file), (place_cells, beside_cells), inner))
+        .collect();
+    let index = view.finding.min(rows.len() - 1);
     window(ui, &mut lines, rows, (BAR_FINDINGS, index), (inner, room));
     lines
 }
@@ -461,8 +540,10 @@ fn findings_header(controller: &Controller, which: &Findings, found: &[(&str, &F
         Findings::Project(key) => controller.lint_target(key).map_or(key.as_str(), |target| target.name.as_str()),
         Findings::Rule(rule) => rule.as_str(),
     };
-    let count = |level: Level| found.iter().filter(|(_, finding)| finding.severity == level).count();
-    let fixable = found.iter().filter(|(_, finding)| finding.fixable).count();
+    let reported: Vec<&Finding> = found.iter().map(|(_, finding)| *finding).filter(|each| !each.suppressed).collect();
+    let count = |level: Level| reported.iter().filter(|finding| finding.severity == level).count();
+    let fixable = reported.iter().filter(|finding| finding.fixable).count();
+    let suppressed = lint::suppressed_too(found.len() - reported.len());
     let cant = match which {
         Findings::Project(key) => {
             controller.lint_results().get(key).is_some_and(|result| result.status == Status::SetupError)
@@ -471,7 +552,7 @@ fn findings_header(controller: &Controller, which: &Findings, found: &[(&str, &F
     };
     let said = match cant {
         true if found.is_empty() => CANT_LINT.to_string(),
-        _ => lint::summary(count(Level::Error), count(Level::Warning), fixable),
+        _ => lint::summary(count(Level::Error), count(Level::Warning), fixable) + &suppressed,
     };
     vec![seg(format!(" {named}"), C::White), seg(format!("{TAB_GAP}{said}"), C::DarkGray)]
 }
@@ -495,25 +576,30 @@ fn setup_lines(controller: &Controller, key: &str, inner: usize) -> Vec<Vec<Seg>
 }
 
 /// `✗ src/app/cart.ts:12:5  no-unused-vars  'x' is assigned a value but never used` - a rule's findings name their
-/// project instead of the rule.
+/// project instead of the rule. A suppressed one is dimmed; one whose file changed since says so.
 fn finding_row(
     found: &(&str, &Finding),
     by_rule: bool,
+    stale: bool,
     (place_cells, beside_cells): (usize, usize),
     inner: usize,
 ) -> Vec<Seg> {
     let finding = found.1;
     let (glyph, fg) = match finding.severity {
+        _ if finding.suppressed => ("·", C::DarkGray),
         Level::Error => ("✗", C::Red),
         Level::Warning => ("⚠", C::Yellow),
     };
-    let fixed = if finding.fixable { " (fixable)" } else { "" };
+    let (file_fg, said_fg) = if finding.suppressed { (C::DarkGray, C::DarkGray) } else { (C::White, C::Gray) };
+    let marks = [(finding.fixable, FIXABLE), (finding.suppressed, SUPPRESSED), (stale, STALE)];
+    let marks: Vec<&str> = marks.into_iter().filter(|(on, _)| *on).map(|(_, mark)| mark).collect();
+    let marks = if marks.is_empty() { String::new() } else { format!(" ({})", marks.join(", ")) };
     let room = inner.saturating_sub(place_cells + beside_cells + 7);
     vec![
         seg(format!(" {glyph} "), fg),
-        seg(pad(&ellipsis(&place(finding), place_cells), place_cells + 2), C::White),
+        seg(pad(&ellipsis(&place(finding), place_cells), place_cells + 2), file_fg),
         seg(pad(&ellipsis(beside(found, by_rule), beside_cells), beside_cells + 2), C::DarkGray),
-        seg(ellipsis(&format!("{}{fixed}", finding.message), room), C::Gray),
+        seg(ellipsis(&format!("{}{marks}", finding.message), room), said_fg),
     ]
 }
 
