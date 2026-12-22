@@ -67,6 +67,7 @@ pub const FIELDS: Fields = Fields {
         "args",
         "env",
         "tests",
+        "lint",
         "migrations",
         "dependsOn",
         "health",

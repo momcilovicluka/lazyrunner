@@ -121,9 +121,12 @@ impl Controller {
         if how.fix {
             let fixable: Vec<&&Finding> = found.iter().filter(|finding| finding.fixable).collect();
             let count = fixable.len();
-            lines.push(format!(
-                "Fix {what}: ESLint's --fix rewrites its files ({count} fixable by the last run{known})."
-            ));
+            let fixer = match targets.iter().filter(|target| target.dotnet()).count() {
+                0 => "ESLint's --fix rewrites",
+                dotnet if dotnet == targets.len() => "dotnet format rewrites",
+                _ => "ESLint's --fix and dotnet format rewrite",
+            };
+            lines.push(format!("Fix {what}: {fixer} its files ({count} fixable by the last run{known})."));
             let touched: BTreeSet<&str> = fixable.iter().map(|finding| finding.file.as_str()).collect();
             let edited = self.lint_uncommitted(&targets, files, |target, file| {
                 touched.contains(file) || !self.lint.results.contains_key(&target.key)

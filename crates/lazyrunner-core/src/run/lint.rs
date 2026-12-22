@@ -275,9 +275,12 @@ fn parser_project(file: &str, message: &str) -> SetupError {
     error
 }
 
-/// A file's path from `folder`, with `/`: what Nx's and ESLint's patterns take.
+/// A file's path from `folder`, with `/`, up through `..` when it's outside: what Nx's and ESLint's patterns take, and
+/// `dotnet format`, which passes over an absolute one without a word.
 pub(super) fn from(folder: &Path, file: &Path) -> String {
-    file.strip_prefix(folder).unwrap_or(file).to_string_lossy().replace('\\', "/")
+    let up = folder.ancestors().enumerate().find_map(|(up, above)| Some((up, file.strip_prefix(above).ok()?)));
+    let (up, rest) = up.unwrap_or((0, file));
+    format!("{}{}", "../".repeat(up), rest.to_string_lossy().replace('\\', "/"))
 }
 
 /// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes - `root` as its parts, so an
@@ -315,6 +318,9 @@ pub fn classify(lines: &[String], workspace: &Path) -> SetupError {
     });
     static ERROR: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?i)error\b|✖|\bfailed to\b").expect("a valid pattern"));
+    static UNHANDLED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^Unhandled exception[:.]\s*(?:[\w.]+Exception: )?(.+)$").expect("a valid pattern")
+    });
     let found = |pattern: &Regex| lines.iter().find(|line| pattern.is_match(line));
     let with_line = |mut error: SetupError, line: &String| {
         error.line = Some(line.trim().to_string());
@@ -351,6 +357,10 @@ pub fn classify(lines: &[String], workspace: &Path) -> SetupError {
             SetupError::new(SetupKind::ExecutorMissing, format!("{executor} can't be resolved"), hint)
         });
         return with_line(error, line);
+    }
+    if let Some(caught) = lines.iter().find_map(|line| UNHANDLED.captures(line)) {
+        let hint = "build it to see why - its output says more (output)".to_string();
+        return SetupError::new(SetupKind::Crashed, caught[1].trim().to_string(), hint);
     }
     let line = found(&ERROR).or_else(|| lines.iter().rev().find(|line| !line.trim().is_empty()));
     let message = line.map_or_else(|| "it failed without output".to_string(), |line| line.trim().to_string());
@@ -590,6 +600,8 @@ mod tests {
         assert_eq!(crashed.kind, SetupKind::Crashed);
         assert_eq!(crashed.message, "TypeError: boom");
         let nx = "\n NX  Failed to load 1 default Nx plugin(s):\n\nPass --verbose to see the stacktrace.\n";
+        let dotnet = "Unhandled exception: System.Exception: Restore operation failed.\n   at Tools.Format()";
+        assert_eq!(classify(&lines(dotnet), workspace).message, "Restore operation failed.");
         assert_eq!(classify(&lines(nx), workspace).message, "NX  Failed to load 1 default Nx plugin(s):");
     }
 

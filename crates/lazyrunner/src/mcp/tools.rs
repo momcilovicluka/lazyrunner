@@ -222,7 +222,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool("stop_tests", "Stops the tests that run or wait.", json!({}), &[], false),
         tool(
             "run_lint",
-            "ESLint on every app that lints, an app, Nx projects, some files, or projects changed since base. Then \
+            "ESLint (dotnet format for .NET) on all that lints, an app, projects, files or changes since base. Then \
              wait for lint_done. fix, suppress (\"all\" or rules, into eslint-suppressions.json) and \
              prune_suppressions need confirm: true.",
             json!({

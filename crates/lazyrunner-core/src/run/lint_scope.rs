@@ -1,7 +1,7 @@
 //! What a lint run covers when it isn't everything (#125): the projects that own some files, and the files changed
 //! since a base - the default branch unless one is named - with the working tree's uncommitted changes unless a head
-//! is named. A file lints in the deepest project folder it's in; one with no project, or that ESLint doesn't read,
-//! is left out.
+//! is named. A file lints in the deepest project folder it's in, of those that read files like it - a .NET one in the
+//! solution that has its project; one with none is left out.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -9,17 +9,9 @@ use std::path::Path;
 use super::lint::Target;
 use super::tools::git;
 
-/// The files ESLint reads, by extension.
-const LINTED: [&str; 10] = ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "vue", "html"];
 const HEAD: &str = "HEAD";
-
-/// Whether ESLint reads a file like this one.
-pub fn lintable(file: &str) -> bool {
-    Path::new(file)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| LINTED.iter().any(|linted| linted.eq_ignore_ascii_case(extension)))
-}
+/// Git names a file with letters like `ž` as it is, not in octal.
+const AS_NAMED: [&str; 2] = ["-c", "core.quotepath=off"];
 
 /// A file as the repo names it: from `root`, with `/` - from an absolute path, or one from the root already.
 pub fn from_root(root: &Path, file: &str) -> String {
@@ -28,8 +20,7 @@ pub fn from_root(root: &Path, file: &str) -> String {
     relative.to_string_lossy().replace('\\', "/").trim_start_matches("./").to_string()
 }
 
-/// The files, each under the target whose folder it's deepest in (by key), and those no target owns or ESLint
-/// doesn't read.
+/// The files, each under the target whose folder it's deepest in (by key), and those no target owns or reads.
 pub fn owners(root: &Path, targets: &[Target], files: &[String]) -> (BTreeMap<String, Vec<String>>, Vec<String>) {
     let mut owned: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut left = Vec::new();
@@ -38,10 +29,11 @@ pub fn owners(root: &Path, targets: &[Target], files: &[String]) -> (BTreeMap<St
         let path = root.join(&file);
         let owner = targets
             .iter()
-            .filter(|target| path.starts_with(target.dir()))
-            .max_by_key(|target| target.dir().components().count());
-        match owner.filter(|_| lintable(&file)) {
-            Some(target) => {
+            .filter(|target| target.reads(&file))
+            .filter_map(|target| Some((target.holds(&path)?, target)))
+            .max_by_key(|(depth, _)| *depth);
+        match owner {
+            Some((_, target)) => {
                 let files = owned.entry(target.key.clone()).or_default();
                 if !files.contains(&file) {
                     files.push(file);
@@ -64,7 +56,7 @@ pub fn default_base(root: &Path) -> Option<String> {
 pub fn changed(root: &Path, base: &str, head: Option<&str>) -> Result<Vec<String>, String> {
     let prefix = git(root, &["rev-parse", "--show-prefix"]).ok_or("the repo isn't in git")?;
     let range = format!("{base}...{}", head.unwrap_or(HEAD));
-    let committed = git(root, &["diff", "--name-only", "--diff-filter=d", &range, "--", "."])
+    let committed = named(root, &["diff", "--name-only", "--diff-filter=d", &range, "--", "."])
         .ok_or_else(|| format!("git can't compare {range} - is {base} a branch or commit here?"))?;
     let mut changed: BTreeSet<String> = committed.lines().filter_map(|line| under(line, &prefix)).collect();
     if head.is_none() {
@@ -83,10 +75,15 @@ pub fn changed_since(root: &Path, file: &str, seen: i64) -> bool {
 /// The files with uncommitted changes, new ones too, from `root` with `/`; deleted ones left out. `None` outside git.
 pub fn uncommitted(root: &Path) -> Option<Vec<String>> {
     let prefix = git(root, &["rev-parse", "--show-prefix"])?;
-    let status = git(root, &["--no-optional-locks", "status", "--porcelain=v1", "-uall", "--", "."])?;
+    let status = named(root, &["--no-optional-locks", "status", "--porcelain=v1", "-uall", "--", "."])?;
     let lines = status.lines().filter(|line| !line.starts_with(" D") && !line.starts_with("D "));
     let paths = lines.filter_map(|line| line.get(3..)).map(|path| path.rsplit(" -> ").next().unwrap_or(path));
     Some(paths.filter_map(|path| under(path, &prefix)).collect())
+}
+
+/// What git says, the files in it [`AS_NAMED`].
+fn named(root: &Path, args: &[&str]) -> Option<String> {
+    git(root, &[&AS_NAMED, args].concat())
 }
 
 /// A path git gave from the repo's top, from the folder lazyrunner runs in - `None` outside it.
@@ -133,6 +130,31 @@ mod tests {
     }
 
     #[test]
+    fn a_dotnet_file_lints_in_the_solution_that_has_its_project_wherever_that_is() {
+        let root = PathBuf::from("/repo");
+        let solution = |key: &str, path: &str, folders: &[&str]| Target {
+            linter: Linter::Dotnet {
+                solution: root.join(path),
+                apps: Vec::new(),
+                folders: folders.iter().map(|folder| format!("/repo/{folder}")).collect(),
+            },
+            ..target(key, PathBuf::new())
+        };
+        let targets = [
+            solution("shop", "build/Shop.sln", &["src/orders", "tools/gen"]),
+            solution("tools", "tools/Tools.slnx", &["tools/other"]),
+        ];
+        let files =
+            ["src/Orders/Foo.cs", "tools/Gen/Gen.cs", "tools/Other/A.cs", "src/OrdersOld/B.cs"].map(String::from);
+
+        let (owned, left) = owners(&root, &targets, &files);
+
+        assert_eq!(owned["shop"], ["src/Orders/Foo.cs", "tools/Gen/Gen.cs"], "outside its folder, and in another's");
+        assert_eq!(owned["tools"], ["tools/Other/A.cs"]);
+        assert_eq!(left, ["src/OrdersOld/B.cs"], "in no solution's project");
+    }
+
+    #[test]
     fn the_changes_since_a_base_count_what_is_committed_and_what_is_not_but_not_what_is_deleted() {
         let dir = TempDir::new("lint-changed");
         let root = dir.path();
@@ -152,9 +174,10 @@ mod tests {
         run(&["commit", "-q", "-m", "two"]);
         write(root.join("a.ts"), "2");
         write(root.join("new.ts"), "1");
+        write(root.join("šifra 1.ts"), "1");
         std::fs::remove_file(root.join("gone.ts")).unwrap();
 
-        assert_eq!(changed(root, "main", None).unwrap(), ["a.ts", "b.ts", "new.ts"]);
+        assert_eq!(changed(root, "main", None).unwrap(), ["a.ts", "b.ts", "new.ts", "šifra 1.ts"]);
         assert_eq!(changed(root, "main", Some("HEAD")).unwrap(), ["b.ts"], "a head: only what's committed");
         assert!(changed(root, "nope", None).unwrap_err().contains("is nope a branch"));
     }

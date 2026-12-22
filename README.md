@@ -280,7 +280,7 @@ at once while the palette wipes away.
 | `M` | **Migrations**: the EF Core migrations, applied and pending, per DbContext; apply or roll back (below) |
 | `A` | **Audit**: outdated and vulnerable packages, per app, and what fixes each (below) |
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
-| `I` | **Lint**: what ESLint found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
+| `I` | **Lint**: what ESLint and `dotnet format` found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
 | `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
 | `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
@@ -1809,7 +1809,7 @@ needs (see below), each after a yes that says what it changes. Suppressed errors
 dimmed; `stale` marks a project or finding whose file changed since it was linted. Following an agent, its lint calls
 open the view on the project they name - its findings when it reads them.
 
-An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints, on one app (`app`),
+An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints (.NET: below), on one app (`app`),
 or on some of its projects (`project`, a name or a list), one project after another in one run that takes a slot at
 the run gate like a build. An Nx workspace's projects with a `lint` target run through it - `nx run <project>:lint` with
 ESLint's JSON formatter, so the executor keeps its handling of the config - and an npm app without Nx runs ESLint itself
@@ -1819,14 +1819,24 @@ skips the cache from the start. Each project's result lands in the log as one li
 
 `files` (paths from the repo, or absolute) lints just those files, each in the project whose folder it's deepest in,
 through the same target (`--lintFilePatterns`) or ESLint: what they find replaces what those files had in the
-project's last result, and the rest of it stays, with a note saying so. A file no project owns, one ESLint doesn't read
-(not `.js`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.html` and their kin) or one that isn't there is left out and named in the
+project's last result, and the rest of it stays, with a note saying so. A file no project owns, one its linter doesn't read
+(ESLint `.js`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.html` and their kin, .NET `.cs` and `.vb`) or one that isn't there is left out and named in the
 answer. `affected: true` lints the projects with a file changed since `base` - the default branch (`origin/main`)
 unless named - up to `head`, or, without one, the working tree, uncommitted changes and new files included. A project
 counts as changed when one of its own files did; what imports it doesn't.
 
+A .NET app lints when there's an `.editorconfig` beside its project or in a folder above it, in the repo: with
+`dotnet format --verify-no-changes` on the solution it's in - one project here, named after the solution, however many of
+your apps it holds - or on its project alone without one. Its findings are what `dotnet format` would change: formatting
+(`WHITESPACE` and the like), code style (`IDE…`) and the analyzer rules the `.editorconfig` turns on. The check fails on
+any of them, so each is an error here, whatever its severity there. Loading a solution takes a while, so of a .NET
+solution `affected`, and `c` in the view, lint only the changed files - those in its projects' folders, wherever they are.
+More files than one `dotnet format` takes (a few hundred) lint the whole solution, said in the log, and aren't fixed. When
+a project doesn't load well, a note says some of it may not have been checked. A fix runs `dotnet format` and then checks again:
+the result is what it couldn't fix. It keeps no suppressions, so `suppress` leaves .NET out.
+
 The profile says what lints where lazyrunner shouldn't work it out. An app's `"lint"` is `false` to leave it out, or its
-own command and variables; a command app, which lazyrunner doesn't lint by itself, lints with a `run`. The profile's
+own command and variables; a command app, which lazyrunner doesn't lint by itself, lints with a `run`. A solution lints until each of its apps is `false` or has a `run`. The profile's
 top-level `"lint"` names folders that aren't apps - an end-to-end test project - each a project like the others, by its
 key:
 
@@ -1891,7 +1901,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
-| `run_lint`, `get_lint_results`, `stop_lint` | ESLint on every app that lints, an app, some of its Nx projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
+| `run_lint`, `get_lint_results`, `stop_lint` | ESLint (`dotnet format` for .NET) on every app that lints, an app, some of its Nx projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |

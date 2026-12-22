@@ -3,6 +3,7 @@
 //! a command or variables of its own, and folders that aren't apps.
 
 use std::ffi::OsString;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow, bail};
@@ -17,6 +18,8 @@ use crate::profile::{App, AppKind, LintEntry, LintSettings};
 /// can't be absolute - in node_modules, which git and the watchers leave alone.
 const OUTPUT_DIR: &str = "node_modules/.cache/lazyrunner/lint";
 const TARGET: &str = "lint";
+/// The files ESLint reads, by extension.
+const LINTED: [&str; 10] = ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "vue", "html"];
 const MODULES: &str = "node_modules";
 const JSON: &str = "json";
 const FLAT_CONFIGS: [&str; 6] = [
@@ -47,11 +50,15 @@ pub enum Linter {
     Eslint { dir: PathBuf },
     /// The profile's own command, in its folder.
     Command { dir: PathBuf, run: Vec<String> },
+    /// `dotnet format` on a solution, or a project in none, with the .NET apps in it and the folders of its projects,
+    /// as [`super::audit::project_key`] writes a path ([`super::lint_dotnet`]).
+    Dotnet { solution: PathBuf, apps: Vec<String>, folders: Vec<String> },
 }
 
 /// Something that lints: an Nx project (`nx:<workspace>:<project>`, as its test suite is keyed), an npm app
-/// (`eslint:<folder>`) or what the profile's `"lint"` says (`lint:<key>`); the app it belongs to - empty for a folder
-/// that isn't one's - and its variables from the profile.
+/// (`eslint:<folder>`), a .NET solution (`dotnet:<its path>`) or what the profile's `"lint"` says (`lint:<key>`); the
+/// app it belongs to - empty for a folder that isn't one's, and a solution with many - and its variables from the
+/// profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub key: String,
@@ -67,31 +74,68 @@ impl Target {
         match &self.linter {
             Linter::Nx { workspace, .. } => workspace,
             Linter::Eslint { dir } | Linter::Command { dir, .. } => dir,
+            Linter::Dotnet { solution, .. } => solution.parent().unwrap_or(solution),
         }
+    }
+
+    /// Whether it lints an app: its own, or one of its solution's.
+    pub fn lints(&self, app: &str) -> bool {
+        match &self.linter {
+            Linter::Dotnet { apps, .. } => apps.iter().any(|own| own == app),
+            _ => self.app == app,
+        }
+    }
+
+    pub fn dotnet(&self) -> bool {
+        matches!(self.linter, Linter::Dotnet { .. })
+    }
+
+    /// Whether it lints files like this one, by extension.
+    pub fn reads(&self, file: &str) -> bool {
+        let read: &[&str] = if self.dotnet() { &super::lint_dotnet::READS } else { &LINTED };
+        let extension = Path::new(file).extension().and_then(|extension| extension.to_str());
+        extension.is_some_and(|extension| read.iter().any(|read| read.eq_ignore_ascii_case(extension)))
     }
 
     /// Its own folder: an Nx project's, or the app's.
     pub fn dir(&self) -> &Path {
         match &self.linter {
             Linter::Nx { dir, .. } | Linter::Eslint { dir } | Linter::Command { dir, .. } => dir,
+            Linter::Dotnet { .. } => self.workspace(),
         }
     }
 
-    /// Where its run writes ESLint's JSON, from [`Self::workspace`].
+    /// How deep in it a file is (the longer the folder that holds it, the deeper), if it lints that file: in its folder,
+    /// or, for a solution, in one of its projects' - wherever those are.
+    pub fn holds(&self, path: &Path) -> Option<usize> {
+        match &self.linter {
+            Linter::Dotnet { folders, .. } => {
+                let path = super::audit::project_key(path);
+                let inside =
+                    |folder: &&String| path.strip_prefix(folder.as_str()).is_some_and(|in_it| in_it.starts_with('/'));
+                folders.iter().filter(inside).map(String::len).max()
+            }
+            _ => path.starts_with(self.dir()).then(|| self.dir().as_os_str().len()),
+        }
+    }
+
+    /// Where its run writes its JSON, from [`Self::workspace`].
     pub fn output(&self) -> String {
         let safe: String =
             self.name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
         format!("{OUTPUT_DIR}/{safe}.json")
     }
 
-    /// That file: beside the packages it runs with, which may be a parent folder's - the temp folder's without any.
+    /// That file: beside the packages it runs with, which may be a parent folder's - in the temp folder without any, and
+    /// for .NET, apart from another checkout's.
     pub fn output_file(&self) -> PathBuf {
         let folder = match &self.linter {
             Linter::Nx { workspace, .. } => workspace.clone(),
             Linter::Eslint { dir } | Linter::Command { dir, .. } => dir
                 .ancestors()
                 .find(|folder| folder.join(MODULES).is_dir())
-                .map_or_else(std::env::temp_dir, Path::to_path_buf),
+                .map_or_else(|| temp_folder(dir), Path::to_path_buf),
+            Linter::Dotnet { solution, .. } => temp_folder(solution),
         };
         folder.join(self.output())
     }
@@ -99,7 +143,7 @@ impl Target {
     /// Whether it runs with [`LEGACY_ENV`]`=false`: its folder needs it, and the profile doesn't say otherwise. Nx's
     /// executor sees to that itself.
     pub fn legacy(&self) -> bool {
-        !matches!(self.linter, Linter::Nx { .. })
+        !matches!(self.linter, Linter::Nx { .. } | Linter::Dotnet { .. })
             && !self.env.iter().any(|(name, _)| name.eq_ignore_ascii_case(LEGACY_ENV))
             && needs_legacy_mode(self.workspace())
     }
@@ -109,7 +153,13 @@ impl Target {
         !matches!(self.linter, Linter::Command { .. })
     }
 
-    /// Whether its run writes ESLint's JSON: ESLint itself, an ESLint executor (not a command an Nx target runs), or a
+    /// Whether a run like this is one for it: any that only lints; a fix when it's a linter's that lazyrunner knows, and
+    /// the suppressions when that's ESLint - dotnet format has none.
+    pub fn takes(&self, how: &How) -> bool {
+        !how.writes() || self.structured() && (how.baseline.is_none() || !self.dotnet())
+    }
+
+    /// Whether its run writes JSON lazyrunner reads: dotnet format's, or ESLint's - ESLint itself, an ESLint executor (not a command an Nx target runs), or a
     /// command of the profile's that asks for it (`--format json`).
     pub fn structured(&self) -> bool {
         match &self.linter {
@@ -117,10 +167,17 @@ impl Target {
                 let (package, name) = executor.split_once(':').unwrap_or((executor, ""));
                 package != NX_OWN && (package.contains("eslint") || package.contains("linter")) && name.contains("lint")
             }
-            Linter::Eslint { .. } => true,
+            Linter::Eslint { .. } | Linter::Dotnet { .. } => true,
             Linter::Command { run, .. } => asks_for_json(run),
         }
     }
+}
+
+/// A folder of the temp folder's for what runs in `place`.
+fn temp_folder(place: &Path) -> PathBuf {
+    let mut hasher = std::hash::DefaultHasher::new();
+    place.hash(&mut hasher);
+    std::env::temp_dir().join(format!("lazyrunner-lint-{:016x}", hasher.finish()))
 }
 
 /// Whether a command asks for ESLint's JSON: `--format json`, `-f json` or `--format=json`.
@@ -130,7 +187,8 @@ fn asks_for_json(run: &[String]) -> bool {
 }
 
 /// What lints: each app's targets - an npm app's as found (an Nx workspace's projects with a `lint` target, else the
-/// app itself when it uses ESLint) unless the profile says otherwise - then the profile's own folders.
+/// app itself when it uses ESLint) unless the profile says otherwise - then the .NET apps' solutions and the profile's
+/// own folders.
 pub fn discover(root: &Path, apps: &[App], settings: &LintSettings) -> Vec<Target> {
     let mut targets: Vec<Target> = Vec::new();
     for app in apps {
@@ -150,6 +208,7 @@ pub fn discover(root: &Path, apps: &[App], settings: &LintSettings) -> Vec<Targe
             }
         }
     }
+    targets.extend(super::lint_dotnet::targets(root, apps, settings));
     targets.extend(settings.folders.iter().map(|entry| named(root, &entry.dir, entry, &entry.key, "")));
     targets
 }
@@ -159,7 +218,7 @@ fn app_folder(app: &App) -> &str {
     match &app.kind {
         AppKind::Npm { dir, .. } => dir,
         AppKind::Command(command) => &command.cwd,
-        AppKind::Dotnet { .. } => "",
+        AppKind::Dotnet { project, .. } => project.rfind(['/', '\\']).map_or("", |end| &project[..end]),
     }
 }
 
@@ -265,8 +324,8 @@ pub fn needs_legacy_mode(workspace: &Path) -> bool {
 
 /// What runs a target: `nx run <project>:lint` with ESLint's JSON written to [`Target::output`] (`--skip-nx-cache` when
 /// asked, and always with `--fix`, which a replayed run wouldn't do), or ESLint itself on the app's folder - on `files`
-/// alone when there are some - or the profile's command, told where to write when it asks for ESLint's JSON. The
-/// profile's variables win over lazyrunner's.
+/// alone when there are some - or the profile's command, told where to write when it asks for ESLint's JSON - or
+/// `dotnet format`, which only checks unless it's to fix. The profile's variables win over lazyrunner's.
 pub fn command(target: &Target, how: &How, files: &[PathBuf]) -> Result<Spec> {
     let mut spec = linter_command(target, how, files)?;
     if target.legacy() {
@@ -322,6 +381,22 @@ fn linter_command(target: &Target, how: &How, files: &[PathBuf]) -> Result<Spec>
             }
             tools::command_in(dir.clone(), &run)
         }
+        Linter::Dotnet { solution, .. } => {
+            let Some(program) = tools::find_on_path("dotnet") else { bail!("dotnet was not found on PATH") };
+            let mut args: Vec<OsString> = vec!["format".into(), solution.into()];
+            if !how.fix {
+                args.push("--verify-no-changes".into());
+            }
+            args.extend(["--report".into(), target.output_file().into()]);
+            if !files.is_empty() {
+                args.push("--include".into());
+                args.extend(files.iter().map(|file| from(target.workspace(), file).into()));
+            }
+            // Its report's words are read, and its build nodes would outlive the run.
+            let env = [("DOTNET_CLI_UI_LANGUAGE", "en"), ("MSBUILDDISABLENODEREUSE", "1")];
+            let env = env.map(|(name, value)| (name.into(), value.into())).to_vec();
+            Ok(Spec { program, args, dir: target.workspace().to_path_buf(), env })
+        }
     }
 }
 
@@ -334,7 +409,7 @@ pub fn setup_problem(target: &Target) -> Option<SetupError> {
         let hint = "fix the folder in the profile".to_string();
         return Some(SetupError::new(SetupKind::FolderMissing, message, hint));
     }
-    if matches!(target.linter, Linter::Command { .. }) {
+    if matches!(target.linter, Linter::Command { .. } | Linter::Dotnet { .. }) {
         return None;
     }
     let install = || "install_packages installs them".to_string();
@@ -354,7 +429,7 @@ pub fn setup_problem(target: &Target) -> Option<SetupError> {
             let message = format!("{} has no ESLint in node_modules", dir.display());
             SetupError::new(SetupKind::PackagesMissing, message, install())
         }),
-        Linter::Command { .. } => None,
+        Linter::Command { .. } | Linter::Dotnet { .. } => None,
     }
 }
 
@@ -438,6 +513,32 @@ mod tests {
         assert_eq!(args(&targets[1], &How::default()), ["lint"]);
         assert!(targets[0].structured() && !targets[1].structured());
         assert!(!targets[0].takes_files());
+    }
+
+    #[test]
+    fn dotnet_format_checks_a_solution_or_some_files_of_it_and_changes_them_only_to_fix() {
+        if tools::find_on_path("dotnet").is_none() {
+            return;
+        }
+        let solution = Path::new("/repo/api/Shop.slnx").to_path_buf();
+        let linter = Linter::Dotnet { solution: solution.clone(), apps: vec!["orders".into()], folders: Vec::new() };
+        let target =
+            Target { key: "dotnet:shop".into(), name: "Shop".into(), app: "orders".into(), linter, env: Vec::new() };
+        let args = |how: &How, files: &[PathBuf]| {
+            let args = command(&target, how, files).unwrap().args;
+            args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>()
+        };
+        let report = target.output_file().display().to_string();
+        let (fix, all) = (How { fix: true, ..How::default() }, solution.display().to_string());
+
+        assert_eq!(args(&How::default(), &[]), ["format", &all, "--verify-no-changes", "--report", &report]);
+        let some = args(&fix, &[PathBuf::from("/repo/api/Orders/P.cs")]);
+        assert_eq!(some, ["format", &all, "--report", &report, "--include", "Orders/P.cs"]);
+        let outside = args(&How::default(), &[PathBuf::from("/repo/src/Api/P.cs")]);
+        assert_eq!(outside.last().map(String::as_str), Some("../src/Api/P.cs"), "dotnet format skips an absolute one");
+        assert!(target.reads("a/P.CS") && !target.reads("a/p.ts"));
+        let suppress = How { baseline: Some(super::super::lint_baseline::Baseline::All), ..How::default() };
+        assert!(target.takes(&fix) && !target.takes(&suppress), "dotnet format has no suppressions");
     }
 
     #[test]

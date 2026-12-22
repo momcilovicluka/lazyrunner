@@ -46,6 +46,7 @@ pub mod jobs;
 pub mod jobs_dashboard;
 pub mod lint;
 pub mod lint_baseline;
+pub mod lint_dotnet;
 pub mod lint_scope;
 pub mod lint_target;
 pub mod live_level;
