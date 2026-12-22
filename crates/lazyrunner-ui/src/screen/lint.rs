@@ -13,7 +13,6 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
 use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, RuleTally, Status, Target};
 use lazyrunner_core::run::lint_baseline::{Baseline, How};
-use lazyrunner_core::run::lint_dotnet::NO_SUPPRESSIONS;
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
@@ -46,8 +45,8 @@ const KEYS: [&str; 2] = [
      y copy · Esc back",
 ];
 const FINDINGS_KEYS: &str = "j k choose · o in the editor · / filter · y copy · Esc back to the list";
-const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
-                             lint target, or uses ESLint, a .NET app when it has an .editorconfig.";
+const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx or Angular workspace with projects \
+                             that have a lint target, or uses ESLint, a .NET app when it has an .editorconfig.";
 const NOT_RUN: &str = "Nothing has linted yet - R lints every project.";
 const NO_FINDINGS: &str = "No findings.";
 const NONE_PASS: &str = "No row passes the filter - Esc drops it.";
@@ -390,15 +389,10 @@ fn ask(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize, name: &str) ->
         Tab::Rules => return false,
     };
     let how = How { fix: baseline.is_none(), baseline, ..How::default() };
-    let dotnet = targets.iter().any(|target| target.dotnet());
     let keys: Vec<String> =
         targets.into_iter().filter(|target| target.takes(&how)).map(|target| target.key.clone()).collect();
     if keys.is_empty() || controller.lint_active() {
-        let note = match keys.is_empty() {
-            true if dotnet => NO_SUPPRESSIONS,
-            true => NOT_ESLINTS,
-            false => RUNNING,
-        };
+        let note = if keys.is_empty() { NOT_ESLINTS } else { RUNNING };
         with(ui, |view| view.note = Some(note.into()));
         return true;
     }

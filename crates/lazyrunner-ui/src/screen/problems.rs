@@ -5,7 +5,8 @@
 //! restarted; the picked one's details have its message, a chart of when it happened and an occurrence's lines, its
 //! frames links. `Enter` jumps to the occurrence in its column, `n` `N` step through them, `y` copies it; `m` mutes a
 //! problem for the session (`u` shows the muted ones), `a` groups them by app - each app's header folds its group
-//! (#116, `fold`): `Enter` or `Space` on it or a click, `z` all of them.
+//! (#116, `fold`): `Enter` or `Space` on it or a click, `z` all of them. What keeps projects from linting (#125) is
+//! said above the list; `I` opens Lint.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -50,6 +51,8 @@ const DIM: Duration = Duration::from_secs(1);
 const ROW_BARS: usize = 8;
 const SPARK_CELLS: usize = ROW_BARS + 2;
 const CAUSE_WINDOW: Duration = Duration::from_secs(120);
+/// The lint setup errors said above the list.
+const MOST_SETUP: usize = 3;
 
 /// One time a problem happened: the app, its first and last line, and when it came.
 #[derive(Clone, Debug)]
@@ -700,6 +703,29 @@ fn counted(count: usize, what: &str) -> String {
     format!("{count} {what}{}", if count == 1 { "" } else { "s" })
 }
 
+/// Why projects can't lint, a line each (`✗ Lint: portal and 14 more can't lint - … · I opens Lint`), at most
+/// `MOST_SETUP`.
+fn lint_lines(ui: &Ui, controller: &Controller) -> Vec<Vec<Seg>> {
+    let errors = controller.lint_setup_errors();
+    let opens = super::screens::Screen::Lint.bound(ui).map(|key| format!(" · {key} opens Lint")).unwrap_or_default();
+    let mut lines: Vec<Vec<Seg>> = errors
+        .iter()
+        .take(MOST_SETUP)
+        .map(|(error, names)| {
+            let who = match names.as_slice() {
+                [first, others @ ..] if !others.is_empty() => format!("{first} and {} more", others.len()),
+                names => names.concat(),
+            };
+            vec![seg(format!(" ✗ Lint: {who} can't lint - {}", error.message), C::Red), seg(opens.clone(), C::DarkGray)]
+        })
+        .collect();
+    let more = errors.len().saturating_sub(MOST_SETUP);
+    if more > 0 {
+        lines.push(vec![seg(format!("   and {} more", counted(more, "setup error")), C::DarkGray)]);
+    }
+    lines
+}
+
 /// The header: how many problems, errors, warnings and new ones, the order, errors only.
 fn header(ui: &Ui, view: &View) -> Vec<Seg> {
     let list = &ui.problems.list;
@@ -740,6 +766,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     if typing || !filter.is_empty() {
         out.push(vec![seg(format!(" / {filter}{}", if typing { cursor.as_str() } else { "" }), C::Cyan)]);
     }
+    out.extend(lint_lines(ui, controller));
     out.push(Vec::new());
     out.extend(nerv::meter(ui, controller, (cells, rows)));
     let body = rows.saturating_sub(out.len());

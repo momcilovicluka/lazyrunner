@@ -2,14 +2,16 @@
 //! the suppressions it writes or trims once a target has linted - and, before any of it, what a yes means.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::PathBuf;
 
 use super::Controller;
 use crate::output::Hue;
 use crate::run::lint::{self, Finding, Level, LintResult, Linter, Status, Target};
-use crate::run::lint_baseline::{Baseline, FILE, How, Suppressions};
+use crate::run::lint_baseline::{Baseline, FILE, How, OWN, Suppressions};
 use crate::run::lint_scope;
 
+/// A .NET baseline, as it's said.
+const OWN_NAME: &str = "lazyrunner's own baseline";
 /// The files with uncommitted changes a fix's yes names, at most.
 const NAMED: usize = 5;
 
@@ -29,9 +31,28 @@ impl Controller {
         if result.findings.is_empty() || result.status == Status::Cancelled {
             return result;
         }
-        let kept = Suppressions::read(target.workspace()).unwrap_or_default();
-        kept.mark(&mut result.findings, &self.root, target.workspace());
+        let (path, folder) = self.baseline_of(target);
+        let kept = Suppressions::read(&path).unwrap_or_default();
+        kept.mark(&mut result.findings, &self.root, &folder);
         result.judged()
+    }
+
+    /// Where a target's suppressions are kept, and the folder their files are named from: ESLint's in the folder it runs
+    /// in, a .NET solution's in this checkout's state, from the repo's root.
+    fn baseline_of(&self, target: &Target) -> (PathBuf, PathBuf) {
+        if target.dotnet() {
+            return (self.own_dir.join(OWN), self.root.clone());
+        }
+        (target.workspace().join(FILE), target.workspace().to_path_buf())
+    }
+
+    /// The files with a baseline that a whole .NET run checked: its report names only those with findings. A file in a
+    /// deeper folder of another solution's is that one's.
+    pub(super) fn dotnet_linted(&self, target: &Target) -> Vec<String> {
+        let kept = Suppressions::read(&self.baseline_of(target).0).unwrap_or_default();
+        let files: Vec<String> = kept.files().cloned().collect();
+        let (mut owned, _) = lint_scope::owners(&self.root, &self.lint.targets, &files);
+        owned.remove(&target.key).unwrap_or_default()
     }
 
     /// The files with findings that changed since they were linted, or are gone.
@@ -48,8 +69,8 @@ impl Controller {
     /// What the run does to the suppressions once `target` has linted these files: writes or trims them - or, when it
     /// wasn't asked to, notes how many aren't needed any more.
     pub(super) fn lint_suppress(&mut self, target: &Target, result: &mut LintResult, linted: &[String]) {
-        let folder = target.workspace().to_path_buf();
-        let mut kept = match Suppressions::read(&folder) {
+        let (path, folder) = self.baseline_of(target);
+        let mut kept = match Suppressions::read(&path) {
             Ok(kept) => kept,
             Err(error) => {
                 self.add_log(format!("✗ Lint: {} - {error}", target.name), Hue::Red);
@@ -59,7 +80,7 @@ impl Controller {
         };
         kept.mark(&mut result.findings, &self.root, &folder);
         let before = kept.clone();
-        let place = self.suppressions_file(&folder);
+        let place = self.suppressions_file(target);
         let said = match &self.lint.how.baseline {
             None => {
                 let unused = kept.trim(&result.findings, linted, &self.root, &folder);
@@ -80,7 +101,7 @@ impl Controller {
                 format!("{} suppressed in {place}", plural(new, "error"))
             }
         };
-        let written = if kept == before { Ok(()) } else { kept.write(&folder) };
+        let written = if kept == before { Ok(()) } else { kept.write(&path) };
         let (said, hue) = match written {
             Ok(()) => (said, Hue::Cyan),
             Err(error) => (error, Hue::Red),
@@ -89,9 +110,12 @@ impl Controller {
         result.notes.push(said);
     }
 
-    /// A folder's suppressions file, from the repo.
-    fn suppressions_file(&self, folder: &Path) -> String {
-        lint_scope::from_root(&self.root, &folder.join(FILE).to_string_lossy())
+    /// A target's suppressions file, from the repo; a .NET one's isn't in it.
+    fn suppressions_file(&self, target: &Target) -> String {
+        if target.dotnet() {
+            return OWN_NAME.into();
+        }
+        lint_scope::from_root(&self.root, &self.baseline_of(target).0.to_string_lossy())
     }
 
     /// What a run that writes does, a line each, for the yes before it: what it changes in these targets (or these
@@ -139,9 +163,8 @@ impl Controller {
             }
             lines.push("What watches those files - a dev server, restart on code change - rebuilds.".into());
         }
-        let folders: BTreeSet<&Path> = targets.iter().map(|target| target.workspace()).collect();
-        let places: Vec<String> = folders.iter().map(|folder| self.suppressions_file(folder)).collect();
-        let places = places.join(", ");
+        let places: BTreeSet<String> = targets.iter().map(|target| self.suppressions_file(target)).collect();
+        let places = places.into_iter().collect::<Vec<_>>().join(", ");
         match &how.baseline {
             None => return lines,
             Some(Baseline::Prune) => {
@@ -197,7 +220,8 @@ fn taken(finding: &Finding, rules: Option<&[String]>) -> bool {
         && finding.rule.as_ref().is_some_and(|rule| rules.is_none_or(|rules| rules.contains(rule)))
 }
 
-/// Who doesn't read the suppressions: Nx's lint executor, and an ESLint before they came.
+/// Who doesn't read the suppressions: Nx's lint executor, Angular's builder unless told to, an ESLint before they came,
+/// and anyone but lazyrunner a .NET solution's.
 fn unread(targets: &[&Target]) -> Vec<String> {
     let mut said = Vec::new();
     if targets.iter().any(|target| matches!(target.linter, Linter::Nx { .. })) {
@@ -207,7 +231,16 @@ fn unread(targets: &[&Target]) -> Vec<String> {
                 .into(),
         );
     }
-    if targets.iter().any(|target| !lint::reads_suppressions(target.workspace())) {
+    if targets.iter().any(|target| matches!(target.linter, Linter::Ng { .. })) {
+        said.push("ng lint reads that file only with its builder's applySuppressions option on.".into());
+    }
+    if targets.iter().any(|target| target.dotnet()) {
+        said.push(
+            "dotnet format has no suppressions: a .NET baseline is lazyrunner's, for this checkout - CI doesn't know it."
+                .into(),
+        );
+    }
+    if targets.iter().any(|target| !target.dotnet() && !lint::reads_suppressions(target.workspace())) {
         said.push("The ESLint installed doesn't read it either (9.24 and later do) - only lazyrunner will.".into());
     }
     said

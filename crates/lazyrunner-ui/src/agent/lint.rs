@@ -9,15 +9,14 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
 use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, Linter, SetupError, Status, Target};
 use lazyrunner_core::run::lint_baseline::{Baseline, How};
-use lazyrunner_core::run::lint_dotnet::NO_SUPPRESSIONS;
 use lazyrunner_core::run::lint_scope;
 use serde_json::{Value, json};
 
 use super::drive::confirmed;
 use super::{ASK_THEM, Answer, CLIENT_CHARS, NEEDS_CONFIRM, Refusal, app_index, clean};
 
-const NOTHING_LINTS: &str = "no app lints: an npm app lints when it's an Nx workspace with projects that have a lint \
-                             target, or uses ESLint, a .NET app with an .editorconfig - or the profile's \"lint\" says what \
+const NOTHING_LINTS: &str = "no app lints: an npm app lints when it's an Nx or Angular workspace with projects that \
+                             have a lint target, or uses ESLint, a .NET app with an .editorconfig - or the profile's \"lint\" says what \
                              does";
 const OWN_COMMAND: &str = "its lint target runs a command of its own - not ESLint's to fix";
 /// Findings answered at once unless `limit` says otherwise, and at most.
@@ -104,7 +103,8 @@ fn asked(
     Err((NEEDS_CONFIRM, format!("{does}{ASK_THEM} \"confirm\": true (or the token this answer gives)")))
 }
 
-/// run_lint: lints the targets picked - with `fix`, `suppress` or `prune_suppressions`, those that run ESLint.
+/// run_lint: lints the targets picked - with `fix`, `suppress` or `prune_suppressions`, those whose findings
+/// lazyrunner reads.
 pub fn run(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     if controller.lint_active() {
         return Err(("busy", "lint is running - wait for lint_done, or stop_lint".into()));
@@ -112,11 +112,9 @@ pub fn run(controller: &mut Controller, args: &Value) -> Result<String, Refusal>
     let how = how(args)?;
     let mut targets = picked(controller, args)?;
     if how.writes() {
-        let dotnet = targets.iter().any(Target::dotnet);
         targets.retain(|target| target.takes(&how));
         if targets.is_empty() {
-            let why = if dotnet { NO_SUPPRESSIONS } else { OWN_COMMAND };
-            return Err(("nothing_to_do", why.into()));
+            return Err(("nothing_to_do", OWN_COMMAND.into()));
         }
     }
     if let Some(files) = files(args)? {
@@ -227,8 +225,11 @@ pub fn status(controller: &Controller) -> Value {
     if results.is_empty() && !controller.lint_active() {
         return Value::Null;
     }
-    let sum = |count: &dyn Fn(&LintResult) -> usize| results.values().map(count).sum::<usize>();
-    let last = results.values().map(|result| result.at).max();
+    // A result whose target is gone - left out by the profile, linted another way now - doesn't count.
+    let known = |key: &str| controller.lint_targets().is_empty() || controller.lint_target(key).is_some();
+    let kept: Vec<&LintResult> = results.iter().filter(|(key, _)| known(key)).map(|(_, result)| result).collect();
+    let sum = |count: &dyn Fn(&LintResult) -> usize| kept.iter().map(|result| count(result)).sum::<usize>();
+    let last = kept.iter().map(|result| result.at).max();
     let (new, suppressed) = (sum(&|result| result.count(Level::Error)), sum(&LintResult::suppressed));
     json!({
         "errors": new + suppressed,
@@ -236,7 +237,7 @@ pub fn status(controller: &Controller) -> Value {
         "suppressed": suppressed,
         "warnings": sum(&|result| result.count(Level::Warning)),
         "fixable": sum(&LintResult::fixable),
-        "setup_errors": results.values().filter(|result| result.status == Status::SetupError).count(),
+        "setup_errors": kept.iter().filter(|result| result.status == Status::SetupError).count(),
         "run": controller.lint_run_id(),
         "last_run": last.map(age),
     })
@@ -349,16 +350,10 @@ fn projects(controller: &Controller, targets: &[Target]) -> Value {
 
 /// The setup errors of these results, each once with the projects it kept from linting.
 fn setup_errors(ran: &[(&Target, &LintResult)]) -> Value {
-    let mut merged: Vec<(&SetupError, Vec<&str>)> = Vec::new();
-    for (target, result) in ran {
-        for error in &result.setup_errors {
-            match merged.iter_mut().find(|(known, _)| known.kind == error.kind && known.message == error.message) {
-                Some((_, projects)) => projects.push(&target.name),
-                None => merged.push((error, vec![&target.name])),
-            }
-        }
-    }
-    let said: Vec<Value> = merged
+    let each = |(target, result): &(&'_ Target, &'_ LintResult)| (target.name.clone(), result.setup_errors.clone());
+    let kept: Vec<(String, Vec<SetupError>)> = ran.iter().map(each).collect();
+    let errors = kept.iter().flat_map(|(name, errors)| errors.iter().map(move |error| (name.as_str(), error)));
+    let said: Vec<Value> = lint::merged(errors)
         .into_iter()
         .map(|(error, projects)| {
             json!({

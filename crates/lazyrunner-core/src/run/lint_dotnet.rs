@@ -22,8 +22,6 @@ const CONFIG: &str = ".editorconfig";
 const FORMATTING: [&str; 5] = ["WHITESPACE", "FINALNEWLINE", "ENDOFLINE", "CHARSET", "IMPORTS"];
 /// The SDK's code style rules, which come with a fix.
 const STYLE: &str = "IDE";
-/// Why its findings aren't suppressed.
-pub const NO_SUPPRESSIONS: &str = "dotnet format keeps no suppressions - the .editorconfig says which rules count";
 /// What it prints when a project didn't load well: it skips one it can't load, and goes on.
 pub const LOAD_WARNING: &str = "Warnings were encountered while loading the workspace";
 pub const LOAD_NOTE: &str =

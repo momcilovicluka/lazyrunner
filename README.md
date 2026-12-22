@@ -1816,7 +1816,8 @@ compares runs with. Each row: how many times (it rolls up, and pulses as it rise
 and it hasn't come back, and its message - errors first. The picked one's details: its message, how often and since
 when, a chart of when it happened this session, and an occurrence's lines, their stack frames links - and when it was
 first seen soon after its app (re)started, that (`↳ first seen 3s after Orders restarted`). Each row has a sparkline of
-when too, and a red or amber edge.
+when too, and a red or amber edge. What keeps projects from linting - a missing plugin, no `node_modules` - is said above the
+list, each cause once with how many projects it stops; `I` opens Lint.
 
 `j` `k` pick one, `Enter` jumps to its occurrence in its column (a jump: `Ctrl+O` comes back), `n` `N` step through its
 occurrences, `s` sorts by count, latest or first seen, `/` filters (`Esc` drops the filter, then closes), `v` shows errors only, `y` copies it as Markdown -
@@ -1829,7 +1830,7 @@ in with a flash, and a `fixed?` one sorts last and dims.
 
 ## Durations (`D`)
 
-Every build, app start, `npm ci` and test suite is timed and kept (the last 40 of each) in `history.json` in the project's state
+Every build, app start, `npm ci`, test suite and lint is timed and kept (the last 40 of each) in `history.json` in the project's state
 folder. `D` shows them full screen, grouped:
 
 | Column | Meaning |
@@ -1840,8 +1841,9 @@ folder. `D` shows them full screen, grouped:
 | ▲ / ▼ | The latest run 15% (and a second) or more slower (red) / faster (green) than usual; `≈` closer; nothing after a failed run |
 
 When a run finishes notably off its usual, its log line says so, e.g.
-`✓ Orders built in 52s (41 projects) · 37% slower than usual (38s)`. A cancelled build or `npm ci` isn't recorded; an
-unreadable `history.json` is kept as `history.json.bad` and a new one starts.
+`✓ Orders built in 52s (41 projects) · 37% slower than usual (38s)`. A cancelled build or `npm ci` isn't recorded. A
+project's lint is timed when all of it linted - not some files, a fix or what Nx replayed from its cache - and finding
+errors doesn't make it a failed run. An unreadable `history.json` is kept as `history.json.bad` and a new one starts.
 `j` `k` pick an item (`g` `G` the first and the last, a click too), `/` filters the items by name, `y` copies the
 picked row, `Esc` / `q` / `D` close. The picked item's details
 sit beside the table (under it on a narrow terminal): its last and usual, its runs as a taller chart that grows in as
@@ -1862,7 +1864,7 @@ Wherever a list is split into groups under headers, a header folds its group awa
 |---|---|
 | Problems (`E`), by app (`a`) | each app |
 | Tests (`T`) | Backend, Frontend and each app |
-| Durations (`D`) | Builds, Projects built, Starts, npm ci, Test suites, Tasks… |
+| Durations (`D`) | Builds, Projects built, Starts, npm ci, Test suites, Lint, Tasks… |
 | Requests (`H`), the spec tab | each app, and its tags (with "in the log, not in the document") |
 | Marks (`'`) | Bookmarks, This run's marks |
 | Servers and secrets.json (`a` on the database screen) | each server |
@@ -1891,7 +1893,8 @@ open the view on the project they name - its findings when it reads them.
 An agent lints through lazyrunner too (#125): `run_lint` runs ESLint on every npm app that lints (.NET: below), on one app (`app`),
 or on some of its projects (`project`, a name or a list), one project after another in one run that takes a slot at
 the run gate like a build. An Nx workspace's projects with a `lint` target run through it - `nx run <project>:lint` with
-ESLint's JSON formatter, so the executor keeps its handling of the config - and an npm app without Nx runs ESLint itself
+ESLint's JSON formatter, so the executor keeps its handling of the config - an Angular workspace's projects whose lint
+builder is `@angular-eslint/builder` through `ng lint <project>` the same way (a project without that target doesn't lint, as with Nx), and any other npm app without Nx runs ESLint itself
 on its folder (with `ESLINT_USE_FLAT_CONFIG=false` when it's ESLint 9 or later with only `.eslintrc` files, said in the
 result). A project whose Nx run came from the cache without its results lints again without it; `skip_cache: true`
 skips the cache from the start. Each project's result lands in the log as one line, and is kept for the next session.
@@ -1912,7 +1915,8 @@ any of them, so each is an error here, whatever its severity there. Loading a so
 solution `affected`, and `c` in the view, lint only the changed files - those in its projects' folders, wherever they are.
 More files than one `dotnet format` takes (a few hundred) lint the whole solution, said in the log, and aren't fixed. When
 a project doesn't load well, a note says some of it may not have been checked. A fix runs `dotnet format` and then checks again:
-the result is what it couldn't fix. It keeps no suppressions, so `suppress` leaves .NET out.
+the result is what it couldn't fix. `dotnet format` has no suppressions file, so `suppress` keeps a .NET baseline of lazyrunner's
+own, with the same counts, in this checkout's state - each worktree has its own, and CI doesn't know it.
 
 The profile says what lints where lazyrunner shouldn't work it out. An app's `"lint"` is `false` to leave it out, or its
 own command and variables; a command app, which lazyrunner doesn't lint by itself, lints with a `run`. A solution lints until each of its apps is `false` or has a `run`. The profile's
@@ -1943,7 +1947,8 @@ server or `restartOnCodeChange` watching them rebuilds. They take `project`, `fi
 
 lazyrunner reads and writes that file itself, so an Nx project and an ESLint older than 9.24 (the first whose command
 line reads it) get the same answer. Nx's lint executor doesn't read it: with @nx/eslint 22.7 `nx lint` reports the
-suppressed errors too, and its `suppressAll` option fails with "Unknown options". A CI gate on new errors has to run
+suppressed errors too, and its `suppressAll` option fails with "Unknown options"; `ng lint` reads it only with its
+builder's `applySuppressions` on. A CI gate on new errors has to run
 ESLint itself from the same folder (`eslint .`, with `ESLINT_USE_FLAT_CONFIG=false` for `.eslintrc` files); it then
 also fails on suppressions that need pruning, unless it has `--pass-on-unpruned-suppressions`.
 
@@ -1980,7 +1985,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
-| `run_lint`, `get_lint_results`, `stop_lint` | ESLint (`dotnet format` for .NET) on every app that lints, an app, some of its Nx projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
+| `run_lint`, `get_lint_results`, `stop_lint` | ESLint (`dotnet format` for .NET) on every app that lints, an app, some of its Nx or Angular projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none), `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) or `heatmap` (each endpoint's p95 - or, by `kind`, its `errors` rate or `count` - over the last 60 columns of `seconds` each (10), as a matrix, with the restarts, builds, switches and alerts of that time; the 40 worst endpoints, of how many) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
