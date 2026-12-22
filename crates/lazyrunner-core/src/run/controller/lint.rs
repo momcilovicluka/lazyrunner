@@ -15,6 +15,7 @@ use super::lint_writes::plural;
 use crate::output::Hue;
 use crate::run::child::Child;
 use crate::run::gate::Op;
+use crate::run::history::Kind;
 use crate::run::lint::{self, Finding, KEPT_OUTPUT, Level, LintResult, Linter, Parsed, Results, Status, Target};
 use crate::run::lint_baseline::How;
 use crate::run::lint_dotnet;
@@ -51,6 +52,9 @@ pub struct LintState {
     said: Vec<String>,
     files: BTreeMap<String, Vec<String>>,
 }
+
+/// What Nx prints beside a target it replayed from its cache instead of running it.
+const REPLAYED: [&str; 3] = ["[local cache]", "[remote cache]", "[existing outputs match the cache"];
 
 /// The most the paths of a solution's files may take on its command line: with more, all of it lints, and it isn't fixed.
 const MAX_PATHS: usize = 16_000;
@@ -101,6 +105,26 @@ impl Controller {
     /// The target linting now.
     pub fn lint_running(&self) -> Option<&str> {
         self.lint.job.as_ref().map(|job| job.key.as_str())
+    }
+
+    /// When this target began to lint, while it does.
+    pub(super) fn lint_began(&self, key: &str) -> Option<Instant> {
+        self.lint.job.as_ref().filter(|job| job.key == key).map(|job| job.started)
+    }
+
+    /// The setup errors that keep targets from linting, each once with their names - before the targets are found, those
+    /// of the results kept from the last session, named by their keys.
+    pub fn lint_setup_errors(&self) -> Vec<(&lint::SetupError, Vec<&str>)> {
+        let stuck = self.lint.results.iter().filter(|(_, result)| result.status == Status::SetupError);
+        let stuck = stuck.filter_map(|(key, result)| {
+            let name = match self.lint_target(key) {
+                Some(target) => target.name.as_str(),
+                None if self.lint.targets.is_empty() => key.rsplit([':', '/', '\\']).next()?,
+                None => return None,
+            };
+            Some((name, result))
+        });
+        lint::merged(stuck.flat_map(|(name, result)| result.setup_errors.iter().map(move |error| (name, error))))
     }
 
     /// The lint run's id: the one running or waiting, else the last one.
@@ -218,7 +242,7 @@ impl Controller {
         let files =
             findings.iter().map(|finding| finding.file.as_str()).collect::<std::collections::HashSet<_>>().len();
         let result = self.marked(&target, LintResult { findings, files, ..LintResult::default() }.judged());
-        self.lint_landed(&target.key, result, 1.0);
+        self.lint_landed(&target.key, result, 1.0, "");
     }
 
     /// Stops the lint run: the target linting and those waiting.
@@ -258,7 +282,7 @@ impl Controller {
             match lint::setup_problem(&target) {
                 Some(problem) => {
                     let result = LintResult { setup_errors: vec![problem], ..LintResult::default() };
-                    self.lint_landed(&key, result.judged(), 0.0);
+                    self.lint_landed(&key, result.judged(), 0.0, "");
                 }
                 None => self.spawn_lint(&target, false, None),
             }
@@ -292,7 +316,7 @@ impl Controller {
             }
             Err(error) => {
                 let result = failed(&[], format!("it couldn't start: {error}"));
-                self.lint_landed(&target.key, result, 0.0);
+                self.lint_landed(&target.key, result, 0.0, "");
             }
         }
     }
@@ -333,7 +357,13 @@ impl Controller {
                 failed(&job.output, "dotnet format failed".to_string())
             }
             Ok(text) if target.dotnet() => match lint_dotnet::parse(&text, &self.root) {
-                Ok(Parsed { findings, files, .. }) => LintResult { findings, files, ..LintResult::default() }.judged(),
+                Ok(Parsed { findings, files, .. }) => {
+                    linted = Some(match self.lint.files.get(key) {
+                        Some(files) => files.clone(),
+                        None => self.dotnet_linted(&target),
+                    });
+                    LintResult { findings, files, ..LintResult::default() }.judged()
+                }
                 Err(error) => failed(&job.output, format!("its report couldn't be read: {error}")),
             },
             Ok(text) => match lint::parse(&text, &self.root) {
@@ -362,7 +392,7 @@ impl Controller {
                 LintResult { setup_errors: vec![error], output, ..LintResult::default() }.judged()
             }
         };
-        if self.lint.how.fix && linted.is_some() {
+        if self.lint.how.fix && linted.is_some() && !target.dotnet() {
             result.notes.push(format!("--fix changed {}", plural(result.fixed.len(), "file")));
         }
         if let Some(fixed) = job.fixed {
@@ -372,6 +402,8 @@ impl Controller {
         if target.dotnet() && job.output.iter().any(|line| line.contains(lint_dotnet::LOAD_WARNING)) {
             self.add_log(format!("  {}: {}", target.name, lint_dotnet::LOAD_NOTE), Hue::Yellow);
             result.notes.push(lint_dotnet::LOAD_NOTE.to_string());
+            // What wasn't checked can't be said to be gone.
+            linted = linted.map(|_| Vec::new());
         }
         // A file --fix rewrote is what was linted as it's now; any other, as it was when the run began.
         let landed = jiff::Timestamp::now().as_second();
@@ -390,8 +422,19 @@ impl Controller {
                 .notes
                 .push(format!("ran with {}=false: ESLint 9 or later and only .eslintrc files", lint::LEGACY_ENV));
         }
-        self.lint_landed(key, result, seconds);
+        let note = self.lint_timed(&target, &result, &job.output, seconds);
+        self.lint_landed(key, result, seconds, &note);
         self.pump_lint();
+    }
+
+    /// Keeps how long a target took, and how that compares with its usual - only when all of it linted: not some files, a
+    /// fix, what Nx replayed from its cache, or a run without results. Findings don't make its time any less usual.
+    fn lint_timed(&mut self, target: &Target, result: &LintResult, output: &[String], seconds: f64) -> String {
+        let whole = !self.lint.files.contains_key(&target.key) && !self.lint.how.fix && !replayed(target, output);
+        if !whole || result.status == Status::SetupError {
+            return String::new();
+        }
+        self.record_duration_as(Kind::Lint, &target.key, &target.name, seconds, result.output.is_empty())
     }
 
     /// The files of what a `dotnet format` that began at `at` reported that it wrote: it reports what it can't fix too.
@@ -402,8 +445,9 @@ impl Controller {
         files
     }
 
-    /// A target's result: kept, and said in one line - a setup error once per run, however many targets share it.
-    fn lint_landed(&mut self, key: &str, mut result: LintResult, seconds: f64) {
+    /// A target's result: kept, and said in one line, `note` at its end - a setup error once per run, however many
+    /// targets share it.
+    fn lint_landed(&mut self, key: &str, mut result: LintResult, seconds: f64, note: &str) {
         (result.at, result.seconds, result.run) = (jiff::Timestamp::now().as_second(), seconds, self.lint.run);
         let name = self.lint_name(key);
         let found = lint::summary(result.count(Level::Error), result.count(Level::Warning), result.fixable());
@@ -412,7 +456,7 @@ impl Controller {
             0 => String::new(),
             files => format!(" · {} fixed", plural(files, "file")),
         };
-        let found = format!("{found}{suppressed}{fixed}");
+        let found = format!("{found}{suppressed}{fixed}{note}");
         let said = match (result.status, result.setup_errors.first()) {
             (Status::SetupError, Some(error)) if self.lint.said.contains(&error.message) => None,
             (Status::SetupError, Some(error)) => {
@@ -474,6 +518,13 @@ impl Controller {
             "duration_ms": super::events::millis(seconds),
         }));
     }
+}
+
+/// Whether Nx replayed a target from its cache, by the line that names it: what it depends on may be replayed and it not.
+fn replayed(target: &Target, output: &[String]) -> bool {
+    let Linter::Nx { project, .. } = &target.linter else { return false };
+    let ran = format!(" {project}:lint ");
+    output.iter().any(|line| line.contains(&ran) && REPLAYED.iter().any(|said| line.contains(said)))
 }
 
 /// A run of some of a target's files: its findings in place of those files' in the last result, which keeps the rest
@@ -590,7 +641,9 @@ mod tests {
                     std::fs::write(dir.join("results.next"), format!("[{}]", said.join(",")))?;
                     let code = if how.fix { 0 } else { 2 };
                     let output = target.output_file().display().to_string().replace('/', std::path::MAIN_SEPARATOR_STR);
-                    format!("{copy} results.next {output}&& exit {code}")
+                    let said =
+                        if dir.join("said.txt").exists() { format!("{show} said.txt&& ") } else { String::new() };
+                    format!("{said}{copy} results.next {output}&& exit {code}")
                 }
                 _ if !files.is_empty() => {
                     let file = files[0].display().to_string().replace('\\', "\\\\");
@@ -716,6 +769,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_dotnet_baseline_is_lazyrunners_own_kept_out_of_the_repo_and_pruned_to_what_is_there() {
+        let temp = TempDir::new("lint-dotnet-baseline");
+        let (mut controller, mut events) = controller(&temp);
+        let root = controller.root.clone();
+        let (solution, key) = (root.join("Shop.sln"), "dotnet:shop".to_string());
+        write(root.join("S.cs"), "");
+        let folders = vec![crate::run::audit::project_key(&root)];
+        let linter = Linter::Dotnet { solution, apps: vec!["api".into()], folders };
+        let target = Target { key: key.clone(), name: "Shop".into(), app: "api".into(), linter, env: Vec::new() };
+        controller.lint.targets = vec![target];
+        let how = |baseline: Baseline| How { baseline: Some(baseline), ..How::default() };
+        let keys = std::slice::from_ref(&key);
+
+        controller.run_lint(keys, how(Baseline::All));
+        run_until(&mut controller, &mut events).await;
+
+        let result = &controller.lint_results()[&key];
+        assert_eq!((result.status, result.suppressed()), (Status::Passed, 1), "{}", log(&controller));
+        assert_eq!(result.notes, ["1 error suppressed in lazyrunner's own baseline"]);
+        assert!(!root.join("eslint-suppressions.json").exists(), "nothing in the repo");
+        let kept = controller.own_dir.join("lint-baseline.json");
+        let written = std::fs::read_to_string(&kept).unwrap();
+        assert!(written.contains("\"S.cs\"") && written.contains("CA1051"), "{written}");
+
+        write(root.join("Clean.cs"), "");
+        write(&kept, &written.replace("\"S.cs\"", "\"Clean.cs\": { \"CA1000\": { \"count\": 2 } }, \"S.cs\""));
+        controller.run_lint(keys, How::default());
+        run_until(&mut controller, &mut events).await;
+        assert_eq!(controller.lint_results()[&key].notes, ["2 suppressions no longer needed - prune them"]);
+        controller.run_lint(keys, how(Baseline::Prune));
+        run_until(&mut controller, &mut events).await;
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), written, "{}", log(&controller));
+        let with = |file: &str| {
+            let entry = format!(r#""{file}": {{ "CA1000": {{ "count": 2 }} }}, "S.cs"#);
+            write(&kept, &written.replace("\"S.cs", &entry));
+        };
+        with("Tools/T.cs");
+        write(root.join("Tools").join("T.cs"), "");
+        let folders = vec![crate::run::audit::project_key(&root.join("Tools"))];
+        let linter = Linter::Dotnet { solution: root.join("Tools.sln"), apps: Vec::new(), folders };
+        let (tools, name) = ("dotnet:tools".to_string(), "Tools".to_string());
+        controller.lint.targets.push(Target { key: tools, name, app: String::new(), linter, env: Vec::new() });
+        controller.run_lint(keys, how(Baseline::Prune));
+        run_until(&mut controller, &mut events).await;
+        assert!(std::fs::read_to_string(&kept).unwrap().contains("Tools/T.cs"), "another solution's, not checked");
+
+        with("Clean.cs");
+        write(root.join("said.txt"), lint_dotnet::LOAD_WARNING);
+        controller.run_lint(keys, how(Baseline::Prune));
+        run_until(&mut controller, &mut events).await;
+        let left = std::fs::read_to_string(&kept).unwrap();
+        assert!(left.contains("Clean.cs"), "it may not have been checked: {}", log(&controller));
+
+        let does = controller.lint_consequences(keys, None, &how(Baseline::All)).join(" ");
+        assert!(does.contains("go into lazyrunner's own baseline") && does.contains("CI doesn't know it"), "{does}");
+    }
+
+    #[tokio::test]
     async fn targets_lint_one_after_another_their_findings_kept_and_a_setup_error_named() {
         let temp = TempDir::new("lint-run");
         let (mut controller, mut events) = controller(&temp);
@@ -739,6 +850,15 @@ mod tests {
         assert!(said.contains("▸ Lint finished in") && said.contains("· 2 projects ·"), "{said}");
         assert_eq!(controller.lint_run_id(), portal.run);
         assert_eq!(lint::load(&controller.own_dir).len(), 2, "kept");
+        let timed =
+            |key: &str| controller.durations.item(Kind::Lint, key).map(|item| (item.runs.len(), item.runs[0].ok));
+        assert_eq!(timed("eslint:portal"), Some((1, true)), "its findings don't make the run a failed one");
+        assert_eq!(timed("eslint:broken"), None, "it never linted");
+        let errors = controller.lint_setup_errors();
+        assert_eq!(errors.iter().map(|(_, names)| names.clone()).collect::<Vec<_>>(), [["broken"]]);
+        controller.lint.targets.clear();
+        let kept = controller.lint_setup_errors();
+        assert_eq!(kept[0].1, ["broken"], "said after a restart too, before the targets are found");
     }
 
     #[tokio::test]
@@ -767,6 +887,23 @@ mod tests {
         let rules: Vec<&str> =
             controller.lint_results()["eslint:portal"].findings.iter().map(Finding::rule_name).collect();
         assert_eq!(rules, ["no-debugger", "no-debugger"], "app.ts's replaced by what it has now");
+        let timed = controller.durations.item(Kind::Lint, "eslint:portal").map(|item| item.runs.len());
+        assert_eq!(timed, Some(1), "only the whole project's run is timed");
+    }
+
+    #[test]
+    fn only_the_line_naming_the_project_says_nx_replayed_it() {
+        let linter = Linter::Nx {
+            workspace: PathBuf::new(),
+            project: "cart".into(),
+            dir: PathBuf::new(),
+            executor: "@nx/eslint:lint".into(),
+        };
+        let target = Target { key: "k".into(), name: "cart".into(), app: "web".into(), linter, env: Vec::new() };
+        let said = |line: &str| replayed(&target, &[line.to_string()]);
+        assert!(said("> nx run cart:lint  [local cache]"));
+        assert!(said("> nx run cart:lint  [existing outputs match the cache, left as is]"));
+        assert!(!said("> nx run utils:build  [local cache]") && !said("> nx run my-cart:lint  [local cache]"));
     }
 
     #[tokio::test]

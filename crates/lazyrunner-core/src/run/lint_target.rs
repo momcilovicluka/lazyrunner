@@ -1,5 +1,5 @@
 //! What lints (#125) and the command that runs it: an Nx workspace's projects with a `lint` target through their
-//! executor, an npm app through ESLint itself - and what the profile's `"lint"` says instead: an app left out, run with
+//! executor, an Angular workspace's through `ng lint`, an npm app through ESLint itself - and what the profile's `"lint"` says instead: an app left out, run with
 //! a command or variables of its own, and folders that aren't apps.
 
 use std::ffi::OsString;
@@ -39,6 +39,9 @@ const SUPPRESSES_FROM: (u64, u64) = (9, 24);
 pub const LEGACY_ENV: &str = "ESLINT_USE_FLAT_CONFIG";
 /// The lint executors whose package went away, and the one to use now.
 const MOVED: [(&str, &str); 2] = [("@nx/linter", "@nx/eslint:lint"), ("@nrwl/linter", "@nx/eslint:lint")];
+/// Angular ESLint's builder, which `ng lint` runs, and the Angular workspace's file that says so.
+const NG_BUILDER: &str = "@angular-eslint/builder";
+const NG_CONFIG: &str = "angular.json";
 /// Nx's own executors' package: nx itself.
 const NX_OWN: &str = "nx";
 /// What lints a target.
@@ -46,6 +49,8 @@ const NX_OWN: &str = "nx";
 pub enum Linter {
     /// An Nx project's lint target, through its executor; `dir` is the project's folder.
     Nx { workspace: PathBuf, project: String, dir: PathBuf, executor: String },
+    /// An Angular workspace's project through `ng lint`, whose builder is [`NG_BUILDER`]; `dir` is the project's folder.
+    Ng { workspace: PathBuf, project: String, dir: PathBuf, builder: String },
     /// ESLint itself in an npm app's folder, or one the profile names.
     Eslint { dir: PathBuf },
     /// The profile's own command, in its folder.
@@ -55,8 +60,8 @@ pub enum Linter {
     Dotnet { solution: PathBuf, apps: Vec<String>, folders: Vec<String> },
 }
 
-/// Something that lints: an Nx project (`nx:<workspace>:<project>`, as its test suite is keyed), an npm app
-/// (`eslint:<folder>`), a .NET solution (`dotnet:<its path>`) or what the profile's `"lint"` says (`lint:<key>`); the
+/// Something that lints: an Nx project (`nx:<workspace>:<project>`, as its test suite is keyed), an Angular one
+/// (`ng:<workspace>:<project>`), an npm app (`eslint:<folder>`), a .NET solution (`dotnet:<its path>`) or what the profile's `"lint"` says (`lint:<key>`); the
 /// app it belongs to - empty for a folder that isn't one's, and a solution with many - and its variables from the
 /// profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,7 +77,7 @@ impl Target {
     /// The folder it runs in.
     pub fn workspace(&self) -> &Path {
         match &self.linter {
-            Linter::Nx { workspace, .. } => workspace,
+            Linter::Nx { workspace, .. } | Linter::Ng { workspace, .. } => workspace,
             Linter::Eslint { dir } | Linter::Command { dir, .. } => dir,
             Linter::Dotnet { solution, .. } => solution.parent().unwrap_or(solution),
         }
@@ -100,7 +105,9 @@ impl Target {
     /// Its own folder: an Nx project's, or the app's.
     pub fn dir(&self) -> &Path {
         match &self.linter {
-            Linter::Nx { dir, .. } | Linter::Eslint { dir } | Linter::Command { dir, .. } => dir,
+            Linter::Nx { dir, .. } | Linter::Ng { dir, .. } | Linter::Eslint { dir } | Linter::Command { dir, .. } => {
+                dir
+            }
             Linter::Dotnet { .. } => self.workspace(),
         }
     }
@@ -131,7 +138,7 @@ impl Target {
     pub fn output_file(&self) -> PathBuf {
         let folder = match &self.linter {
             Linter::Nx { workspace, .. } => workspace.clone(),
-            Linter::Eslint { dir } | Linter::Command { dir, .. } => dir
+            Linter::Ng { workspace: dir, .. } | Linter::Eslint { dir } | Linter::Command { dir, .. } => dir
                 .ancestors()
                 .find(|folder| folder.join(MODULES).is_dir())
                 .map_or_else(|| temp_folder(dir), Path::to_path_buf),
@@ -141,9 +148,9 @@ impl Target {
     }
 
     /// Whether it runs with [`LEGACY_ENV`]`=false`: its folder needs it, and the profile doesn't say otherwise. Nx's
-    /// executor sees to that itself.
+    /// executor and Angular's builder see to that themselves.
     pub fn legacy(&self) -> bool {
-        !matches!(self.linter, Linter::Nx { .. } | Linter::Dotnet { .. })
+        !matches!(self.linter, Linter::Nx { .. } | Linter::Ng { .. } | Linter::Dotnet { .. })
             && !self.env.iter().any(|(name, _)| name.eq_ignore_ascii_case(LEGACY_ENV))
             && needs_legacy_mode(self.workspace())
     }
@@ -153,10 +160,9 @@ impl Target {
         !matches!(self.linter, Linter::Command { .. })
     }
 
-    /// Whether a run like this is one for it: any that only lints; a fix when it's a linter's that lazyrunner knows, and
-    /// the suppressions when that's ESLint - dotnet format has none.
+    /// Whether a run like this is one for it: any that only lints, and one that writes when lazyrunner reads what it finds.
     pub fn takes(&self, how: &How) -> bool {
-        !how.writes() || self.structured() && (how.baseline.is_none() || !self.dotnet())
+        !how.writes() || self.structured()
     }
 
     /// Whether its run writes JSON lazyrunner reads: dotnet format's, or ESLint's - ESLint itself, an ESLint executor (not a command an Nx target runs), or a
@@ -167,7 +173,7 @@ impl Target {
                 let (package, name) = executor.split_once(':').unwrap_or((executor, ""));
                 package != NX_OWN && (package.contains("eslint") || package.contains("linter")) && name.contains("lint")
             }
-            Linter::Eslint { .. } | Linter::Dotnet { .. } => true,
+            Linter::Ng { .. } | Linter::Eslint { .. } | Linter::Dotnet { .. } => true,
             Linter::Command { run, .. } => asks_for_json(run),
         }
     }
@@ -236,6 +242,10 @@ fn npm_targets(folder: &Path, app: &App) -> Vec<Target> {
     if folder.join("nx.json").is_file() {
         return nx_targets(folder, &app.key);
     }
+    let angular = ng_targets(folder, &app.key);
+    if !angular.is_empty() {
+        return angular;
+    }
     if !uses_eslint(folder) {
         return Vec::new();
     }
@@ -279,6 +289,30 @@ fn nx_targets(workspace: &Path, app: &str) -> Vec<Target> {
     targets
 }
 
+/// An Angular workspace's projects whose lint target is Angular ESLint's builder.
+fn ng_targets(workspace: &Path, app: &str) -> Vec<Target> {
+    let config = crate::json::read(&workspace.join(NG_CONFIG)).unwrap_or_default();
+    let mut targets: Vec<Target> = config["projects"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, project)| {
+            let lint = ["architect", "targets"].iter().find_map(|targets| project[targets].get(TARGET))?;
+            let builder = lint["builder"].as_str().filter(|builder| builder.split(':').next() == Some(NG_BUILDER))?;
+            let linter = Linter::Ng {
+                workspace: workspace.to_path_buf(),
+                project: name.clone(),
+                dir: workspace.join(project["root"].as_str().unwrap_or_default()).components().collect(),
+                builder: builder.to_string(),
+            };
+            let key = format!("ng:{}:{name}", workspace.display());
+            Some(Target { key, name: name.clone(), app: app.to_string(), linter, env: Vec::new() })
+        })
+        .collect();
+    targets.sort_by(|a, b| a.name.cmp(&b.name));
+    targets
+}
+
 /// An npm app that lints with ESLint: it depends on it, or has its config.
 fn uses_eslint(folder: &Path) -> bool {
     let depends = crate::json::read(&folder.join("package.json")).is_some_and(|package| {
@@ -287,10 +321,8 @@ fn uses_eslint(folder: &Path) -> bool {
     depends || FLAT_CONFIGS.iter().chain(&LEGACY_CONFIGS).any(|config| folder.join(config).is_file())
 }
 
-/// ESLint's package as a folder's scripts find it: in its node_modules, or a parent's.
 fn eslint_package(folder: &Path) -> Option<PathBuf> {
-    let mut packages = folder.ancestors().map(|folder| folder.join(MODULES).join("eslint"));
-    packages.find(|package| package.join("package.json").is_file())
+    package_of(folder, "eslint")
 }
 
 /// The installed ESLint's version, major and minor.
@@ -303,6 +335,19 @@ pub(super) fn eslint_version(workspace: &Path) -> Option<(u64, u64)> {
 /// Whether the installed ESLint's command line reads its suppressions file; one that can't be told is taken to.
 pub fn reads_suppressions(workspace: &Path) -> bool {
     eslint_version(workspace).is_none_or(|version| version >= SUPPRESSES_FROM)
+}
+
+/// A package as a folder's scripts find it: in its node_modules, or a parent's.
+fn package_of(folder: &Path, name: &str) -> Option<PathBuf> {
+    let mut packages = folder.ancestors().map(|folder| folder.join(MODULES).join(name));
+    packages.find(|package| package.join("package.json").is_file())
+}
+
+/// Angular's command line for a workspace, where its package.json's `bin` says.
+fn ng_script(workspace: &Path) -> Option<PathBuf> {
+    let package = package_of(workspace, "@angular/cli")?;
+    let manifest = crate::json::read(&package.join("package.json"))?;
+    Some(package.join(manifest["bin"]["ng"].as_str().unwrap_or("bin/ng.js"))).filter(|script| script.is_file())
 }
 
 /// ESLint's command line for a folder, where its package.json's `bin` says.
@@ -323,7 +368,7 @@ pub fn needs_legacy_mode(workspace: &Path) -> bool {
 }
 
 /// What runs a target: `nx run <project>:lint` with ESLint's JSON written to [`Target::output`] (`--skip-nx-cache` when
-/// asked, and always with `--fix`, which a replayed run wouldn't do), or ESLint itself on the app's folder - on `files`
+/// asked, and always with `--fix`, which a replayed run wouldn't do), `ng lint <project>` the same way, or ESLint itself on the app's folder - on `files`
 /// alone when there are some - or the profile's command, told where to write when it asks for ESLint's JSON - or
 /// `dotnet format`, which only checks unless it's to fix. The profile's variables win over lazyrunner's.
 pub fn command(target: &Target, how: &How, files: &[PathBuf]) -> Result<Spec> {
@@ -357,6 +402,24 @@ fn linter_command(target: &Target, how: &How, files: &[PathBuf]) -> Result<Spec>
             args.extend(patterns);
             // Without its daemon: it would live in this run's process tree and go when the run ends.
             let env = vec![("NX_DAEMON".into(), "false".into())];
+            Ok(Spec { program: node()?, args, dir: workspace.clone(), env })
+        }
+        Linter::Ng { workspace, project, .. } => {
+            let Some(ng) = ng_script(workspace) else {
+                bail!("{} has no Angular CLI in node_modules", workspace.display())
+            };
+            let mut args: Vec<OsString> = vec![ng.into_os_string(), "lint".into(), project.into()];
+            if how.fix {
+                args.push("--fix".into());
+            }
+            args.extend([
+                "--format=json".into(),
+                format!("--output-file={}", from(workspace, &target.output_file())).into(),
+            ]);
+            let patterns = files.iter().map(|file| format!("--lint-file-patterns={}", from(workspace, file)).into());
+            args.extend(patterns);
+            // It would ask whether to share usage data.
+            let env = vec![("NG_CLI_ANALYTICS".into(), "false".into())];
             Ok(Spec { program: node()?, args, dir: workspace.clone(), env })
         }
         Linter::Eslint { dir } => {
@@ -425,6 +488,13 @@ pub fn setup_problem(target: &Target) -> Option<SetupError> {
             }
             executor_problem(workspace, executor)
         }
+        Linter::Ng { builder, .. } => {
+            if ng_script(workspace).is_none() {
+                let message = format!("{} has no Angular CLI in node_modules", workspace.display());
+                return Some(SetupError::new(SetupKind::PackagesMissing, message, install()));
+            }
+            package_of(workspace, NG_BUILDER).is_none().then(|| not_installed(NG_BUILDER, builder))
+        }
         Linter::Eslint { dir } => eslint_script(dir).is_none().then(|| {
             let message = format!("{} has no ESLint in node_modules", dir.display());
             SetupError::new(SetupKind::PackagesMissing, message, install())
@@ -440,15 +510,17 @@ pub(super) fn executor_problem(workspace: &Path, executor: &str) -> Option<Setup
     if package == NX_OWN || folder.join("package.json").is_file() {
         return None;
     }
+    Some(not_installed(package, executor))
+}
+
+/// The setup error of an executor whose package isn't there.
+fn not_installed(package: &str, executor: &str) -> SetupError {
     let hint = match MOVED.iter().find(|(old, _)| *old == package) {
         Some((_, now)) => format!("use \"{now}\" as its lint target's executor - {package} is gone"),
         None => format!("install {package}, or give its lint target an executor that's installed"),
     };
-    Some(SetupError::new(
-        SetupKind::ExecutorMissing,
-        format!("{executor} can't be resolved: {package} isn't installed"),
-        hint,
-    ))
+    let message = format!("{executor} can't be resolved: {package} isn't installed");
+    SetupError::new(SetupKind::ExecutorMissing, message, hint)
 }
 
 #[cfg(test)]
@@ -516,6 +588,73 @@ mod tests {
     }
 
     #[test]
+    fn an_angular_workspaces_projects_lint_through_ng_when_their_builder_is_angular_eslints() {
+        let temp = TempDir::new("lint-ng");
+        let workspace = temp.path();
+        let lint = |builder: &str| format!(r#""architect": {{ "lint": {{ "builder": "{builder}" }} }}"#);
+        let own = lint("@angular-eslint/builder:lint");
+        let projects = format!(
+            r#""shop": {{ "root": "", {own} }}, "cart": {{ "root": "projects/cart", {own} }}, "old": {{ {} }}, "none": {{}}"#,
+            lint("@angular-devkit/build-angular:tslint")
+        );
+        write(workspace.join("angular.json"), &format!(r#"{{ "projects": {{ {projects} }} }}"#));
+        write(workspace.join(".eslintrc.json"), "{}");
+        eslint_in(workspace);
+
+        let app = App {
+            key: "web".into(),
+            name: "Web".into(),
+            icon: None,
+            nerd_icon: None,
+            kind: AppKind::Npm { dir: String::new(), variants: Vec::new() },
+            tests: Vec::new(),
+            migrations: None,
+            env: Vec::new(),
+            depends_on: Vec::new(),
+            health: crate::profile::Health::default(),
+            restart_on_crash: false,
+            log_file: None,
+            enabled: true,
+        };
+
+        let targets = discover(workspace, &[app], &LintSettings::default());
+
+        let names: Vec<&str> = targets.iter().map(|target| target.name.as_str()).collect();
+        assert_eq!(names, ["cart", "shop"]);
+        let cart = workspace.join("projects/cart/src/a.ts");
+        assert!(targets[0].holds(&cart) > targets[1].holds(&cart) && targets[1].holds(&cart).is_some());
+        assert!(targets[0].structured() && !targets[0].legacy(), "the builder reads .eslintrc files itself");
+        let missing = |target: &Target| setup_problem(target).map(|error| error.kind);
+        assert_eq!(missing(&targets[0]), Some(SetupKind::PackagesMissing), "no Angular CLI");
+        let modules = workspace.join("node_modules");
+        write(modules.join("@angular/cli/package.json"), r#"{ "bin": { "ng": "./bin/ng.js" } }"#);
+        write(modules.join("@angular/cli/bin/ng.js"), "");
+        assert_eq!(missing(&targets[0]), Some(SetupKind::ExecutorMissing), "no builder");
+        write(modules.join("@angular-eslint/builder/package.json"), "{}");
+        assert_eq!(missing(&targets[0]), None);
+        let inner = workspace.join("apps/web");
+        std::fs::create_dir_all(&inner).unwrap();
+        let mut hoisted = targets[0].clone();
+        hoisted.linter = Linter::Ng {
+            workspace: inner.clone(),
+            project: "cart".into(),
+            dir: inner,
+            builder: "@angular-eslint/builder:lint".into(),
+        };
+        assert_eq!(missing(&hoisted), None, "a parent's packages do");
+        assert_eq!(hoisted.output_file(), targets[0].output_file());
+        if tools::find_on_path("node").is_none() {
+            return;
+        }
+        let spec = command(&targets[0], &How { fix: true, ..How::default() }, &[cart]).unwrap();
+        let args: Vec<String> = spec.args[1..].iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        let output = "--output-file=node_modules/.cache/lazyrunner/lint/cart.json";
+        let files = "--lint-file-patterns=projects/cart/src/a.ts";
+        assert_eq!(args, ["lint", "cart", "--fix", "--format=json", output, files]);
+        assert_eq!(spec.dir, workspace);
+    }
+
+    #[test]
     fn dotnet_format_checks_a_solution_or_some_files_of_it_and_changes_them_only_to_fix() {
         if tools::find_on_path("dotnet").is_none() {
             return;
@@ -538,7 +677,7 @@ mod tests {
         assert_eq!(outside.last().map(String::as_str), Some("../src/Api/P.cs"), "dotnet format skips an absolute one");
         assert!(target.reads("a/P.CS") && !target.reads("a/p.ts"));
         let suppress = How { baseline: Some(super::super::lint_baseline::Baseline::All), ..How::default() };
-        assert!(target.takes(&fix) && !target.takes(&suppress), "dotnet format has no suppressions");
+        assert!(target.takes(&fix) && target.takes(&suppress), "its baseline is lazyrunner's own");
     }
 
     #[test]

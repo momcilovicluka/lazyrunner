@@ -1,2 +1,4 @@
 * text=auto eol=crlf
 *.nettrace binary
+*.sh text eol=lf
+*.tape text eol=lf

@@ -114,6 +114,18 @@ pub struct SetupError {
     pub file: Option<String>,
 }
 
+/// These setup errors, each once with the names of what it keeps from linting.
+pub fn merged<'a>(errors: impl Iterator<Item = (&'a str, &'a SetupError)>) -> Vec<(&'a SetupError, Vec<&'a str>)> {
+    let mut merged: Vec<(&SetupError, Vec<&str>)> = Vec::new();
+    for (name, error) in errors {
+        match merged.iter_mut().find(|(known, _)| known.kind == error.kind && known.message == error.message) {
+            Some((_, names)) => names.push(name),
+            None => merged.push((error, vec![name])),
+        }
+    }
+    merged
+}
+
 impl SetupError {
     pub(super) fn new(kind: SetupKind, message: String, hint: String) -> Self {
         Self { kind, message, hint, line: None, file: None }

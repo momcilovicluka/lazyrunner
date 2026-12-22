@@ -9,15 +9,15 @@
 <text x="114.8" y="61.7" fill="#1e1e2e" textLength="739.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> :47201  ● 12 ms  up in 4s ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</text>
 <text x="22.4" y="79.7" fill="#6c7086" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cpu </text>
 <text x="56.0" y="79.7" fill="#a6e3a1" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  3%</text>
-<text x="89.6" y="79.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▄▃▂▂▄▄▃▁▃▄</text>
-<text x="182.0" y="79.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
-<text x="232.4" y="79.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">212 MB</text>
-<text x="282.8" y="79.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
-<text x="341.6" y="79.7" fill="#89dceb" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▁▁▁▁▁▁▁▁▁▁</text>
-<text x="425.6" y="79.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  req </text>
-<text x="476.0" y="79.7" fill="#cdd6f4" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">5/s </text>
-<text x="509.6" y="79.7" fill="#cba6f7" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">██▄▅██▆▂▆█</text>
-<text x="593.6" y="79.7" fill="#f9e2af" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  △ 1</text>
+<text x="89.6" y="79.7" fill="#89dceb" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⣤⣀⣤⣄⣤</text>
+<text x="140.0" y="79.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
+<text x="190.4" y="79.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">212 MB</text>
+<text x="240.8" y="79.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
+<text x="299.6" y="79.7" fill="#89dceb" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣀⣀⣀⣀⣀</text>
+<text x="341.6" y="79.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  req </text>
+<text x="392.0" y="79.7" fill="#cdd6f4" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">5/s </text>
+<text x="425.6" y="79.7" fill="#cba6f7" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣿⣴⣿⣆⣾</text>
+<text x="467.6" y="79.7" fill="#f9e2af" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  △ 1</text>
 <text x="14.0" y="97.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      POST /api/orders 201 42 ms                                                                  </text>
 <text x="837.2" y="97.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>
 <text x="14.0" y="115.7" fill="#94e2d5" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">info: Shop.Orders.Api[0]</text>
@@ -36,15 +36,15 @@
 <text x="316.4" y="187.7" fill="#94e2d5" textLength="537.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ───────────────────────────────────────────────────────────────</text>
 <text x="22.4" y="205.7" fill="#6c7086" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cpu </text>
 <text x="56.0" y="205.7" fill="#a6e3a1" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  1%</text>
-<text x="89.6" y="205.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▁▁▁▂▁▁▁▁▂▁</text>
-<text x="182.0" y="205.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
-<text x="232.4" y="205.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">168 MB</text>
-<text x="282.8" y="205.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
-<text x="341.6" y="205.7" fill="#89dceb" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▁▁▁▁▁▁▁▁▁▁</text>
-<text x="425.6" y="205.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  req </text>
-<text x="476.0" y="205.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">3.5/s </text>
-<text x="526.4" y="205.7" fill="#cba6f7" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▆▂▆██▄▄██▆</text>
-<text x="610.4" y="205.7" fill="#f38ba8" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ✗ 1</text>
+<text x="89.6" y="205.7" fill="#89dceb" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⣀⣀⣀⣀⣀</text>
+<text x="140.0" y="205.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
+<text x="190.4" y="205.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">168 MB</text>
+<text x="240.8" y="205.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
+<text x="299.6" y="205.7" fill="#89dceb" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣀⣀⣀⣀⣀</text>
+<text x="341.6" y="205.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  req </text>
+<text x="392.0" y="205.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">3.5/s </text>
+<text x="442.4" y="205.7" fill="#cba6f7" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣆⣾⣧⣼⣷</text>
+<text x="484.4" y="205.7" fill="#f38ba8" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ✗ 1</text>
 <text x="14.0" y="223.7" fill="#f38ba8" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">fail: Shop.Billing.Invoices[0]</text>
 <text x="837.2" y="223.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>
 <text x="14.0" y="241.7" fill="#f38ba8" textLength="285.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      Invoice 1042 has no customer</text>
@@ -61,12 +61,12 @@
 <text x="291.2" y="295.7" fill="#94e2d5" textLength="562.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ──────────────────────────────────────────────────────────────────</text>
 <text x="22.4" y="313.7" fill="#6c7086" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cpu </text>
 <text x="56.0" y="313.7" fill="#a6e3a1" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  6%</text>
-<text x="89.6" y="313.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▃▆▇▅▂▅▇▇▄▃</text>
-<text x="182.0" y="313.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
-<text x="232.4" y="313.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">341 MB</text>
-<text x="282.8" y="313.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
-<text x="341.6" y="313.7" fill="#89dceb" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▁▁▁▁▁▁▁▁▁▁</text>
-<text x="425.6" y="313.7" fill="#6c7086" textLength="151.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  dev server · dev</text>
+<text x="89.6" y="313.7" fill="#89dceb" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⣴⣷⣰⣿⣤</text>
+<text x="140.0" y="313.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
+<text x="190.4" y="313.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">341 MB</text>
+<text x="240.8" y="313.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
+<text x="299.6" y="313.7" fill="#89dceb" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣀⣀⣀⣀⣀</text>
+<text x="341.6" y="313.7" fill="#6c7086" textLength="151.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  dev server · dev</text>
 <text x="14.0" y="331.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ➜  Network: use --host to expose                                                                </text>
 <text x="837.2" y="331.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>
 <text x="14.0" y="349.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">09:39:12 [vite] hmr update /src/cart/CartPage.tsx                                                 </text>
@@ -82,10 +82,10 @@
 <text x="324.8" y="403.7" fill="#94e2d5" textLength="529.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ──────────────────────────────────────────────────────────────</text>
 <text x="22.4" y="421.7" fill="#6c7086" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cpu </text>
 <text x="56.0" y="421.7" fill="#a6e3a1" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  0%</text>
-<text x="89.6" y="421.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▁▁▁▁▁▁▁▁▁▁</text>
-<text x="182.0" y="421.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
-<text x="232.4" y="421.7" fill="#cdd6f4" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">96 MB</text>
-<text x="274.4" y="421.7" fill="#6c7086" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  watch build · watch</text>
+<text x="89.6" y="421.7" fill="#89dceb" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⣀⣀⣀⣀⣀</text>
+<text x="140.0" y="421.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
+<text x="190.4" y="421.7" fill="#cdd6f4" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">96 MB</text>
+<text x="232.4" y="421.7" fill="#6c7086" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  watch build · watch</text>
 <text x="14.0" y="439.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">dist/index.html                0.46 kB                                                            </text>
 <text x="837.2" y="439.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>
 <text x="14.0" y="457.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">dist/assets/index-4f2a.css     2.10 kB                                                            </text>
@@ -102,12 +102,12 @@
 <text x="316.4" y="511.7" fill="#94e2d5" textLength="537.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ───────────────────────────────────────────────────────────────</text>
 <text x="22.4" y="529.7" fill="#6c7086" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">cpu </text>
 <text x="56.0" y="529.7" fill="#a6e3a1" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  2%</text>
-<text x="89.6" y="529.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▂▁▂▃▃▂▁▂▃▂</text>
-<text x="182.0" y="529.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
-<text x="232.4" y="529.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">129 MB</text>
-<text x="282.8" y="529.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
-<text x="341.6" y="529.7" fill="#89dceb" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▁▁▁▁▁▁▁▁▁▁</text>
-<text x="425.6" y="529.7" fill="#6c7086" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  live · dev</text>
+<text x="89.6" y="529.7" fill="#89dceb" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⣀⣠⣄⣀⣄</text>
+<text x="140.0" y="529.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  mem </text>
+<text x="190.4" y="529.7" fill="#cdd6f4" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">129 MB</text>
+<text x="240.8" y="529.7" fill="#6c7086" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  resp </text>
+<text x="299.6" y="529.7" fill="#89dceb" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⣀⣀⣀⣀⣀</text>
+<text x="341.6" y="529.7" fill="#6c7086" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  live · dev</text>
 <text x="14.0" y="547.7" fill="#cdd6f4" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  VITE v5.4.10  ready in 604 ms                                                                   </text>
 <text x="837.2" y="547.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>
 <text x="837.2" y="565.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⡇</text>

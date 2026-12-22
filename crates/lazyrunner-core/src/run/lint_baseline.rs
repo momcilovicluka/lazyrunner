@@ -3,6 +3,9 @@
 //! command line does (9.24 and later) - Nx's lint executor runs ESLint through its class, which knows nothing of the
 //! file - so an Nx project, an app with an older ESLint and one with ESLint itself all get the same answer.
 //!
+//! `dotnet format` has no such file, so a .NET solution's are lazyrunner's own ([`OWN`]), kept in this checkout's state:
+//! the same counts, by the files' paths from the repo.
+//!
 //! A file's errors of a rule are suppressed while there are no more of them than the file allows; one more, and all of
 //! them count again, as ESLint can't tell which is new. Warnings are never suppressed.
 
@@ -14,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::lint::{Finding, Level, relative};
 
 pub const FILE: &str = "eslint-suppressions.json";
+pub const OWN: &str = "lint-baseline.json";
 
 /// What a lint run does to the suppressions once it has linted.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +54,11 @@ struct Allowed {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Suppressions(BTreeMap<String, BTreeMap<String, Allowed>>);
 
+/// A suppressions file's name, for what's said of it.
+fn named(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
 /// A finding's file as the suppressions of `folder` name it; `None` outside the folder.
 fn key(root: &Path, folder: &Path, file: &str) -> Option<String> {
     let path = root.join(file).to_string_lossy().replace('\\', "/");
@@ -68,21 +77,22 @@ fn errors(findings: &[Finding], root: &Path, folder: &Path) -> HashMap<(String, 
 }
 
 impl Suppressions {
-    /// The suppressions kept in `folder`: none without the file, an error when it can't be read.
-    pub fn read(folder: &Path) -> Result<Self, String> {
-        let text = match std::fs::read_to_string(folder.join(FILE)) {
+    /// The suppressions `path` keeps: none without the file, an error when it can't be read.
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let name = named(path);
+        let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(error) => return Err(format!("{FILE} couldn't be read: {error}")),
+            Err(error) => return Err(format!("{name} couldn't be read: {error}")),
         };
         serde_json::from_str(text.trim_start_matches('\u{feff}'))
-            .map_err(|error| format!("{FILE} couldn't be read: {error}"))
+            .map_err(|error| format!("{name} couldn't be read: {error}"))
     }
 
-    /// Kept in `folder` as ESLint writes it: sorted, two spaces, no line at the end.
-    pub fn write(&self, folder: &Path) -> Result<(), String> {
+    /// Kept in `path` as ESLint writes it: sorted, two spaces, no line at the end.
+    pub fn write(&self, path: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|error| error.to_string())?;
-        std::fs::write(folder.join(FILE), text).map_err(|error| format!("{FILE} couldn't be written: {error}"))
+        std::fs::write(path, text).map_err(|error| format!("{} couldn't be written: {error}", named(path)))
     }
 
     /// Says of each finding whether it's suppressed.
@@ -132,6 +142,11 @@ impl Suppressions {
         before - self.allowed()
     }
 
+    /// The files it allows errors, from its folder.
+    pub fn files(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
+    }
+
     /// The errors allowed in all.
     fn allowed(&self) -> usize {
         self.0.values().flat_map(BTreeMap::values).map(|allowed| allowed.count).sum()
@@ -156,7 +171,7 @@ mod tests {
         let temp = TempDir::new("lint-suppressed");
         let (root, folder) = (temp.path(), temp.path().join("spa"));
         write(folder.join(FILE), r#"{ "src/a.ts": { "no-var": { "count": 2 } } }"#);
-        let kept = Suppressions::read(&folder).unwrap();
+        let kept = Suppressions::read(&folder.join(FILE)).unwrap();
         let var = finding("src/a.ts", "no-var", Level::Error);
         let warning = finding("src/a.ts", "no-var", Level::Warning);
         let mut findings = vec![var.clone(), var.clone(), warning, finding("src/b.ts", "no-var", Level::Error)];
@@ -180,7 +195,7 @@ mod tests {
         let mut kept = Suppressions::default();
 
         kept.allow(&findings, Some(&["no-var".into()]), root, &folder);
-        kept.write(&folder).unwrap();
+        kept.write(&folder.join(FILE)).unwrap();
         let written = std::fs::read_to_string(folder.join(FILE)).unwrap();
         assert_eq!(written, "{\n  \"src/a.ts\": {\n    \"no-var\": {\n      \"count\": 2\n    }\n  }\n}");
 
@@ -210,7 +225,8 @@ mod tests {
     fn a_file_that_does_not_parse_is_an_error_not_an_empty_baseline() {
         let temp = TempDir::new("lint-baseline-broken");
         write(temp.join(FILE), "{ oops");
-        assert!(Suppressions::read(temp.path()).unwrap_err().starts_with("eslint-suppressions.json couldn't be read"));
-        assert_eq!(Suppressions::read(&temp.join("elsewhere")), Ok(Suppressions::default()));
+        let read = |folder: &Path| Suppressions::read(&folder.join(FILE));
+        assert!(read(temp.path()).unwrap_err().starts_with("eslint-suppressions.json couldn't be read"));
+        assert_eq!(read(&temp.join("elsewhere")), Ok(Suppressions::default()));
     }
 }

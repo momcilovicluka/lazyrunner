@@ -42,7 +42,7 @@ fn tenths(seconds: f64) -> f64 {
     (seconds * 10.0).round() / 10.0
 }
 
-/// The durations (`D`): builds, starts, installs, test suites and tasks, each with its last runs, its usual time and
+/// The durations (`D`): builds, starts, installs, test suites, lint and tasks, each with its last runs, its usual time and
 /// how the last compares (`kind` narrows them: "build", "start", "test"...).
 pub fn durations(controller: &Controller, args: &Value) -> Value {
     let wanted = args["kind"].as_str().map(str::to_lowercase);

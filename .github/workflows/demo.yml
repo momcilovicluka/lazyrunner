@@ -1,24 +1,26 @@
 name: demo
 
-# Records the README's demo with VHS: the real lazyrunner, on the demo shop (examples/demo), in a real terminal. It
-# runs by hand, and when the tape or the demo changes on rust, and replaces demo.gif on the `demo` release, where the
-# README shows it from - so the GIF never lands in git's history.
+# Records the README's demos with VHS: the real lazyrunner, on the demo shop (examples/demo), in a real terminal - the
+# tour (docs/demo.tape) and one recording per theme (docs/demo/*.tape). It runs by hand, and when a tape or the demo
+# changes on rust, and replaces their GIFs on the `demo` release, where the README shows them from - so no GIF lands in
+# git's history. Each recording starts from a new copy of the shop (docs/demo/setup.sh).
 on:
   workflow_dispatch:
   push:
     branches: [rust]
     paths:
       - docs/demo.tape
+      - docs/demo/**
       - examples/demo/**
       - .github/workflows/demo.yml
 
 permissions:
-  contents: write # replacing the demo release's GIF
+  contents: write # replacing the demo release's GIFs
 
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -38,11 +40,26 @@ jobs:
         run: |
           dotnet restore services/Orders/Orders.csproj
           dotnet restore services/Billing/Billing.csproj
-      - uses: charmbracelet/vhs-action@v3
+          dotnet restore tests/Orders.Tests/Orders.Tests.csproj
+          dotnet restore tests/Billing.Tests/Billing.Tests.csproj
+      - name: Record the tour
+        uses: charmbracelet/vhs-action@v3
         with:
           path: docs/demo.tape
           install-fonts: true
-      - name: Replace the README's GIF
-        run: gh release upload demo docs/demo.gif --clobber
+      - name: Record the code's screens
+        uses: charmbracelet/vhs-action@v3
+        with:
+          path: docs/demo/code.tape
+      - name: Record what the apps do as they run
+        uses: charmbracelet/vhs-action@v3
+        with:
+          path: docs/demo/runtime.tape
+      - name: Record the look and the settings
+        uses: charmbracelet/vhs-action@v3
+        with:
+          path: docs/demo/yours.tape
+      - name: Replace the README's GIFs
+        run: gh release upload demo docs/demo.gif docs/demo/code.gif docs/demo/runtime.gif docs/demo/yours.gif --clobber
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,4 +1,4 @@
-//! What the durations time, while it's under way: a build, an app starting, npm ci or install, a test suite, a task -
+//! What the durations time, while it's under way: a build, an app starting, npm ci or install, a test suite, a lint, a task -
 //! so `D` can count it up against its usual.
 
 use std::time::Instant;
@@ -25,6 +25,7 @@ impl Controller {
                 .find(|suite| suite.key == key)
                 .and_then(|suite| suite.started.filter(|_| matches!(suite.status, Status::Running))),
             Kind::Task => self.task_jobs.iter().find(|job| job.key == key).map(|job| job.started),
+            Kind::Lint => self.lint_began(key),
             Kind::Project => None,
         }
     }
@@ -34,6 +35,7 @@ impl Controller {
         let starting =
             self.states.iter().any(|state| state.started_at.is_some() && state.is_running() && !state.is_up());
         let testing = self.suites.iter().flatten().any(|suite| matches!(suite.status, Status::Running));
-        self.building.is_some() || self.npm_ci.is_some() || !self.task_jobs.is_empty() || starting || testing
+        let linting = self.lint_running().is_some();
+        self.building.is_some() || self.npm_ci.is_some() || !self.task_jobs.is_empty() || starting || testing || linting
     }
 }

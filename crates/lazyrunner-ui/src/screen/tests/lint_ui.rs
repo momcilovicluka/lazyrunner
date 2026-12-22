@@ -58,6 +58,12 @@ async fn an_agent_lints_and_a_setup_error_every_project_shares_comes_back_once_w
     assert_eq!(status["mine"]["lint"]["state"], "failed", "{status}");
     let said = screen.controller.log.iter().filter(|entry| entry.text.contains("can't lint -")).count();
     assert_eq!(said, 1, "said once");
+
+    screen.press("E");
+    let drawn = screen.render(160, 30);
+    assert!(drawn.contains("Lint: portal and 1 more can't lint -"), "{drawn}");
+    screen.press("I");
+    assert!(matches!(&screen.ui.overlay, Some(Overlay::Lint(_))), "I opens Lint from there");
 }
 
 #[tokio::test]
@@ -128,7 +134,7 @@ async fn the_profiles_folders_lint_as_projects_without_an_app_and_a_command_take
 }
 
 #[tokio::test]
-async fn a_solution_lints_as_one_project_of_its_dotnet_apps_and_has_no_suppressions() {
+async fn a_solution_lints_as_one_project_of_its_dotnet_apps_with_a_baseline_of_lazyrunners() {
     let mut screen = screen("lint-dotnet", json!({}));
     nx_workspace(&mut screen);
     let controller = &mut screen.controller;
@@ -140,8 +146,8 @@ async fn a_solution_lints_as_one_project_of_its_dotnet_apps_and_has_no_suppressi
     let entry = &results["projects"][0];
     assert!(entry["key"].as_str().unwrap().starts_with("dotnet:"), "{results}");
     let suppress = agent(&mut screen, "run_lint", json!({ "app": dotnet[0], "suppress": "all" }), None);
-    assert_eq!(suppress["code"], "nothing_to_do", "{suppress}");
-    assert!(suppress["error"].as_str().unwrap().contains(".editorconfig"), "{suppress}");
+    assert_eq!(suppress["code"], "needs_confirm", "{suppress}");
+    assert!(suppress["error"].as_str().unwrap().contains("CI doesn't know it"), "{suppress}");
     let fix = agent(&mut screen, "run_lint", json!({ "app": dotnet[0], "fix": true }), None);
     assert!(fix["error"].as_str().unwrap().contains("dotnet format rewrites its files"), "{fix}");
 }

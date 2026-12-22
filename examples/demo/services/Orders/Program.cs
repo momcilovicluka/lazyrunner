@@ -1,17 +1,21 @@
+using Shop.Orders;
+
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOpenApi();
 var app = builder.Build();
+app.MapOpenApi();
 
 var orders = Enumerable.Range(1001, 40)
-    .Select(id => new Order(id, $"Order {id}", Math.Round(20 + id % 17 * 7.5, 2)))
+    .Select(id => new Order(id, $"Order {id}", Pricing.WithVat(20 + id % 17 * 7.5m)))
     .ToList();
 
-app.MapGet("/", () => "Orders API");
+app.MapGet("/", () => "Orders API").ExcludeFromDescription();
 
 app.MapGet("/api/orders", (ILogger<Program> log, int page = 1) =>
 {
     log.LogInformation("Listing orders, page {Page}", page);
     return orders.Skip((page - 1) * 10).Take(10);
-});
+}).WithSummary("A page of orders");
 
 app.MapGet("/api/orders/{id:int}", (int id, ILogger<Program> log) =>
 {
@@ -20,15 +24,15 @@ app.MapGet("/api/orders/{id:int}", (int id, ILogger<Program> log) =>
         return Results.NotFound();
     log.LogInformation("Loaded order {Id} ({Total})", id, order.Total);
     return Results.Ok(order);
-});
+}).WithSummary("One order");
 
 app.MapPost("/api/orders", (ILogger<Program> log) =>
 {
-    var order = new Order(orders.Max(order => order.Id) + 1, "New order", 49.90);
+    var order = new Order(orders.Max(order => order.Id) + 1, "New order", Pricing.WithVat(49.90m));
     orders.Add(order);
     log.LogInformation("Created order {Id}", order.Id);
     return Results.Created($"/api/orders/{order.Id}", order);
-});
+}).WithSummary("Place an order");
 
 app.MapGet("/api/orders/report", async (ILogger<Program> log) =>
 {
@@ -36,8 +40,8 @@ app.MapGet("/api/orders/report", async (ILogger<Program> log) =>
     await Task.Delay(1400);
     log.LogWarning("The report scanned all {Count} orders - it needs an index", orders.Count);
     return Results.Ok(new { orders.Count, Total = orders.Sum(order => order.Total) });
-});
+}).WithSummary("The monthly report");
 
 app.Run();
 
-record Order(int Id, string Name, double Total);
+record Order(int Id, string Name, decimal Total);

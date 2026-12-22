@@ -1,6 +1,9 @@
 // The demo shop's dev server: serves a page on the port it's given, and plays a shopper - every moment it calls the
-// Orders and Billing APIs, so lazyrunner's requests view has traffic. No packages.
-import { createServer } from "node:http";
+// Orders and Billing APIs, through node:http so the stack map draws the calls, and works out what to offer next (the
+// profile's hot spot). It needs no packages to run: ESLint is for the Lint view.
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
+import { recommend } from "./src/recommend.js";
 
 const port = Number(process.argv[2] ?? 47311);
 const ORDERS = "http://localhost:47211";
@@ -18,7 +21,25 @@ const VISITS = [
   ["GET", `${ORDERS}/api/orders/1099`],
 ];
 
-createServer((request, response) => {
+const call = (method, url) =>
+  new Promise((done, failed) => {
+    const sent = request(url, { method }, (response) => {
+      response.resume();
+      done(response.statusCode);
+    });
+    sent.on("error", failed);
+    sent.end();
+  });
+
+// Whether an API listens yet, so the calls start once it does.
+const listens = (url) =>
+  new Promise((done) => {
+    const socket = connect(new URL(url).port, "localhost");
+    socket.once("connect", () => socket.end(() => done(true)));
+    socket.once("error", () => done(false));
+  });
+
+createServer((_, response) => {
   response.setHeader("content-type", "text/html");
   response.end("<h1>Demo shop</h1>");
 }).listen(port, () => {
@@ -28,11 +49,14 @@ createServer((request, response) => {
 
 let next = 0;
 setInterval(async () => {
-  const [method, url] = VISITS[next++ % VISITS.length];
+  const [method, url] = VISITS[next % VISITS.length];
+  if (!(await listens(url))) return;
+  next += 1;
+  recommend([next, next * 3, next * 7]);
   try {
-    const response = await fetch(url, { method });
-    console.log(`shopper: ${method} ${new URL(url).pathname} → ${response.status}`);
+    const status = await call(method, url);
+    console.log(`shopper: ${method} ${new URL(url).pathname} → ${status}`);
   } catch {
-    // The APIs are still starting.
+    // The API stopped meanwhile.
   }
 }, 900);

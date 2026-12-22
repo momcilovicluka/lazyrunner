@@ -576,7 +576,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         tool(
             "get_view",
             "A read-only view, by `view`: changelog - the newest versions' changes and the running version; \
-             durations (D) - builds, starts, installs, test suites and tasks against their usual times; ports (P) - \
+             durations (D) - builds, starts, installs, tests, lint and tasks against their usual times; ports (P) - \
              each app's port and who holds it; audit (A) - outdated and vulnerable packages as last scanned, with \
              fixes; checks - the startup checks; snapshot - this run, masked, as , A v writes it for a teammate; \
              settings - every setting and profile field: value, where it comes from, default; heatmap - each \
@@ -584,7 +584,7 @@ pub fn list(apps: &str) -> Vec<Value> {
             json!({
                 "view": { "type": "string", "enum": VIEWS },
                 "count": { "type": "integer", "minimum": 1, "maximum": 20, "description": "changelog: how many versions (3)" },
-                "kind": { "type": "string", "description": "durations: build, start, npm, test or task; heatmap: p95, errors or count" },
+                "kind": { "type": "string", "description": "durations: build, start, npm, test, lint or task; heatmap: p95, errors or count" },
                 "rerun": { "type": "boolean", "description": "checks: run them again" },
                 "seconds": { "type": "integer", "enum": ZOOMS, "description": "heatmap: a column's (10)" },
             }),

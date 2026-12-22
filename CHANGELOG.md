@@ -3,6 +3,15 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.174.0] - 2026-12-22
+
+### Added
+- Lint in the durations (`D`): how long each project takes to lint, against its usual, and its log line says when it was notably off. Only a run of the whole project counts (#125, thanks @ognjen004028)
+- What keeps projects from linting - a missing plugin, no `node_modules` - is said in Problems (`E`) too, each cause once with how many projects it stops (#125)
+- An Angular workspace without Nx lints through `ng lint`, one project each, when their lint builder is `@angular-eslint/builder`; a project without that target doesn't lint any more (#125)
+- A baseline for .NET: `s` on a solution in Lint, or `run_lint` with `suppress`, lets its errors be for now and only new ones count. `dotnet format` has no suppressions file, so it's lazyrunner's own, kept per checkout - CI doesn't know it (#125)
+- The README has new screenshots, the heatmap's among them, and three more recordings: the code, the apps as they run, and making it yours
+
 ## [1.173.0] - 2026-12-22
 
 ### Added

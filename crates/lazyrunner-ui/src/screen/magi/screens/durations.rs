@@ -41,6 +41,7 @@ fn japanese(kind: Kind) -> &'static str {
         Kind::Start => "発進",
         Kind::NpmCi | Kind::NpmInstall => "補給",
         Kind::Test => "試験",
+        Kind::Lint => "検査",
         Kind::Task => "作業",
     }
 }

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.mjs 47311"
+    "dev": "node server.mjs 47311",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.16.0"
   }
 }
