@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
 expression: narrow
 ---
- ⋈ 生 命 維 持  · LIFE SUPPORT   E  H  M  A  T  P  D  ~  d
+ ⋈ 生 命 維 持  · LIFE SUPPORT   E  H  M  A  I  T  P  D  ~  d
  Map  Code  Health    ● 0 healthy · △ 0 warning · ✗ 1 failing · 4 stopped · ! 1
  h j k l choose · v another chart · s sort · , its targets
  a acknowledge its alerts · p profile it

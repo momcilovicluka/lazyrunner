@@ -1,4 +1,4 @@
-//! The screens and the bar over each: every full screen - the stack, the requests, the migrations, the audit, the
+//! The screens and the bar over each: every full screen - the stack, the requests, the migrations, the audit, lint, the
 //! tests, the ports, the durations, the timeline - starts with a row naming them all with their keys, the open one
 //! lit. A screen's key, or a click on its name, goes there from any other, on the app the open one is looking at: the
 //! Map's picked box, the requests' app, the migrations' context, the audited app, the picked suite or port.
@@ -20,6 +20,7 @@ pub enum Screen {
     Requests,
     Migrations,
     Audit,
+    Lint,
     Tests,
     Ports,
     Durations,
@@ -28,12 +29,13 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Stack,
         Self::Problems,
         Self::Requests,
         Self::Migrations,
         Self::Audit,
+        Self::Lint,
         Self::Tests,
         Self::Ports,
         Self::Durations,
@@ -47,6 +49,7 @@ impl Screen {
             Self::Requests => "H",
             Self::Migrations => "M",
             Self::Audit => "A",
+            Self::Lint => "I",
             Self::Tests => "T",
             Self::Ports => "P",
             Self::Durations => "D",
@@ -62,6 +65,7 @@ impl Screen {
             Self::Requests => "Requests",
             Self::Migrations => "Migrations",
             Self::Audit => "Audit",
+            Self::Lint => "Lint",
             Self::Tests => "Tests",
             Self::Ports => "Ports",
             Self::Durations => "Durations",
@@ -77,6 +81,7 @@ impl Screen {
             Self::Requests => Icon::Requests,
             Self::Migrations => Icon::Migrations,
             Self::Audit => Icon::Shield,
+            Self::Lint => Icon::Lint,
             Self::Tests => Icon::Tests,
             Self::Ports => Icon::Plug,
             Self::Durations => Icon::Hourglass,
@@ -92,6 +97,7 @@ impl Screen {
             Self::Requests => Run::Requests,
             Self::Migrations => Run::Migrations,
             Self::Audit => Run::Audit,
+            Self::Lint => Run::Lint,
             Self::Tests => Run::Tests,
             Self::Ports => Run::Ports,
             Self::Durations => Run::Durations,
@@ -123,6 +129,7 @@ impl Screen {
             Overlay::Requests(_) => Self::Requests,
             Overlay::Migrations { .. } => Self::Migrations,
             Overlay::Audit { .. } => Self::Audit,
+            Overlay::Lint(_) => Self::Lint,
             Overlay::Tests { .. } => Self::Tests,
             Overlay::Ports { .. } => Self::Ports,
             Overlay::Durations { .. } => Self::Durations,
@@ -365,13 +372,15 @@ pub(super) fn looked_at(ui: &Ui, controller: &Controller) -> Option<usize> {
             _ => None,
         },
         Some(Overlay::Ports { .. }) => super::ports::picked_app(ui, controller),
+        Some(Overlay::Lint(_)) => super::lint::looked_at(ui, controller),
         Some(Overlay::Flame(view)) => Some(view.app.clone()),
         _ => None,
     };
     key.as_deref().and_then(place)
 }
 
-/// The screen just opened, on app `at`: its requests alone, its first context, its audit, its first suite, its port.
+/// The screen just opened, on app `at`: its requests alone, its first context, its audit, its first
+/// project that lints, its first suite, its port.
 fn on_app(ui: &mut Ui, controller: &mut Controller, next: Screen, at: usize) {
     let Some(key) = controller.apps.get(at).map(|app| app.key.clone()) else { return };
     match (next, &mut ui.overlay) {
@@ -383,6 +392,7 @@ fn on_app(ui: &mut Ui, controller: &mut Controller, next: Screen, at: usize) {
             }
         }
         (Screen::Audit, Some(Overlay::Audit { app, .. })) => *app = at,
+        (Screen::Lint, _) => super::lint::on_app(ui, controller, &key),
         (Screen::Tests, Some(Overlay::Tests { index, .. })) => {
             let suites = controller.suites.as_deref().unwrap_or_default();
             let mine = |row: &Row| matches!(row, Row::Suite(suite) if suites[*suite].app.as_deref() == Some(&key));

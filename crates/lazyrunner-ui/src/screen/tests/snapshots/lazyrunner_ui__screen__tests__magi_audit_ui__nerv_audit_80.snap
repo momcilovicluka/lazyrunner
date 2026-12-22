@@ -2,10 +2,10 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_audit_ui.rs
 expression: narrow
 ---
-  K  E  H  M ◈ 使 徒 識 別  · AUDIT   T  P  D  ~  d
+  K  E  H  M ◈ 使 徒 識 別  · AUDIT   I  T  P  D  ~  d
   Sample  1 high  3 packages · last scan just now · 2 at once (+ -)  ▕██████████
- i install · I install many · y copy the fix · o advisory · e details · / filter
- v vulnerable · r rescan · + - at once · h apps · Esc back
+ i install · Alt+m install many · y copy the fix · o advisory · e details
+ / filter · v vulnerable · r rescan · + - at once · h apps · Esc back
  SIGMA UNITS             │  PACKAGES · BILLING   / filter
    ◆ Order ↑ 1 outdated  │   Package Current     Latest       Severity         T
  ▸ ■ Billing     1 high  │ ▌ Exampl… 12.0.1      13.0.4       青  · HIGH        d

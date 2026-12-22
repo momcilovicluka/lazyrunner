@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/sources_ui.rs
 expression: frame
 ---
-  K  E  H  M  A  T  P  D  ~ DB DATABASE
+  K  E  H  M  A  I  T  P  D  ~ DB DATABASE
  DefaultConnection · secrets.json · 1 connection strings · the active one ●
  p pull · e export · i import · l link · , password · c change · Del remove · a add · / filter · Esc back
                     ┌─ New source ───────────────────────────────────────────────────────┐

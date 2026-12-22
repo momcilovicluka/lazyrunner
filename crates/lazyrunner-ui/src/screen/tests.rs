@@ -5324,12 +5324,12 @@ async fn the_audit_view_cuts_a_long_name_before_its_new_chip_and_asks_before_ins
     let row = frame.lines().find(|line| line.contains("Example.A.Very")).unwrap_or_default();
     assert!(row.contains("\u{2026} 1.0.0"), "a long name is cut, a gap before its version: {row}");
     assert!(row.contains("\u{258f}  new "), "its new chip follows its severity, off the name: {row}");
-    screen.press("I");
+    screen.press("Alt+m");
     let frame = screen.frame();
     assert!(frame.contains("c critical (0) · h high and up (1) · m moderate and up (2) · a all (2)"), "{frame}");
     screen.press("c");
     assert!(screen.controller.log.back().is_some_and(|entry| entry.text.contains("no critical fix to install")));
-    screen.press("I n");
+    screen.press("Alt+m n");
     assert!(!screen.frame().contains("moderate and up"), "n installs none");
     screen.press("+");
     assert!(screen.controller.audit_parallelism() == 3 && screen.frame().contains("3 at once (+ -)"));

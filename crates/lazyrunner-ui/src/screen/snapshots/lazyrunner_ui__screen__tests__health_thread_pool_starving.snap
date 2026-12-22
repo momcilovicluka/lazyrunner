@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: frame
 ---
- ⋈ STACK   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ ⋈ STACK   E Problems  H Requests  M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
  Map  Code  Health    ● 1 healthy · △ 0 warning · ✗ 1 failing · 3 stopped · ! 1 alert
  h j k l choose · v another chart · s sort · , its targets · a acknowledge its alerts · p profile it
  Enter its column, an endpoint's requests · O open in editor · Tab the map · Esc back

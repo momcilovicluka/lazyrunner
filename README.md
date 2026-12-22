@@ -531,10 +531,10 @@ focused app's build or take it out of the queue, and `q`.
   crashes are forgotten. A stop you asked for, a restart or a branch change never counts, nor a clean exit. `Alt+x`
   shows its crashes.
 - **After "Ready"**, the log shows a startup timeline per app.
-- **The screens** - Stack `K`, Problems `E`, Requests `H`, Migrations `M`, Audit `A`, Tests `T`, Ports `P`, Durations `D`, Timeline
+- **The screens** - Stack `K`, Problems `E`, Requests `H`, Migrations `M`, Audit `A`, Lint `I`, Tests `T`, Ports `P`, Durations `D`, Timeline
   `~`, Database `d` - each start with a bar naming them all with their keys, the open one lit (just the keys when the names don't
   fit). Another screen's key, or a click on its name, goes there on the app the open one is looking at - the Map's
-  picked box, the requests' app, the migrations' context, the audited app, the picked suite or port - with its column
+  picked box, the requests' app, the migrations' context, the audited app, the project linted, the picked suite or port - with its column
   focused: `M` on the Map shows the picked app's migrations, `H` its requests alone. A screen's own key still closes
   it, and no screen keeps another's key for itself: they go to their screen from every screen (the tests watch with
   `w` / `W`, the database screen pulls again with `.` and links with `Ctrl+L`, a source changes with `c`). A screen
@@ -596,7 +596,7 @@ secrets masked as in the diagnostics zip.
 ## Session
 
 When lazyrunner closes it keeps the session for this branch, in the project's state folder: the apps that were
-running, the focused and zoomed column, the open screen (`K` `H` `M` `A` `T` `P` `D` `~`) on the app it was looking
+running, the focused and zoomed column, the open screen (`K` `H` `M` `A` `I` `T` `P` `D` `~`) on the app it was looking
 at - the requests' filter, errors only, endpoint and tab, the tests' filter, the audit's filter - and each column's
 search and `Alt+d` mode. Scroll positions and the jump list aren't kept: the output is new - but a handover (an update
 reopening lazyrunner, the apps' lines carried over) scrolls each column back to where it was.
@@ -1227,7 +1227,7 @@ list` - `dotnet restore` the solution first.
 `l` (or `Enter`) goes into the packages and `h` back to the apps; `/` filters the packages by name, `v` shows only the
 vulnerable ones, `e` puts each vulnerable package's advisory on a line under it (`└ title · fixed in 13.0.4 · +2 more`); `y` (or `u`) copies the picked package's fix, `Enter` (or `o`) opens its advisory, and `i` installs
 the fix after a yes (`y` or `Enter`; `n` or `Esc` doesn't) - the app stops first if it runs and starts again after,
-then it's scanned again. `I` installs many fixes together, after asking which: `c` the critical ones, `h` high and
+then it's scanned again. `Alt+m` installs many fixes together, after asking which: `c` the critical ones, `h` high and
 up, `m` moderate and up, `a` all of them (`n` none) - the question says how many each takes and how many are a new
 major. The app stops once, an npm app's fixes go in one `npm install`, a .NET app's one `dotnet add package` after
 another, each package once. `Esc` goes back out of the packages, then drops the filter, then closes (`q` and `A` too).
@@ -1333,7 +1333,7 @@ the name and state, so nothing overlaps:
 
 A line too long for a box (an endpoint) scrolls through. Under the map, every edge's figures over the last minute: calls, p95 and
 failures, the picked app's bright. `h` `j` `k` `l` choose an app, `Enter` (or a double click) goes to its column,
-`H` `M` `A` `T` `P` open its requests, migrations, audit, tests or port, `Esc` closes. It moves (not with reduced motion): the edges draw in as it opens, a dot travels along each edge that carries
+`H` `M` `A` `I` `T` `P` open its requests, migrations, audit, lint, tests or port, `Esc` closes. It moves (not with reduced motion): the edges draw in as it opens, a dot travels along each edge that carries
 anything - faster the more it carries; white, yellow on a failing edge, cyan to the database - and an edge's new
 failure pulses it twice. The MCP's `get_stack` gives an agent the same
 map, with the newest failed calls (url, status, or no answer).
@@ -1798,12 +1798,12 @@ an agent's tools still read the whole list (`get_screen` shows the screen as it 
 
 ## Lint
 
-`I` shows what lint found (#125). The Projects tab has a row per project that lints - a spinner while it lints, its
+`I` shows what lint found (#125), a screen beside the audit and the tests. The Projects tab has a row per project that lints - a spinner while it lints, its
 errors, warnings and how many `--fix` clears, `clean`, or `can't lint` and why - and when it last linted; `Tab` the
 Rules tab: each rule with its findings across the projects, the most first. `Enter` lists the picked project's or rule's
 findings, by file and line (a project that can't lint: its setup errors with their hints), and `o` opens the picked one
 in your editor at its line and column. `r` lints the picked project, `R` every one, and `c` those with a file changed
-since the default branch - committed on this branch or not yet. `f` fixes the picked project (ESLint's `--fix`), `s`
+since the default branch - committed on this branch or not yet. `/` filters the rows and `y` copies the picked one. `f` fixes the picked project (ESLint's `--fix`), `s`
 suppresses its errors - on the Rules tab the picked rule's, in every project - and `p` prunes the suppressions it no longer
 needs (see below), each after a yes that says what it changes. Suppressed errors are counted apart and listed last,
 dimmed; `stale` marks a project or finding whose file changed since it was linted. Following an agent, its lint calls

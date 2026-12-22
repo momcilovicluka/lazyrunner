@@ -145,7 +145,7 @@ const AUDIT: Keys = &[
     ("r", "scan it"),
     ("R", "scan all"),
     ("i", "install the fix"),
-    ("I", "install many"),
+    ("Alt+m", "install many"),
     ("y", "copy the fix"),
     ("o Enter", "the advisory"),
     ("+ -", "how many at once"),
@@ -317,6 +317,11 @@ const LINT: Keys = &[
     ("r", "lint the project"),
     ("c", "lint the projects changed since the default branch"),
     ("R", "lint every project"),
+    ("f", "fix the project, after a yes"),
+    ("s", "suppress its errors, or the rule's, after a yes"),
+    ("p", "prune its suppressions, after a yes"),
+    ("/", "filter"),
+    ("y", "copy its row"),
     ("Esc q I", "back"),
 ];
 

@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
-  K  E ⇄ REQUESTS   M  A  T  P  D  ~  d
+  K  E ⇄ REQUESTS   M  A  I  T  P  D  ~  d
  requests  endpoints  spec    4 shown · 1 error · avg 400 ms
  Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl
  Y as .http · r read again · Enter on an app or a tag folds it · z folds all · Esc back

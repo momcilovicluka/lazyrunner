@@ -20,7 +20,7 @@
 
 use std::time::{Duration, Instant};
 
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyEvent, KeyModifiers};
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::profile::App;
 use lazyrunner_core::run::Controller;
@@ -103,7 +103,7 @@ fn shown<'a>(controller: &'a Controller, app: usize, only: bool, filter: &str) -
 }
 
 /// j k choose (the apps, or their packages once l or Enter went into them), h back, r scan the app, R every app, /
-/// filter by name, v only the vulnerable, y or u copy the fix, i install it (after a yes: y or Enter, n or Esc not), I
+/// filter by name, v only the vulnerable, y or u copy the fix, i install it (after a yes: y or Enter, n or Esc not), Alt+m
 /// install many (c the critical, h high and up, m moderate and up, a all; n none), Enter or o open the advisory, Esc
 /// back out of the packages, then the filter, then close; false for a key it doesn't use.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) -> bool {
@@ -201,7 +201,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
                 controller.add_log("There's nothing to install for that - no fixed version is known", Hue::DarkGray)
             }
         },
-        "I" => {
+        "m" if key.modifiers == KeyModifiers::ALT => {
             match controller.audit_apps().get(*app).map(|the_app| fixable(controller, the_app, Severity::Info).len()) {
                 Some(count) if count > 0 => *batch = true,
                 _ => controller.add_log("Nothing vulnerable here has a fix to install", Hue::DarkGray),
@@ -468,12 +468,12 @@ fn hint(packages: bool, only: bool, typing: bool) -> String {
     let only = if only { "v everything" } else { "v vulnerable" };
     if packages {
         format!(
-            " i install · I install many · y copy the fix · o advisory · e details · / filter · {only} · r rescan · + - at \
+            " i install · Alt+m install many · y copy the fix · o advisory · e details · / filter · {only} · r rescan · + - at \
              once · h apps · Esc back"
         )
     } else {
         format!(
-            " j k choose · l its packages · I install many · r scan it · R scan all · / filter · {only} · y copy the fix · \
+            " j k choose · l its packages · Alt+m install many · r scan it · R scan all · / filter · {only} · y copy the fix · \
              o advisory · + - at once · Esc back"
         )
     }
@@ -489,7 +489,7 @@ fn question(controller: &Controller, app: usize, package: Option<&Package>, view
     vec![on(pad(&text, view_width), C::Black, C::Yellow)]
 }
 
-/// The question before `I` installs many fixes together: how many each choice takes, the keys first; how many are a
+/// The question before `Alt+m` installs many fixes together: how many each choice takes, the keys first; how many are a
 /// new major, and that the app stops.
 fn batch_question(controller: &Controller, app: usize, view_width: usize) -> Vec<Seg> {
     let apps = controller.audit_apps();

@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_part2_ui.rs
 expression: masked(frame)
 ---
-  K  E  H  M  A  T  P ⧗ 活 動 時 間  · DURATIONS   ~  d
+  K  E  H  M  A  I  T  P ⧗ 活 動 時 間  · DURATIONS   ~  d
   4 items · slowed down most: Api ▲ +1150%
  j k choose · Enter a build's map · Space folds its group · z folds all · g G first / last · / filter
  y copy the row · Esc closes · usual = median of the earlier successful runs · red = failed

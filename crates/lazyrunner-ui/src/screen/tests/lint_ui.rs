@@ -9,8 +9,10 @@ use lazyrunner_core::testing::write;
 use serde_json::json;
 
 use super::super::lint::{Findings, View};
+use super::super::mouse::Target;
+use super::super::screens::Screen as Shown;
 use super::super::{Overlay, follow};
-use super::{Screen, agent, screen};
+use super::{Screen, agent, copied, screen};
 
 /// An agent's question or action, answered.
 fn ask(screen: &mut Screen, op: &str, args: serde_json::Value) -> serde_json::Value {
@@ -198,6 +200,63 @@ async fn the_lint_view_shows_each_project_and_rule_with_their_findings_and_why_a
     assert_eq!(lint_view(&screen).findings, Some(Findings::Rule("no-unused-vars".into())));
     screen.press("Esc Esc");
     assert!(screen.ui.overlay.is_none(), "Esc closes it");
+}
+
+#[tokio::test]
+async fn lint_is_a_screen_in_the_bar_reached_from_any_other_on_the_app_it_looks_at() {
+    let mut screen = screen("lint-bar", json!({}));
+    nx_workspace(&mut screen);
+    let place = |screen: &Screen, key: &str| screen.controller.apps.iter().position(|app| app.key == key).unwrap();
+    let shop = place(&screen, "shop");
+    screen.press("K");
+    assert!(screen.frame().contains("A  I  T  P"), "in the bar over every screen:\n{}", screen.frame());
+    screen.click(Target::Screen(Shown::Lint));
+    let frame = screen.frame();
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Lint(_))), "{frame}");
+    assert!(frame.contains("⚑ LINT   T  P"), "under the bar, not a box:\n{frame}");
+    assert!(!frame.contains('╭') && !frame.contains('┌'), "{frame}");
+
+    screen.press("j A");
+    let Some(Overlay::Audit { app, .. }) = &screen.ui.overlay else { panic!("the audit") };
+    assert_eq!(*app, shop, "the app of the project picked");
+    screen.press("I");
+    assert_eq!(lint_view(&screen).picks[0], 0, "back on the app's first project");
+    screen.press("I");
+    assert!(screen.ui.overlay.is_none(), "its own key closes it");
+    screen.press("Ctrl+O Ctrl+O");
+    assert!(matches!(screen.ui.overlay, Some(Overlay::Lint(_))), "back past the audit, to it");
+}
+
+#[tokio::test]
+async fn the_lint_screen_filters_copies_and_picks_with_a_click() {
+    let mut screen = screen("lint-rows", json!({}));
+    nx_workspace(&mut screen);
+    screen.press("I r");
+    let cant = screen.frame();
+    assert!(cant.contains("1 can't lint") && !cant.contains("clean"), "nothing linted, so nothing is clean:\n{cant}");
+    screen.press("Enter");
+    assert!(!screen.frame().contains("No findings"), "just why it can't");
+    screen.press("Esc");
+    screen.controller.pretend_linted("portal", portal_findings());
+    screen.press("/ u i Enter");
+    let frame = screen.frame();
+    assert!(frame.contains(" / ui") && !frame.contains("✗ portal"), "only what passes:\n{frame}");
+    assert_eq!(lint_view(&screen).picks[0], 1, "the pick moves onto a row that shows");
+    screen.press("y");
+    assert_eq!(copied().last().map(String::as_str), Some("ui: not linted"));
+    screen.press("Esc");
+    assert!(screen.frame().contains("✗ portal"), "Esc drops the filter first");
+
+    screen.click(Target::Item(0));
+    assert_eq!(lint_view(&screen).picks[0], 0);
+    screen.press("Enter");
+    screen.press("/ c o n s Enter y");
+    let line = copied().last().cloned().unwrap_or_default();
+    assert_eq!(line, "web/shop/apps/portal/a.ts:2:3 no-console no-console says so");
+    screen.press("Esc Esc");
+    assert_eq!(lint_view(&screen).findings, None, "Esc drops the filter, then goes back to the list");
+    screen.press("/ z z z");
+    assert!(screen.frame().contains("No row passes the filter"));
 }
 
 #[tokio::test]

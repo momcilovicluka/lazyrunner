@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_code_ui.rs
 expression: wide
 ---
- ⋈ 系 統 図  · CODE MAP   E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ ⋈ 系 統 図  · CODE MAP   E Problems  H Requests  M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
  Map  Code  Health    4 .NET · 3 TypeScript projects · 1 cycle · 1 rule break
  h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z zoom · r implied edges · t tests · a all projects · c cycles · b the build (w follow it
  B it alone) · o open · O open in editor · y copy path · Tab health · Esc back
