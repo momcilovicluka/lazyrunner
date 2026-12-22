@@ -186,8 +186,8 @@ pub trait Commands: Send + Sync {
     }
 
     /// A lint target's run, ESLint's JSON written where the target says (#125).
-    fn lint(&self, target: &super::lint::Target, skip_cache: bool, files: &[PathBuf]) -> Result<Spec> {
-        super::lint::command(target, skip_cache, files)
+    fn lint(&self, target: &super::lint::Target, how: &super::lint_baseline::How, files: &[PathBuf]) -> Result<Spec> {
+        super::lint::command(target, how, files)
     }
 
     /// A test suite's full run that also collects its code coverage into the folder `coverage` (#33).

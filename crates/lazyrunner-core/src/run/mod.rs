@@ -45,6 +45,7 @@ pub mod instances;
 pub mod jobs;
 pub mod jobs_dashboard;
 pub mod lint;
+pub mod lint_baseline;
 pub mod lint_scope;
 pub mod live_level;
 pub mod log_events;

@@ -81,6 +81,8 @@ pub const AGENT_LABEL: &str = "agent";
 const QUIET: [&str; 2] = [WATCH, SUMMARY];
 /// The refusal of what needs the user's yes first; it carries a token for the same request again.
 pub(crate) const NEEDS_CONFIRM: &str = "needs_confirm";
+/// Where a needs_confirm that says itself what a yes does ends, and what to do begins.
+const ASK_THEM: &str = " - ask the user, then call again with";
 /// The refusal of a start that would leave less memory free than `memoryFloorGb`; `confirm: true` starts it anyway.
 pub(crate) const LOW_MEMORY: &str = "low_memory";
 /// The envelope's field of `wait`'s polls.
@@ -138,7 +140,8 @@ fn respond(ui: &mut Ui, controller: &mut Controller, request: &Value) -> Value {
         Ok(result) => json!({ "ok": true, "result": result }),
         Err((code, why)) if code == NEEDS_CONFIRM => {
             // Asking you first: the screen shows what it asks about (the database, the migrations...) while it does.
-            let what = why.split(" can't be undone").next().unwrap_or(&why).to_string();
+            let what = why.split(" can't be undone").next().unwrap_or(&why);
+            let what = what.split(ASK_THEM).next().unwrap_or(what).to_string();
             if followed {
                 let asking = json!({ "doing": format!("asks you first: {what}") });
                 crate::screen::follow::agent_call(ui, controller, op, args, &asking, &identity);

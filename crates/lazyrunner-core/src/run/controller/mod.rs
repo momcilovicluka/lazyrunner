@@ -39,6 +39,7 @@ mod instances;
 mod jobs;
 mod launch;
 mod lint;
+mod lint_writes;
 mod live_levels;
 mod logs;
 mod migrations;

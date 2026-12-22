@@ -68,13 +68,25 @@ pub fn changed(root: &Path, base: &str, head: Option<&str>) -> Result<Vec<String
         .ok_or_else(|| format!("git can't compare {range} - is {base} a branch or commit here?"))?;
     let mut changed: BTreeSet<String> = committed.lines().filter_map(|line| under(line, &prefix)).collect();
     if head.is_none() {
-        let status = git(root, &["--no-optional-locks", "status", "--porcelain=v1", "-uall", "--", "."]);
-        let kept = status.unwrap_or_default();
-        let lines = kept.lines().filter(|line| !line.starts_with(" D") && !line.starts_with("D "));
-        let paths = lines.filter_map(|line| line.get(3..)).map(|path| path.rsplit(" -> ").next().unwrap_or(path));
-        changed.extend(paths.filter_map(|path| under(path, &prefix)));
+        changed.extend(uncommitted(root).unwrap_or_default());
     }
     Ok(changed.into_iter().filter(|file| root.join(file).is_file()).collect())
+}
+
+/// Whether a file (from `root`) changed since `seen` (Unix seconds), or is gone.
+pub fn changed_since(root: &Path, file: &str, seen: i64) -> bool {
+    let modified = std::fs::metadata(root.join(file)).and_then(|file| file.modified()).ok();
+    let modified = modified.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
+    modified.is_none_or(|at| i64::try_from(at.as_secs()).unwrap_or(i64::MAX) > seen)
+}
+
+/// The files with uncommitted changes, new ones too, from `root` with `/`; deleted ones left out. `None` outside git.
+pub fn uncommitted(root: &Path) -> Option<Vec<String>> {
+    let prefix = git(root, &["rev-parse", "--show-prefix"])?;
+    let status = git(root, &["--no-optional-locks", "status", "--porcelain=v1", "-uall", "--", "."])?;
+    let lines = status.lines().filter(|line| !line.starts_with(" D") && !line.starts_with("D "));
+    let paths = lines.filter_map(|line| line.get(3..)).map(|path| path.rsplit(" -> ").next().unwrap_or(path));
+    Some(paths.filter_map(|path| under(path, &prefix)).collect())
 }
 
 /// A path git gave from the repo's top, from the folder lazyrunner runs in - `None` outside it.
