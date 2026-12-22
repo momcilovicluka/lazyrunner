@@ -12,6 +12,7 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
 use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, RuleTally, Status, Target};
 use lazyrunner_core::run::lint_baseline::{Baseline, How};
+use lazyrunner_core::run::lint_dotnet::NO_SUPPRESSIONS;
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
@@ -39,7 +40,7 @@ const FOOTERS: [&str; 2] = [
 ];
 const FINDINGS_FOOTER: &str = "j k pick · o opens it in the editor · Esc back";
 const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
-                             lint target, or uses ESLint.";
+                             lint target, or uses ESLint, a .NET app when it has an .editorconfig.";
 const NOT_RUN: &str = "Nothing has linted yet - R lints every project.";
 const CLEAN: &str = "clean";
 const FIXABLE: &str = "fixable";
@@ -262,15 +263,20 @@ fn ask(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize, name: &str) ->
         }
         Tab::Rules => return false,
     };
+    let how = How { fix: baseline.is_none(), baseline, ..How::default() };
+    let dotnet = targets.iter().any(|target| target.dotnet());
     let keys: Vec<String> =
-        targets.into_iter().filter(|target| target.structured()).map(|target| target.key.clone()).collect();
+        targets.into_iter().filter(|target| target.takes(&how)).map(|target| target.key.clone()).collect();
     if keys.is_empty() || controller.lint_active() {
-        let note = if keys.is_empty() { NOT_ESLINTS } else { RUNNING };
+        let note = match keys.is_empty() {
+            true if dotnet => NO_SUPPRESSIONS,
+            true => NOT_ESLINTS,
+            false => RUNNING,
+        };
         with(ui, |view| view.note = Some(note.into()));
         return true;
     }
     with(ui, |view| view.note = None);
-    let how = How { fix: baseline.is_none(), baseline, ..How::default() };
     let lines = controller.lint_consequences(&keys, None, &how);
     let yes = Some(SavePointYes::Lint(keys, how));
     ui.behind = ui.overlay.take();
@@ -301,7 +307,7 @@ fn lint_changed(ui: &mut Ui, controller: &mut Controller) {
         Err(error) => format!("Can't tell what changed: {error}"),
         Ok(changes) if changes.keys.is_empty() => format!("No file a project lints changed since {}", changes.base),
         Ok(changes) => {
-            controller.run_lint(&changes.keys, How::default());
+            controller.run_lint_changes(&changes.keys.clone(), &changes, How::default());
             let projects = changes.keys.len();
             let projects = if projects == 1 { "1 project".to_string() } else { format!("{projects} projects") };
             format!("Linting {projects} changed since {}", changes.base)

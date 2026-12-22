@@ -17,11 +17,13 @@ use crate::run::child::Child;
 use crate::run::gate::Op;
 use crate::run::lint::{self, Finding, KEPT_OUTPUT, Level, LintResult, Linter, Parsed, Results, Status, Target};
 use crate::run::lint_baseline::How;
+use crate::run::lint_dotnet;
 use crate::run::lint_scope;
 use crate::run::{Tag, format_duration};
 
-/// A target while it lints: when it began (Unix seconds too), its output so far (why it failed, when it writes no results), and whether it's the run
-/// again without Nx's cache.
+/// A target while it lints: when it began (Unix seconds too), its output so far (why it failed, when it writes no
+/// results), whether it's the run again without Nx's cache, and the files `dotnet format` just fixed when this is the
+/// check after it.
 struct LintJob {
     key: String,
     id: u64,
@@ -29,6 +31,7 @@ struct LintJob {
     at: i64,
     output: Vec<String>,
     retried: bool,
+    fixed: Option<Vec<String>>,
     _child: Child,
 }
 
@@ -49,13 +52,17 @@ pub struct LintState {
     files: BTreeMap<String, Vec<String>>,
 }
 
-/// What changed since a base, for a lint run: the base compared with, the changed files a project lints, and those
-/// projects.
+/// The most the paths of a solution's files may take on its command line: with more, all of it lints, and it isn't fixed.
+const MAX_PATHS: usize = 16_000;
+
+/// What changed since a base, for a lint run: the base compared with, the changed files a project lints, those
+/// projects, and the files of those that lint them alone: a .NET solution, too big to lint whole for a few.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LintChanges {
     pub base: String,
     pub files: Vec<String>,
     pub keys: Vec<String>,
+    pub narrowed: BTreeMap<String, Vec<String>>,
 }
 
 impl LintState {
@@ -115,7 +122,9 @@ impl Controller {
             [one] => self.lint_name(one),
             many => format!("{} projects", many.len()),
         };
+        let some = self.lint.files.len() == self.lint.run_keys.len();
         match self.lint.files.values().map(Vec::len).sum::<usize>() {
+            _ if !some => projects,
             0 => projects,
             1 => format!("{projects} (1 file)"),
             files => format!("{projects} ({files} files)"),
@@ -149,16 +158,40 @@ impl Controller {
         self.find_lint_targets();
         let (owned, _) = lint_scope::owners(&self.root, &self.lint.targets, &changed);
         let files = owned.values().flatten().cloned().collect();
-        Ok(LintChanges { base, files, keys: owned.into_keys().collect() })
+        let keys = owned.keys().cloned().collect();
+        let narrowed = owned.into_iter().filter(|(key, _)| self.lint_target(key).is_some_and(Target::dotnet));
+        Ok(LintChanges { base, files, keys, narrowed: narrowed.collect() })
     }
 
-    /// A run that writes leaves out the targets that run a command of their own: it isn't ESLint's to fix or read.
-    fn start_lint(&mut self, keys: &[String], files: BTreeMap<String, Vec<String>>, how: How) {
+    /// The .NET solutions with more of these files than one `dotnet format` takes, by key.
+    pub fn lint_too_many(&self, files: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+        let long = |files: &[String]| files.iter().map(|file| file.len() + 1).sum::<usize>() > MAX_PATHS;
+        let dotnet = |key: &str| self.lint_target(key).is_some_and(Target::dotnet);
+        files.iter().filter(|(key, files)| dotnet(key) && long(files)).map(|(key, _)| key.clone()).collect()
+    }
+
+    /// Lints these projects of `changes`: a .NET solution its changed files, any other all of its own.
+    pub fn run_lint_changes(&mut self, keys: &[String], changes: &LintChanges, how: How) {
+        let narrowed = changes.narrowed.iter().filter(|(key, _)| keys.contains(key));
+        self.start_lint(keys, narrowed.map(|(key, files)| (key.clone(), files.clone())).collect(), how);
+    }
+
+    /// A run that writes leaves out the targets it isn't for ([`Target::takes`]), and a solution with too many files to
+    /// name: fixing all of it isn't what was asked.
+    fn start_lint(&mut self, keys: &[String], mut files: BTreeMap<String, Vec<String>>, how: How) {
         if self.lint_active() {
             self.add_log("Lint is already running", Hue::Gray);
             return;
         }
-        let lints = |key: &&String| self.lint_target(key).is_some_and(|target| !how.writes() || target.structured());
+        let long = self.lint_too_many(&files);
+        for key in &long {
+            let count = files.remove(key).map_or(0, |files| files.len());
+            let does = if how.fix { "it isn't fixed" } else { "all of it lints" };
+            let name = self.lint_name(key);
+            self.add_log(format!("  {name}: {count} files are too many for one dotnet format - {does}"), Hue::Yellow);
+        }
+        let left = |key: &String| how.fix && long.contains(key);
+        let lints = |key: &&String| !left(key) && self.lint_target(key).is_some_and(|target| target.takes(&how));
         let keys: Vec<String> = keys.iter().filter(lints).cloned().collect();
         if keys.is_empty() {
             self.add_log("Nothing to lint", Hue::Gray);
@@ -193,7 +226,8 @@ impl Controller {
         if !self.lint_active() {
             return;
         }
-        let stopped = self.lint.job.take().map(|job| job.key);
+        let (stopped, fixed) = self.lint.job.take().map(|job| (job.key, job.fixed)).unzip();
+        let fixed = fixed.flatten().unwrap_or_default();
         let lint = &mut self.lint;
         lint.queue.clear();
         lint.run_keys.clear();
@@ -203,7 +237,12 @@ impl Controller {
             result.status = Status::Cancelled;
         }
         self.gate_done(Op::Lint, RunState::Cancelled);
-        self.add_log("Lint stopped", Hue::Yellow);
+        let wrote = if fixed.is_empty() {
+            String::new()
+        } else {
+            format!(" - dotnet format had already changed {}: {}", plural(fixed.len(), "file"), fixed.join(", "))
+        };
+        self.add_log(format!("Lint stopped{wrote}"), Hue::Yellow);
     }
 
     /// Starts the run's next target, once nothing lints: a target that can't lint (no packages, an executor that
@@ -221,20 +260,21 @@ impl Controller {
                     let result = LintResult { setup_errors: vec![problem], ..LintResult::default() };
                     self.lint_landed(&key, result.judged(), 0.0);
                 }
-                None => self.spawn_lint(&target, false),
+                None => self.spawn_lint(&target, false, None),
             }
         }
     }
 
     /// Runs `target` with its results file cleared first, so one from before isn't read as this run's.
-    /// `retried`: again without Nx's cache.
-    fn spawn_lint(&mut self, target: &Target, retried: bool) {
+    /// `retried`: again without Nx's cache. `fixed`: the check after a `dotnet format` that fixed these files.
+    fn spawn_lint(&mut self, target: &Target, retried: bool, fixed: Option<Vec<String>>) {
         let output = target.output_file();
         let _ = std::fs::remove_file(&output);
         if let Some(folder) = output.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
-        let how = How { skip_cache: self.lint.how.skip_cache || retried, ..self.lint.how.clone() };
+        let mut how = How { skip_cache: self.lint.how.skip_cache || retried, ..self.lint.how.clone() };
+        how.fix &= fixed.is_none();
         let files: Vec<PathBuf> =
             self.lint.files.get(&target.key).into_iter().flatten().map(|file| self.root.join(file)).collect();
         let spawned = self.commands.lint(target, &how, &files).map_err(|error| error.to_string()).and_then(|spec| {
@@ -246,7 +286,8 @@ impl Controller {
             Ok(child) => {
                 let (key, id, started) = (target.key.clone(), self.next_job, (self.now)());
                 let at = jiff::Timestamp::now().as_second();
-                self.lint.job = Some(LintJob { key, id, started, at, output: Vec::new(), retried, _child: child });
+                self.lint.job =
+                    Some(LintJob { key, id, started, at, output: Vec::new(), retried, fixed, _child: child });
             }
             Err(error) => {
                 let result = failed(&[], format!("it couldn't start: {error}"));
@@ -277,8 +318,23 @@ impl Controller {
         };
         let seconds = (self.now)().saturating_duration_since(job.started).as_secs_f64();
         let cached = code == Some(0) && target.structured() && !job.retried;
+        let report = std::fs::read_to_string(target.output_file());
+        let fixes = target.dotnet() && self.lint.how.fix && job.fixed.is_none() && code == Some(0);
+        let changed = report.as_ref().ok().filter(|_| fixes).and_then(|text| lint_dotnet::parse(text, &self.root).ok());
+        if let Some(changed) = changed {
+            self.spawn_lint(&target, false, Some(self.rewritten(&changed.findings, job.at)));
+            self.pump_lint();
+            return;
+        }
         let mut linted = None;
-        let mut result = match std::fs::read_to_string(target.output_file()) {
+        let mut result = match report {
+            Ok(_) if target.dotnet() && !code.is_some_and(|code| lint_dotnet::EXITS.contains(&code)) => {
+                failed(&job.output, "dotnet format failed".to_string())
+            }
+            Ok(text) if target.dotnet() => match lint_dotnet::parse(&text, &self.root) {
+                Ok(Parsed { findings, files, .. }) => LintResult { findings, files, ..LintResult::default() }.judged(),
+                Err(error) => failed(&job.output, format!("its report couldn't be read: {error}")),
+            },
             Ok(text) => match lint::parse(&text, &self.root) {
                 Ok(Parsed { findings, files, linted: parsed, fixed, setup_errors }) => {
                     linted = Some(parsed);
@@ -289,7 +345,7 @@ impl Controller {
             Err(_) if cached && matches!(target.linter, Linter::Nx { .. }) => {
                 let text = format!("  {} came from Nx's cache without its results - linting it again", target.name);
                 self.add_log(text, Hue::Gray);
-                self.spawn_lint(&target, true);
+                self.spawn_lint(&target, true, None);
                 self.pump_lint();
                 return;
             }
@@ -307,6 +363,14 @@ impl Controller {
         };
         if self.lint.how.fix && linted.is_some() {
             result.notes.push(format!("--fix changed {}", plural(result.fixed.len(), "file")));
+        }
+        if let Some(fixed) = job.fixed {
+            result.notes.push(format!("dotnet format changed {}", plural(fixed.len(), "file")));
+            result.fixed = fixed;
+        }
+        if target.dotnet() && job.output.iter().any(|line| line.contains(lint_dotnet::LOAD_WARNING)) {
+            self.add_log(format!("  {}: {}", target.name, lint_dotnet::LOAD_NOTE), Hue::Yellow);
+            result.notes.push(lint_dotnet::LOAD_NOTE.to_string());
         }
         // A file --fix rewrote is what was linted as it's now; any other, as it was when the run began.
         let landed = jiff::Timestamp::now().as_second();
@@ -327,6 +391,14 @@ impl Controller {
         }
         self.lint_landed(key, result, seconds);
         self.pump_lint();
+    }
+
+    /// The files of what a `dotnet format` that began at `at` reported that it wrote: it reports what it can't fix too.
+    fn rewritten(&self, reported: &[Finding], at: i64) -> Vec<String> {
+        let mut files: Vec<String> = reported.iter().map(|finding| finding.file.clone()).collect();
+        files.dedup();
+        files.retain(|file| lint_scope::changed_since(&self.root, file, at - 1));
+        files
     }
 
     /// A target's result: kept, and said in one line - a setup error once per run, however many targets share it.
@@ -470,7 +542,8 @@ mod tests {
     use crate::testing::{TempDir, sample_profile, sample_repo, write};
 
     /// A lint run writes ESLint's JSON (an error `--fix` clears and a warning), except for `broken`, which prints why
-    /// it can't, and `cached`, which writes nothing unless it skips Nx's cache.
+    /// it can't, and `cached`, which writes nothing unless it skips Nx's cache. A .NET solution's fix writes `P.cs` and
+    /// reports `S.cs` too, which it can't fix.
     struct Scripts;
 
     fn shell(script: &str, dir: &Path) -> Spec {
@@ -500,6 +573,24 @@ mod tests {
             let dir = target.workspace();
             let (show, copy) = if cfg!(windows) { ("type", "copy /y") } else { ("cat", "cp") };
             let script = match target.name.as_str() {
+                _ if target.dotnet() => {
+                    let entry = |name: &str, rule: &str| {
+                        let file = dir.join(name).display().to_string().replace('\\', "\\\\");
+                        format!(
+                            r#"{{"FilePath":"{file}","FileChanges":[{{"LineNumber":1,"CharNumber":1,"DiagnosticId":"{rule}","FormatDescription":"warning {rule}: m"}}]}}"#
+                        )
+                    };
+                    let mut said = vec![entry("S.cs", "CA1051")];
+                    if how.fix {
+                        std::fs::write(dir.join("P.cs"), "fixed")?;
+                        said.push(entry("P.cs", "IDE0007"));
+                    }
+                    std::fs::create_dir_all(target.output_file().parent().expect("a folder"))?;
+                    std::fs::write(dir.join("results.next"), format!("[{}]", said.join(",")))?;
+                    let code = if how.fix { 0 } else { 2 };
+                    let output = target.output_file().display().to_string().replace('/', std::path::MAIN_SEPARATOR_STR);
+                    format!("{copy} results.next {output}&& exit {code}")
+                }
                 _ if !files.is_empty() => {
                     let file = files[0].display().to_string().replace('\\', "\\\\");
                     let json = format!(
@@ -586,6 +677,41 @@ mod tests {
 
     fn log(controller: &Controller) -> String {
         controller.log.iter().map(|entry| entry.text.as_str()).collect::<Vec<_>>().join("\n")
+    }
+
+    #[tokio::test]
+    async fn a_dotnet_fix_is_checked_again_and_names_the_files_it_wrote_not_those_it_could_not_fix() {
+        let temp = TempDir::new("lint-dotnet-fix");
+        let (mut controller, mut events) = controller(&temp);
+        let solution = controller.root.join("Shop.sln");
+        for name in ["P.cs", "S.cs"] {
+            write(controller.root.join(name), "");
+            let file = std::fs::File::options().write(true).open(controller.root.join(name)).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(60)).unwrap();
+        }
+        let linter = Linter::Dotnet { solution, apps: vec!["api".into()], folders: Vec::new() };
+        let (key, name) = ("dotnet:shop".to_string(), "Shop".to_string());
+        controller.lint.targets = vec![Target { key: key.clone(), name, app: "api".into(), linter, env: Vec::new() }];
+
+        controller.run_lint(std::slice::from_ref(&key), How { fix: true, ..How::default() });
+        run_until(&mut controller, &mut events).await;
+
+        let result = &controller.lint_results()[&key];
+        assert_eq!(result.fixed, ["P.cs"], "{}", log(&controller));
+        let left: Vec<&str> = result.findings.iter().map(|finding| finding.rule_name()).collect();
+        assert_eq!((result.status, left), (Status::Failed, vec!["CA1051"]));
+        assert_eq!(result.notes, ["dotnet format changed 1 file"]);
+        let does = controller.lint_consequences(&[key], None, &How { fix: true, ..How::default() });
+        assert!(does[0].contains("dotnet format rewrites its files"), "{does:?}");
+
+        let many: Vec<String> = (0..1000).map(|at| format!("src/a-long-folder-name/File{at}.cs")).collect();
+        let many = BTreeMap::from([("dotnet:shop".to_string(), many)]);
+        assert_eq!(controller.lint_too_many(&many), ["dotnet:shop"]);
+        controller.run_lint_files(many.clone(), How { fix: true, ..How::default() });
+        assert!(!controller.lint_active(), "never the whole solution: {}", log(&controller));
+        controller.run_lint_files(many, How::default());
+        assert!(controller.lint_active() && log(&controller).contains("all of it lints"), "{}", log(&controller));
+        run_until(&mut controller, &mut events).await;
     }
 
     #[tokio::test]

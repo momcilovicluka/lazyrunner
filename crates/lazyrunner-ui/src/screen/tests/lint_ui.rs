@@ -125,6 +125,25 @@ async fn the_profiles_folders_lint_as_projects_without_an_app_and_a_command_take
     assert_eq!(setup[0]["kind"], "folder_missing", "{setup}");
 }
 
+#[tokio::test]
+async fn a_solution_lints_as_one_project_of_its_dotnet_apps_and_has_no_suppressions() {
+    let mut screen = screen("lint-dotnet", json!({}));
+    nx_workspace(&mut screen);
+    let controller = &mut screen.controller;
+    write(controller.root.join(".editorconfig"), "");
+    let dotnet: Vec<String> = controller.apps.iter().filter(|app| app.is_dotnet()).map(|app| app.key.clone()).collect();
+    assert!(!dotnet.is_empty());
+
+    let results = ask(&mut screen, "lint", json!({ "app": dotnet[0] }));
+    let entry = &results["projects"][0];
+    assert!(entry["key"].as_str().unwrap().starts_with("dotnet:"), "{results}");
+    let suppress = agent(&mut screen, "run_lint", json!({ "app": dotnet[0], "suppress": "all" }), None);
+    assert_eq!(suppress["code"], "nothing_to_do", "{suppress}");
+    assert!(suppress["error"].as_str().unwrap().contains(".editorconfig"), "{suppress}");
+    let fix = agent(&mut screen, "run_lint", json!({ "app": dotnet[0], "fix": true }), None);
+    assert!(fix["error"].as_str().unwrap().contains("dotnet format rewrites its files"), "{fix}");
+}
+
 /// The lint view open, as it is.
 fn lint_view(screen: &Screen) -> View {
     match &screen.ui.overlay {

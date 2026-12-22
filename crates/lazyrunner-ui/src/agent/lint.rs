@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::age;
-use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, SetupError, Status, Target};
+use lazyrunner_core::run::lint::{self, Finding, Level, LintResult, Linter, SetupError, Status, Target};
 use lazyrunner_core::run::lint_baseline::{Baseline, How};
+use lazyrunner_core::run::lint_dotnet::NO_SUPPRESSIONS;
 use lazyrunner_core::run::lint_scope;
 use serde_json::{Value, json};
 
@@ -16,7 +17,9 @@ use super::drive::confirmed;
 use super::{ASK_THEM, Answer, CLIENT_CHARS, NEEDS_CONFIRM, Refusal, app_index, clean};
 
 const NOTHING_LINTS: &str = "no app lints: an npm app lints when it's an Nx workspace with projects that have a lint \
-                             target, or uses ESLint - or the profile's \"lint\" says what does";
+                             target, or uses ESLint, a .NET app with an .editorconfig - or the profile's \"lint\" says what \
+                             does";
+const OWN_COMMAND: &str = "its lint target runs a command of its own - not ESLint's to fix";
 /// Findings answered at once unless `limit` says otherwise, and at most.
 const PAGE: usize = 200;
 const MAX_PAGE: usize = 1_000;
@@ -40,7 +43,7 @@ fn picked(controller: &mut Controller, args: &Value) -> Result<Vec<Target>, Refu
     let in_app: Vec<Target> = match args["app"].as_str().filter(|app| !app.eq_ignore_ascii_case("all")) {
         Some(_) => {
             let key = controller.apps[app_index(controller, args)?].key.clone();
-            let own: Vec<Target> = targets.into_iter().filter(|target| target.app == key).collect();
+            let own: Vec<Target> = targets.into_iter().filter(|target| target.lints(&key)).collect();
             if own.is_empty() {
                 return Err(("not_found", format!("{key} doesn't lint - {NOTHING_LINTS}")));
             }
@@ -109,9 +112,11 @@ pub fn run(controller: &mut Controller, args: &Value) -> Result<String, Refusal>
     let how = how(args)?;
     let mut targets = picked(controller, args)?;
     if how.writes() {
-        targets.retain(Target::structured);
+        let dotnet = targets.iter().any(Target::dotnet);
+        targets.retain(|target| target.takes(&how));
         if targets.is_empty() {
-            return Err(("nothing_to_do", "its lint target runs a command of its own - not ESLint's to fix".into()));
+            let why = if dotnet { NO_SUPPRESSIONS } else { OWN_COMMAND };
+            return Err(("nothing_to_do", why.into()));
         }
     }
     if let Some(files) = files(args)? {
@@ -151,6 +156,15 @@ fn files(args: &Value) -> Result<Option<Vec<String>>, Refusal> {
     }
 }
 
+/// Refuses a fix of more of a .NET solution's files than one `dotnet format` takes: the rest would be fixed too.
+fn fits(controller: &Controller, files: &BTreeMap<String, Vec<String>>, how: &How) -> Result<(), Refusal> {
+    let long = if how.fix { controller.lint_too_many(files) } else { Vec::new() };
+    let Some(target) = long.first().and_then(|key| controller.lint_target(key)) else { return Ok(()) };
+    let count = files.get(&target.key).map_or(0, Vec::len);
+    let why = format!("{count} files of {} are too many for one dotnet format", target.name);
+    Err(("bad_args", format!("{why} - name fewer files, or fix the whole project")))
+}
+
 /// run_lint with `files`: those files alone, in the projects (of those picked) they're in.
 fn run_files(
     controller: &mut Controller,
@@ -173,8 +187,9 @@ fn run_files(
     let more = left.len().saturating_sub(NAMED_FILES);
     let left = if more == 0 { named.join(", ") } else { format!("{} and {more} more", named.join(", ")) };
     if owned.is_empty() {
-        return Err(("nothing_to_do", format!("none of these is a file ESLint reads in a project that lints: {left}")));
+        return Err(("nothing_to_do", format!("none of these is a file a project that lints reads: {left}")));
     }
+    fits(controller, &owned, &how)?;
     let count: usize = owned.values().map(Vec::len).sum();
     let projects = owned.len();
     let keys: Vec<String> = owned.keys().cloned().collect();
@@ -197,9 +212,11 @@ fn run_affected(controller: &mut Controller, keys: &[String], args: &Value, how:
     if affected.is_empty() {
         return Err(("nothing_to_do", format!("no file a project lints changed since {base}")));
     }
+    let narrowed = changes.narrowed.iter().filter(|(key, _)| affected.contains(key));
+    fits(controller, &narrowed.map(|(key, files)| (key.clone(), files.clone())).collect(), &how)?;
     asked(controller, &affected, None, &how, args)?;
     let doing = doing(&how);
-    controller.run_lint(&affected, how);
+    controller.run_lint_changes(&affected, &changes, how);
     let projects = if affected.len() == 1 { "1 project".to_string() } else { format!("{} projects", affected.len()) };
     Ok(format!("{doing} {projects} changed since {base} ({} changed files)", changes.files.len()))
 }
@@ -301,6 +318,9 @@ fn projects(controller: &Controller, targets: &[Target]) -> Value {
             };
             let app = (!target.app.is_empty()).then_some(&target.app);
             let mut entry = json!({ "key": target.key, "name": target.name, "app": app, "status": status });
+            if let (None, Linter::Dotnet { apps, .. }) = (app, &target.linter) {
+                entry["apps"] = json!(apps);
+            }
             if let Some(result) = result {
                 entry["errors"] = json!(result.count(Level::Error) + result.suppressed());
                 entry["new"] = json!(result.count(Level::Error));

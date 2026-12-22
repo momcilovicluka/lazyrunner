@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.171.0] - 2026-12-22
+
+### Added
+- Lint for .NET apps through `dotnet format` (#125, thanks @ognjen004028). An app with an `.editorconfig` beside its project, or in a folder above it in the repo, lints as part of its solution - one project in the Lint view and for an agent, however many of your apps it holds - with `dotnet format --verify-no-changes`: formatting, code style (`IDE…`) and the analyzer rules the `.editorconfig` turns on. `f` (`fix: true`) runs `dotnet format`, then checks again: the result names the files it changed and is what it couldn't fix. `c`, `affected` and `files` lint only the changed files, each in the solution that has its project; more of them than one `dotnet format` takes lint the whole solution, and are never fixed. A solution that doesn't load well says some of it may not have been checked. `dotnet format` keeps no suppressions, so `suppress` leaves .NET out. The profile's `"lint"` works for a .NET app too: `false`, or a `run` of its own.
+
+### Fixed
+- `c` in the Lint view and `affected` see changed files with letters like `ž` in their names.
+
 ## [1.170.0] - 2026-12-22
 
 ### Added

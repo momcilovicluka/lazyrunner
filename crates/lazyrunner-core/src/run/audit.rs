@@ -335,7 +335,7 @@ pub fn reached(root: &Path, apps: &[App]) -> HashSet<String> {
 
 /// The projects a solution file lists (`.sln` lines, `.slnx` elements), as the scans compare them; none when it can't
 /// be read.
-fn solution_projects(solution: &Path) -> HashSet<String> {
+pub(super) fn solution_projects(solution: &Path) -> HashSet<String> {
     static SLN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?im)^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+\.\w+proj)""#).expect("a valid pattern")
     });
@@ -350,7 +350,7 @@ fn solution_projects(solution: &Path) -> HashSet<String> {
 }
 
 /// A project's path as the scans compare them: forward slashes, lower case.
-fn project_key(path: &Path) -> String {
+pub(super) fn project_key(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/").to_lowercase()
 }
 
