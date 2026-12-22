@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.174.1] - 2026-12-22
+
+### Fixed
+- On Linux an app's memory was counted once for each of its threads, so a 200 MB app could read as 7 GB and set off memory alerts, and its CPU read up to twice what it was. Threads are no longer counted as processes.
+
 ## [1.174.0] - 2026-12-22
 
 ### Added

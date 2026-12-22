@@ -21,10 +21,16 @@ pub fn available_memory_mb() -> f32 {
     system.available_memory() as f32 / 1_048_576.0
 }
 
+/// What a look at the process table reads: the processes alone. On Linux sysinfo otherwise lists each thread as a
+/// process too, a child of its own process with all of that one's memory, so a sum counts it once per thread.
+fn without_threads() -> ProcessRefreshKind {
+    ProcessRefreshKind::nothing().without_tasks()
+}
+
 /// The processes of the trees under `roots`, the roots too: who is lazyrunner's own among a database's sessions.
 pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
     let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, without_threads());
     let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
     for (pid, process) in system.processes() {
         if let Some(parent) = process.parent() {
@@ -44,7 +50,7 @@ pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
 /// The processes of the tree under `root`, each with its depth (the root's is 0); none once the root is gone.
 pub fn tree_depths(root: u32) -> Vec<(u32, usize)> {
     let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, without_threads());
     if system.process(Pid::from_u32(root)).is_none() {
         return Vec::new();
     }
@@ -89,7 +95,7 @@ impl TreeSampler {
         self.system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing().with_cpu().with_memory(),
+            without_threads().with_cpu().with_memory(),
         );
         let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
         for (pid, process) in self.system.processes() {
@@ -132,6 +138,22 @@ mod tests {
     fn a_tree_says_how_deep_each_process_is() {
         assert!(tree_depths(std::process::id()).contains(&(std::process::id(), 0)));
         assert_eq!(tree_depths(u32::MAX - 7), Vec::new(), "no such process: no tree");
+    }
+
+    #[test]
+    fn threads_arent_listed_as_processes() {
+        assert!(!without_threads().tasks(), "sysinfo lists them unless told not to");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_tree_leaves_out_the_threads_of_its_processes() {
+        let looked = std::thread::spawn(|| {
+            let this = std::fs::read_link("/proc/thread-self").unwrap();
+            let thread: u32 = this.file_name().unwrap().to_string_lossy().parse().unwrap();
+            assert!(!tree_pids(&[std::process::id()]).contains(&thread));
+        });
+        looked.join().unwrap();
     }
 
     #[test]
