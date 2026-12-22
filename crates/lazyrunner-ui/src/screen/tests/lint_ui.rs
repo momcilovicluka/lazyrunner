@@ -3,6 +3,7 @@
 //! the findings filtered, paged and grouped. No linter runs: the workspace has no Nx in its node_modules, so each
 //! project lands as that setup error, and the findings are set as a run would have found them.
 
+use lazyrunner_core::profile::LintEntry;
 use lazyrunner_core::run::lint::{Finding, Level};
 use lazyrunner_core::testing::write;
 use serde_json::json;
@@ -91,6 +92,37 @@ async fn the_findings_come_filtered_a_page_at_a_time_and_grouped_by_file() {
     assert!(by_file["findings"].is_null(), "grouped, not listed");
     let rule = ask(&mut screen, "lint", json!({ "rule": "no-console", "file": "A.TS" }));
     assert_eq!(rule["findings"].as_array().map(Vec::len), Some(1), "{rule}");
+}
+
+#[tokio::test]
+async fn the_profiles_folders_lint_as_projects_without_an_app_and_a_command_takes_no_files() {
+    let mut screen = screen("lint-folders", json!({}));
+    nx_workspace(&mut screen);
+    let entry = |key: &str, run: &[&str]| LintEntry {
+        key: key.into(),
+        dir: format!("tests/{key}"),
+        run: run.iter().map(|word| word.to_string()).collect(),
+        ..LintEntry::default()
+    };
+    screen.controller.project.lint.folders = vec![entry("e2e", &[]), entry("api", &["npm", "run", "lint"])];
+    let tests = screen.controller.root.join("tests");
+    write(tests.join("api").join("login.js"), "");
+
+    let results = ask(&mut screen, "lint", json!({}));
+    let folder = &results["projects"][2];
+    assert_eq!((&folder["name"], &folder["key"]), (&json!("e2e"), &json!("lint:e2e")), "{results}");
+    assert!(folder["app"].is_null() && results["projects"][0]["app"] == "shop", "{results}");
+
+    let files = agent(&mut screen, "run_lint", json!({ "files": "tests/api/login.js" }), None);
+    assert_eq!(files["code"], "nothing_to_do", "{files}");
+    assert!(files["error"].as_str().unwrap().contains("api's own command lints its whole folder"), "{files}");
+    let fix = agent(&mut screen, "run_lint", json!({ "project": "api", "fix": true }), None);
+    assert_eq!(fix["code"], "nothing_to_do", "{fix}");
+
+    let ran = ask(&mut screen, "run_lint", json!({ "project": "e2e" }));
+    assert_eq!(ran["doing"], "lint e2e", "{ran}");
+    let setup = ask(&mut screen, "lint", json!({ "project": "e2e" }))["setup_errors"].clone();
+    assert_eq!(setup[0]["kind"], "folder_missing", "{setup}");
 }
 
 /// The lint view open, as it is.

@@ -22,6 +22,8 @@ pub struct Fields {
     pub command_ready: &'static [&'static str],
     pub preset: &'static [&'static str],
     pub task: &'static [&'static str],
+    pub app_lint: &'static [&'static str],
+    pub lint: &'static [&'static str],
     pub variant: &'static [&'static str],
     pub when: &'static [&'static str],
     pub ready: &'static [&'static str],
@@ -42,6 +44,7 @@ pub const FIELDS: Fields = Fields {
         "layers",
         "presets",
         "tasks",
+        "lint",
         "databaseSources",
         "afterPull",
         "keepPulled",
@@ -81,6 +84,7 @@ pub const FIELDS: Fields = Fields {
         "variants",
         "env",
         "tests",
+        "lint",
         "dependsOn",
         "health",
         "restart",
@@ -109,6 +113,7 @@ pub const FIELDS: Fields = Fields {
         "path",
         "tools",
         "env",
+        "lint",
         "dependsOn",
         "health",
         "restart",
@@ -137,6 +142,8 @@ pub const FIELDS: Fields = Fields {
         "options",
     ],
     task: &["key", "name", "run", "cwd", "env"],
+    app_lint: &["run", "env"],
+    lint: &["key", "dir", "run", "env"],
     variant: &["label", "when", "script", "port", "servedBy", "ready"],
     when: &["packageScript"],
     ready: &["file"],
@@ -167,6 +174,8 @@ impl Fields {
             self.command_ready,
             self.preset,
             self.task,
+            self.app_lint,
+            self.lint,
             self.variant,
             self.when,
             self.ready,
@@ -291,6 +300,7 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     check_layers(field(data, "layers"), &mut problems);
     check_presets(field(data, "presets"), &mut problems);
     check_tasks(field(data, "tasks"), &mut problems);
+    check_lint(field(data, super::load::LINT), &keys, &mut problems);
     check_worktree_files(field(data, super::load::WORKTREE_FILES), &mut problems);
     check_worktree_env(field(data, super::load::WORKTREE_ENV), &keys, &mut problems);
     check_logs(field(data, super::load::LOGS), &mut problems);
@@ -437,6 +447,7 @@ fn check_app<'a>(app: &'a Value, index: usize, keys: &mut HashMap<String, &'a Va
     if !restart.is_null() && !restart.as_str().is_some_and(|value| super::RESTARTS.contains(&value)) {
         problems.push(format!("{at}.restart is \"never\" or \"onCrash\""));
     }
+    check_app_lint(field(app, super::load::LINT), &format!("{at}.lint"), problems);
     let kind = field(app, "type").as_str().map(str::to_lowercase);
     match kind.as_deref() {
         Some("dotnet") => {
@@ -646,6 +657,70 @@ fn check_tasks(tasks: &Value, problems: &mut Vec<String>) {
         if !env.is_null() && !env.as_object().is_some_and(|vars| vars.values().all(Value::is_string)) {
             problems.push(format!("{at}.env must name text values, e.g. {{ \"APP_ENV\": \"dev\" }}"));
         }
+    }
+}
+
+/// An app's `"lint"`: `false`, or an object with its command, its variables or both.
+fn check_app_lint(lint: &Value, at: &str, problems: &mut Vec<String>) {
+    if lint.is_null() || lint.as_bool() == Some(false) {
+        return;
+    }
+    if !lint.is_object() {
+        problems.push(format!("{at} must be false, or an object: its run, its env or both"));
+        return;
+    }
+    known_fields(lint, FIELDS.app_lint, at, problems);
+    check_lint_command(lint, at, problems);
+}
+
+/// The profile's `"lint"`: folders that aren't apps, each with a key of its own - no app's - and its folder.
+fn check_lint(folders: &Value, apps: &HashMap<String, &Value>, problems: &mut Vec<String>) {
+    if folders.is_null() {
+        return;
+    }
+    let Some(folders) = folders.as_array() else {
+        problems.push("lint must be a list, e.g. [{ \"key\": \"e2e\", \"dir\": \"tests/e2e\" }]".into());
+        return;
+    };
+    let mut keys = std::collections::HashSet::new();
+    for (index, folder) in folders.iter().enumerate() {
+        let mut at = format!("lint[{index}]");
+        if !folder.is_object() {
+            problems.push(format!("{at} must be an object: its key and dir"));
+            continue;
+        }
+        let key = text(field(folder, "key"));
+        if !KEY.is_match(&key) {
+            problems.push(format!("{at}.key is required: lowercase letters and digits, e.g. e2e"));
+        } else if apps.contains_key(&key.to_lowercase()) {
+            problems.push(format!("{at}.key '{key}' is an app's: that app's own lint goes in its \"lint\""));
+        } else if !keys.insert(key.to_lowercase()) {
+            problems.push(format!("{at}.key '{key}' is used twice"));
+        } else {
+            at = format!("{at} ({key})");
+        }
+        known_fields(folder, FIELDS.lint, &at, problems);
+        let dir = field(folder, "dir");
+        if truthy(dir) {
+            relative_path(dir, &format!("{at}.dir"), problems);
+        } else {
+            problems.push(format!("{at}.dir is required: the folder it lints, from the repo root"));
+        }
+        check_lint_command(folder, &at, problems);
+    }
+}
+
+/// The command and variables of a `"lint"`, both optional.
+fn check_lint_command(lint: &Value, at: &str, problems: &mut Vec<String>) {
+    let run = field(lint, "run");
+    if !run.is_null() && !((run.is_string() || texts(run)) && !super::load::words(run).is_empty()) {
+        problems.push(format!("{at}.run must be a command, e.g. \"npx eslint . --format json\""));
+    }
+    let env = field(lint, "env");
+    if !env.is_null() && !env.as_object().is_some_and(|vars| vars.values().all(Value::is_string)) {
+        problems.push(format!(
+            "{at}.env must name text values, e.g. {{ \"NODE_OPTIONS\": \"--max-old-space-size=8192\" }}"
+        ));
     }
 }
 

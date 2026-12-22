@@ -15,6 +15,8 @@ pub const WORKTREE_FILES: &str = "worktreeFiles";
 pub const WORKTREE_ENV: &str = "worktreeEnv";
 /// The profile's field of where the .NET apps' structured logs go, and its value that has lazyrunner receive them.
 pub const LOGS: &str = "logs";
+/// An app's lint settings, and the profile's list of folders that aren't apps.
+pub const LINT: &str = "lint";
 pub const LOGS_TO_LAZYRUNNER: &str = "lazyrunner";
 
 /// A profile lazyrunner knows besides a repo's own.
@@ -221,6 +223,7 @@ fn to_project(data: &Value, path: &Path) -> Project {
         apps,
         layers: to_layers(field(data, "layers")),
         tasks: to_tasks(field(data, "tasks")),
+        lint: to_lint(data),
         pulling: super::sources::to_pulling(data),
         worktree_files: field(data, WORKTREE_FILES).as_array().map(|globs| globs.iter().map(text).collect()),
         worktree_env: to_worktree_env(field(data, WORKTREE_ENV)),
@@ -244,15 +247,32 @@ fn to_worktree_env(env: &Value) -> super::WorktreeEnv {
         .collect()
 }
 
+/// An object's text values: a task's, a lint command's `"env"`.
+fn to_env(env: &Value) -> Vec<(String, String)> {
+    let vars = env.as_object().into_iter().flatten();
+    vars.filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string()))).collect()
+}
+
+/// The apps' `"lint"` (`false`, or `{ "run": "npm run lint" }`) and the profile's own, its folders:
+/// `"lint": [{ "key": "e2e", "dir": "tests/e2e" }]`.
+fn to_lint(data: &Value) -> super::LintSettings {
+    let entry = |key: String, node: &Value| super::LintEntry {
+        key,
+        dir: native(&text(field(node, "dir"))),
+        off: node.as_bool() == Some(false),
+        run: words(field(node, "run")),
+        env: to_env(field(node, "env")),
+    };
+    let apps = list(field(data, "apps")).into_iter().filter(|app| !field(app, LINT).is_null()).map(|app| {
+        let key = text(field(app, "key"));
+        (key.clone(), entry(key, field(app, LINT)))
+    });
+    let folders = list(field(data, LINT)).into_iter().map(|node| entry(text(field(node, "key")), node));
+    super::LintSettings { apps: apps.collect(), folders: folders.collect() }
+}
+
 /// `"tasks": [{ "key": "seed", "name": "Seed the database", "run": "python seed.py" }]`.
 fn to_tasks(tasks: &Value) -> Vec<super::Task> {
-    let env = |task: &Value| {
-        let vars = field(task, "env").as_object();
-        vars.map(|vars| {
-            vars.iter().filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string()))).collect()
-        })
-        .unwrap_or_default()
-    };
     list(tasks)
         .into_iter()
         .map(|task| super::Task {
@@ -260,7 +280,7 @@ fn to_tasks(tasks: &Value) -> Vec<super::Task> {
             name: text(field(task, "name")),
             run: words(field(task, "run")),
             cwd: native(&text(field(task, "cwd"))),
-            env: env(task),
+            env: to_env(field(task, "env")),
         })
         .collect()
 }

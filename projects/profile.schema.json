@@ -45,6 +45,12 @@
       "description": "Optional. One-off commands run from the palette or by an agent (the task table below).",
       "examples": [[{ "key": "seed", "name": "Seed the database", "run": "python seed.py" }]]
     },
+    "lint": {
+      "type": "array", "x-section": "Tasks",
+      "items": { "$ref": "#/$defs/lintFolder" },
+      "description": "Optional. Folders that lint but aren't an app's - an end-to-end test project - beside the npm apps, whose lint lazyrunner finds itself (the lint folder table below).",
+      "examples": [[{ "key": "e2e", "dir": "tests/e2e" }]]
+    },
     "presets": {
       "type": "object", "x-section": "Presets",
       "additionalProperties": { "$ref": "#/$defs/preset" },
@@ -176,6 +182,7 @@
         },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them).", "examples": [{ "VITE_API_URL": "http://localhost:5001" }] },
         "tests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Test suites that belong to this app in the tests view (T), whatever lazyrunner works out: .NET test projects by path from the repo root or by name, Nx projects by name. Without it a .NET test project belongs to the app whose project it references, an npm or Nx suite to the npm app whose folder it runs in.", "examples": [["admin", "shared-ui"]] },
+        "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed until a call is seen (a .NET app's own calls are seen in its log without this).", "examples": [["orders"]] },
         "restart": { "enum": ["never", "onCrash"], "default": "never", "description": "Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down.", "examples": ["onCrash"] },
         "logFile": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "description": "Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start.", "examples": ["src/Orders/logs/orders.log"] },
@@ -229,6 +236,7 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
+        "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
         "restart": { "enum": ["never", "onCrash"], "default": "never", "description": "Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down.", "examples": ["onCrash"] },
         "logFile": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "description": "Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start.", "examples": ["src/Orders/logs/orders.log"] },
@@ -317,6 +325,29 @@
         "run": { "$ref": "#/$defs/command", "description": "The command, as a command app's run.", "examples": ["python seed.py"] },
         "cwd": { "$ref": "#/$defs/relativePath", "description": "Optional. Where it runs, from the repo root (the root without it).", "examples": ["tools"] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables it gets on top of lazyrunner's own; {cwd} is its folder.", "examples": [{ "SEED": "demo" }] }
+      }
+    },
+    "appLint": {
+      "description": "Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint; a command app only with a run here.",
+      "oneOf": [{ "const": false }, { "type": "object", "minProperties": 1 }],
+      "additionalProperties": false,
+      "properties": {
+        "run": { "$ref": "#/$defs/command", "description": "Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed.", "examples": ["npm run lint -- --format json"] },
+        "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables its lint gets on top of lazyrunner's own, with a run or without.", "examples": [{ "NODE_OPTIONS": "--max-old-space-size=8192" }] }
+      },
+      "examples": [false]
+    },
+    "lintFolder": {
+      "title": "A lint folder (\"lint\")",
+      "description": "A folder that lints but isn't an app's. It's a project like the others in the Lint view (I) and for an agent's run_lint, by its key.",
+      "type": "object",
+      "required": ["key", "dir"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/appKey", "description": "Short name, unique among the lint folders and the apps.", "examples": ["e2e"] },
+        "dir": { "$ref": "#/$defs/relativePath", "description": "The folder it lints, from the repo root: ESLint runs in it.", "examples": ["tests/e2e"] },
+        "run": { "$ref": "#/$defs/command", "description": "Optional. The command that lints it; without it, ESLint itself on the folder - from its node_modules or a parent's. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed.", "examples": ["npx eslint . --format json"] },
+        "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables it gets on top of lazyrunner's own.", "examples": [{ "CI": "true" }] }
       }
     },
     "databaseSource": {
