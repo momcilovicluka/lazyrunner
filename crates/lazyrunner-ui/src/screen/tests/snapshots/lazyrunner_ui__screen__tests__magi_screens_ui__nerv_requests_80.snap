@@ -3,7 +3,7 @@ source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
 expression: narrow
 ---
   K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
- requests  endpoints  spec    4 shown · 1 error · avg 400 ms
+ requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
  Tab requests/endpoints · j k choose · Enter details · v errors only · a app
  s sort (time) · / filter · y copy (curl…) · m baseline · p profile its app
  . send again · u edit its URL and send · ] [ its bars · w open · o log

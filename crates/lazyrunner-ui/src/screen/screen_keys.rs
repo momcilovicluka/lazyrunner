@@ -88,7 +88,7 @@ const PROBLEMS: Keys = &[
     ("Esc q E", "close (Esc: the filter first)"),
 ];
 const REQUESTS: Keys = &[
-    ("Tab", "requests / endpoints / spec"),
+    ("Tab", "requests / endpoints / spec / heatmap"),
     ("j k", "choose"),
     ("Enter Space", "details"),
     ("l h", "an endpoint's requests / back"),
@@ -110,7 +110,7 @@ const REQUESTS: Keys = &[
     ("Esc q H", "back (Esc: the filter first)"),
 ];
 const SPEC: Keys = &[
-    ("Tab", "requests"),
+    ("Tab", "heatmap"),
     ("j k", "choose"),
     ("Enter Space", "fill it in and send (on an app or a tag: fold it)"),
     ("z", FOLD_ALL),
@@ -120,6 +120,23 @@ const SPEC: Keys = &[
     ("Y", "copy as .http"),
     ("r", "read again"),
     ("Esc q H", "back"),
+];
+const HEATMAP: Keys = &[
+    ("Tab", "requests"),
+    ("h j k l", "move over the cells"),
+    ("Enter Space", "the cell's requests"),
+    ("v", "p95 / error rate / how many"),
+    ("s", "sort: busiest / worst p95 / most errors"),
+    ("+ -", "zoom: shorter or longer columns"),
+    ("Home End", "oldest / newest column"),
+    ("a", "one app"),
+    ("/", "filter"),
+    ("y", "copy as a table"),
+    ("o", "its app's log"),
+    ("O", "open in your editor"),
+    ("c", "clear (asked first)"),
+    ("g G", "first / last"),
+    ("Esc q H", "back (Esc: the filter first)"),
 ];
 const MIGRATIONS: Keys = &[
     ("j k", "choose"),
@@ -326,7 +343,7 @@ const LINT: Keys = &[
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 19] = [
+pub const ALL: [(&str, Keys); 20] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -334,6 +351,7 @@ pub const ALL: [(&str, Keys); 19] = [
     ("Problems", PROBLEMS),
     ("Requests", REQUESTS),
     ("Spec", SPEC),
+    ("Heatmap", HEATMAP),
     ("Migrations", MIGRATIONS),
     ("Audit", AUDIT),
     ("Tests", TESTS),
@@ -360,6 +378,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Flame(_) => ("Flame graph", FLAME),
         Overlay::Problems(_) => ("Problems", PROBLEMS),
         Overlay::Requests(view) if view.tab == Tab::Spec => ("Spec", SPEC),
+        Overlay::Requests(view) if view.tab == Tab::Heatmap => ("Heatmap", HEATMAP),
         Overlay::Requests(_) => ("Requests", REQUESTS),
         Overlay::Migrations { .. } => ("Migrations", MIGRATIONS),
         Overlay::Audit { .. } => ("Audit", AUDIT),

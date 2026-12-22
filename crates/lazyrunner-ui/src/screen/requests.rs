@@ -8,6 +8,7 @@ use std::sync::mpsc::{TryRecvError, channel};
 use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::heatmap::clock;
 use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, Source, endpoints};
 use unicode_width::UnicodeWidthStr;
 
@@ -59,6 +60,8 @@ pub enum Tab {
     Endpoints,
     /// The running .NET apps' endpoints from their OpenAPI documents (#100).
     Spec,
+    /// Every endpoint over time (#122).
+    Heatmap,
 }
 
 /// What the view shows: the tab, the selected row, the filters and the sort.
@@ -80,6 +83,8 @@ pub struct View {
     pub details: bool,
     /// Only one endpoint's requests (l on its row): app, method and endpoint; and its row, to go back to (h).
     pub endpoint: Option<(String, String, String)>,
+    /// Only the requests of one of the heatmap's cells (Enter on it): from when until when, in ms since the epoch.
+    pub window: Option<(i64, i64)>,
     pub endpoint_row: usize,
     /// y on a request: the box asking what to copy it as is open, on this choice.
     pub copying: Option<usize>,
@@ -131,6 +136,7 @@ impl Default for View {
             typing: false,
             details: false,
             endpoint: None,
+            window: None,
             endpoint_row: 0,
             copying: None,
             baseline: None,
@@ -155,8 +161,10 @@ fn shown<'a>(view: &View, controller: &'a Controller) -> Vec<&'a Request> {
         .iter()
         .rev()
         .filter(|request| !view.errors_only || request.status >= 400)
-        .filter(|request| view.app.as_ref().is_none_or(|app| *app == request.app))
-        .filter(|request| view.filter.is_empty() || contains_ignore_case(&request.path, &view.filter))
+        .filter(|request| wanted((view.app.as_deref(), &view.filter), (&request.app, &request.path)))
+        .filter(|request| {
+            view.window.is_none_or(|(from, to)| (from..to).contains(&request.at.timestamp().as_millisecond()))
+        })
         .filter(|request| {
             view.endpoint.as_ref().is_none_or(|(app, method, endpoint)| {
                 request.app == *app && request.method == *method && request.endpoint == *endpoint
@@ -167,6 +175,11 @@ fn shown<'a>(view: &View, controller: &'a Controller) -> Vec<&'a Request> {
         list.sort_by(|a, b| b.ms.total_cmp(&a.ms));
     }
     list
+}
+
+/// Whether the app picked (`a`) and the path filter (`/`) let a request to `path` of `app` through.
+pub(super) fn wanted((only, filter): (Option<&str>, &str), (app, path): (&str, &str)) -> bool {
+    only.is_none_or(|only| only == app) && (filter.is_empty() || contains_ignore_case(path, filter))
 }
 
 /// Where `endpoint` is in the view's Endpoints tab.
@@ -189,8 +202,8 @@ fn summed(view: &View, controller: &Controller) -> Vec<Endpoint> {
     list
 }
 
-/// Tab requests / endpoints, j k choose, Enter / Space details, l an endpoint's requests (h, Esc back to it), v errors
-/// only, a app, s sort, / filter by path, y copy (a request: as the row, curl, PowerShell, ...), p profile its app, .
+/// Tab requests / endpoints / spec / heatmap, j k choose, Enter / Space details, l an endpoint's requests (h, Esc back
+/// to it), v errors only, a app, s sort, / filter by path, y copy (a request: as the row, curl, PowerShell, ...), p profile its app, .
 /// send a GET again, w open a GET request, o the app's log, O its place in code, c clear (asked first), Esc the details
 /// or back, q / H back; false for a key it doesn't use.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) -> bool {
@@ -267,10 +280,14 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         }
         return true;
     }
+    if view.tab == Tab::Heatmap && super::heatmap::key(ui, controller, name) {
+        return true;
+    }
+    let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
     let count = match view.tab {
         Tab::Requests => shown(view, controller).len(),
         Tab::Endpoints => summed(view, controller).len(),
-        Tab::Spec => 0,
+        Tab::Spec | Tab::Heatmap => 0,
     };
     match name {
         "Escape" if view.bar.is_some() => view.bar = None,
@@ -319,7 +336,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             view.tab = match view.tab {
                 Tab::Requests => Tab::Endpoints,
                 Tab::Endpoints => Tab::Spec,
-                Tab::Spec => Tab::Requests,
+                Tab::Spec | Tab::Heatmap => Tab::Requests,
             };
             (view.index, view.follow) = (0, true);
         }
@@ -347,7 +364,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             match view.tab {
                 Tab::Requests => view.sort = (view.sort + 1) % SORTS.len(),
                 Tab::Endpoints => view.endpoint_sort = (view.endpoint_sort + 1) % ENDPOINT_SORTS.len(),
-                Tab::Spec => {}
+                Tab::Spec | Tab::Heatmap => {}
             }
             (view.index, view.follow) = (0, true);
         }
@@ -441,6 +458,11 @@ fn open_in_editor(ui: &mut Ui, controller: &mut Controller, view: &View) {
                 super::editor::handler(ui, controller, &endpoint.endpoint);
             }
         }
+        Tab::Heatmap => {
+            if let Some((_, _, endpoint)) = super::heatmap::picked(ui) {
+                super::editor::handler(ui, controller, &endpoint);
+            }
+        }
         Tab::Spec => {
             controller.add_log("O opens a request's code or an endpoint's controller - Tab to them", Hue::DarkGray)
         }
@@ -461,9 +483,13 @@ fn log_lines(controller: &Controller, request: &Request) -> Vec<String> {
     }
 }
 
-/// h: from one endpoint's requests back to the endpoints, on its row.
+/// h: from one endpoint's requests back to the endpoints, on its row - or from a cell's to the heatmap.
 fn back_to_endpoints(view: &mut View) {
     view.endpoint = None;
+    if view.window.take().is_some() {
+        view.tab = Tab::Heatmap;
+        return;
+    }
     view.tab = Tab::Endpoints;
     view.index = view.endpoint_row;
     view.follow = view.index == 0;
@@ -475,11 +501,11 @@ fn step(view: &mut View, controller: &Controller, by: isize, count: usize) {
     view.follow = view.index == 0;
     view.selected = match view.tab {
         Tab::Requests => shown(view, controller).get(view.index).map_or(0, |request| request.seq),
-        Tab::Endpoints | Tab::Spec => 0,
+        Tab::Endpoints | Tab::Spec | Tab::Heatmap => 0,
     };
 }
 
-fn app_name(controller: &Controller, key: &str) -> String {
+pub(super) fn app_name(controller: &Controller, key: &str) -> String {
     controller.app(key).map_or_else(|| key.to_string(), |app| app.name.clone())
 }
 
@@ -675,7 +701,7 @@ fn copy_row(ui: &Ui, controller: &mut Controller, view: &View) {
                 ms(endpoint.max)
             )
         }),
-        Tab::Spec => None,
+        Tab::Spec | Tab::Heatmap => None,
     };
     if let Some(text) = text {
         copy::put(ui.clipboard, controller, &text, "the selected row");
@@ -688,7 +714,7 @@ fn open_row(ui: &Ui, controller: &mut Controller, view: &View) {
             .get(view.index)
             .filter(|request| request.method == "GET")
             .map(|request| url(controller, request)),
-        Tab::Endpoints | Tab::Spec => None,
+        Tab::Endpoints | Tab::Spec | Tab::Heatmap => None,
     };
     match found {
         Some(url) if (ui.opener)(&url) => controller.add_log(format!("Opening {url}"), Hue::DarkGray),
@@ -702,6 +728,7 @@ fn open_log(ui: &Ui, controller: &mut Controller, view: &View) {
     let app = match view.tab {
         Tab::Requests => shown(view, controller).get(view.index).map(|request| request.app.clone()),
         Tab::Endpoints => summed(view, controller).get(view.index).map(|endpoint| endpoint.app.clone()),
+        Tab::Heatmap => super::heatmap::picked(ui).map(|(app, ..)| app),
         Tab::Spec => None,
     };
     let Some(state) = app.and_then(|app| controller.states.iter_mut().find(|state| state.key == app)) else { return };
@@ -717,8 +744,14 @@ fn open_log(ui: &Ui, controller: &mut Controller, view: &View) {
 
 // ---------------------------------------------------------------- the view
 
-fn ms(ms: f64) -> String {
+pub(super) fn ms(ms: f64) -> String {
     if ms >= 10_000.0 { format!("{:.1}s", ms / 1000.0) } else { format!("{ms:.0}") }
+}
+
+/// How long a request took, with its unit.
+pub(super) fn took(took: f64) -> String {
+    let unit = if took >= 10_000.0 { "" } else { " ms" };
+    format!("{}{unit}", ms(took))
 }
 
 pub(super) fn status_color(status: u16) -> C {
@@ -730,7 +763,7 @@ pub(super) fn status_color(status: u16) -> C {
     }
 }
 
-fn ms_color(ms: f64) -> C {
+pub(super) fn ms_color(ms: f64) -> C {
     if ms >= VERY_SLOW_MS {
         C::Red
     } else if ms >= SLOW_MS {
@@ -746,6 +779,10 @@ pub(super) fn cut(text: &str, cells: usize) -> String {
 }
 
 pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<Vec<Seg>> {
+    if super::heatmap::is_open(ui) {
+        let out = super::heatmap::rows(ui, controller, width, rows);
+        return out.into_iter().map(|row| aim(fit(row, width), Target::Box)).collect();
+    }
     let nerd = ui.nerd;
     let cursor = ui.cursor();
     let spin = super::columns::spinner(ui).to_string();
@@ -784,7 +821,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         vec![seg(format!(" ↻ {method} {path}{cursor}"), C::Cyan), seg("   Enter sends it · Esc cancels", C::DarkGray)]
     });
     let height = rows.saturating_sub(3 + keys.len() + running.len() + usize::from(editing.is_some()) + band.len());
-    let mut out = vec![header(nerd, view, controller, &list, width, cursor)];
+    let mut out = vec![header(nerd, view, controller, Totals::of(&list), width, cursor)];
     out.extend(keys);
     out.extend(editing);
     out.extend(running);
@@ -841,6 +878,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
                 out.extend(left);
             }
         }
+        Tab::Heatmap => {}
     }
     let (copying, picked) =
         (view.copying, list.get(view.index).map(|request| format!("{} {}", request.method, request.path)));
@@ -1162,12 +1200,32 @@ fn endpoint_details(
     lines
 }
 
-fn header(nerd: bool, view: &View, controller: &Controller, list: &[&Request], width: usize, cursor: &str) -> Vec<Seg> {
-    let errors = list.iter().filter(|request| request.status >= 400).count();
-    let avg =
-        if list.is_empty() { 0.0 } else { list.iter().map(|request| request.ms).sum::<f64>() / list.len() as f64 };
+/// What the header says of the requests shown: how many, how many failed, and their time together.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Totals {
+    pub count: usize,
+    pub errors: usize,
+    pub ms: f64,
+}
+
+impl Totals {
+    fn of(list: &[&Request]) -> Self {
+        let errors = list.iter().filter(|request| request.status >= 400).count();
+        Self { count: list.len(), errors, ms: list.iter().map(|request| request.ms).sum() }
+    }
+}
+
+pub(super) fn header(
+    nerd: bool,
+    view: &View,
+    controller: &Controller,
+    Totals { count, errors, ms: total }: Totals,
+    width: usize,
+    cursor: &str,
+) -> Vec<Seg> {
+    let avg = if count == 0 { 0.0 } else { total / count as f64 };
     let mut filters = Vec::new();
-    if view.errors_only {
+    if view.errors_only && view.tab != Tab::Heatmap {
         filters.push("errors only".to_string());
     }
     if let Some(app) = &view.app {
@@ -1179,15 +1237,19 @@ fn header(nerd: bool, view: &View, controller: &Controller, list: &[&Request], w
     if let Some((app, method, endpoint)) = &view.endpoint {
         filters.push(format!("{method} {endpoint} · {}", app_name(controller, app)));
     }
+    if let Some((from, to)) = view.window {
+        filters.push(format!("{}–{}", clock(from), clock(to)));
+    }
     let mut segs = Vec::new();
     for (tab, icon, label) in [
         (Tab::Requests, (Icon::Requests, C::Blue), "requests"),
         (Tab::Endpoints, (Icon::Endpoints, C::Green), "endpoints"),
         (Tab::Spec, (Icon::Spec, C::Yellow), "spec"),
+        (Tab::Heatmap, (Icon::Heatmap, C::Red), "heatmap"),
     ] {
         segs.extend(super::viewbar::tab(nerd, icon, label, view.tab == tab));
     }
-    segs.push(seg(format!("   {} shown · ", list.len()), C::DarkGray));
+    segs.push(seg(format!("   {count} shown · "), C::DarkGray));
     let plural = if errors == 1 { "" } else { "s" };
     segs.push(seg(format!("{errors} error{plural}"), if errors > 0 { C::Red } else { C::DarkGray }));
     segs.push(seg(format!(" · avg {} ms", ms(avg)), C::DarkGray));
@@ -1204,10 +1266,10 @@ fn hint(view: &View, controller: &Controller) -> String {
     let sort = match view.tab {
         Tab::Requests => SORTS[view.sort],
         Tab::Endpoints => ENDPOINT_SORTS[view.endpoint_sort],
-        Tab::Spec => "",
+        Tab::Spec | Tab::Heatmap => "",
     };
     match (view.tab, view.endpoint.is_some()) {
-        (Tab::Spec, _) => super::spec::hint(view).to_string(),
+        (Tab::Spec | Tab::Heatmap, _) => super::spec::hint(view).to_string(),
         (Tab::Endpoints, _) => format!(
             " Tab requests/endpoints · j k choose · l its requests · Enter details · v errors only · a app · \
              s sort ({sort}) · / filter · y copy · o log · O open in editor · c clear · Esc back"
@@ -1216,7 +1278,11 @@ fn hint(view: &View, controller: &Controller) -> String {
             " {} · j k choose · Enter details · v errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \
              m baseline · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log · \
              O open in editor · c clear · Esc back",
-            if filtered { "h endpoints" } else { "Tab requests/endpoints" }
+            match (filtered, view.window) {
+                (true, Some(_)) => "h heatmap",
+                (true, None) => "h endpoints",
+                (false, _) => "Tab requests/endpoints",
+            }
         ),
     }
 }
@@ -1282,7 +1348,7 @@ fn request_rows(
 
 /// The .NET apps up but without ASP.NET's own log in their output ("Now listening on") nor events sent to lazyrunner:
 /// they log somewhere else (Serilog to Seq, say), so their requests can't show here - and what to do about it.
-fn silent_apps(controller: &Controller) -> Vec<Vec<Seg>> {
+pub(super) fn silent_apps(controller: &Controller) -> Vec<Vec<Seg>> {
     let silent: Vec<&str> = controller
         .apps
         .iter()

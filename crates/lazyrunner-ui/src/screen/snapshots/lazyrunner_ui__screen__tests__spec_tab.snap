@@ -3,9 +3,9 @@ source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
   K  E ⇄ REQUESTS   M  A  I  T  P  D  ~  d
- requests  endpoints  spec    4 shown · 1 error · avg 400 ms
- Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl
- Y as .http · r read again · Enter on an app or a tag folds it · z folds all · Esc back
+ requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
+ Tab heatmap · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as .http
+ r read again · Enter on an app or a tag folds it · z folds all · Esc back
  ▾ Orders · 2 endpoints · /swagger/v1/swagger.json
    ▾ Orders
       GET      /api/orders/{id}                      2× · p95 12 ms        One order

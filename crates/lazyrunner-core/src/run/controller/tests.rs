@@ -404,6 +404,7 @@ pub(super) mod scripted {
     use crate::profile::App;
     use crate::run::child::Spec;
     use crate::run::history::Kind;
+    use crate::run::moments::Kind as Kinds;
     use crate::run::tools::{Commands, ServerCommand};
     use crate::run::{Controller, Event, Tag};
     use crate::testing::{CONSOLE_PORT, TempDir, clock};
@@ -528,6 +529,11 @@ pub(super) mod scripted {
         assert_eq!(controller.build_run_key(None), Some(key));
     }
 
+    /// The moments noted for the heatmap's time axis (#122).
+    fn moments(sample: &Controller) -> Vec<(Kinds, Option<String>)> {
+        sample.moments.items.iter().map(|moment| (moment.kind, moment.app.clone())).collect()
+    }
+
     #[tokio::test]
     async fn a_failed_build_starts_nothing_and_says_how_to_go_on() {
         let (_temp, mut sample, mut events) = scripted("scripted-failed", vec!["Orders"]);
@@ -540,6 +546,7 @@ pub(super) mod scripted {
         assert!(log.contains("APIs not started - fix the build and press U or R."), "{log}");
         let runs = &sample.durations.item(Kind::Build, "orders").unwrap().runs;
         assert!(!runs[0].ok, "recorded as failed");
+        assert_eq!(moments(&sample), [(Kinds::BuildFailed, Some("orders".into()))], "on the heatmap's axis (#122)");
     }
 
     #[tokio::test]
@@ -549,6 +556,7 @@ pub(super) mod scripted {
         run_until(&mut sample, &mut events, |c| c.building.is_none()).await;
         assert!(!sample.is_running("orders"));
         assert!(log(&sample).contains("Build done - u starts it"), "{}", log(&sample));
+        assert_eq!(moments(&sample), [(Kinds::Built, Some("orders".into()))]);
     }
 
     #[tokio::test]
@@ -560,6 +568,8 @@ pub(super) mod scripted {
         sample.restart("a test", Some(&keys(&["shop"])), false);
         assert!(sample.is_running("shop"));
         assert_ne!(sample.states[index].generation, first);
+        let shop = || Some("shop".to_string());
+        assert_eq!(moments(&sample), [(Kinds::Started, shop()), (Kinds::Restarted, shop())]);
         sample.handle(Event::Exited { tag: Tag::App { key: "shop".into(), generation: first }, code: Some(1) });
         assert!(sample.is_running("shop"), "the old run's exit doesn't stop the new one");
     }
@@ -859,6 +869,8 @@ async fn an_app_over_its_memory_target_for_a_minute_is_an_alert_until_it_recover
     assert_eq!(log, "! Orders memory 3000 MB, over its 2048 MB target for 1m00s");
     assert_eq!(controller.notifications.last().map(|(title, _)| title.as_str()), Some("Orders memory 3000 MB"));
     assert!(controller.states[orders].flash_until.is_some(), "its title flashes");
+    let moment = controller.moments.items.back().map(|moment| (moment.kind, moment.app.as_deref()));
+    assert_eq!(moment, Some((crate::run::moments::Kind::Alert, Some("orders"))), "on the heatmap's axis (#122)");
     controller.acknowledge_alerts("orders");
     assert!(controller.health.alerts().all(|alert| alert.acknowledged), "{}", last_log(&controller));
     controller.states[orders].memory_mb = Some(900.0);

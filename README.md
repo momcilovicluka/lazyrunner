@@ -282,7 +282,7 @@ at once while the palette wipes away.
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
 | `I` | **Lint**: what ESLint and `dotnet format` found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
 | `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
-| `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too (below) |
+| `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too, and as a heatmap over time (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
 | `L` | **lazygit** (or your `gitTool`) without leaving lazyrunner (below) |
 | `x` | Menu of everything you can do with the focused app |
@@ -1629,6 +1629,24 @@ any other, so the requests tab shows it, and its answer shows under the list - i
 again. Each app and each of its tags - the log's endpoints the document lacks too - fold under their headers: `Enter`
 or `Space` on an app or a tag (on an endpoint they fill it in), a click on it, `z` all of them.
 
+**The heatmap tab** (`Tab` three times) shows when an endpoint went wrong: a row per endpoint, the busiest first, and a
+column for every 10 s of the last 10 minutes (fewer columns on a narrow screen). A cell is its endpoint's p95 in that
+column; `v` switches to the error rate (status 400 and over) and to how many requests. The hotter a cell, the denser its
+shade - `░ ▒ ▓ █`, in steps the line over the grid names - and the stronger its colour, so the grid reads in greyscale
+and without colours too; `·` is a cell none of whose requests failed, and one without requests stays empty. On the time
+axis are the apps' starts and restarts (`▸`), builds (`⚒`, a failed one red), branch switches (`⎇`), worktree switches
+(`⑂`) and Health alerts (`!`), so a slow column lines up with its cause; where several share a column the most telling
+one shows. `h` `j` `k` `l` move over the cells (`Home` `End` to the oldest and newest column, `g` `G` the first and
+last endpoint), or a click: the lines under the grid say that cell's endpoint, time, count, p50, p95 and 5xx, and
+what happened then, the most telling first. `Enter` (or a double click) lists the cell's requests in the requests tab, `h` there
+comes back. `s` sorts by the busiest, the worst p95 or the most errors, `+` `-` zoom between 1 s and 1 minute a column,
+`a` and `/` narrow the rows as on the other tabs, `y` copies the grid as a text table. On the newest column the cursor
+stays there; on another it stays with its time as the grid moves on. The grid develops like a photo as it opens, a new
+cell fades in, one that gets a 5xx flares, `v` recolours the cells in a wave, the cursor glides with a crosshair, the
+newest column's edge glows while it fills and a new mark drops onto the axis (none of it with reduced motion). The
+grid is made of the 5,000 requests kept, so on a busy stack it may start later than its first column - the line under
+it says so.
+
 ## Tests (`T`)
 
 `T` finds the project's test suites and lists them on the left - the backend, then the frontend, and in each the
@@ -1903,7 +1921,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
 | `run_lint`, `get_lint_results`, `stop_lint` | ESLint (`dotnet format` for .NET) on every app that lints, an app, some of its Nx projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
 | `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
-| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none) or `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) |
+| `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none), `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) or `heatmap` (each endpoint's p95 - or, by `kind`, its `errors` rate or `count` - over the last 60 columns of `seconds` each (10), as a matrix, with the restarts, builds, switches and alerts of that time; the 40 worst endpoints, of how many) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |

@@ -412,6 +412,10 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             super::lint::follow(ui, controller, op, args);
             Some(result["doing"].as_str().map_or("read the lint results".to_string(), str::to_string))
         }
+        "heatmap" => {
+            super::heatmap::show(ui);
+            Some("read the requests heatmap".to_string())
+        }
         "jobs" => {
             open_view(ui, controller, "jobs", Run::Jobs);
             Some("read the background jobs".to_string())

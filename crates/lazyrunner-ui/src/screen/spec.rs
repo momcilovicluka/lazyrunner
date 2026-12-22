@@ -29,7 +29,7 @@ const PATH_CELLS: usize = 38;
 const CALLED_CELLS: usize = 20;
 const JSON: &str = "application/json";
 const NOT_IN_SPEC: &str = "in the log, not in the document";
-const HINT: &str = " Tab requests · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as \
+const HINT: &str = " Tab heatmap · j k choose · Enter fill it in and send · l its request · / filter · y copy as curl · Y as \
      .http · r read again · Enter on an app or a tag folds it · z folds all · Esc back";
 /// The pick at the first endpoint (as the tab opens, or the filter changes).
 pub const FIRST_OP: usize = usize::MAX;
@@ -553,7 +553,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return false };
     match name {
         "Escape" | "q" | "H" => ui.overlay = None,
-        "Tab" => (view.tab, view.index, view.follow) = (Tab::Requests, 0, true),
+        "Tab" => super::heatmap::enter(ui),
         "j" | "DownArrow" => view.spec_index = down,
         "k" | "UpArrow" => view.spec_index = up,
         "g" | "Home" => view.spec_index = 0,

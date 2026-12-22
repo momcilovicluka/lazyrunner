@@ -122,6 +122,8 @@ mod tests {
         let event = ended(&mut events).await;
         controller.handle(event);
         assert_eq!(controller.branch, "fix", "acted on at once, not after the settle");
+        let moment = controller.moments.items.back().map(|moment| (moment.kind, moment.text.as_str()));
+        assert_eq!(moment, Some((crate::run::moments::Kind::Branch, "branch main → fix")), "on the heatmap's axis");
         assert_eq!(controller.branch_switched, Some(("main".into(), "fix".into())));
         assert!(controller.branch_changes.as_ref().is_some_and(|(from, to, _)| from == "main" && to == "fix"));
         assert!(controller.switching_branch.is_none() && controller.branches.reading, "read again");
