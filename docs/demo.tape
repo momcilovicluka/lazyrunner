@@ -1,34 +1,13 @@
-# The README's recording: lazyrunner on the demo shop (examples/demo) - trusting its profile, the startup checklist,
-# building and starting everything; then the stack map with the shopper's calls moving, a fault set on them and the
-# 500s it brings, a search, the Problems screen, the code map and the Health tab, the timeline, the requests view and
-# a request's details, the durations and the command palette. VHS (https://github.com/charmbracelet/vhs) records it;
-# .github/workflows/demo.yml runs it. Locally, with vhs, dotnet, node and lazyrunner on PATH: vhs docs/demo.tape
+# The README's first recording: lazyrunner on the demo shop (examples/demo) - trusting its profile, the startup
+# checklist, building and starting everything; then the stack map with the shopper's calls moving, a fault set on them
+# and the 500s it brings, a search, the Problems screen, the requests view and a request's details, and the command
+# palette. The others, by theme, are in docs/demo: code.tape, runtime.tape and yours.tape. VHS
+# (https://github.com/charmbracelet/vhs) records them; .github/workflows/demo.yml runs it. Locally, with vhs, dotnet,
+# node and lazyrunner on PATH, from the repo's folder: vhs docs/demo.tape
 
 Output docs/demo.gif
 
-Require lazyrunner
-Require dotnet
-Require node
-
-Set Shell "bash"
-Set FontSize 15
-Set Width 1600
-Set Height 900
-Set Padding 18
-Set Theme "Catppuccin Mocha"
-Set WindowBar Colorful
-Set TypingSpeed 70ms
-Set Framerate 24
-
-Env LAZYRUNNER_CONFIG_PATH "/tmp/lazyrunner-demo/config.json"
-Env LAZYRUNNER_STATE_DIR "/tmp/lazyrunner-demo/state"
-
-Hide
-Type `mkdir -p /tmp/lazyrunner-demo && echo '{"theme":"catppuccin-mocha","nerdIcons":false,"autoStartOnOpen":true}' > /tmp/lazyrunner-demo/config.json`
-Enter
-# The demo as a project of its own - its own folder and git repo, on main - as it would be on your machine.
-Type `cp -r examples/demo ~/demo-shop && cd ~/demo-shop && git init -q -b main && git add -A && git -c user.name=demo -c user.email=demo@example.com commit -qm "Demo shop" && clear`
-Enter
+Source docs/demo/settings.tape
 Show
 
 Sleep 800ms
@@ -89,22 +68,6 @@ Sleep 3.5s
 Escape
 Sleep 500ms
 
-# The code map and the Health tab, beside the map.
-Type "K"
-Sleep 1.5s
-Tab
-Sleep 3s
-Tab
-Sleep 3.5s
-Escape
-Sleep 500ms
-
-# Every app's output in the order it came.
-Type "~"
-Sleep 3s
-Escape
-Sleep 500ms
-
 # The requests the shop's shopper made, and one request's details.
 Type "H"
 Sleep 2.5s
@@ -121,12 +84,6 @@ Sleep 300ms
 Escape
 Sleep 800ms
 
-# How long the builds and starts took.
-Type "D"
-Sleep 3s
-Escape
-Sleep 500ms
-
 # The command palette.
 Type ":"
 Sleep 1s
@@ -134,3 +91,5 @@ Type "test"
 Sleep 2s
 Escape
 Sleep 2s
+
+Source docs/demo/end.tape

@@ -15,11 +15,11 @@ use lazyrunner_core::profile::{ProfileDirs, import};
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::app::Status;
 use lazyrunner_core::run::controller::{LogEntry, Setup};
-use lazyrunner_core::run::history::Kind;
+use lazyrunner_core::run::history::{Durations, Item, Kind, Timed};
 use lazyrunner_core::run::migrations::{Context, Migration, Status as MigrationStatus};
 use lazyrunner_core::run::requests::Finished;
 use lazyrunner_core::run::suites::{Outcome, Runner, Status as SuiteStatus, Suite, TestResult};
-use lazyrunner_core::testing::{BILLING_PORT, ORDERS_PORT, TempDir, sample_profile, sample_repo};
+use lazyrunner_core::testing::{BILLING_PORT, ORDERS_PORT, TempDir, sample_profile, sample_repo, write};
 use lazyrunner_ui::screen::overlays::LOGO;
 use lazyrunner_ui::screen::{self, Overlay, Ui};
 use lazyrunner_ui::svg::{self, FONT};
@@ -28,7 +28,12 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use serde_json::json;
 
+#[path = "screenshots/views.rs"]
+mod views;
+
 const SIZE: (u16, u16) = (170, 40);
+/// Every key fits, in two columns.
+const TALL: (u16, u16) = (156, 44);
 /// A Windows Terminal pane or a laptop screen: narrow enough that the apps stack.
 const NARROW: (u16, u16) = (100, 40);
 const THEME: &str = "catppuccin-mocha";
@@ -41,7 +46,7 @@ async fn main() {
         .nth(1)
         .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/screenshots"), PathBuf::from);
     std::fs::create_dir_all(&out).expect("the screenshots folder");
-    let scenes: [(&str, Scene, (u16, u16)); 19] = [
+    let scenes: [(&str, Scene, (u16, u16)); 30] = [
         ("overview", overview, SIZE),
         ("languages", languages, SIZE),
         ("palette", palette, SIZE),
@@ -60,6 +65,17 @@ async fn main() {
         ("database", database, SIZE),
         ("spec", spec, SIZE),
         ("timeline", timeline, SIZE),
+        ("heatmap", views::heatmap, SIZE),
+        ("lint", views::lint, SIZE),
+        ("findings", views::findings, SIZE),
+        ("jobs", views::jobs, SIZE),
+        ("worktrees", views::worktrees, SIZE),
+        ("flame", views::flame, SIZE),
+        ("audit", views::audit, SIZE),
+        ("ports", views::ports, SIZE),
+        ("levels", views::levels, SIZE),
+        ("settings", views::settings, SIZE),
+        ("keys", views::keys, TALL),
         ("about", about, SIZE),
     ];
     for (name, scene, size) in scenes {
@@ -244,13 +260,18 @@ fn durations(demo: &mut Demo) {
         (Kind::Start, "shop", "Shop", &[6.2, 5.9, 4.1, 4.0, 3.8]),
         (Kind::NpmCi, "shop", "Shop", &[48.0, 52.3, 47.1]),
     ];
-    for (kind, key, label, seconds) in runs {
-        for (n, seconds) in seconds.iter().enumerate() {
-            let failed = kind == Kind::Build && key == "orders" && n == 3;
-            demo.controller.durations.add(kind, key, label, *seconds, !failed);
-        }
-    }
-    demo.ui.overlay = Some(Overlay::Durations { index: 1, picked: demo.ui.now });
+    let items = runs.map(|(kind, key, label, seconds)| {
+        let timed = |(n, sec): (usize, &f64)| {
+            let ago = jiff::SignedDuration::from_mins((seconds.len() - n) as i64 * MINUTES_BETWEEN_RUNS);
+            let at = lazyrunner_core::time::rfc3339(&(today(9, 40, 0) - ago));
+            Timed { at, sec: *sec, ok: (kind, key, n) != (Kind::Build, "orders", 3) }
+        };
+        Item { kind, key: key.into(), label: label.into(), runs: seconds.iter().enumerate().map(timed).collect() }
+    });
+    let folder = demo.temp.join("durations");
+    write(folder.join("history.json"), &json!(items).to_string());
+    demo.controller.durations = Durations::load(&folder);
+    demo.ui.overlay = Some(Overlay::Durations { index: 2, picked: demo.ui.now });
 }
 
 fn themes(demo: &mut Demo) {
@@ -436,6 +457,7 @@ fn health(demo: &mut Demo) {
         let reading = Some((f64::from(ORDERS_MEMORY), MEMORY_TARGET));
         demo.controller.health.step("orders", Metric::Memory, reading, now - Duration::from_secs(ago));
     }
+    views::runtimes(demo);
     for code in [KeyCode::Char('K'), KeyCode::Tab, KeyCode::Tab, KeyCode::Char('v')] {
         demo.press(code);
     }
@@ -560,9 +582,40 @@ fn database(demo: &mut Demo) {
         let at = jiff::ZonedDateTime::now() - jiff::SignedDuration::from_mins(minutes);
         demo.controller.config[SWITCHED][label] = json!(lazyrunner_core::time::rfc3339(&at));
     }
+    save_points(demo);
     demo.ui.picker = Some(picker);
     demo.buffer(SIZE); // the answers come in; a moment later they no longer flash
     demo.ui.now += Duration::from_secs(1);
+}
+
+/// The local database's save points, the newer one pinned, and what its tables gained since.
+fn save_points(demo: &mut Demo) {
+    use lazyrunner_core::run::controller::Counts;
+    use lazyrunner_core::run::controller::save_points::db_key;
+    use lazyrunner_core::run::save_points::{Kind as PointKind, SavePoint, Table};
+    let tables = |rows: [u64; 3]| -> Vec<Table> {
+        let named = ["Orders", "OrderLines", "Vouchers"].into_iter().zip(rows);
+        named.map(|(name, rows)| Table { schema: "dbo".into(), name: name.into(), rows, checksum: None }).collect()
+    };
+    let point = |id: &str, label: &str, at: jiff::ZonedDateTime, kind, pinned, rows| SavePoint {
+        id: id.into(),
+        label: label.into(),
+        kind,
+        database: "ShopLocal".into(),
+        server: "localhost".into(),
+        created: lazyrunner_core::time::rfc3339(&at),
+        snapshot: (kind == PointKind::Snapshot).then(|| id.to_string()),
+        backup: None,
+        pinned,
+        tables: tables(rows),
+        gone: false,
+    };
+    demo.controller.save_points = vec![
+        point("ShopLocal_lr_1", "after the import", today(8, 15, 0), PointKind::Backup, false, [1_180, 4_410, 12]),
+        point("ShopLocal_lr_2", "before checkout", today(9, 28, 0), PointKind::Snapshot, true, [1_204, 4_522, 12]),
+    ];
+    let counts = Counts { tables: tables([1_209, 4_538, 11]), at: Some(demo.ui.now), error: None, reading: None };
+    demo.controller.db_counts.insert(db_key("localhost", "ShopLocal"), counts);
 }
 
 /// H's spec tab: what the APIs' OpenAPI documents say they serve, by tag - how often each endpoint was called this
@@ -623,11 +676,19 @@ fn timeline(demo: &mut Demo) {
 }
 
 fn about(demo: &mut Demo) {
+    served(demo, today(9, 40, 0));
+    for (event, count) in SESSION {
+        demo.controller.session.insert(event, count);
+    }
     demo.ui.overlay = Some(Overlay::About { index: 0 });
 }
 
 // ---------------------------------------------------------------- the new scenes' data
 
+/// The builds and starts were this far apart.
+const MINUTES_BETWEEN_RUNS: i64 = 23;
+/// What this session did, for the About box.
+const SESSION: [(&str, usize); 4] = [("build.passed", 11), ("build.failed", 1), ("app.up", 14), ("tests.green", 6)];
 /// Chaos is the faults box's fifth preset.
 const CHAOS_PRESET: usize = 4;
 /// The share of Shop's calls to Billing the fault fails, and every how many of them failed already.
@@ -762,6 +823,7 @@ impl Demo {
         let mut controller =
             Controller::new(Setup { project, root: repo, paths, events, guard: None }).expect("a controller");
         controller.root = PathBuf::from("/work/shop");
+        controller.project.name = "Shop".into();
         controller.branch = "feature/checkout-v2".into();
         controller.db_label = Some("ShopLocal @ localhost".into());
         controller.log.clear();
@@ -776,6 +838,11 @@ impl Demo {
 
     fn press(&mut self, code: KeyCode) {
         screen::keys::press(&mut self.ui, &mut self.controller, KeyEvent::new(code, KeyModifiers::NONE));
+    }
+
+    fn press_alt(&mut self, letter: char) {
+        let key = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::ALT);
+        screen::keys::press(&mut self.ui, &mut self.controller, key);
     }
 
     /// The column of the sample app `key`.

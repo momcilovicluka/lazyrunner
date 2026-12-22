@@ -1,4 +1,5 @@
 lazyrunner.config.json
 /target/
-# The demo recording (docs/demo.tape) - it lives on the demo release, not in git.
+# The demo recordings (docs/demo.tape, docs/demo/*.tape) - they live on the demo release, not in git.
 docs/demo.gif
+docs/demo/*.gif

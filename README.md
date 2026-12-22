@@ -18,7 +18,20 @@ and zoom.
 
 Inspired by lazygit: one command instead of a row of terminal tabs.
 
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="lazyrunner opening the demo shop: trusting its profile, the startup checklist, building and starting two APIs and a frontend; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the code map and the Health tab, the timeline, the requests view and a request's details, the durations and the command palette" width="100%"></p>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="lazyrunner opening the demo shop: trusting its profile, the startup checklist, building and starting two APIs and a frontend; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the requests view and a request's details, and the command palette" width="100%"></p>
+
+<details>
+<summary>More: the code - tests, ESLint, the code map, the packages' audit and the worktrees</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/code.gif" alt="lazyrunner running the demo shop's tests and showing the one that fails, what ESLint found by project and by rule, the code map with the last build over it, the packages' audit, and the repo's worktrees and branches" width="100%"></p>
+</details>
+<details>
+<summary>More: the apps as they run - the timeline, health, a CPU profile, the endpoints, log levels and ports</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/runtime.gif" alt="lazyrunner's timeline of every app's output, the Health tab, a CPU profile as a flame chart, the requests by endpoint, beside the OpenAPI documents and as a heatmap, the parsed log, the log levels, the ports and the durations" width="100%"></p>
+</details>
+<details>
+<summary>More: making it yours - themes, layouts, the start sheet, the settings and the keys</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/yours.gif" alt="lazyrunner's theme picker previewing themes, the column layouts and the zoom, the focused app's menu and start sheet, the settings, the key reference and the changelog" width="100%"></p>
+</details>
 
 > [!IMPORTANT]
 > lazyrunner is source-available, not open source. It is free to use - personally, for a non-profit, or at work -
@@ -80,11 +93,11 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
   </tr>
   <tr>
     <td><img src="docs/screenshots/requests.svg" alt="The requests view: what the APIs served, newest first, a slow and a failed one among them"></td>
-    <td><img src="docs/screenshots/about.svg" alt="The About box: the version, the contributors and links to the README, the license and the issue forms"></td>
+    <td><img src="docs/screenshots/heatmap.svg" alt="The heatmap: every endpoint over the last ten minutes, slower since a rebuild marked on the time axis, and one failing until its alert"></td>
   </tr>
   <tr>
     <td align="center"><code>H</code> the requests the APIs served</td>
-    <td align="center"><code>, A</code> about lazyrunner</td>
+    <td align="center"><code>H Tab Tab Tab</code> every endpoint over time</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/stack.svg" alt="The stack map: the shop's apps as boxes, the calls between them per minute, one edge dashed amber with a fault on it, and the calls' p95 and failures under the map"></td>
@@ -117,6 +130,54 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
   <tr>
     <td align="center"><code>H Tab Tab</code> the endpoints from the spec</td>
     <td align="center"><code>d</code> the databases, switched in a key</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/lint.svg" alt="The Lint view: what ESLint found in four projects, each with its errors, warnings and how many are fixable"></td>
+    <td><img src="docs/screenshots/findings.svg" alt="One project's lint findings: the file and line, the rule and what it says, the fixable ones marked"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>I</code> what ESLint found, per project</td>
+    <td align="center"><code>I Enter</code> a project's findings</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/audit.svg" alt="The audit: each app's outdated and vulnerable packages, with the current and latest versions and the severity"></td>
+    <td><img src="docs/screenshots/flame.svg" alt="A CPU profile as a flame chart, with the functions that took the most time beside it"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>A</code> outdated and vulnerable packages</td>
+    <td align="center"><code>Alt+p</code> an app's CPU profile</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/jobs.svg" alt="The background jobs: Hangfire's recurring jobs with their next and last runs, and the running and failed ones"></td>
+    <td><img src="docs/screenshots/worktrees.svg" alt="The worktrees box: the repo's checkouts with their branches, the one in use marked"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>Alt+j</code> Hangfire's background jobs</td>
+    <td align="center"><code>Alt+w</code> the repo's worktrees</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/ports.svg" alt="The ports screen: who really holds each app's port, a conflict among them"></td>
+    <td><img src="docs/screenshots/levels.svg" alt="The log levels box: an API's logging categories, each with its level on a slider"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>P</code> who holds each port</td>
+    <td align="center"><code>Alt+l</code> log levels, changed as it runs</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings.svg" alt="The settings screen: lazyrunner's display settings, each with its value and what it does, the changed ones marked"></td>
+    <td><img src="docs/screenshots/keys.svg" alt="The key reference: every key, in groups"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>, Tab</code> the settings, edited in place</td>
+    <td align="center"><code>?</code> every key</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/about.svg" alt="The About box: the version, the contributors and links to the README, the license and the issue forms"></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td align="center"><code>, A</code> about lazyrunner</td>
+    <td></td>
   </tr>
 </table>
 
@@ -2488,13 +2549,14 @@ cargo test --workspace                                # unit tests, snapshots of
 cargo insta review                                    # look at changed screen snapshots
 LAZYRUNNER_WRITE_REFERENCE=1 cargo test -p lazyrunner-core reference   # rewrite the guide's field reference
 cargo run -p lazyrunner-ui --example screenshots      # redraw the screenshots above (docs/screenshots) after visible changes
-vhs docs/demo.tape                                    # record the demo GIF locally (docs/demo.gif, not committed)
+vhs docs/demo.tape                                    # record the demo GIF locally (not committed; docs/demo/*.tape are the others)
 dist plan                                             # what a release would build (cargo-dist)
 ```
 
-The README's recording lives on the [`demo` release](https://github.com/momcilovicluka/lazyrunner/releases/tag/demo),
-not in git: the `demo` workflow records it with VHS (`docs/demo.tape`, on the demo shop in `examples/demo`) and replaces
-it there whenever the demo or its tape changes on `rust`, or when you run the workflow by hand.
+The README's recordings live on the [`demo` release](https://github.com/momcilovicluka/lazyrunner/releases/tag/demo),
+not in git: the `demo` workflow records them with VHS (`docs/demo.tape` and the ones by theme in `docs/demo`, on the
+demo shop in `examples/demo`) and replaces them there whenever the demo or a tape changes on `rust`, or when you run the
+workflow by hand. Each starts from a new copy of the shop, in `/tmp/lazyrunner-demo`.
 
 The end-to-end tests run the sample repo with real dotnet, npm and node (skipped without them), and update an installed
 copy of lazyrunner from a local stand-in for GitHub Releases.

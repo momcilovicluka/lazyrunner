@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1456" height="782" viewBox="0 0 1456 782" font-family="'Cascadia Mono', 'Cascadia Code', Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-size="14">
+<rect width="100%" height="100%" rx="10" fill="#1e1e2e"/>
+<rect width="100%" height="34" rx="10" fill="#000000" fill-opacity="0.28"/>
+<circle cx="22" cy="17" r="6" fill="#ff5f57"/><circle cx="42" cy="17" r="6" fill="#febc2e"/><circle cx="62" cy="17" r="6" fill="#28c840"/>
+<text x="728" y="22" fill="#cdd6f4" fill-opacity="0.6" font-size="13" text-anchor="middle">lazyrunner — shop</text>
+<rect x="14.0" y="48.0" width="75.6" height="18" fill="#94e2d5"/>
+<text x="14.0" y="61.7" fill="#11111b" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⋈ STACK </text>
+<text x="89.6" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  E</text>
+<text x="114.8" y="61.7" fill="#6c7086" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Problems</text>
+<text x="190.4" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  H</text>
+<text x="215.6" y="61.7" fill="#6c7086" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Requests</text>
+<text x="291.2" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  M</text>
+<text x="316.4" y="61.7" fill="#6c7086" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Migrations</text>
+<text x="408.8" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  A</text>
+<text x="434.0" y="61.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Audit</text>
+<text x="484.4" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  I</text>
+<text x="509.6" y="61.7" fill="#6c7086" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Lint</text>
+<text x="551.6" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  T</text>
+<text x="576.8" y="61.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Tests</text>
+<text x="627.2" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  P</text>
+<text x="652.4" y="61.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Ports</text>
+<text x="702.8" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  D</text>
+<text x="728.0" y="61.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Durations</text>
+<text x="812.0" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ~</text>
+<text x="837.2" y="61.7" fill="#6c7086" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Timeline</text>
+<text x="912.8" y="61.7" fill="#94e2d5" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  d</text>
+<text x="938.0" y="61.7" fill="#6c7086" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Database</text>
+<rect x="106.4" y="66.0" width="67.2" height="18" fill="#cba6f7"/>
+<text x="14.0" y="79.7" fill="#6c7086" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Map  Code </text>
+<text x="106.4" y="79.7" fill="#1e1e2e" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Health </text>
+<text x="173.6" y="79.7" fill="#ffffff" textLength="151.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  › Profile Orders</text>
+<text x="324.8" y="79.7" fill="#6c7086" textLength="470.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> · capture 1 of 1 · 09:40:31 · 10 s · 1021 ms on the CPU</text>
+<text x="14.0" y="97.7" fill="#6c7086" textLength="1352.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> h j k l move · Enter zoom in · Backspace out · g the root · / find · [ ] captures · c compare · o its source · y copy the top · p profile again · + - its length</text>
+<text x="14.0" y="115.7" fill="#6c7086" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Esc back</text>
+<rect x="14.0" y="120.0" width="756.0" height="18" fill="#89dceb"/>
+<rect x="770.0" y="120.0" width="436.8" height="18" fill="#89b4fa"/>
+<rect x="1206.8" y="120.0" width="226.8" height="18" fill="#f5c2e7"/>
+<text x="14.0" y="133.7" fill="#ffffff" textLength="756.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">System.Text 53%                                                                           </text>
+<text x="770.0" y="133.7" fill="#ffffff" textLength="436.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Shop.Orders 31%                                     </text>
+<text x="1206.8" y="133.7" fill="#11111b" textLength="226.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Microsoft.EntityFrameworkCo</text>
+<text x="22.4" y="151.7" fill="#ffffff" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">all</text>
+<text x="1038.8" y="187.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="187.7" fill="#89dceb" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> TOP FRAMES BY SELF TIME</text>
+<text x="1038.8" y="205.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="205.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▲  40%     412 ms  </text>
+<text x="1223.6" y="205.7" fill="#ffffff" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Regex.IsMatch</text>
+<rect x="14.0" y="210.0" width="403.2" height="18" fill="#eba0ac"/>
+<text x="14.0" y="223.7" fill="#ffffff" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ Regex.IsMatch                                 </text>
+<text x="1038.8" y="223.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="223.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▲  16%     164 ms  </text>
+<text x="1223.6" y="223.7" fill="#ffffff" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">DbContext.SaveChanges</text>
+<rect x="14.0" y="228.0" width="504.0" height="18" fill="#eba0ac"/>
+<rect x="526.4" y="228.0" width="109.2" height="18" fill="#eba0ac"/>
+<text x="14.0" y="241.7" fill="#ffffff" textLength="504.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ TaxRules.Match                                            </text>
+<text x="526.4" y="241.7" fill="#ffffff" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ Vouchers.Ap</text>
+<text x="1038.8" y="241.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="241.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▲  13%     131 ms  </text>
+<text x="1223.6" y="241.7" fill="#ffffff" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">JsonSerializer.Serialize</text>
+<rect x="14.0" y="246.0" width="663.6" height="18" fill="#89b4fa"/>
+<rect x="686.0" y="246.0" width="151.2" height="18" fill="#eba0ac"/>
+<text x="14.0" y="259.7" fill="#ffffff" textLength="663.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quote.Total                                                                    </text>
+<text x="686.0" y="259.7" fill="#ffffff" textLength="151.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ DbContext.SaveCh</text>
+<text x="1038.8" y="259.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="259.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▲  12%     118 ms  </text>
+<text x="1223.6" y="259.7" fill="#ffffff" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Vouchers.Apply</text>
+<rect x="14.0" y="264.0" width="823.2" height="18" fill="#89b4fa"/>
+<rect x="870.8" y="264.0" width="126.0" height="18" fill="#eba0ac"/>
+<text x="14.0" y="277.7" fill="#ffffff" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Basket.Place                                                                                      </text>
+<text x="870.8" y="277.7" fill="#ffffff" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ JsonSerialize</text>
+<text x="1038.8" y="277.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="277.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ▲   9%      96 ms  </text>
+<text x="1223.6" y="277.7" fill="#ffffff" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">TaxRules.Match</text>
+<rect x="14.0" y="282.0" width="848.4" height="18" fill="#89b4fa"/>
+<rect x="870.8" y="282.0" width="159.6" height="18" fill="#89b4fa"/>
+<text x="14.0" y="295.7" fill="#ffffff" textLength="848.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">OrdersController.Create                                                                              </text>
+<text x="870.8" y="295.7" fill="#ffffff" textLength="159.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">OrdersController.Li</text>
+<text x="1038.8" y="295.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="295.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">     4%      41 ms  </text>
+<text x="1223.6" y="295.7" fill="#ffffff" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quote.Total</text>
+<rect x="14.0" y="300.0" width="1016.4" height="18" fill="#89b4fa"/>
+<text x="14.0" y="313.7" fill="#ffffff" textLength="1016.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Program.Main                                                                                                             </text>
+<text x="1038.8" y="313.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="313.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">     4%      37 ms  </text>
+<text x="1223.6" y="313.7" fill="#ffffff" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">OrdersController.List</text>
+<rect x="14.0" y="318.0" width="1016.4" height="18" fill="#cba6f7"/>
+<text x="14.0" y="331.7" fill="#1e1e2e" textLength="1016.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">all 1021 ms                                                                                                              </text>
+<text x="1038.8" y="331.7" fill="#6c7086" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="1055.6" y="331.7" fill="#cdd6f4" textLength="168.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">     2%      22 ms  </text>
+<text x="1223.6" y="331.7" fill="#ffffff" textLength="193.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">OrdersController.Create</text>
+<text x="14.0" y="349.7" fill="#cdd6f4" textLength="1428.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> all  1021 ms on the CPU, every thread's - k goes up into it                                                                                                              </text>
+<text x="14.0" y="619.7" fill="#6c7086" textLength="1428.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Catppuccin Mocha </text>
+<rect x="14.0" y="624.0" width="100.8" height="18" fill="#94e2d5"/>
+<text x="14.0" y="637.7" fill="#11111b" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> lazyrunner </text>
+<text x="114.8" y="637.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ● all up (5)</text>
+<text x="232.4" y="637.7" fill="#f5c2e7" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   ⎇ feature/checkout-v2</text>
+<text x="434.0" y="637.7" fill="#6c7086" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   DB </text>
+<text x="484.4" y="637.7" fill="#f9e2af" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ShopLocal @ localhost</text>
+<text x="660.8" y="637.7" fill="#6c7086" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   /work/shop</text>
+<rect x="22.4" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="131.6" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="215.6" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="299.6" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="1038.8" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="1156.4" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="1240.4" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<rect x="1324.4" y="642.0" width="25.2" height="18" fill="#cdd6f4"/>
+<text x="22.4" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> r </text>
+<text x="47.6" y="655.7" fill="#cdd6f4" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> restart  </text>
+<text x="131.6" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> s </text>
+<text x="156.8" y="655.7" fill="#cdd6f4" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> stop  </text>
+<text x="215.6" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> w </text>
+<text x="240.8" y="655.7" fill="#cdd6f4" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> open  </text>
+<text x="299.6" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> S </text>
+<text x="324.8" y="655.7" fill="#cdd6f4" textLength="714.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> stop all                                                                            </text>
+<text x="1038.8" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> : </text>
+<text x="1064.0" y="655.7" fill="#cdd6f4" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> commands  </text>
+<text x="1156.4" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> x </text>
+<text x="1181.6" y="655.7" fill="#cdd6f4" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> menu  </text>
+<text x="1240.4" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ? </text>
+<text x="1265.6" y="655.7" fill="#cdd6f4" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> keys  </text>
+<text x="1324.4" y="655.7" fill="#11111b" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> , </text>
+<text x="1349.6" y="655.7" fill="#cdd6f4" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> settings  </text>
+<text x="14.0" y="691.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:07 </text>
+<text x="98.0" y="691.7" fill="#a6e3a1" textLength="294.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">✓ Orders built in 21s (14 projects)</text>
+<text x="14.0" y="709.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:07 </text>
+<text x="98.0" y="709.7" fill="#a6e3a1" textLength="285.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">✓ Billing built in 9s (6 projects)</text>
+<text x="14.0" y="727.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:07 </text>
+<text x="98.0" y="727.7" fill="#94e2d5" textLength="226.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Starting Orders + Billing</text>
+<text x="14.0" y="745.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:07 </text>
+<text x="98.0" y="745.7" fill="#a6e3a1" textLength="369.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ● Orders is listening on :47201 - up in 4s</text>
+<text x="14.0" y="763.7" fill="#6c7086" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:07 </text>
+<text x="98.0" y="763.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ready in 38s</text>
+</svg>
