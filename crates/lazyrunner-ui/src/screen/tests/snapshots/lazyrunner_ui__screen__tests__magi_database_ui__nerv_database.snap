@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_database_ui.rs
 expression: frame
 ---
-  K  E  H  M  A  T  P  D  ~ DB 記 憶 装 置  · DATABASE
+  K  E  H  M  A  I  T  P  D  ~ DB 記 憶 装 置  · DATABASE
  ╱ CODE: DefaultConnection · FILE: secrets.json · UNITS: 1 · ◆ ACTIVE ╲
  j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin
  u changes · c copy · b back up · e export · i import · Del drop · p pull · Ctrl+L link · o folder

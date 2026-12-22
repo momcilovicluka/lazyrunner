@@ -688,7 +688,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         heading.extend(super::magi::screens::faults::experiment(ui, !controller.faults().is_empty()));
         below[0] = heading;
     }
-    let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A T P its screens · p \
+    let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A I T P its screens · p \
                 profile it · f faults on its calls · F take them all away · Esc back";
     let keys = super::viewbar::keys(hint, width);
     let map_rows = rows.saturating_sub(2 + keys.len() + below.len() + 1).max(3);

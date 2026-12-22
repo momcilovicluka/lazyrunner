@@ -277,6 +277,8 @@ impl Controller {
         how.fix &= fixed.is_none();
         let files: Vec<PathBuf> =
             self.lint.files.get(&target.key).into_iter().flatten().map(|file| self.root.join(file)).collect();
+        // Before it starts: what it writes is from then on.
+        let at = jiff::Timestamp::now().as_second();
         let spawned = self.commands.lint(target, &how, &files).map_err(|error| error.to_string()).and_then(|spec| {
             self.next_job += 1;
             let tag = Tag::Lint { key: target.key.clone(), job: self.next_job };
@@ -285,7 +287,6 @@ impl Controller {
         match spawned {
             Ok(child) => {
                 let (key, id, started) = (target.key.clone(), self.next_job, (self.now)());
-                let at = jiff::Timestamp::now().as_second();
                 self.lint.job =
                     Some(LintJob { key, id, started, at, output: Vec::new(), retried, fixed, _child: child });
             }

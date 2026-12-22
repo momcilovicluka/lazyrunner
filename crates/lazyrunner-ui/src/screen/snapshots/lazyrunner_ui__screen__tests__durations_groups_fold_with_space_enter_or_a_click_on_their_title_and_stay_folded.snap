@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: "screen.render(140, 30)"
 ---
-  K Stack  E Problems  H Requests  M Migrations  A Audit  T Tests  P Ports ⧗ DURATIONS   ~ Timeline  d Database
+  K Stack  E Problems  H Requests  M Migrations  A Audit  I Lint  T Tests  P Ports ⧗ DURATIONS   ~ Timeline  d Database
   3 items · slowed down most: Orders ▲ +100% · 1 group folded
  j k choose · Enter a build's map · Space folds its group · z folds all · g G first / last · / filter · y copy the row · Esc closes
  usual = median of the earlier successful runs · red = failed

@@ -260,6 +260,7 @@ pub fn open(ui: &mut Ui, controller: &mut Controller, view: View) {
             let seen = ui.seen.problems.clone().unwrap_or_default();
             super::problems::open_on_news(ui, controller, &seen);
         }
+        View::Lint => super::lint::open(ui, controller),
         View::Audit => {
             let first = new_findings(ui, controller).into_iter().next().map(|(app, ..)| app);
             audit::open(ui, controller);

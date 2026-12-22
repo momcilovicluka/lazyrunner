@@ -3,7 +3,8 @@
 //! findings across the projects, the most first. `Enter` shows the picked project's or rule's findings (a project
 //! that can't lint: its setup errors with their hints), `o` opens the picked finding in the editor at its line; `r`
 //! lints the picked project, `R` every one; `f` fixes, `s` suppresses and `p` prunes its suppressions, each after a
-//! yes. An agent's `run_lint` and `get_lint_results` open it on their project.
+//! yes. `/` filters the rows and `y` copies the picked one, as on every screen. A click picks a row, a double click is
+//! `Enter`. An agent's `run_lint` and `get_lint_results` open it on their project.
 
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -16,17 +17,21 @@ use lazyrunner_core::run::lint_dotnet::NO_SUPPRESSIONS;
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
-use super::icons::{self, Icon};
+use super::columns::fit;
+use super::icons::Icon;
 use super::migrations::{Confirm, Risk, SavePointYes};
-use super::seg::{Seg, ellipsis, focus_row, pad, seg};
+use super::screens::Screen;
+use super::seg::{Seg, aim, ellipsis, focus_row, pad, seg, wrap};
 use super::theme::C;
-use super::{Overlay, Ui, keys};
+use super::{Overlay, Ui, list_filter, mouse, viewbar};
 
-const TITLE: &str = "Lint";
 const TAB_GAP: &str = " · ";
-/// How wide the box is at most, and the rows it keeps for its frame, header and notes.
-const INNER: usize = 132;
-const FRAME_ROWS: usize = 8;
+/// The rows over an open project's findings: what they're of, and a gap.
+const HEADER_ROWS: usize = 2;
+/// The rows a note takes under the list: a gap and itself.
+const NOTE_ROWS: usize = 2;
+/// How far `Ctrl+D` and `Ctrl+U` go.
+const PAGE: isize = 10;
 const NAME_CELLS: usize = 30;
 const COUNT_CELLS: usize = 12;
 const AGE_CELLS: usize = 12;
@@ -34,14 +39,18 @@ const RULE_CELLS: usize = 44;
 const PLACE_CELLS: usize = 48;
 const BAR_LIST: &str = "lint";
 const BAR_FINDINGS: &str = "lint findings";
-const FOOTERS: [&str; 2] = [
-    "j k pick · Enter findings · r lint · f fix · s suppress · p prune · c changed · R all · Tab rules · Esc",
-    "j k pick · Enter findings · s suppresses it · c lints what changed · R all · Tab projects · Esc closes",
+const KEYS: [&str; 2] = [
+    "j k choose · Enter its findings · r lint · f fix · s suppress · p prune · c what changed · R all · Tab the rules · \
+     / filter · y copy · Esc back",
+    "j k choose · Enter its findings · s suppress it · c lint what changed · R all · Tab the projects · / filter · \
+     y copy · Esc back",
 ];
-const FINDINGS_FOOTER: &str = "j k pick · o opens it in the editor · Esc back";
+const FINDINGS_KEYS: &str = "j k choose · o in the editor · / filter · y copy · Esc back to the list";
 const NOTHING_LINTS: &str = "No app lints here: an npm app lints when it's an Nx workspace with projects that have a \
                              lint target, or uses ESLint, a .NET app when it has an .editorconfig.";
 const NOT_RUN: &str = "Nothing has linted yet - R lints every project.";
+const NO_FINDINGS: &str = "No findings.";
+const NONE_PASS: &str = "No row passes the filter - Esc drops it.";
 const CLEAN: &str = "clean";
 const FIXABLE: &str = "fixable";
 const NOT_LINTED: &str = "not linted";
@@ -99,9 +108,35 @@ pub struct View {
     pub looked: Option<Instant>,
 }
 
+impl View {
+    /// The row picked on the list open.
+    fn at(&self) -> usize {
+        if self.findings.is_some() { self.finding } else { self.picks[self.tab.place()] }
+    }
+}
+
 pub fn open(ui: &mut Ui, controller: &mut Controller) {
     controller.find_lint_targets();
     ui.overlay = Some(Overlay::Lint(Box::default()));
+}
+
+/// Picks the first project that lints app `app`, if one does.
+pub fn on_app(ui: &mut Ui, controller: &Controller, app: &str) {
+    let first = controller.lint_targets().iter().position(|target| target.lints(app));
+    if let Some(at) = first {
+        with(ui, |view| (view.tab, view.picks[Tab::Projects.place()]) = (Tab::Projects, at));
+    }
+}
+
+/// The app the view is looking at: the one of the project picked, or whose findings show.
+pub fn looked_at(ui: &Ui, controller: &Controller) -> Option<String> {
+    let view = view(ui)?;
+    let target = match &view.findings {
+        Some(Findings::Project(key)) => controller.lint_target(key),
+        None if view.tab == Tab::Projects => controller.lint_targets().get(view.picks[Tab::Projects.place()]),
+        _ => None,
+    }?;
+    controller.apps.iter().map(|app| &app.key).find(|key| target.lints(key)).cloned()
 }
 
 /// An agent's lint call: the view, on the project it names - its findings when it read them (`get_lint_results`
@@ -180,20 +215,33 @@ fn found<'a>(controller: &'a Controller, which: &Findings) -> Vec<(&'a str, &'a 
 /// A key in the view: whether it took it - the rest go to the panel's actions.
 pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     let Some(view) = view(ui).cloned() else { return false };
-    if let Some(which) = &view.findings {
-        return findings_key(ui, controller, which, name);
+    if list_filter::key(ui, Screen::Lint, name) {
+        pick(ui, picked(ui, controller, &view));
+        return true;
     }
-    let rows = match view.tab {
-        Tab::Projects => controller.lint_targets().len(),
-        Tab::Rules => rules(controller).len(),
-    };
-    let at = view.picks[view.tab.place()];
+    let shown = shown(ui, controller, &view);
+    let at = list_filter::kept(&shown, view.at());
+    if let Some(by) = steps(name, shown.len()) {
+        pick(ui, list_filter::step(&shown, at, by));
+        return true;
+    }
+    if name == "y" {
+        if let Some(text) = row_text(controller, &view, at).filter(|_| shown.contains(&at)) {
+            super::copy::put(ui.clipboard, controller, &text, "the picked row");
+        }
+        return true;
+    }
+    if let Some(which) = &view.findings {
+        return findings_key(ui, controller, which, at, name);
+    }
+    if shown.is_empty() && matches!(name, "Enter" | "r" | "f" | "s" | "p") {
+        return true;
+    }
     match name {
         "Escape" | "q" | "I" => ui.overlay = None,
-        "Tab" => with(ui, |view| (view.tab, view.note) = (view.tab.other(), None)),
-        "j" | "DownArrow" | "k" | "UpArrow" => {
-            let by = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
-            with(ui, |view| view.picks[view.tab.place()] = keys::wrapped(at, by, rows.max(1)));
+        "Tab" => {
+            ui.list_filter = list_filter::ListFilter::default();
+            with(ui, |view| (view.tab, view.note) = (view.tab.other(), None));
         }
         "Enter" => enter(ui, controller, view.tab, at),
         "r" if view.tab == Tab::Projects => {
@@ -211,18 +259,95 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
     true
 }
 
-fn findings_key(ui: &mut Ui, controller: &mut Controller, which: &Findings, name: &str) -> bool {
-    let count = found(controller, which).len();
+fn findings_key(ui: &mut Ui, controller: &mut Controller, which: &Findings, at: usize, name: &str) -> bool {
     match name {
-        "Escape" | "q" => with(ui, |view| (view.findings, view.finding) = (None, 0)),
-        "j" | "DownArrow" | "k" | "UpArrow" => {
-            let by = if matches!(name, "j" | "DownArrow") { 1 } else { -1 };
-            with(ui, |view| view.finding = keys::wrapped(view.finding, by, count.max(1)));
+        "Escape" | "q" => {
+            ui.list_filter = list_filter::ListFilter::default();
+            with(ui, |view| (view.findings, view.finding) = (None, 0));
         }
-        "o" | "Enter" => open_finding(ui, controller, which),
+        "I" => ui.overlay = None,
+        "o" | "Enter" => open_finding(ui, controller, which, at),
         _ => return false,
     }
     true
+}
+
+/// How far a key moves the pick among `count` rows; none for a key that doesn't.
+fn steps(name: &str, count: usize) -> Option<isize> {
+    Some(match name {
+        "j" | "DownArrow" => 1,
+        "k" | "UpArrow" => -1,
+        "Ctrl+D" | "PageDown" => PAGE,
+        "Ctrl+U" | "PageUp" => -PAGE,
+        "g" | "Home" | "<" => -(count.max(2) as isize),
+        "G" | "End" | ">" => count.max(2) as isize,
+        _ => return None,
+    })
+}
+
+/// The rows of the list open - the projects, the rules or the findings - that pass the filter, by their place.
+fn shown(ui: &Ui, controller: &Controller, view: &View) -> Vec<usize> {
+    let words: Vec<String> = match (&view.findings, view.tab) {
+        (Some(which), _) => {
+            let words = |(project, finding): &(&str, &Finding)| {
+                format!("{project} {} {} {}", place(finding), finding.rule_name(), finding.message)
+            };
+            found(controller, which).iter().map(words).collect()
+        }
+        (None, Tab::Projects) => controller.lint_targets().iter().map(|target| target.name.clone()).collect(),
+        (None, Tab::Rules) => rules(controller).into_iter().map(|tally| tally.rule).collect(),
+    };
+    let passing = words.iter().enumerate().filter(|(_, words)| list_filter::passes(ui, Screen::Lint, words));
+    passing.map(|(at, _)| at).collect()
+}
+
+/// The picked row's place: the first that passes the filter when the picked one doesn't.
+fn picked(ui: &Ui, controller: &Controller, view: &View) -> usize {
+    list_filter::kept(&shown(ui, controller, view), view.at())
+}
+
+fn pick(ui: &mut Ui, at: usize) {
+    with(ui, |view| match view.findings {
+        Some(_) => view.finding = at,
+        None => view.picks[view.tab.place()] = at,
+    });
+}
+
+/// A click on a row picks it; a double click does what `Enter` does.
+pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<mouse::Target>, double: bool) -> bool {
+    let (true, Some(mouse::Target::Item(at))) = (showing(ui), target) else { return false };
+    pick(ui, at);
+    if double {
+        key(ui, controller, "Enter");
+    }
+    true
+}
+
+/// `y`: row `at` in words - a project with what it found, a rule with its count, a finding with its place and rule.
+fn row_text(controller: &Controller, view: &View, at: usize) -> Option<String> {
+    match (&view.findings, view.tab) {
+        (Some(which), _) => found(controller, which)
+            .get(at)
+            .map(|(_, finding)| format!("{} {} {}", place(finding), finding.rule_name(), finding.message)),
+        (None, Tab::Projects) => {
+            let target = controller.lint_targets().get(at)?;
+            let said = match controller.lint_results().get(&target.key) {
+                None => NOT_LINTED.to_string(),
+                Some(result) => match result.status {
+                    Status::SetupError => {
+                        let why = result.setup_errors.first().map(|error| format!(" - {}", error.message));
+                        format!("{CANT_LINT}{}", why.unwrap_or_default())
+                    }
+                    Status::Cancelled => STOPPED.to_string(),
+                    Status::Passed | Status::Failed => {
+                        lint::summary(result.count(Level::Error), result.count(Level::Warning), result.fixable())
+                    }
+                },
+            };
+            Some(format!("{}: {said}", target.name))
+        }
+        (None, Tab::Rules) => rules(controller).get(at).map(|tally| format!("{}: {}", tally.rule, tally.count)),
+    }
 }
 
 fn with(ui: &mut Ui, change: impl FnOnce(&mut View)) {
@@ -237,6 +362,7 @@ fn enter(ui: &mut Ui, controller: &Controller, tab: Tab, at: usize) {
         Tab::Projects => controller.lint_targets().get(at).map(|target| Findings::Project(target.key.clone())),
         Tab::Rules => rules(controller).get(at).map(|tally| Findings::Rule(tally.rule.clone())),
     };
+    ui.list_filter = list_filter::ListFilter::default();
     with(ui, |view| (view.findings, view.finding, view.note) = (which, 0, None));
 }
 
@@ -317,8 +443,7 @@ fn lint_changed(ui: &mut Ui, controller: &mut Controller) {
 }
 
 /// `o`: the picked finding in the editor, at its line and column.
-fn open_finding(ui: &mut Ui, controller: &mut Controller, which: &Findings) {
-    let at = view(ui).map_or(0, |view| view.finding);
+fn open_finding(ui: &mut Ui, controller: &mut Controller, which: &Findings, at: usize) {
     let picked =
         found(controller, which).get(at).map(|(_, finding)| (finding.file.clone(), finding.line, finding.column));
     let Some((file, line, column)) = picked else { return };
@@ -338,70 +463,83 @@ fn look(ui: &mut Ui, controller: &Controller) {
     }
 }
 
+/// The screen: its tabs with the totals, its keys and filter, the list - the tab's, or the findings open - and a note.
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     look(ui, controller);
     let Some(view) = view(ui).cloned() else { return Vec::new() };
-    let inner = cells.saturating_sub(8).clamp(20, INNER);
-    let room = rows.saturating_sub(FRAME_ROWS).max(1);
-    let (mut lines, footer) = match &view.findings {
-        Some(which) => (findings_lines(ui, controller, which, &view, (inner, room)), FINDINGS_FOOTER),
-        None => (body(ui, controller, &view, (inner, room)), FOOTERS[view.tab.place()]),
-    };
+    let keys = if view.findings.is_some() { FINDINGS_KEYS } else { KEYS[view.tab.place()] };
+    let mut lines = vec![header(ui, controller, &view)];
+    lines.extend(viewbar::keys(list_filter::hint(ui, Screen::Lint).unwrap_or(keys), cells));
+    lines.extend(list_filter::line(ui, Screen::Lint));
+    lines.push(Vec::new());
+    let note = view.note.as_ref().map_or(0, |_| NOTE_ROWS);
+    let room = rows.saturating_sub(lines.len() + note).max(1);
+    lines.extend(match &view.findings {
+        Some(which) => findings_lines(ui, controller, which, &view, (cells, room)),
+        None => body(ui, controller, &view, (cells, room)),
+    });
     if let Some(note) = &view.note {
         lines.extend([Vec::new(), vec![seg(format!(" {note}"), C::Yellow)]]);
     }
-    let title = title(ui, controller, &view);
-    super::overlays::boxed(&title, lines, footer, cells, rows, inner)
+    lines.resize(rows, Vec::new());
+    lines.into_iter().map(|line| aim(fit(line, cells), mouse::Target::Box)).collect()
 }
 
-fn title(ui: &Ui, controller: &Controller, view: &View) -> String {
-    let lead = icons::titled(ui.nerd, Icon::Lint, TITLE);
-    let projects = controller.lint_targets().len();
-    let rules = rules(controller).len();
-    let tabs = match view.tab {
-        Tab::Projects => format!("[Projects {projects}]{TAB_GAP}Rules {rules}"),
-        Tab::Rules => format!("Projects {projects}{TAB_GAP}[Rules {rules}]"),
-    };
-    format!("{lead}  {tabs}")
+/// The tabs with how many rows each has, then the totals over every project.
+fn header(ui: &Ui, controller: &Controller, view: &View) -> Vec<Seg> {
+    let projects = format!("projects {}", controller.lint_targets().len());
+    let rules = format!("rules {}", rules(controller).len());
+    let tabs = [(Tab::Projects, (Icon::Folder, C::Blue), projects), (Tab::Rules, (Icon::Lint, C::Yellow), rules)];
+    let mut segs: Vec<Seg> =
+        tabs.into_iter().flat_map(|(tab, icon, label)| viewbar::tab(ui.nerd, icon, &label, view.tab == tab)).collect();
+    segs.push(seg("  ", C::DarkGray));
+    segs.extend(summary(ui, controller));
+    segs
 }
 
-/// The summary over every project, what a run is at, then the tab's rows around the picked one.
-fn body(ui: &mut Ui, controller: &Controller, view: &View, (inner, room): (usize, usize)) -> Vec<Vec<Seg>> {
+/// The tab's rows around the picked one.
+fn body(ui: &mut Ui, controller: &Controller, view: &View, (cells, room): (usize, usize)) -> Vec<Vec<Seg>> {
     let targets = controller.lint_targets();
     if targets.is_empty() {
-        return vec![vec![seg(format!(" {NOTHING_LINTS}"), C::DarkGray)]];
+        return wrap(&[seg(format!(" {NOTHING_LINTS}"), C::DarkGray)], cells, 1, room);
     }
-    let mut lines = vec![summary(ui, controller), Vec::new()];
     let rows: Vec<Vec<Seg>> = match view.tab {
-        Tab::Projects => targets.iter().map(|target| project_row(ui, controller, target, &view.stale, inner)).collect(),
-        Tab::Rules => rules(controller).iter().map(|tally| rule_row(tally, inner)).collect(),
+        Tab::Projects => targets.iter().map(|target| project_row(ui, controller, target, &view.stale, cells)).collect(),
+        Tab::Rules => rules(controller).iter().map(|tally| rule_row(tally, cells)).collect(),
     };
-    if rows.is_empty() {
-        lines.push(vec![seg(" No findings.", C::DarkGray)]);
-        return lines;
-    }
-    let index = view.picks[view.tab.place()].min(rows.len() - 1);
-    window(ui, &mut lines, rows, (BAR_LIST, index), (inner, room));
+    let mut lines = Vec::new();
+    window(ui, controller, &mut lines, rows, (BAR_LIST, view), (cells, room));
     lines
 }
 
-/// The rows that fit around the picked one, it on the bar.
+/// The rows that pass the filter and fit around the picked one, it on the bar, each a click away.
 fn window(
     ui: &mut Ui,
+    controller: &Controller,
     lines: &mut Vec<Vec<Seg>>,
     rows: Vec<Vec<Seg>>,
-    (list, index): (&'static str, usize),
-    (inner, room): (usize, usize),
+    (list, view): (&'static str, &View),
+    (cells, room): (usize, usize),
 ) {
+    let shown = shown(ui, controller, view);
+    if shown.is_empty() {
+        let why = if rows.is_empty() { NO_FINDINGS } else { NONE_PASS };
+        lines.push(vec![seg(format!(" {why}"), C::DarkGray)]);
+        return;
+    }
+    let at = list_filter::kept(&shown, view.at());
+    let index = shown.iter().position(|row| *row == at).unwrap_or(0);
     let bar = ui.motion.bar_of(list, index, ui.now);
     let room = room.saturating_sub(lines.len()).max(1);
-    let first = index.saturating_sub(room.saturating_sub(1)).min(rows.len().saturating_sub(room));
-    for (at, row) in rows.into_iter().enumerate().skip(first).take(room) {
-        lines.push(if at == bar { focus_row(row, inner) } else { row });
+    let first = index.saturating_sub(room.saturating_sub(1)).min(shown.len().saturating_sub(room));
+    let passing = rows.into_iter().enumerate().filter(|(row, _)| shown.binary_search(row).is_ok());
+    for (place, (at, row)) in passing.enumerate().skip(first).take(room) {
+        let row = if place == bar { focus_row(row, cells) } else { fit(row, cells) };
+        lines.push(aim(row, mouse::Target::Item(at)));
     }
 }
 
-/// `2 errors · 1 warning · 2 fixable · 15 projects · 1 can't lint`, and `linting 3/15` while a run lints.
+/// `2 errors · 1 warning · 2 fixable · 1 can't lint`, and `linting 3/15` while a run lints.
 fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     let results: Vec<&LintResult> =
         controller.lint_targets().iter().filter_map(|target| controller.lint_results().get(&target.key)).collect();
@@ -418,18 +556,21 @@ fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
         (0, _) => C::Yellow,
         _ => C::Red,
     };
-    let mut line = vec![seg(format!(" {}", lint::summary(errors, warnings, fixable)), fg)];
-    line.push(seg(lint::suppressed_too(total(LintResult::suppressed)), C::DarkGray));
-    line.push(seg(format!("{TAB_GAP}{} projects", controller.lint_targets().len()), C::DarkGray));
+    let mut said = Vec::new();
+    if results.len() > cant {
+        let suppressed = seg(lint::suppressed_too(total(LintResult::suppressed)), C::DarkGray);
+        said.push(vec![seg(lint::summary(errors, warnings, fixable), fg), suppressed]);
+    }
     if cant > 0 {
-        line.push(seg(format!("{TAB_GAP}{cant} {CANT_LINT}"), C::Yellow));
+        said.push(vec![seg(format!("{cant} {CANT_LINT}"), C::Yellow)]);
     }
     if controller.lint_active() {
         let (done, of) = controller.lint_progress();
         let spinner = super::columns::spinner(ui);
-        line.push(seg(format!("{TAB_GAP}{spinner} {LINTING} {done}/{of}"), C::Cyan));
+        said.push(vec![seg(format!("{spinner} {LINTING} {done}/{of}"), C::Cyan)]);
     }
-    line
+    let gap = |at: usize| seg(if at == 0 { " " } else { TAB_GAP }, C::DarkGray);
+    said.into_iter().enumerate().flat_map(|(at, part)| std::iter::once(gap(at)).chain(part)).collect()
 }
 
 /// A project's row: its status glyph and name, what it found or why it can't lint, when it linted, how many errors are
@@ -521,12 +662,11 @@ fn findings_lines(
     let mut lines = vec![findings_header(controller, which, &found), Vec::new()];
     if let Findings::Project(key) = which {
         lines.extend(setup_lines(controller, key, inner));
+        if found.is_empty() && lines.len() > HEADER_ROWS {
+            return lines;
+        }
         let notes = controller.lint_results().get(key).map(|result| result.notes.clone()).unwrap_or_default();
         lines.extend(notes.iter().map(|note| vec![seg(ellipsis(&format!(" {note}"), inner), C::DarkGray)]));
-    }
-    if found.is_empty() {
-        lines.push(vec![seg(" No findings.", C::DarkGray)]);
-        return lines;
     }
     let by_rule = matches!(which, Findings::Rule(_));
     let widest = |cells: fn(&(&str, &Finding), bool) -> usize| found.iter().map(|each| cells(each, by_rule)).max();
@@ -536,8 +676,7 @@ fn findings_lines(
         .iter()
         .map(|each| finding_row(each, by_rule, view.stale.contains(&each.1.file), (place_cells, beside_cells), inner))
         .collect();
-    let index = view.finding.min(rows.len() - 1);
-    window(ui, &mut lines, rows, (BAR_FINDINGS, index), (inner, room));
+    window(ui, controller, &mut lines, rows, (BAR_FINDINGS, view), (inner, room));
     lines
 }
 

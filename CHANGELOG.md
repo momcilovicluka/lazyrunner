@@ -3,6 +3,15 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.172.0] - 2026-12-22
+
+### Changed
+- Lint is a screen in the bar at the top, between Audit and Tests, rather than a box over the columns (#125, thanks @ognjen004028). `I`, or a click on its name, goes there from any other screen, on the app that one is looking at; `Ctrl+O` and `Alt+←` / `Alt+→` remember it. It uses the whole terminal, `/` filters its projects, rules or findings, `y` copies the picked row, and a click picks one (a double click opens its findings).
+- In the audit, installing many fixes together is `Alt+m`: `I` goes to Lint from there too.
+
+### Fixed
+- The Lint view no longer says `clean` when nothing could lint, nor `No findings` under why a project can't.
+
 ## [1.171.0] - 2026-12-22
 
 ### Added

@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
-  K  E  H  M  A  T  P  D  ~ DB DATABASE
+  K  E  H  M  A  I  T  P  D  ~ DB DATABASE
  DefaultConnection · secrets.json · 1 connection strings · the active one ●
  j k choose · Enter switch + restart the APIs · s snapshot · S backup save point · r rewind · R pin
  u changes · c copy · b back up · e export · i import · Del drop · p pull · Ctrl+L link · o folder

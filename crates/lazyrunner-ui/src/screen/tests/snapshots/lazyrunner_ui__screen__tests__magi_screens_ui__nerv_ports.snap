@@ -2,7 +2,7 @@
 source: crates/lazyrunner-ui/src/screen/tests/magi_screens_ui.rs
 expression: masked(frame)
 ---
-  K  E  H  M  A  T # PORTS   D  ~  d
+  K  E  H  M  A  I  T # PORTS   D  ~  d
   Sample  1 conflict  港 湾 封 鎖  BLOCKADE  4 tracked · who really holds each port
  j k move · a adopts it (from this repo) · ! stops the holder · Enter its column · w opens it · r reads again
  / filter · y copies the row (a reserved one: what frees it) · Esc closes

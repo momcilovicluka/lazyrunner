@@ -214,6 +214,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::migrations::click(ui, controller, target, double)
         || super::audit::click(ui, target)
         || super::ports::click(ui, controller, target, double)
+        || super::lint::click(ui, controller, target, double)
         || super::stack::click(ui, controller, target, double)
         || super::health::click(ui, controller, target, double)
         || super::flame::click(ui, target, double)

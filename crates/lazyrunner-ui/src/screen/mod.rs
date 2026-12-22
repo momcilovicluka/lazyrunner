@@ -1292,7 +1292,6 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::BranchChanges { .. }
             | Overlay::Worktrees { .. }
             | Overlay::Jobs(_)
-            | Overlay::Lint(_)
             | Overlay::Confirm(_)
             | Overlay::Pull(_)
             | Overlay::Changelog { .. }

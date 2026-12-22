@@ -298,9 +298,9 @@ async fn dot_pulls_again_and_p_goes_to_the_ports_from_the_database_screen() {
 async fn the_screens_capital_letters_are_text_in_the_form() {
     let (mut screen, _) = pulling_screen("source-form-capitals");
     screen.press("Tab a");
-    screen.press("K E H M A T P D ~");
+    screen.press("K E H M A I T P D ~");
     assert!(matches!(screen.ui.overlay, Some(Overlay::Pull(_))), "still the form");
-    assert_eq!(form(&screen).text[source_form::NAME], "KEHMATPD~", "typed, not a screen's key");
+    assert_eq!(form(&screen).text[source_form::NAME], "KEHMAITPD~", "typed, not a screen's key");
 }
 
 #[tokio::test]
