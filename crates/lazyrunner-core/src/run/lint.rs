@@ -497,9 +497,11 @@ fn from(folder: &Path, file: &Path) -> String {
     file.strip_prefix(folder).unwrap_or(file).to_string_lossy().replace('\\', "/")
 }
 
-/// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes.
+/// A path ESLint gave (absolute, backslashes on Windows) from `root`, with forward slashes - `root` as its parts, so an
+/// app in the repo's own folder (`"dir": "."`) has its files too.
 pub(super) fn relative(root: &Path, path: &str) -> String {
     let path = path.replace('\\', "/");
+    let root: std::path::PathBuf = root.components().collect();
     let base = format!("{}/", root.to_string_lossy().replace('\\', "/").trim_end_matches('/'));
     match path.get(..base.len()) {
         Some(start) if start.eq_ignore_ascii_case(&base) => path[base.len()..].to_string(),
