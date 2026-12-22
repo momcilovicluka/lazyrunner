@@ -73,10 +73,10 @@ impl Controller {
                 format!("{} dropped from {place}", plural(dropped, "suppression"))
             }
             Some(baseline) => {
-                let rules = rules(baseline);
-                let new = result.findings.iter().filter(|finding| taken(finding, rules) && !finding.suppressed);
-                let new = new.count();
-                kept.allow(&result.findings, rules, &self.root, &folder);
+                let already = result.suppressed();
+                kept.allow(&result.findings, rules(baseline), &self.root, &folder);
+                kept.mark(&mut result.findings, &self.root, &folder);
+                let new = result.suppressed().saturating_sub(already);
                 format!("{} suppressed in {place}", plural(new, "error"))
             }
         };

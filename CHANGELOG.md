@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.169.1] - 2026-12-22
+
+### Fixed
+- Suppressing lint errors of an app in the repo's own folder (`"dir": "."`) works (#125): it wrote nothing and said it had, and the suppressions already in `eslint-suppressions.json` were ignored, so those errors kept counting. What a suppress run says now counts the errors it did suppress.
+
 ## [1.169.0] - 2026-12-22
 
 ### Added

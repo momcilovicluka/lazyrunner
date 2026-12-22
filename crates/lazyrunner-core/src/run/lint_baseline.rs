@@ -193,6 +193,20 @@ mod tests {
     }
 
     #[test]
+    fn an_app_in_the_repos_own_folder_has_its_errors_suppressed_too() {
+        let temp = TempDir::new("lint-baseline-root");
+        let (root, folder) = (temp.path(), temp.path().join("."));
+        let mut findings = vec![finding("src/a.ts", "no-var", Level::Error)];
+        let mut kept = Suppressions::default();
+
+        kept.allow(&findings, None, root, &folder);
+        kept.mark(&mut findings, root, &folder);
+
+        assert_eq!(serde_json::to_string(&kept).unwrap(), r#"{"spa/src/a.ts":{"no-var":{"count":1}}}"#);
+        assert_eq!(suppressed(&findings), [true]);
+    }
+
+    #[test]
     fn a_file_that_does_not_parse_is_an_error_not_an_empty_baseline() {
         let temp = TempDir::new("lint-baseline-broken");
         write(temp.join(FILE), "{ oops");
