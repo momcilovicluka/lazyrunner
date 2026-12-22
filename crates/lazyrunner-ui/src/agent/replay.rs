@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::drive::{confirm_first, confirmed};
 use super::{Answer, CLIENT_CHARS, Refusal, clean, ms, views};
 
-fn find(controller: &Controller, args: &Value) -> Result<Request, Refusal> {
+pub(super) fn find(controller: &Controller, args: &Value) -> Result<Request, Refusal> {
     let Some(id) = args["id"].as_u64() else {
         return Err(("bad_args", "which request? (\"id\", from get_requests)".into()));
     };
@@ -20,7 +20,7 @@ fn find(controller: &Controller, args: &Value) -> Result<Request, Refusal> {
 }
 
 /// What the agent sends along, in words for the log: the headers' names (never their values) and the body's size.
-fn along(args: &Value) -> String {
+pub(super) fn along(args: &Value) -> String {
     let names: Vec<String> = args["headers"]
         .as_array()
         .into_iter()

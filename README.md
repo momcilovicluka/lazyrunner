@@ -1678,6 +1678,30 @@ browser, `o` opens the selected row's app log, `O` its place in code in your edi
 row stays put as new ones arrive. The last 5,000 are kept while lazyrunner runs (lazyrunner's own response-time probe
 isn't among them); the full lines are still in each app's log file.
 
+**Another worktree's answer** (`C` on a request, #118): the same request goes to this worktree's app and then to the
+same app in another worktree's lazyrunner (Worktrees, below), and where their answers differ is listed: the status, the
+headers, and the bodies - JSON by structure, not as text. A key only here is `+`, only there `−`, a changed value `~`;
+an array's items are matched by their `id` (or `uuid`, `guid`, `code`) where each has one of its own, else - or when
+those are GUIDs and none is in both - by their place, and another order is one difference. What differs every time is
+listed dimmed, as `ignored`, and doesn't count: moments at most 5 minutes apart, a GUID that is the answer's own
+(`id`, `traceId`; any after a request that changes data), ETags and dates in the headers, a cookie's value, and the
+address of an app of each worktree's own. The profile's `compareIgnore` adds paths of your own:
+
+```json
+"compareIgnore": ["$.items[*].updatedAt", "$..version"]
+```
+
+Over the list each answer's status and time, the times as bars; under it the picked difference in full. `n` `N` go to
+the next and previous difference that counts, `Tab` shows the two bodies side by side, `y` copies the comparison, `.`
+sends it again and `C` picks another worktree. With more than one other lazyrunner open it asks which, the last one
+picked first. Anything but a GET, HEAD or OPTIONS is asked about first, and the question says so when both worktrees
+write to one database. The app's log keeps no headers and no body, so a request goes without them - unless you sent it
+from the spec tab, which remembers both: the question and the comparison say when those go with it. When both answer
+401 or 403 it says why that tells little, and a body over 4 MB is never called the same: only where the two part is
+known. What a key like `token` or `password` holds is shown as `***`, in the differences and in the bodies. Closing
+the view doesn't stop what was sent: the log says how it went. An agent's `compare` does the same, with the headers and
+body it gives.
+
 **The spec tab** (`Tab` twice) lists each running .NET app's endpoints from its OpenAPI document - read from the
 profile's `swagger` path, else `/swagger/v1/swagger.json` or `/openapi/v1.json` - by tag: method, route, summary, and
 whether it was called this session (`2× · p95 12 ms`) or `not called`; under them, what the app's log has that the
@@ -1981,6 +2005,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
+| `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |

@@ -15,7 +15,7 @@ use lazyrunner_core::output::Hue;
 use lazyrunner_core::profile::AppKind;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::openapi::{self, Operation, Place, route_key};
-use lazyrunner_core::run::requests::{Endpoint, endpoints};
+use lazyrunner_core::run::requests::{Endpoint, Request, endpoints};
 
 use super::columns::fit;
 use super::fold::{self, Sight};
@@ -599,6 +599,24 @@ fn fill_in(app: String, port: u16, operation: Operation, memory: &Memory) -> For
         }
     }
     Form { app, port, fields, operation, at: 0 }
+}
+
+/// The headers and body `request` was last sent with from this tab, when it was - its app's log has neither.
+pub fn last_sent(ui: &Ui, request: &Request) -> Option<(Pairs, Option<String>)> {
+    let Some(Loaded::Ready { operations, .. }) = ui.specs.get(&request.app) else { return None };
+    let port = 0;
+    operations
+        .iter()
+        .filter(|operation| same(&request.method, &request.endpoint, &operation.method, &operation.path))
+        .filter(|operation| ui.spec_memory.values.contains_key(&memory_key(&request.app, operation)))
+        .map(|operation| fill_in(request.app.clone(), port, operation.clone(), &ui.spec_memory))
+        .find_map(|form| {
+            let (values, mut headers, body) = parts(&form);
+            headers.retain(|(_, value)| !value.is_empty());
+            headers.extend(body.is_some().then(|| ("Content-Type".to_string(), JSON.to_string())));
+            let sent = openapi::url(port, &form.operation, &values);
+            (sent == format!("http://localhost:{port}{}", request.path)).then_some((headers, body))
+        })
 }
 
 /// Names and their values.

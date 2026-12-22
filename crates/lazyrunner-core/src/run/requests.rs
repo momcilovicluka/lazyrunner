@@ -578,6 +578,38 @@ pub fn replay(method: &str, url: &str) -> Result<(u16, f64), String> {
 /// long it took (ms), or why not. A redirect isn't followed, no proxy is used, and since it's this machine's own
 /// address, the dev certificate an https app has is taken as it is.
 pub fn send(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>) -> Result<(u16, f64), String> {
+    let (response, started) = answered(method, url, headers, body)?;
+    Ok((response.status().as_u16(), started.elapsed().as_secs_f64() * 1000.0))
+}
+
+/// The same, with the whole answer: its headers, and its body - the first `most` bytes of it - read in the time it took.
+pub fn exchange(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&str>,
+    most: u64,
+) -> Result<super::compare::Reply, String> {
+    use std::io::Read as _;
+    let (mut response, started) = answered(method, url, headers, body)?;
+    let mut read = Vec::new();
+    let answer = response.body_mut().as_reader();
+    answer.take(most + 1).read_to_end(&mut read).map_err(|error| error.to_string())?;
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
+    let cut = read.len() as u64 > most;
+    read.truncate(most as usize);
+    let value = |value: &ureq::http::HeaderValue| String::from_utf8_lossy(value.as_bytes()).into_owned();
+    let headers = response.headers().iter().map(|(name, each)| (name.to_string(), value(each))).collect();
+    Ok(super::compare::Reply { status: response.status().as_u16(), ms, headers, body: read, cut })
+}
+
+/// Sends a request to an app on this machine: its answer, the body not read yet, and when it was sent.
+fn answered(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&str>,
+) -> Result<(ureq::http::Response<ureq::Body>, Instant), String> {
     if !is_local(url) {
         return Err(format!("{url} isn't an app's on this machine (localhost, 127.0.0.1 or [::1])"));
     }
@@ -600,7 +632,7 @@ pub fn send(method: &str, url: &str, headers: &[(String, String)], body: Option<
         None => request.body(()).map(|request| agent.run(request)),
     };
     let response = sent.map_err(|error| error.to_string())?.map_err(|error| error.to_string())?;
-    Ok((response.status().as_u16(), started.elapsed().as_secs_f64() * 1000.0))
+    Ok((response, started))
 }
 
 #[cfg(test)]

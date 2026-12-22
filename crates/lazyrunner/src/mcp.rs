@@ -28,6 +28,7 @@ use tokio::task::{AbortHandle, JoinSet};
 
 use crate::profile_cli::install_dir;
 
+mod compare;
 mod next;
 mod query;
 mod reach;
@@ -391,10 +392,11 @@ impl<C: Channel> Server<C> {
             "get_requests" => self.agent("requests", args).await,
             "get_request" if !args["id"].is_u64() => Err("bad_args: which request? (an id from get_requests)".into()),
             "get_request" => self.agent("request", args).await,
-            "replay_request" if !args["id"].is_u64() => {
+            "replay_request" | "compare" if !args["id"].is_u64() => {
                 Err("bad_args: which request? (an id from get_requests)".into())
             }
             "replay_request" => self.replay(args).await,
+            "compare" => self.compare(args).await,
             "get_screen" => self.screen().await,
             "start_apps" => self.agent("start", args).await,
             "stop_apps" => self.agent("stop", args).await,
@@ -952,7 +954,7 @@ mod tests {
         let with = |kind: io::ErrorKind| server(move |_, _| Err(io::Error::new(kind, "no")));
         let closed = with(io::ErrorKind::NotFound);
         let (answer, _) = ask(&closed, list).await;
-        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 48));
+        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 49));
         let status_call = call(2, "get_status", json!({}));
         let answer = ask(&closed, status_call.clone()).await.0.unwrap();
         assert_eq!(answer["result"]["isError"], true);
@@ -1101,6 +1103,58 @@ mod tests {
         let refused = text(&ask(&elsewhere, call(3, "replay_request", json!({ "id": 7 }))).await.0.unwrap());
         assert!(refused.starts_with("not_sent: GET http://example.test/ - "), "{refused}");
         let missing = text(&ask(&elsewhere, call(4, "replay_request", json!({}))).await.0.unwrap());
+        assert!(missing.starts_with("bad_args: which request?"), "{missing}");
+    }
+
+    #[tokio::test]
+    async fn compare_sends_the_request_to_both_worktrees_and_answers_with_what_differs() {
+        use std::io::{Read, Write};
+        let serve = |body: &'static str| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://127.0.0.1:{}/api/orders/7", listener.local_addr().unwrap().port());
+            let heard = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut asked = [0; 2048];
+                let read = stream.read(&mut asked).unwrap();
+                let length = body.len();
+                stream
+                    .write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n{body}").as_bytes())
+                    .unwrap();
+                String::from_utf8_lossy(&asked[..read]).to_lowercase()
+            });
+            (url, heard)
+        };
+        let (here, first) = serve(r#"{"total":12,"etag":"a","token":"s1"}"#);
+        let (there, second) = serve(r#"{"total":15,"etag":"b","token":"s2"}"#);
+        let comparing = server(move |_, _| {
+            open(json!({ "method": "GET", "here": { "worktree": "fix-login", "url": here },
+                "there": { "worktree": "main", "url": there }, "shared_database": "Shop", "ignore": ["$.etag"],
+                "content_type": "", "recorded_body": "" }))
+        });
+        let arguments = json!({ "id": 7, "with": "main", "headers": { "Authorization": "Bearer abc" } });
+        let said = text(&ask(&comparing, call(1, "compare", arguments)).await.0.unwrap());
+        let answer: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(
+            (answer["same"].clone(), answer["count"].clone(), answer["ignored"].clone()),
+            (json!(false), json!(2), json!(1))
+        );
+        let total = json!({ "at": "$.total", "change": "changed", "here": "12", "there": "15" });
+        assert_eq!(answer["differences"][0], total);
+        assert_eq!(answer["differences"][1]["here"], "***", "a secret's value isn't said");
+        assert_eq!(
+            (answer["here"]["worktree"].as_str(), answer["there"]["status"].as_u64()),
+            (Some("fix-login"), Some(200))
+        );
+        assert_eq!(answer["shared_database"], "Shop");
+        assert!(answer["note"].is_null() && !said.contains("Bearer"), "{said}");
+        for heard in [first, second] {
+            assert!(heard.join().unwrap().contains("authorization: bearer abc"), "both got the header");
+        }
+        let asked = comparing.channel.asked.lock().unwrap().clone();
+        assert_eq!(asked[0]["agent"]["args"]["with"], "main");
+        assert!(!asked.iter().any(|body| body.to_string().contains("Bearer")), "no secret reaches lazyrunner");
+        let missing = text(&ask(&comparing, call(2, "compare", json!({}))).await.0.unwrap());
         assert!(missing.starts_with("bad_args: which request?"), "{missing}");
     }
 

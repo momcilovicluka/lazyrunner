@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use crate::screen::Ui;
 use crate::screen::copy::{self, Pick};
 
+mod compare;
 mod confirm;
 pub(crate) mod databases;
 pub(crate) mod db_sync;
@@ -219,6 +220,9 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "query_result" => query::answer(controller, args),
         "set_log_level" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| levels::set(controller, args, &identity))
+        }
+        "compare" => {
+            in_repo(controller, request["repo"].as_str()).and_then(|()| compare::plan(controller, args, &identity))
         }
         "replay" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| replay::plan(controller, args, &identity))

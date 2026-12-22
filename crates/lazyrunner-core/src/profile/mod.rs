@@ -324,6 +324,8 @@ pub struct Project {
     pub pulling: sources::Pulling,
     /// The ignored files a new worktree gets a copy of (`"worktreeFiles"`, #36): globs; lazyrunner's when not set.
     pub worktree_files: Option<Vec<String>>,
+    /// What a comparison of two worktrees' answers leaves out (`"compareIgnore"`, #118).
+    pub compare_ignore: Vec<crate::run::compare_path::Pattern>,
     /// What only the linked worktrees' apps get (`"worktreeEnv"`, #36): by an app's key or `*` for every app, each
     /// variable's value with `{slot}` and `{worktree}` in it.
     pub worktree_env: WorktreeEnv,
@@ -357,6 +359,7 @@ impl Project {
             lint: LintSettings::default(),
             pulling: sources::Pulling::default(),
             worktree_files: None,
+            compare_ignore: Vec::new(),
             worktree_env: WorktreeEnv::new(),
             receive_logs: false,
             root: Some(root.to_path_buf()),

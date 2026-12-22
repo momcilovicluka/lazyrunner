@@ -21,13 +21,13 @@ const NO_HEADERS: &str = "headers aren't recorded, so none were sent: pass heade
 
 /// What the agent sends along: headers, each its name and value, and a body.
 #[derive(Debug, Default, PartialEq)]
-struct Along {
-    headers: Vec<(String, String)>,
-    body: Option<String>,
+pub(super) struct Along {
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) body: Option<String>,
 }
 
 /// The headers and body in a call's arguments, checked before lazyrunner is asked.
-fn along(args: &Value) -> Result<Along, String> {
+pub(super) fn along(args: &Value) -> Result<Along, String> {
     let headers = match &args["headers"] {
         Value::Null => Vec::new(),
         Value::Object(map) => map
@@ -48,7 +48,7 @@ fn along(args: &Value) -> Result<Along, String> {
 }
 
 /// What lazyrunner is told: the request and `confirm`, the headers' names and the body's size - never their values.
-fn told(args: &Value, along: &Along) -> Value {
+pub(super) fn told(args: &Value, along: &Along) -> Value {
     let mut told = json!({ "id": args["id"], "confirm": args["confirm"] });
     if !along.headers.is_empty() {
         told["headers"] = json!(along.headers.iter().map(|(name, _)| name).collect::<Vec<_>>());
@@ -60,7 +60,7 @@ fn told(args: &Value, along: &Along) -> Value {
 }
 
 /// The headers sent: the agent's, and with a body and no content type of its own, the one the request was logged with.
-fn headers(along: &Along, logged_type: &str) -> Vec<(String, String)> {
+pub(super) fn headers(along: &Along, logged_type: &str) -> Vec<(String, String)> {
     let mut headers = along.headers.clone();
     let typed = headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(CONTENT_TYPE));
     if along.body.is_some() && !typed && !logged_type.is_empty() {
@@ -79,7 +79,7 @@ fn shown(headers: &[(String, String)]) -> Value {
 }
 
 /// Milliseconds to one decimal.
-fn ms(ms: f64) -> f64 {
+pub(super) fn ms(ms: f64) -> f64 {
     (ms * 10.0).round() / 10.0
 }
 

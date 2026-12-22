@@ -119,6 +119,8 @@ pub enum Icon {
     Zip,
     /// A column showing what's new since its last run.
     Diff,
+    /// Two worktrees' answers side by side (#118).
+    Compare,
     /// A fault on an app's calls (#105).
     Fault,
     /// A log category at another level for a while (#112).
@@ -310,8 +312,9 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Back, true) => "\u{f0e2}", // undo
         (Icon::Zip, false) => "▤",
         (Icon::Zip, true) => "\u{f1c6}", // file archive
-        (Icon::Diff, false) => "Δ",
-        (Icon::Diff, true) => "\u{e728}", // git compare
+        (Icon::Diff | Icon::Compare, false) => "Δ",
+        (Icon::Diff, true) => "\u{e728}",    // git compare
+        (Icon::Compare, true) => "\u{f0db}", // columns
         (Icon::Fault, false) => "↯",
         (Icon::Fault, true) => "\u{f0e7}", // bolt
         (Icon::Loud, false) => "±",
@@ -516,6 +519,7 @@ mod tests {
             Icon::Back,
             Icon::Zip,
             Icon::Diff,
+            Icon::Compare,
             Icon::Fault,
             Icon::Loud,
             Icon::Code,
