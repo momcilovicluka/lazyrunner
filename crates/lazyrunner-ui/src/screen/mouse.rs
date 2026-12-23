@@ -216,6 +216,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::audit::click(ui, target)
         || super::ports::click(ui, controller, target, double)
         || super::lint::click(ui, controller, target, double)
+        || super::events::click(ui, controller, target, double)
         || super::stack::click(ui, controller, target, double)
         || super::health::click(ui, controller, target, double)
         || super::flame::click(ui, target, double)

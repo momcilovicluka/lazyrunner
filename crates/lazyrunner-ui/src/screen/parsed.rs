@@ -657,6 +657,7 @@ mod tests {
             outside: false,
             served: None,
             request_id: None,
+            trace: None,
             source: Default::default(),
             timed: None,
         };

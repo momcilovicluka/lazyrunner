@@ -8,6 +8,7 @@ use std::sync::mpsc::{TryRecvError, channel};
 use crossterm::event::KeyEvent;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::event_filter::Followed;
 use lazyrunner_core::run::heatmap::clock;
 use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, Source, endpoints};
 use unicode_width::UnicodeWidthStr;
@@ -151,6 +152,13 @@ impl Default for View {
 /// H.
 pub fn open(ui: &mut Ui) {
     ui.overlay = Some(Overlay::Requests(Box::default()));
+}
+
+/// The request whose details are open, to follow through the events - when its log says its RequestId or its trace.
+pub fn followed(ui: &Ui, controller: &Controller) -> Option<Followed> {
+    let Some(Overlay::Requests(view)) = &ui.overlay else { return None };
+    let picked = (view.details && view.tab == Tab::Requests).then(|| shown(view, controller).get(view.index).copied());
+    Followed::request(picked.flatten()?)
 }
 
 /// The requests the filters let through, newest (or slowest) first.
@@ -921,7 +929,7 @@ fn detail(controller: &Controller, request: Option<&Request>) -> String {
 }
 
 /// The list on the left, the details on the right.
-fn beside(
+pub(super) fn beside(
     left: Vec<Vec<Seg>>,
     right: Vec<Vec<Seg>>,
     list_width: usize,

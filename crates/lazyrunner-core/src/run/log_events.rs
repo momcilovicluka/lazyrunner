@@ -18,7 +18,7 @@ const RESERVED: char = '@';
 const CONTINUED: &str = "  ";
 
 /// An event's level, as Serilog names it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EventLevel {
     Verbose,
     Debug,
@@ -32,14 +32,20 @@ pub enum EventLevel {
 impl EventLevel {
     /// A level by its name or Serilog's three letters, any case; Information for anything else.
     pub fn named(name: &str) -> Self {
-        match name.to_ascii_lowercase().as_str() {
+        Self::known(name).unwrap_or_default()
+    }
+
+    /// As [`Self::named`]; none for anything that names no level.
+    pub fn known(name: &str) -> Option<Self> {
+        Some(match name.to_ascii_lowercase().as_str() {
             "verbose" | "vrb" | "trace" => Self::Verbose,
             "debug" | "dbg" => Self::Debug,
+            "information" | "inf" | "info" => Self::Information,
             "warning" | "wrn" | "warn" => Self::Warning,
             "error" | "err" => Self::Error,
             "fatal" | "ftl" | "critical" => Self::Fatal,
-            _ => Self::Information,
-        }
+            _ => return None,
+        })
     }
 
     /// Serilog's three letters for it, as its console sink prints them.
@@ -55,7 +61,7 @@ impl EventLevel {
     }
 
     /// The colour of its first line, and of the lines that go on it.
-    fn hues(self) -> (Hue, Hue) {
+    pub fn hues(self) -> (Hue, Hue) {
         match self {
             Self::Verbose | Self::Debug => (Hue::DarkGray, Hue::DarkGray),
             Self::Information => (Hue::Gray, Hue::Gray),
@@ -225,7 +231,7 @@ fn put_in<'a>(
 }
 
 /// A property as the message shows it: text without quotes, anything else as JSON.
-fn shown(value: &Value) -> String {
+pub fn shown(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
@@ -239,18 +245,21 @@ fn aligned(text: String, width: Option<i64>) -> String {
     if width < 0 { format!("{text}{}", " ".repeat(pad)) } else { format!("{}{text}", " ".repeat(pad)) }
 }
 
-/// The events received, by app: the newest kept (a ring per app) and how many came in all.
+/// The events received, by app: the newest kept (a ring per app), each numbered as it came over every app, and how
+/// many came in all.
 #[derive(Debug, Default)]
 pub struct Events {
-    kept: HashMap<String, VecDeque<LogEvent>>,
+    kept: HashMap<String, VecDeque<(u64, LogEvent)>>,
     received: BTreeMap<String, u64>,
+    newest: u64,
 }
 
 impl Events {
     pub fn add(&mut self, event: LogEvent) {
         *self.received.entry(event.app.clone()).or_default() += 1;
         let kept = self.kept.entry(event.app.clone()).or_default();
-        kept.push_back(event);
+        self.newest += 1;
+        kept.push_back((self.newest, event));
         if kept.len() > KEPT_PER_APP {
             kept.pop_front();
         }
@@ -263,7 +272,26 @@ impl Events {
 
     /// App `key`'s events kept, the oldest first.
     pub fn kept(&self, key: &str) -> impl Iterator<Item = &LogEvent> {
-        self.kept.get(key).into_iter().flatten()
+        self.kept.get(key).into_iter().flatten().map(|(_, event)| event)
+    }
+
+    /// The newest event's number: how many came since lazyrunner opened.
+    pub fn newest(&self) -> u64 {
+        self.newest
+    }
+
+    /// The events kept with their numbers - app `key`'s, or every app's - in no order between apps.
+    pub fn numbered(&self, key: Option<&str>) -> impl Iterator<Item = (u64, &LogEvent)> {
+        let wanted = self.kept.iter().filter(move |(app, _)| key.is_none_or(|key| key == app.as_str()));
+        wanted.flat_map(|(_, kept)| kept).map(|(number, event)| (*number, event))
+    }
+
+    /// Event `number`, while it's kept.
+    pub fn at(&self, number: u64) -> Option<&LogEvent> {
+        self.kept.values().find_map(|kept| {
+            let place = kept.binary_search_by_key(&number, |(own, _)| *own).ok()?;
+            kept.get(place).map(|(_, event)| event)
+        })
     }
 }
 
@@ -351,5 +379,10 @@ mod tests {
         }
         assert_eq!((store.received("web"), store.kept("web").count()), (KEPT_PER_APP as u64 + 2, KEPT_PER_APP));
         assert_eq!((store.received("admin"), store.kept("admin").count()), (0, 0));
+        store.add(LogEvent { app: "admin".into(), ..event });
+        assert_eq!(store.newest(), KEPT_PER_APP as u64 + 3);
+        assert_eq!(store.at(store.newest()).map(|event| event.app.as_str()), Some("admin"));
+        assert!(store.at(2).is_none() && store.at(3).is_some(), "the oldest went");
+        assert_eq!((store.numbered(None).count(), store.numbered(Some("admin")).count()), (KEPT_PER_APP + 1, 1));
     }
 }

@@ -261,6 +261,7 @@ pub fn open(ui: &mut Ui, controller: &mut Controller, view: View) {
             super::problems::open_on_news(ui, controller, &seen);
         }
         View::Lint => super::lint::open(ui, controller),
+        View::Events => super::events::open(ui, controller),
         View::Audit => {
             let first = new_findings(ui, controller).into_iter().next().map(|(app, ..)| app);
             audit::open(ui, controller);

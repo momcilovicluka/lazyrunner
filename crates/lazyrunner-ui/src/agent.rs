@@ -30,6 +30,7 @@ mod confirm;
 pub(crate) mod databases;
 pub(crate) mod db_sync;
 pub(crate) mod drive;
+pub(crate) mod events;
 pub(crate) mod heatmap;
 pub(crate) mod history;
 pub(crate) mod jobs;
@@ -195,6 +196,7 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
             Ok(stack(controller))
         }
         "dependencies" => dependencies(controller, args),
+        "events" => events::events(controller, args),
         "requests" => requests(controller, args),
         "request" => one_request(controller, args),
         "replayed" => replay::replayed(controller, args),

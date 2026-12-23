@@ -4,6 +4,7 @@
 //! Map's picked box, the requests' app, the migrations' context, the audited app, the picked suite or port.
 
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::event_filter::Narrowed;
 
 use super::actions::Run;
 use super::icons::Icon;
@@ -18,6 +19,7 @@ pub enum Screen {
     Stack,
     Problems,
     Requests,
+    Events,
     Migrations,
     Audit,
     Lint,
@@ -29,10 +31,11 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Stack,
         Self::Problems,
         Self::Requests,
+        Self::Events,
         Self::Migrations,
         Self::Audit,
         Self::Lint,
@@ -47,6 +50,7 @@ impl Screen {
         match self {
             Self::Stack => "K",
             Self::Requests => "H",
+            Self::Events => "V",
             Self::Migrations => "M",
             Self::Audit => "A",
             Self::Lint => "I",
@@ -63,6 +67,7 @@ impl Screen {
         match self {
             Self::Stack => "Stack",
             Self::Requests => "Requests",
+            Self::Events => "Events",
             Self::Migrations => "Migrations",
             Self::Audit => "Audit",
             Self::Lint => "Lint",
@@ -79,6 +84,7 @@ impl Screen {
         match self {
             Self::Stack => Icon::Stack,
             Self::Requests => Icon::Requests,
+            Self::Events => Icon::Events,
             Self::Migrations => Icon::Migrations,
             Self::Audit => Icon::Shield,
             Self::Lint => Icon::Lint,
@@ -95,6 +101,7 @@ impl Screen {
         match self {
             Self::Stack => Run::Stack,
             Self::Requests => Run::Requests,
+            Self::Events => Run::Events,
             Self::Migrations => Run::Migrations,
             Self::Audit => Run::Audit,
             Self::Lint => Run::Lint,
@@ -127,6 +134,7 @@ impl Screen {
         Some(match overlay? {
             Overlay::Stack { .. } | Overlay::Code(_) | Overlay::Health { .. } | Overlay::Flame(_) => Self::Stack,
             Overlay::Requests(_) | Overlay::Compare(_) | Overlay::CompareAll(_) | Overlay::Burst(_) => Self::Requests,
+            Overlay::Events(_) => Self::Events,
             Overlay::Migrations { .. } => Self::Migrations,
             Overlay::Audit { .. } => Self::Audit,
             Overlay::Lint(_) => Self::Lint,
@@ -141,11 +149,12 @@ impl Screen {
 }
 
 /// The bar over `open`: each screen with its key - just the keys when the names don't fit - the open one lit, each a
-/// click away.
-pub fn bar(ui: &Ui, open: Screen, cells: usize) -> Vec<Seg> {
+/// click away; the events only where the profile has the apps send them.
+pub fn bar(ui: &Ui, controller: &Controller, open: Screen, cells: usize) -> Vec<Seg> {
     let row = |names: bool| {
         let mut segs = Vec::new();
-        for screen in Screen::ALL {
+        let events = controller.logs.port.is_some() || open == Screen::Events;
+        for screen in Screen::ALL.into_iter().filter(|screen| events || *screen != Screen::Events) {
             let target = Target::Screen(screen);
             let leaving = ui
                 .screen_change
@@ -287,6 +296,7 @@ fn typing(ui: &Ui) -> bool {
     }
     match &ui.overlay {
         Some(Overlay::Requests(view)) => view.typing || view.url_edit.is_some() || view.form.is_some(),
+        Some(Overlay::Events(view)) => view.typing,
         Some(Overlay::Burst(view)) => matches!(view.stage, super::burst::Stage::Form(_)),
         Some(Overlay::Timeline(view)) => view.typing,
         Some(Overlay::Tests { .. }) => ui.tests_typing,
@@ -314,7 +324,7 @@ pub fn switch_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool 
 }
 
 /// Goes to `next`, on the app the open screen is looking at (its column focused, too); stays when `next` has nothing
-/// to show (it says why).
+/// to show (it says why). From a request's details the events are that request's.
 pub fn go(ui: &mut Ui, controller: &mut Controller, next: Screen) {
     if current(ui) == Some(next) {
         return;
@@ -323,6 +333,7 @@ pub fn go(ui: &mut Ui, controller: &mut Controller, next: Screen) {
     if let Some(at) = app {
         ui.focus = at;
     }
+    let followed = (next == Screen::Events).then(|| super::requests::followed(ui, controller)).flatten();
     let open = ui.overlay.take();
     (ui.behind, ui.picker) = (None, None);
     super::keys::run(ui, controller, &next.run());
@@ -330,7 +341,9 @@ pub fn go(ui: &mut Ui, controller: &mut Controller, next: Screen) {
         ui.overlay = open;
         return;
     }
-    if let Some(at) = app {
+    if let Some(followed) = followed {
+        super::events::show(ui, Narrowed { followed: Some(followed), ..Narrowed::default() });
+    } else if let Some(at) = app {
         on_app(ui, controller, next, at);
     }
 }
@@ -374,6 +387,7 @@ pub(super) fn looked_at(ui: &Ui, controller: &Controller) -> Option<usize> {
         },
         Some(Overlay::Ports { .. }) => super::ports::picked_app(ui, controller),
         Some(Overlay::Lint(_)) => super::lint::looked_at(ui, controller),
+        Some(Overlay::Events(_)) => super::events::looked_at(ui, controller),
         Some(Overlay::Flame(view)) => Some(view.app.clone()),
         Some(Overlay::Compare(view)) => Some(view.request.app.clone()),
         Some(Overlay::CompareAll(_)) => super::compare_all::picked_app(ui),
@@ -397,6 +411,7 @@ fn on_app(ui: &mut Ui, controller: &mut Controller, next: Screen, at: usize) {
         }
         (Screen::Audit, Some(Overlay::Audit { app, .. })) => *app = at,
         (Screen::Lint, _) => super::lint::on_app(ui, controller, &key),
+        (Screen::Events, _) => super::events::on_app(ui, controller, &key),
         (Screen::Tests, Some(Overlay::Tests { index, .. })) => {
             let suites = controller.suites.as_deref().unwrap_or_default();
             let mine = |row: &Row| matches!(row, Row::Suite(suite) if suites[*suite].app.as_deref() == Some(&key));

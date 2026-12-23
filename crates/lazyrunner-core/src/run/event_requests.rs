@@ -21,7 +21,7 @@ const HOSTING_FINISHED: &str = "Request finished ";
 const EF_COMMANDS: &str = "Microsoft.EntityFrameworkCore.Database.Command";
 const EXECUTED: &str = "Executed DbCommand";
 const SOURCE_CONTEXT: &str = "SourceContext";
-const REQUEST_ID: &str = "RequestId";
+pub(crate) const REQUEST_ID: &str = "RequestId";
 /// The events kept per app for the requests they were logged in, the newest (one whose request never finishes is
 /// forgotten).
 const MAX_PENDING: usize = 4096;
@@ -95,7 +95,7 @@ fn finished(event: &LogEvent) -> Option<Finished> {
         return None;
     };
     let request_id = text(event, REQUEST_ID).map(str::to_string);
-    Some(Finished { request_id, source: Source::Events, ..request })
+    Some(Finished { request_id, trace: event.trace.clone(), source: Source::Events, ..request })
 }
 
 /// The URL ASP.NET's request log names: its scheme, host, path base, path and query.
@@ -294,6 +294,7 @@ fn fill(into: &mut Request, from: Request) {
     into.served = into.served.or(from.served);
     into.outside |= from.outside;
     into.request_id = into.request_id.take().or(from.request_id);
+    into.trace = into.trace.take().or(from.trace);
 }
 
 #[cfg(test)]

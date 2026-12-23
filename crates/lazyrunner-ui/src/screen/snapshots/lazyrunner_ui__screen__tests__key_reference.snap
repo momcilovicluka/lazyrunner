@@ -4,12 +4,12 @@ expression: screen.frame()
 ---
 
   ┌─ Keys · lazyrunner v<version> ───────────────────────────────────────────────────────────────────────────┐
-  │ You use most                                                                      Alt+s       Share t… │
-  │   ?           Key reference ×1                                                    Alt+S       Share t… │
-  │ Run                                                                               Alt+q       Show th… │
-  │   Space       Start / stop the focused app                                        y           Copy (y… │
-  │   u U         Start · focused / all                                               D           Duratio… │
-  │   s S         Stop · focused / all                                                E           Problems │
+  │ You use most                                                                      Alt+S       Share t… │
+  │   ?           Key reference ×1                                                    Alt+q       Show th… │
+  │ Run                                                                               y           Copy (y… │
+  │   Space       Start / stop the focused app                                        D           Duratio… │
+  │   u U         Start · focused / all                                               E           Problems │
+  │   s S         Stop · focused / all                                                V           Events:… │
   │   r R         Restart · focused / all                                             H           Request… │
   │   b B         Build · focused / all                                               M           Migrati… │
   │   .           Repeat the last action                                              A           Audit: … │
@@ -30,5 +30,6 @@ expression: screen.frame()
   │   Alt+g       What changed for running on the last branch switch                  v           Raw / p… │
   │   Alt+w       Worktrees: the repo's checkouts, and switching to another           m           Mark a … │
   │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      [           Older m… │
+  │   Alt+s       Share the focused app through a tunnel (again: stop)                ]           Newer m… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -6948,6 +6948,7 @@ mod compare_all_ui;
 mod compare_suites_ui;
 mod compare_ui;
 mod event_requests_ui;
+mod events_ui;
 mod folds_ui;
 mod heatmap_ui;
 mod hidden_ui;

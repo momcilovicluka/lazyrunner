@@ -344,6 +344,7 @@ at once while the palette wipes away.
 | `I` | **Lint**: what ESLint and `dotnet format` found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
 | `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
 | `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too, and as a heatmap over time (below) |
+| `V` | **Events**: the structured logs the apps sent, by level, property and request - with `"logs": "lazyrunner"` in the profile (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
 | `L` | **lazygit** (or your `gitTool`) without leaving lazyrunner (below) |
 | `x` | Menu of everything you can do with the focused app |
@@ -1662,6 +1663,17 @@ events`, and while the profile receives events `get_requests` and `get_request` 
 `"console"`). An app that logs to its console and to Seq both shows each request once: matched by `RequestId` when
 its console line has one, else by method, path and status a few seconds apart, the event's version kept.
 
+**Events (`V`)**: every structured event the apps sent, with its properties - in the bar while the profile has
+`"logs": "lazyrunner"`. It opens on the focused app's events, the newest first; `a` goes round the apps, `v` the levels
+(Information, Warning, Error - each with those above it), and `/` filters: words the message or the exception holds,
+and properties - `StatusCode=500` (is it), `SourceContext~Orders` (holds it), `Region!=EU` (isn't it, or has none),
+`Order.Id=7` inside a structure, `"two words"` in quotes (a name too); every part has to hold, in any case. `Enter` opens an event's
+details: its message, its properties and its exception; `]` `[` pick a property, then `Enter` narrows to its value and
+`x` leaves it out. `f` follows the event's request - only its events, from the first on, each by how long after it came,
+with those of the apps it called (by trace) - and `V` on a request's details in `H` does the same; `r` opens the picked
+event's request in `H`. `y` copies an event, and `Esc` takes off the filter, the request and the level one by one. An
+agent's `get_events` narrows the same way; passwords, tokens and what else looks like a secret come to it masked.
+
 A request that runs the same query 10 times or more (its parameters aside) looks like an N+1 - a loop loading one row
 at a time: its row says `N+1`, its details show the query, how often and how long it ran, and its endpoint's say how
 many of its requests do it. lazyrunner sums a request's database commands up as it finishes, so they stay after its
@@ -2040,6 +2052,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 |------|--------------|
 | `get_status` | Each app's state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
+| `get_events` | The structured events the .NET apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |
 | `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |

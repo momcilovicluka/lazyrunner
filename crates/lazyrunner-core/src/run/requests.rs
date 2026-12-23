@@ -98,6 +98,8 @@ pub struct Finished {
     pub served: Option<Served>,
     /// Its RequestId, when its log says it.
     pub request_id: Option<String>,
+    /// The trace it ran in, when its event says it.
+    pub trace: Option<String>,
     /// Where it was read from: its app's console or its structured events.
     pub source: Source,
     /// When each of its `exact` lines was logged, in ms from its start, when its events said so.
@@ -423,6 +425,8 @@ pub struct Request {
     pub served: Option<Served>,
     /// See [`Finished::request_id`].
     pub request_id: Option<String>,
+    /// See [`Finished::trace`].
+    pub trace: Option<String>,
     pub source: Source,
     /// See [`Finished::timed`].
     pub timed: Option<Vec<f64>>,
@@ -465,6 +469,7 @@ pub(crate) fn made(seq: u64, app: &str, request: Finished, at: jiff::ZonedDateTi
         outside,
         served,
         request_id,
+        trace,
         source,
         timed,
     } = request;
@@ -491,6 +496,7 @@ pub(crate) fn made(seq: u64, app: &str, request: Finished, at: jiff::ZonedDateTi
         outside,
         served,
         request_id,
+        trace,
         source,
         timed,
     }

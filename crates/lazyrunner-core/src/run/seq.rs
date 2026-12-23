@@ -172,18 +172,20 @@ struct Posted {
     body: Vec<u8>,
 }
 
-/// One connection: request after request, each answered at once, its events sent on; closed after a refusal.
+/// One connection: request after request, each answered at once, its events sent on; closed after a refusal. Read and
+/// written as it is, never cloned: on Windows a clone passes on to the programs lazyrunner starts, which hold it open
+/// once it's closed here and reset it when they end - an app stopped, another's events lost.
 fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
     let _ = stream.set_read_timeout(Some(IDLE));
-    let Ok(mut writer) = stream.try_clone() else { return };
-    let mut reader = BufReader::new(stream);
+    let mut writer = &stream;
+    let mut reader = BufReader::new(&stream);
     loop {
         let answered = match read_request(&mut reader) {
             Ok(None) => return,
             Ok(Some(posted)) => handle(posted, events),
             Err(refusal) => {
                 let _ = writer.write_all(answer(refusal, "").as_bytes());
-                close_gently(&writer, &mut reader);
+                close_gently(writer, &mut reader);
                 return;
             }
         };
@@ -196,7 +198,7 @@ fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
 /// Closes a refused connection without resetting it: this side says it's done, and what the client still sends is read
 /// and dropped (up to [`MAX_BODY`], for [`DRAIN`] at most) - closing on unread data resets the connection on Windows,
 /// and the client can lose the refusal.
-fn close_gently(writer: &TcpStream, reader: &mut BufReader<TcpStream>) {
+fn close_gently(writer: &TcpStream, reader: &mut BufReader<&TcpStream>) {
     let _ = writer.shutdown(std::net::Shutdown::Write);
     let _ = reader.get_ref().set_read_timeout(Some(DRAIN));
     let _ = std::io::copy(&mut reader.by_ref().take(MAX_BODY as u64), &mut std::io::sink());
@@ -221,7 +223,7 @@ fn answer(status: &str, body: &str) -> String {
 }
 
 /// A line of at most [`MAX_HEADER_LINE`] bytes; `None` at the end of the stream.
-fn read_line(reader: &mut BufReader<TcpStream>) -> Result<Option<String>, &'static str> {
+fn read_line(reader: &mut BufReader<&TcpStream>) -> Result<Option<String>, &'static str> {
     let mut line = String::new();
     match reader.by_ref().take(MAX_HEADER_LINE).read_line(&mut line) {
         Ok(0) | Err(_) => Ok(None),
@@ -231,7 +233,7 @@ fn read_line(reader: &mut BufReader<TcpStream>) -> Result<Option<String>, &'stat
 }
 
 /// The next request on a connection, its size held to the limits; `None` once it's closed.
-fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Option<Posted>, &'static str> {
+fn read_request(reader: &mut BufReader<&TcpStream>) -> Result<Option<Posted>, &'static str> {
     let Some(first) = read_line(reader)? else { return Ok(None) };
     let mut words = first.split_whitespace();
     let method = words.next().unwrap_or_default().to_string();
@@ -328,6 +330,24 @@ mod tests {
         let mut answer = String::new();
         stream.read_to_string(&mut answer).unwrap();
         assert!(answer.starts_with("HTTP/1.1 411"), "{answer}");
+    }
+
+    #[tokio::test]
+    async fn a_program_started_meanwhile_doesnt_hold_an_apps_connection_open() {
+        let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut stream = TcpStream::connect(("127.0.0.1", listen(events).expect("a port"))).unwrap();
+        let head = format!("POST /web{RAW_PATH} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{CLEF}", CLEF.len());
+        stream.write_all(head.as_bytes()).unwrap();
+        let mut answered = [0; 12];
+        stream.read_exact(&mut answered).unwrap();
+        assert_eq!(&answered, b"HTTP/1.1 201");
+        let mut other = crate::testing::long_running();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let closed = stream.read_to_end(&mut Vec::new());
+        other.kill().unwrap();
+        other.wait().unwrap();
+        assert!(closed.is_ok(), "closed once lazyrunner closes it: {closed:?}");
     }
 
     fn dotnet(temp: &TempDir, package: &str, args: &[&str], env: &[(&str, &str)]) -> (std::path::PathBuf, App) {

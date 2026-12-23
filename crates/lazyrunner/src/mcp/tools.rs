@@ -98,6 +98,25 @@ pub fn list(apps: &str) -> Vec<Value> {
             true,
         ),
         tool(
+            "get_events",
+            "The structured events the .NET apps sent, with their properties (profile `\"logs\": \"lazyrunner\"`): \
+             the newest `limit` (50, 500 at most), oldest first. Narrow by app, `level` and up, `minutes`, `since` \
+             (the last answer's `next`), and `request` (an id from get_requests) or `request_id`: its events, and \
+             those of the apps it called.",
+            json!({
+                "app": app,
+                "level": { "type": "string", "enum": ["debug", "information", "warning", "error", "fatal"] },
+                "filter": { "type": "string", "description": "Words, and properties: StatusCode=500 SourceContext~Orders Region!=EU \"two words\"" },
+                "request": { "type": "integer", "minimum": 1 },
+                "request_id": key,
+                "minutes": { "type": "integer", "minimum": 1 },
+                "since": { "type": "integer", "minimum": 0 },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+            }),
+            &[],
+            true,
+        ),
+        tool(
             "get_errors",
             "An app's last error with its stack (after a failed build, its errors with full paths), or every error, \
              warning or both.",
@@ -674,7 +693,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 29_350;
+    const BUDGET: usize = 30_400;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {
