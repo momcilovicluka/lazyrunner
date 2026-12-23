@@ -319,6 +319,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
                 "key": app.key,
                 "name": app.name,
                 "kind": app.traits().name,
+                "language": lazyrunner_core::apptypes::language(app),
                 "status": state.status.name(),
                 "up": state.is_up(),
                 "restart": controller.recovery(&app.key).map(|recovery| recovery.said(std::time::Instant::now())),

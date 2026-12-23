@@ -1,5 +1,7 @@
 //! App types: the one place that knows what a dotnet, an npm or a command app is. Everything else asks about a
-//! trait (`app.traits().builds`) or calls a function here, so a new type is a new entry plus its commands.
+//! trait (`app.traits().builds`) or calls a function here, so a new type is a new entry plus its commands. A language
+//! (`"type": "python"`) is no entry here: it's a command app with its preset ([`crate::profile::preset`]), and
+//! [`language`] says which.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -523,7 +525,7 @@ fn command_problems(root: &Path, command: &Command, at: &str, problems: &mut Vec
     {
         let (id, name) = (json::text(field(&preset, "id")), json::text(field(&preset, "name")));
         let message = format!(
-            "it looks like a {name} project: \"preset\": \"{id}\" fills in its install, its errors and stack frames, and what counts as its code"
+            "it looks like a {name} project: \"type\": \"{id}\" fills in its install, its errors and stack frames, and what counts as its code"
         );
         problems.push(Problem::new(Severity::Info, at.to_string(), message));
     }

@@ -2,6 +2,7 @@
 //! conflicts), which ones Windows reserved, and response probes (how long an app takes to answer).
 
 use std::collections::HashMap;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -128,6 +129,9 @@ pub fn reserved_advice(port: u16, (first, last): PortRange) -> String {
     )
 }
 
+/// How long a probe waits for [::1] before it tries 127.0.0.1 too.
+const IPV4_AFTER: Duration = Duration::from_millis(50);
+
 /// One probe: whether the app answered, its HTTP status, and how long it took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProbeResult {
@@ -136,20 +140,36 @@ pub struct ProbeResult {
     pub ms: u64,
 }
 
-/// GETs `path` on localhost:`port` and times it inside the task, so a busy lazyrunner can't inflate the result.
+/// GETs `path` on localhost:`port` and times it inside the task, so a busy lazyrunner can't inflate the result - from
+/// when it's connected, so neither does finding the address it listens on.
 pub async fn probe(port: u16, path: &str, timeout: Duration) -> ProbeResult {
     let started = Instant::now();
-    let result = tokio::time::timeout(timeout, get(port, path)).await;
-    let ms = started.elapsed().as_millis() as u64;
-    match result {
-        Ok(Some(code)) => ProbeResult { ok: true, code, ms },
-        _ => ProbeResult { ok: false, code: 0, ms },
+    let answered = async {
+        let stream = connect(port).await?;
+        let connected = Instant::now();
+        let code = get(stream, port, path).await?;
+        Some(ProbeResult { ok: true, code, ms: connected.elapsed().as_millis() as u64 })
+    };
+    let none = || ProbeResult { ok: false, code: 0, ms: started.elapsed().as_millis() as u64 };
+    tokio::time::timeout(timeout, answered).await.ok().flatten().unwrap_or_else(none)
+}
+
+/// A connection to localhost:`port`: on [::1], and on 127.0.0.1 when that takes a moment - Windows takes two seconds to
+/// say nothing listens there, and an app on 127.0.0.1 only (uvicorn's default) would seem that slow.
+async fn connect(port: u16) -> Option<TcpStream> {
+    let later = async {
+        tokio::time::sleep(IPV4_AFTER).await;
+        TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await
+    };
+    tokio::select! {
+        Ok(stream) = TcpStream::connect((Ipv6Addr::LOCALHOST, port)) => Some(stream),
+        Ok(stream) = later => Some(stream),
+        else => None,
     }
 }
 
 /// The status code of `GET path` (only the headers are waited for).
-async fn get(port: u16, path: &str) -> Option<u16> {
-    let mut stream = TcpStream::connect(("localhost", port)).await.ok()?;
+async fn get(mut stream: TcpStream, port: u16, path: &str) -> Option<u16> {
     let request =
         format!("GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nUser-Agent: lazyrunner\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.ok()?;
@@ -193,8 +213,10 @@ mod tests {
             let _ = socket.read(&mut buffer).await;
             let _ = socket.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await;
         });
+        let started = Instant::now();
         let result = probe(port, "/swagger/index.html", Duration::from_secs(5)).await;
         assert!(result.ok && result.code == 404, "{result:?}");
+        assert!(started.elapsed() < Duration::from_millis(1_500), "on 127.0.0.1 only: no wait for [::1]");
 
         let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = closed.local_addr().unwrap().port();

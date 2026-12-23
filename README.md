@@ -11,8 +11,8 @@
 
 **Run your entire local development stack from one terminal.**
 
-lazyrunner is a Rust terminal UI for running .NET APIs, npm frontends and any other command - a Python, Go or Rust
-service, a queue emulator, a script - side by side. It builds what changed, starts
+lazyrunner is a Rust terminal UI for running .NET APIs, npm frontends, Python, Go, Rust and Java services and any
+other command - a queue emulator, a script - side by side. It builds what changed, starts
 everything on the right ports, tells you when each app is up, and keeps live logs in columns you can scroll, search
 and zoom.
 
@@ -259,8 +259,10 @@ profile), and how to write a profile for any repo - written so an LLM can follow
 - **.NET API + React/Vite frontend**: one `dotnet` app and one `npm` app variant (`dev`, `port`).
 - **Multi-service backend**: multiple `dotnet` apps in one profile, each with its own launch profile and port.
 - **Frontend watch build served by API**: an `npm` watch variant with `servedBy` and `ready.file`.
-- **Anything else**: a `command` app - a Python, Go or Rust service, a queue emulator, a script - with its `run`, and
-  as much of `port`, `build`, `install`, `ready` and `watch` as it needs (below).
+- **Python, Go, Rust or Java service**: an app of that type (`"type": "python"`), its `cwd`, and a `run` when its folder
+  doesn't say it (below).
+- **Anything else**: a `command` app - a queue emulator, a script - with its `run`, and as much of `port`, `build`,
+  `install`, `ready` and `watch` as it needs (below).
 
 See [projects/README.md](projects/README.md) for full examples and recipes.
 
@@ -2050,7 +2052,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 
 | Tool | What it does |
 |------|--------------|
-| `get_status` | Each app's state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
+| `get_status` | Each app's kind, a command app's language (`python`), its state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
 | `get_events` | The structured events the .NET apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |
@@ -2339,8 +2341,18 @@ does with `https` and no proxy) isn't covered. Turning it off or on applies from
   says whether its programs are found, with its language's icon - or, without Nerd Font icons, its chip (`py`, `go`,
   `rs`, `js`), which its title shows too (`■ py Pricing`).
 
-**Presets** fill a command app in for its language: `"preset": "python"` gives it each field it leaves out, chosen by
-what's in its folder. For Python:
+## Python, Go, Rust and Java apps
+
+`"type": "python"`, `"go"`, `"rust"` or `"java"` is a command app that knows its language: each field it leaves out is
+filled in by what's in its folder, and every field above can still be set.
+
+```json
+{ "key": "pricing", "name": "Pricing", "type": "python", "cwd": "services/pricing",
+  "run": "uvicorn main:app --port {port}", "port": 8000 }
+```
+
+It's short for `"type": "command"` with that language's **preset** (`"preset": "python"`), which works the same. For
+Python:
 
 - **Install**: `uv sync` with a `uv.lock` (or a `pyproject.toml` and uv on PATH), else `pip install -r requirements.txt`
   into a `.venv` it makes first (`python -m venv .venv`). Its `uv.lock`, `pyproject.toml` or `requirements.txt` is
@@ -2353,20 +2365,15 @@ what's in its folder. For Python:
   are errors - one per traceback, marked where it says what went wrong - and its stack frames
   (`File "app/api.py", line 12`) links; the startup checklist shows its Python's version (and uv's).
 
-```json
-{ "key": "pricing", "name": "Pricing", "type": "command", "preset": "python", "cwd": "services/pricing",
-  "run": "uvicorn main:app --port {port}", "port": 8000 }
-```
-
-`"preset": "go"` installs with `go mod download`, builds with `go build ./...` (before a start, skipped when nothing
+`"type": "go"` installs with `go mod download`, builds with `go build ./...` (before a start, skipped when nothing
 changed) and runs `go run .` where there's a `main.go`; `*.go`, `go.mod` and `go.sum` are its code, and `panic:`,
-`fatal error:` and `level=error` lines (slog's text or JSON) its errors. `"preset": "rust"` builds with `cargo build`
+`fatal error:` and `level=error` lines (slog's text or JSON) its errors. `"type": "rust"` builds with `cargo build`
 and runs `cargo run` where there's a `src/main.rs`, with `RUST_BACKTRACE=1` so a panic says where; `*.rs` and its
 `Cargo.toml`s are its code (not `Cargo.lock`, which a build may rewrite), and `error[E…]:`, `panicked at` and `ERROR`
 lines its errors; `cargo` is looked for in `~/.cargo/bin` too. Their versions (`go version`, `cargo --version`) are
 in the startup checklist.
 
-`"preset": "java"` builds, installs and runs a Maven or Gradle project - by its wrapper (`./mvnw`, `./gradlew`; their
+`"type": "java"` builds, installs and runs a Maven or Gradle project - by its wrapper (`./mvnw`, `./gradlew`; their
 `.cmd` and `.bat` on Windows) when it has one, else `mvn` or `gradle`: `compile` / `classes` before a start (skipped
 when nothing changed), `dependency:go-offline` / `dependencies` for `i`, and as its run `spring-boot:run` / `bootRun`
 for Spring Boot or `quarkus:dev` / `quarkusDev` for Quarkus, by the plugin its `pom.xml` or `build.gradle` names. It's
@@ -2378,15 +2385,16 @@ JDK's, Spring's, Quarkus' and other libraries' frames are dimmed. Kotlin service
 checklist shows `java` (and `mvn` or `gradle` without a wrapper), and how to get one that's missing.
 
 Anything set by hand wins (`env` merges, the app's own on top). Presets are data - `projects/presets/*.json` - and
-you can add or replace them: a `presets` folder beside your profiles (`ruby.json`), or a profile's own `"presets"`.
+you can add or replace them: a `presets` folder beside your profiles (`ruby.json`, for a command app's `"preset":
+"ruby"`), or a profile's own `"presets"`.
 An option holds by the files in the app's folder (`anyFile`), a program on PATH (`program`), or what a file says
 (`anyFileContains`: `{ "pom.xml": "spring-boot-maven-plugin" }`).
-`lazyrunner profile init` adds a command app with its preset for a folder that looks like one (a `pyproject.toml`,
-`requirements.txt`, `manage.py`, `go.mod`, `Cargo.toml`, `pom.xml` or `build.gradle`), and `profile check` suggests the preset for a command app
-without one - as does its start sheet (`x`, `e`), dimmed, until it's set.
+`lazyrunner profile init` adds an app of its language's type for a folder that looks like one (a `pyproject.toml`,
+`requirements.txt`, `manage.py`, `go.mod`, `Cargo.toml`, `pom.xml` or `build.gradle`), and `profile check` suggests the
+type for a command app there without a preset - as does its start sheet (`x`, `e`), dimmed, until it's set.
 
-Not for a command app yet, .NET and npm only: the stack map's calls, the code map, migrations, requests (`H`) and test
-suites (`T`).
+Not for these or a command app yet, .NET and npm only: the stack map's calls, the code map, migrations, requests
+(`H`) and test suites (`T`).
 
 ## Compose apps
 

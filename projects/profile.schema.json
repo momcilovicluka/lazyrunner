@@ -115,12 +115,12 @@
   },
   "allOf": [{
     "if": { "not": { "required": ["extends"] } },
-    "then": { "properties": { "apps": { "items": { "oneOf": [{ "$ref": "#/$defs/dotnetApp" }, { "$ref": "#/$defs/npmApp" }, { "$ref": "#/$defs/commandApp" }, { "$ref": "#/$defs/composeApp" }] } } } }
+    "then": { "properties": { "apps": { "items": { "oneOf": [{ "$ref": "#/$defs/dotnetApp" }, { "$ref": "#/$defs/npmApp" }, { "$ref": "#/$defs/languageApp" }, { "$ref": "#/$defs/commandApp" }, { "$ref": "#/$defs/composeApp" }] } } } }
   }],
   "$defs": {
     "health": {
       "title": "An app's health (\"health\")",
-      "description": "Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.",
+      "description": "Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -203,6 +203,51 @@
       ],
       "description": "A command: text split into arguments at spaces (a \"quoted part\" stays one), or a list of arguments - no shell. Its program is found on PATH, or by its path from cwd (with Windows' extensions); a .ps1 runs in PowerShell. {port} in it is the app's port, {host} the host its browser pages are on (localhost; wt1.localhost in a worktree's slot)."
     },
+    "languageApp": {
+      "title": "A Python, Go, Rust or Java app (\"type\": \"python\", \"go\", \"rust\", \"java\")",
+      "description": "A service in one of these languages: a command app (below) with its language's preset. Each field it leaves out - its run, build, install, when it's up, what counts as its code, what its errors and stack frames look like - comes from what's in its folder; anything set here wins. The same as \"type\": \"command\" with \"preset\": \"python\".",
+      "type": "object",
+      "required": ["key", "name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/appKey", "description": "Short name, unique in the profile.", "examples": ["pricing"] },
+        "name": { "type": "string", "minLength": 1, "description": "The column's title.", "examples": ["Pricing"] },
+        "icon": { "$ref": "#/$defs/icon" },
+        "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
+        "type": { "type": "string", "enum": ["python", "go", "rust", "java"], "description": "Its language: python (its install by uv.lock, requirements.txt or pyproject.toml, its .venv on PATH), go (go mod download, go build), rust (cargo build) or java (Maven or Gradle, by its wrapper when it has one)." },
+        "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
+        "run": { "$ref": "#/$defs/command", "description": "The long-running command; required unless its folder says it: a manage.py, main.py or app.py, a main.go, a src/main.rs, or Spring Boot or Quarkus in its pom.xml or build.gradle.", "examples": ["uvicorn main:app --port {port}", ["go", "run", "./cmd/api"]] },
+        "path": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin).", "examples": [[".venv/Scripts", ".venv/bin"]] },
+        "tools": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Programs the startup checklist shows with their versions.", "examples": [["python", "uv"]] },
+        "cwd": { "$ref": "#/$defs/relativePath", "description": "Optional. Where it runs, from the repo root (the root without it).", "examples": ["services/pricing"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Optional. Its port: {port} in run, build, install and env is replaced with it, and the ports view (P) and port conflicts see it. Without ready it is up once the port listens.", "examples": [8000] },
+        "build": { "$ref": "#/$defs/command", "description": "Optional. Runs before it starts and on b, one build at a time; skipped when nothing in cwd changed since its last good build (as git sees the folder).", "examples": ["cargo build"] },
+        "install": { "$ref": "#/$defs/command", "description": "Optional. Installs its packages, as npm ci does an npm app's: i runs it.", "examples": ["uv sync"] },
+        "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }], "description": "Optional. Runs before i's install while none of its own path folders is there - it makes them ([] for none).", "examples": ["python -m venv .venv"] },
+        "installFrom": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. The files its install installs from, from cwd: when they change since lazyrunner's last install, the startup checklist and the panel say it's due.", "examples": [["uv.lock", "pyproject.toml"]] },
+        "ready": {
+          "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 2,
+          "dependentRequired": { "orPort": ["line"] },
+          "description": "Optional. When it counts as up: one of port, line or http. Without it, once its port listens - or once it has started, when it has no port.",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Up once this port listens.", "examples": [8000] },
+            "line": { "type": "string", "minLength": 1, "description": "Up once a line of its output matches this regular expression.", "examples": ["Uvicorn running on"] },
+            "orPort": { "type": "boolean", "description": "With line: up once the line shows or its port listens, whichever comes first." },
+            "http": { "type": "string", "pattern": "^/", "description": "Up once this path on its port answers with a 2xx (it needs port).", "examples": ["/health"] }
+          }
+        },
+        "watch": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Globs of its code, from cwd (** any folders, * and ? within a name): with restart on code change, saving one restarts it - built first when it builds. .git, .venv, venv, node_modules, target, __pycache__, bin, obj, dist and build are never watched.", "examples": [["**/*.py"]] },
+        "errors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes).", "examples": [["^ERROR", "Traceback"]] },
+        "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
+        "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
+        "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
+        "lint": { "$ref": "#/$defs/appLint" },
+        "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
+        "restart": { "enum": ["never", "onCrash"], "default": "never", "description": "Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down.", "examples": ["onCrash"] },
+        "logFile": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "description": "Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start.", "examples": ["src/Orders/logs/orders.log"] },
+        "health": { "$ref": "#/$defs/health" }
+      }
+    },
     "commandApp": {
       "title": "A command app (\"type\": \"command\")",
       "description": "Any long-running command - a Python, Go or Rust service, a queue emulator, a script - with what .NET and npm apps get, each optional: a build before it starts, an install (i), when it counts as up, what counts as its code (restart on code change), and what its errors and stack frames look like. Stopping takes its whole process tree down.",
@@ -218,7 +263,7 @@
         "type": { "const": "command", "description": "The app type: what lazyrunner does with the app follows from it." },
         "enabled": { "type": "boolean", "default": true, "description": "Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way).", "examples": [false] },
         "run": { "$ref": "#/$defs/command", "description": "The long-running command; required unless its preset knows it for this folder.", "examples": ["uvicorn main:app --port {port}", ["func", "start"]] },
-        "preset": { "type": "string", "minLength": 1, "description": "Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go) or rust (cargo build, cargo run by a src/main.rs).", "examples": ["python", "go", "rust"] },
+        "preset": { "type": "string", "minLength": 1, "description": "Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go), rust (cargo build, cargo run by a src/main.rs) or java (Maven or Gradle, Spring Boot or Quarkus). With one of these, \"type\": \"python\" says the same.", "examples": ["python", "go", "rust", "java"] },
         "path": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin).", "examples": [[".venv/Scripts", ".venv/bin"]] },
         "tools": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Programs the startup checklist shows with their versions.", "examples": [["python", "uv"]] },
         "cwd": { "$ref": "#/$defs/relativePath", "description": "Optional. Where it runs, from the repo root (the root without it).", "examples": ["services/pricing"] },
@@ -272,14 +317,14 @@
     },
     "preset": {
       "title": "A preset (\"presets\")",
-      "description": "What a language needs to run as a command app (\"preset\" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust); a presets folder beside your profiles and a profile's \"presets\" add to them or replace them.",
+      "description": "What a language needs to run as a command app (\"preset\" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust, java), each an app type too; a presets folder beside your profiles and a profile's \"presets\" add to them or replace them.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1, "description": "Its name, as \"preset\" says it (a profile's own presets go by their key).", "examples": ["python"] },
         "name": { "type": "string", "minLength": 1, "description": "The language, in messages.", "examples": ["Python"] },
         "nerdIcon": { "$ref": "#/$defs/nerdIcon" },
-        "detect": { "type": "object", "additionalProperties": false, "description": "Optional. The files that mark a folder as this language's: profile check suggests the preset for a command app there, and profile init adds one.", "properties": { "anyFile": { "type": "array", "items": { "type": "string", "minLength": 1 }, "examples": [["pyproject.toml"]] } } },
+        "detect": { "type": "object", "additionalProperties": false, "description": "Optional. The files that mark a folder as this language's: profile check suggests lazyrunner's own for a command app there, and profile init adds an app of its type.", "properties": { "anyFile": { "type": "array", "items": { "type": "string", "minLength": 1 }, "examples": [["pyproject.toml"]] } } },
         "tools": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Programs the startup checklist shows with their versions.", "examples": [["python", "uv"]] },
         "path": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Folders from the app's cwd put first on PATH when they exist, and where its programs are looked for first.", "examples": [[".venv/Scripts", ".venv/bin"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables for the app, under its own; {cwd} is its folder, {port} its port, {host} its host.", "examples": [{ "PYTHONUNBUFFERED": "1" }] },

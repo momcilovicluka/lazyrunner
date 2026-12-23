@@ -388,8 +388,8 @@ pub fn add(ui: &mut Ui, controller: &mut Controller, row: &Row) {
         (settings_rows::Inner::Shapes(shapes), list) => {
             let mut item = Map::new();
             if let Some(shape) = shapes.first() {
-                if let Some((key, value)) = &shape.tag {
-                    item.insert(key.clone(), json!(value));
+                if let Some((key, values)) = &shape.tag {
+                    item.insert(key.clone(), json!(values.first()));
                 }
                 for field in shape.fields.iter().filter(|field| field.required && !matches!(field.kind, Kind::Fixed(_)))
                 {

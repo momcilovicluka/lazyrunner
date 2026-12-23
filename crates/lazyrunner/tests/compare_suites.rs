@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_lazyrunner");
 const LONG: Duration = Duration::from_secs(60);
+/// The keys row while the screen follows an agent.
+const FOLLOWING: &str = "F   your keys back";
 /// Plays jest: writes the results in tests.json where it's told to, after the time a run takes - a long one with a
 /// file `hold` there.
 const JEST: &str = "const fs = require('fs');
@@ -70,6 +72,15 @@ impl Lazyrunner {
 
     fn frame(&self) -> String {
         self.ask(json!({ "dump": true }))["frame"].as_str().unwrap_or_default().to_string()
+    }
+
+    /// [`until`], saying what's on its screen when it takes too long.
+    fn until(&self, what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + LONG;
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}:\n{}", self.frame());
+            thread::sleep(Duration::from_millis(200));
+        }
     }
 
     fn quit(mut self) {
@@ -164,13 +175,21 @@ fn a_suite_runs_in_both_worktrees_lazyrunners_and_what_differs_comes_back() {
     assert_eq!(flipped["message"], "Expected: 15\nReceived: 12.5");
     assert_eq!(answer["only_in_one"].as_array().unwrap().len(), 2, "{answer}");
     assert_eq!(answer["slower"][0]["slower_in"], "shop-fix", "{answer}");
-    until("the list on screen", || here.frame().contains("fails in shop-fix"));
+    here.until("the list on screen", || here.frame().contains("fails in shop-fix"));
 
-    // Again, from the keys this time - F takes them back from following the agent - and the other one quits midway.
+    // Again, from the keys this time, and the other one quits midway. F takes the keys back from following the agent -
+    // once more for each other one that called: a tool of the developer's may ask every lazyrunner open.
     write(fix.join("web").join("hold"), "");
-    assert_eq!(here.ask(json!({ "keys": "F T C" }))["ok"], true);
-    until("the run there", || there.frame().contains("testing"));
+    here.until("the keys back", || {
+        let following = here.frame().contains(FOLLOWING);
+        if following {
+            here.ask(json!({ "keys": "F" }));
+        }
+        !following
+    });
+    assert_eq!(here.ask(json!({ "keys": "T C" }))["ok"], true);
+    here.until("the run there", || there.frame().contains("testing"));
     there.quit();
-    until("it to say so", || here.frame().contains("the lazyrunner in shop-fix"));
+    here.until("it to say so", || here.frame().contains("the lazyrunner in shop-fix"));
     here.quit();
 }

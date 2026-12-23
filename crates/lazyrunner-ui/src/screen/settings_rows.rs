@@ -261,11 +261,14 @@ fn word_kind(kind: &Kind) -> Kind {
     Kind::Text { path, command: false, app_key, pattern: None, least: 1, most: None }
 }
 
-/// What an item is called: its name, key, label, script... and its shape.
+/// What an item is called: its name, key, label, script... and what tells its shape apart (`Pricing (python)`).
 pub(super) fn item_name(item: &Value, shape: Option<&Shape>) -> String {
     let name = NAMED_BY.iter().find_map(|key| item.get(*key).and_then(Value::as_str)).unwrap_or("(new)");
-    let tag = shape.and_then(|shape| shape.tag.as_ref()).map_or(String::new(), |(_, tag)| format!(" ({tag})"));
-    format!("{name}{tag}")
+    let tag = shape.and_then(|shape| shape.tag.as_ref()).and_then(|(key, values)| {
+        let own = item.get(key).and_then(Value::as_str);
+        values.iter().find(|value| own == Some(value.as_str())).or_else(|| values.first())
+    });
+    format!("{name}{}", tag.map_or(String::new(), |tag| format!(" ({tag})")))
 }
 
 fn add_row(tab: Tab, top: &'static Field, path: &[Step], depth: usize) -> Row {

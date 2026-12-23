@@ -5514,7 +5514,19 @@ async fn a_command_apps_language_is_a_chip_without_nerd_font_icons_and_its_prese
     assert!(screen.frame().contains(&format!("■ py {name}")), "{}", screen.frame());
     screen.press("x e");
     let sheet = screen.frame();
-    assert!(sheet.contains("python - suggested: \"preset\": \"python\" in the profile sets it"), "{sheet}");
+    assert!(sheet.contains("python - suggested: \"type\": \"python\" in the profile sets it"), "{sheet}");
+}
+
+#[tokio::test]
+async fn an_agent_and_a_bug_report_are_told_a_command_apps_language() {
+    let mut screen = python_app("language-told");
+    let status = agent(&mut screen, "status", json!({}), None);
+    let apps = &status["result"]["apps"];
+    assert_eq!((apps[0]["kind"].as_str(), apps[0]["language"].as_str()), (Some("command"), Some("python")), "{status}");
+    assert!(apps[1]["language"].is_null(), "a .NET app's kind says it");
+    let report = crate::screen::bundle::about(&screen.ui, &screen.controller, (160, 45));
+    let name = &screen.controller.apps[0].name;
+    assert!(report.contains(&format!("{name} (command, python): ")), "{report}");
 }
 
 #[tokio::test]

@@ -108,6 +108,28 @@ async fn settings_project_tab_with_an_app_open() {
 }
 
 #[tokio::test]
+async fn an_app_of_a_languages_type_opens_into_its_fields_and_another_language_is_picked_for_it() {
+    let mut screen = settings_screen("settings-language", json!({}));
+    let mut profile: Value = serde_json::from_str(&profile_text(&screen)).unwrap();
+    let pricing = json!({ "key": "pricing", "name": "Pricing", "type": "python", "run": "python -m pricing" });
+    profile["apps"].as_array_mut().unwrap().insert(0, pricing);
+    std::fs::write(&screen.controller.project.path, serde_json::to_string_pretty(&profile).unwrap()).unwrap();
+    screen.press(", Tab Tab j l Enter j Enter");
+    let frame = screen.frame();
+    for expected in ["Pricing (python)", "python -m pricing", "Install from"] {
+        assert!(frame.contains(expected), "{expected}: {frame}");
+    }
+    assert!(!frame.contains("Launch profile"), "not taken for a .NET app: {frame}");
+    let kind = super::super::settings_change::shown(&screen.ui, &screen.controller)
+        .iter()
+        .position(|row| row.label == "Type")
+        .unwrap();
+    super::super::settings_view::view_mut(&mut screen.ui).unwrap().row = kind;
+    screen.press("+");
+    assert!(screen.frame().contains("Pricing (go)"), "{}", screen.frame());
+}
+
+#[tokio::test]
 async fn profile_changes_wait_in_the_bar_show_as_a_diff_and_save_with_the_files_shape() {
     let mut screen = settings_screen("settings-pending", json!({}));
     let before = profile_text(&screen);
