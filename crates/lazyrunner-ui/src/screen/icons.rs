@@ -121,6 +121,8 @@ pub enum Icon {
     Diff,
     /// Two worktrees' answers side by side (#118).
     Compare,
+    /// A burst of one request (#121).
+    Burst,
     /// A fault on an app's calls (#105).
     Fault,
     /// A log category at another level for a while (#112).
@@ -251,7 +253,7 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Docker, false) => "■",
         (Icon::Python | Icon::Go | Icon::Java, false) => "■",
         (Icon::Java, true) => "\u{e738}", // Java
-        (Icon::Hammer, false) => "⚒",
+        (Icon::Hammer | Icon::Burst, false) => "⚒",
         (Icon::Hammer, true) => "\u{f0ad}", // wrench
         (Icon::Python, true) => "\u{e73c}", // Python
         (Icon::Go, true) => "\u{e724}",     // Go
@@ -315,6 +317,7 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Diff | Icon::Compare, false) => "Δ",
         (Icon::Diff, true) => "\u{e728}",    // git compare
         (Icon::Compare, true) => "\u{f0db}", // columns
+        (Icon::Burst, true) => "\u{f135}",   // rocket
         (Icon::Fault, false) => "↯",
         (Icon::Fault, true) => "\u{f0e7}", // bolt
         (Icon::Loud, false) => "±",
@@ -520,6 +523,7 @@ mod tests {
             Icon::Zip,
             Icon::Diff,
             Icon::Compare,
+            Icon::Burst,
             Icon::Fault,
             Icon::Loud,
             Icon::Code,

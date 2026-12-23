@@ -1702,6 +1702,24 @@ known. What a key like `token` or `password` holds is shown as `***`, in the dif
 the view doesn't stop what was sent: the log says how it went. An agent's `compare` does the same, with the headers and
 body it gives.
 
+**A burst** (`b` on a request, #121) answers "is this endpoint slower after my change?": the same request many times
+over, several at once, to its app on this machine - which has to run here. A small form first: how many requests (200)
+or, after `Space`, for how many seconds, how many at once (10), and a ramp-up. `Enter` starts it, `Esc` stops it at
+once; `h` goes back to the requests while it goes on, and the log says how it went. At most 10 000 requests, 60 s and
+100 at once. GET and HEAD start at once; anything else is asked about first, naming how often it's sent.
+
+While it runs: how many were answered and how many a second, p50, p95 and p99, the answers by status, a histogram of
+how long they took, and the app's CPU, memory and thread pool. Each request in flight is a dot that flies to the app,
+waits there - yellow after half a second - and comes back in its answer's colour; none of that with reduced motion.
+Once it's over the verdict says it in one line - `p95 182 ms · 12% faster than the baseline` - and each measure under
+it, as far as they fit. It's compared with the endpoint's baseline, which `m` on a finished burst marks (`m` again unmarks), and with the
+last burst before it; both are kept per worktree (`bursts.json`: the figures and the endpoint, no query, header or
+body). A change under 5%, or under 1 ms, is `the same`. `C` sends the same burst to another worktree's app and
+compares the two; `.` sends it again, `b` changes the form, `y` copies it. A burst that was stopped isn't kept. The
+headers and body are those it was last sent with from the spec tab, else none, and answers that turn to 401 or 403
+midway are said. An agent's `burst` does the same, with the headers and body it gives; only one burst runs at a time,
+yours or an agent's, and `Esc` stops only yours.
+
 **The spec tab** (`Tab` twice) lists each running .NET app's endpoints from its OpenAPI document - read from the
 profile's `swagger` path, else `/swagger/v1/swagger.json` or `/openapi/v1.json` - by tag: method, route, summary, and
 whether it was called this session (`2× · p95 12 ms`) or `not called`; under them, what the app's log has that the
@@ -2006,6 +2024,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
 | `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true` |
+| `burst` | A request from `get_requests` sent `requests` times (200) or for `seconds`, `at_once` (10) together, after a `ramp_up`: p50, p95, p99, answers a second, errors by status, the app's CPU and memory, and `compared` - faster or slower than the endpoint's last burst, the user's baseline and, with `with`, another worktree's app; `headers` and `body` as in `replay_request`. At most 10 000 requests or 60 s. Anything but a GET or HEAD: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |

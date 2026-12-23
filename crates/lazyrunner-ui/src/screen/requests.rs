@@ -381,6 +381,12 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             };
             super::compare::start(ui, controller, &request);
         }
+        "b" if view.tab == Tab::Requests => {
+            let Some(request) = shown(view, controller).get(view.index).map(|request| (*request).clone()) else {
+                return true;
+            };
+            super::burst::open(ui, controller, &request);
+        }
         "p" | "f" if view.tab == Tab::Requests => {
             let Some(app) = shown(view, controller).get(view.index).map(|request| request.app.clone()) else {
                 return true;
@@ -649,6 +655,7 @@ pub(super) fn send_again(ui: &mut Ui, controller: &mut Controller, request: &Req
 /// How the requests sent again went, to the log.
 pub fn poll_replays(ui: &mut Ui, controller: &mut Controller) {
     super::compare::poll(ui, controller);
+    super::burst::poll(ui, controller);
     ui.replays.retain(|results| match results.try_recv() {
         Ok((hue, line)) => {
             controller.add_log(line, hue);
@@ -1283,7 +1290,7 @@ fn hint(view: &View, controller: &Controller) -> String {
         ),
         (Tab::Requests, filtered) => format!(
             " {} · j k choose · Enter details · v errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \
-             m baseline · C compare · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log · \
+             m baseline · C compare · b burst · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log · \
              O open in editor · c clear · Esc back",
             match (filtered, view.window) {
                 (true, Some(_)) => "h heatmap",

@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/burst_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
+ Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter · y copy (curl…)
+ m baseline · C compare · b burst · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log
+ O open in editor · c clear · Esc back
+                              ┌─ Burst GET /api/orders/43 ─────────────────────────────────────────┐
+                              │  ▸ How many      200▏ requests                                     │
+                              │    At once       10                                                │
+                              │    Ramp-up       0 seconds                                         │
+                              │                                                                    │
+                              │  Only to Orders on this machine.                                   │
+                              │ ↑ ↓ · Space count or time · Enter start · Esc back                 │
+                              └────────────────────────────────────────────────────────────────────┘
+
+
+
+ GET /api/orders/43   200 · 10 ms · 512 bytes · application/json · Orders · 09:41:07
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  s  stop   S  stop all                                                            :  commands   x  menu   ?  keys   ,  settings

@@ -9,10 +9,11 @@ use std::time::{Duration, Instant};
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::compare::{Change, Comparison, Difference, MOST_BODY, MOST_DIFFERENCES, Reply};
+use lazyrunner_core::run::controller::compare::There;
 use unicode_width::UnicodeWidthStr;
 
 use super::columns::fit;
-use super::compare::{Stage, View, mark, verdict};
+use super::compare::{self, Stage, View, mark, verdict};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
 use super::motion::ease;
@@ -76,9 +77,32 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
 }
 
 /// A box's rows over the view it's asked from.
-fn over(under: Vec<Vec<Seg>>, asked: Vec<Vec<Seg>>) -> Vec<Vec<Seg>> {
+pub(super) fn over(under: Vec<Vec<Seg>>, asked: Vec<Vec<Seg>>) -> Vec<Vec<Seg>> {
     let mut asked = asked.into_iter();
     under.into_iter().map(|row| asked.next().filter(|line| !line.is_empty()).unwrap_or(row)).collect()
+}
+
+/// The box that asks which of the `others` that run `app`.
+pub(super) fn which(
+    (nerd, icon): (bool, Icon),
+    (others, at): (&[There], usize),
+    app: &str,
+    width: usize,
+    rows: usize,
+) -> Vec<Vec<Seg>> {
+    let inner = super::overlays::box_inner(width, BOX_INNER);
+    let lines = others.iter().enumerate().map(|(each, other)| {
+        let row = vec![
+            seg(format!(" {} ", each + 1), C::DarkGray),
+            seg("● ", worktrees::color(&other.root)),
+            seg(other.name.clone(), C::White),
+            seg(format!("  {app} on :{}", other.port), C::DarkGray),
+        ];
+        aim(if each == at { focus_row(row, inner) } else { row }, Target::Item(each))
+    });
+    let title = icons::titled(nerd, icon, "Compare with which worktree?");
+    let footer = "j k + Enter, or its number · Esc cancels";
+    super::overlays::boxed(&title, lines.collect(), footer, width, rows, BOX_INNER)
 }
 
 /// Which worktree, or whether to send what changes data.
@@ -86,18 +110,7 @@ fn question(ui: &Ui, controller: &Controller, view: &View, width: usize, rows: u
     let what = format!("{} {}", view.request.method, view.request.path);
     let inner = super::overlays::box_inner(width, BOX_INNER);
     if let Stage::Picking(at) = view.stage {
-        let lines = view.others.iter().enumerate().map(|(each, other)| {
-            let row = vec![
-                seg(format!(" {} ", each + 1), C::DarkGray),
-                seg("● ", worktrees::color(&other.root)),
-                seg(other.name.clone(), C::White),
-                seg(format!("  {} on :{}", view.app, other.port), C::DarkGray),
-            ];
-            aim(if each == at { focus_row(row, inner) } else { row }, Target::Item(each))
-        });
-        let title = icons::titled(ui.nerd, Icon::Compare, "Compare with which worktree?");
-        let footer = "j k + Enter, or its number · Esc cancels";
-        return super::overlays::boxed(&title, lines.collect(), footer, width, rows, BOX_INNER);
+        return which((ui.nerd, Icon::Compare), (&view.others, at), &view.app, width, rows);
     }
     let (here, there) = (controller.worktree_name(&controller.root), &view.other().name);
     let mut said = vec![(format!("Send {} in {here}, then in {there}?", ellipsis(&what, 40).trim_end()), C::White)];
@@ -106,9 +119,10 @@ fn question(ui: &Ui, controller: &Controller, view: &View, width: usize, rows: u
         let text = format!("Both write to {database} - the second call sees the first one's data.");
         said.push((text, C::Yellow));
     }
-    said.extend(view.remembered().map(|with| (format!("It goes {with}."), C::Gray)));
+    said.extend(compare::remembered(&view.asked).map(|with| (format!("It goes {with}."), C::Gray)));
     said.extend(
-        view.missing().map(|missing| (format!("{}{}.", missing[..1].to_uppercase(), &missing[1..]), C::Yellow)),
+        compare::missing(&view.request, &view.asked)
+            .map(|missing| (format!("{}{}.", missing[..1].to_uppercase(), &missing[1..]), C::Yellow)),
     );
     let mut lines: Vec<Vec<Seg>> =
         said.into_iter().flat_map(|(text, color)| seg::wrap(&[seg(text, color)], inner, 0, 2)).collect();
@@ -213,14 +227,16 @@ fn notes(view: &View, comparison: &Comparison) -> Vec<Vec<Seg>> {
     let mut said = Vec::new();
     if comparison.both_refused() {
         let status = comparison.here.status;
-        said.push(if view.signed() {
+        said.push(if compare::signed(&view.asked) {
             format!("both answered {status} to who the spec tab last said is asking")
         } else {
             format!("both answered {status}: the app's log keeps no Authorization header, so none was sent")
         });
     }
-    said.extend(view.remembered().map(|with| format!("sent {with}")));
-    said.extend(view.missing().map(|missing| missing.replace("it's sent", "it was sent")));
+    said.extend(compare::remembered(&view.asked).map(|with| format!("sent {with}")));
+    said.extend(
+        compare::missing(&view.request, &view.asked).map(|missing| missing.replace("it's sent", "it was sent")),
+    );
     if comparison.cut() {
         let most = MOST_BODY / (1024 * 1024);
         said.push(format!("a body is longer than {most} MB: only whether its first {most} MB are the same is known"));

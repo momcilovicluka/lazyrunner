@@ -11,6 +11,9 @@ pub mod bookmarks;
 pub mod branch_changes;
 pub mod branches;
 pub mod bundle;
+pub mod burst;
+mod burst_motion;
+mod burst_paint;
 pub mod checklist;
 pub mod code;
 pub mod code_draw;
@@ -396,6 +399,8 @@ pub enum Overlay {
     Requests(Box<requests::View>),
     /// `C` on a request: how another worktree's app answers it (#118).
     Compare(Box<compare::View>),
+    /// `b` on a request: the same request many times over, several at once (#121).
+    Burst(Box<burst::View>),
     /// `T`: the test suites; the selected one, how far its details are scrolled, and the test picked in it (`l`).
     Tests {
         index: usize,
@@ -449,6 +454,7 @@ impl Overlay {
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
             Self::Compare(_) => "compare",
+            Self::Burst(_) => "burst",
             Self::Install { .. } => "install",
             Self::Copy { .. } => "copy",
             Self::Places { .. } => "places",
@@ -638,6 +644,8 @@ pub struct Ui {
     pub compared_with: Option<PathBuf>,
     /// The comparisons being sent, their view open or not.
     pub comparing: Vec<compare::Sent>,
+    /// The burst under way or the last one, its view open or not, and how its form was last filled in.
+    pub burst: burst::State,
     /// The tunnels' public URLs already copied (#102).
     pub shared: Vec<String>,
     /// When each app's public URL was copied (its host shimmers).
@@ -823,6 +831,7 @@ impl Ui {
             heatmap: heatmap::State::default(),
             compared_with: None,
             comparing: Vec::new(),
+            burst: burst::State::default(),
             shared: Vec::new(),
             tunnel_copied: HashMap::new(),
             phases: phases::Phases::default(),
@@ -1077,6 +1086,7 @@ impl Ui {
             || code::animating(self, controller)
             || heatmap_motion::animating(self)
             || compare_paint::animating(self)
+            || burst_paint::animating(self)
             || health::animating(self, controller)
             || flame::animating(self)
             || request_waterfall::animating(self)
@@ -1440,6 +1450,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),
         Some(Overlay::Compare(_)) => return compare_paint::rows(ui, controller, width, rows),
+        Some(Overlay::Burst(_)) => return burst_paint::rows(ui, controller, width, rows),
         Some(Overlay::Install { .. }) => return overlays::install(ui, controller, width, rows),
         Some(Overlay::Copy { .. }) => return overlays::copy(ui, controller, width, rows),
         Some(Overlay::Places { .. }) => return editor::rows(ui, controller, width, rows),

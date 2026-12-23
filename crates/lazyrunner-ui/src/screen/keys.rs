@@ -695,6 +695,11 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
                 from_view(ui, controller, name);
             }
         }
+        Some(Overlay::Burst(_)) => {
+            if !super::burst::key(ui, controller, name) {
+                from_view(ui, controller, name);
+            }
+        }
         Some(Overlay::Flame(_)) => {
             if !super::flame::key(ui, controller, name, key) {
                 from_view(ui, controller, name);

@@ -28,6 +28,7 @@ use tokio::task::{AbortHandle, JoinSet};
 
 use crate::profile_cli::install_dir;
 
+mod burst;
 mod compare;
 mod next;
 mod query;
@@ -392,11 +393,12 @@ impl<C: Channel> Server<C> {
             "get_requests" => self.agent("requests", args).await,
             "get_request" if !args["id"].is_u64() => Err("bad_args: which request? (an id from get_requests)".into()),
             "get_request" => self.agent("request", args).await,
-            "replay_request" | "compare" if !args["id"].is_u64() => {
+            "replay_request" | "compare" | "burst" if !args["id"].is_u64() => {
                 Err("bad_args: which request? (an id from get_requests)".into())
             }
             "replay_request" => self.replay(args).await,
             "compare" => self.compare(args).await,
+            "burst" => self.burst(args).await,
             "get_screen" => self.screen().await,
             "start_apps" => self.agent("start", args).await,
             "stop_apps" => self.agent("stop", args).await,
@@ -954,7 +956,7 @@ mod tests {
         let with = |kind: io::ErrorKind| server(move |_, _| Err(io::Error::new(kind, "no")));
         let closed = with(io::ErrorKind::NotFound);
         let (answer, _) = ask(&closed, list).await;
-        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 49));
+        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 50));
         let status_call = call(2, "get_status", json!({}));
         let answer = ask(&closed, status_call.clone()).await.0.unwrap();
         assert_eq!(answer["result"]["isError"], true);
@@ -1156,6 +1158,52 @@ mod tests {
         assert!(!asked.iter().any(|body| body.to_string().contains("Bearer")), "no secret reaches lazyrunner");
         let missing = text(&ask(&comparing, call(2, "compare", json!({}))).await.0.unwrap());
         assert!(missing.starts_with("bad_args: which request?"), "{missing}");
+    }
+
+    #[tokio::test]
+    async fn burst_sends_the_request_many_times_and_lazyrunner_compares_it() {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/api/orders/7", listener.local_addr().unwrap().port());
+        let signed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let heard = Arc::clone(&signed);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let heard = Arc::clone(&heard);
+                std::thread::spawn(move || {
+                    let mut stream = BufReader::new(stream);
+                    let mut line = String::new();
+                    while stream.read_line(&mut line).is_ok_and(|read| read > 0) {
+                        if line.to_lowercase().starts_with("authorization: bearer abc") {
+                            heard.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        }
+                        if line == "\r\n" {
+                            stream.get_mut().write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                        }
+                        line.clear();
+                    }
+                });
+            }
+        });
+        let bursting = server(move |body, _| match body["agent"]["op"].as_str() {
+            Some("burst") => open(json!({ "app": "orders", "method": "GET", "path": "/api/orders/7", "url": url,
+                "settings": { "length": { "requests": 20 }, "concurrency": 4, "ramp_up": 0.0 },
+                "there": { "worktree": "main", "url": url }, "content_type": "", "recorded_body": "52" })),
+            _ => open(json!({ "compared": [{ "with": "main", "verdict": "same" }] })),
+        });
+        let arguments =
+            json!({ "id": 7, "requests": 20, "with": "main", "headers": { "Authorization": "Bearer abc" } });
+        let said = text(&ask(&bursting, call(1, "burst", arguments)).await.0.unwrap());
+        let answer: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!((answer["answered"].as_u64(), answer["errors"].as_u64()), (Some(20), Some(0)), "{said}");
+        assert!(answer["ms"]["p95"].is_number() && answer["there"]["answered"] == 20, "{said}");
+        assert_eq!(answer["compared"][0]["with"], "main");
+        assert!(answer["note"].as_str().unwrap().contains("its 52-byte body isn't recorded"), "{said}");
+        assert_eq!(signed.load(std::sync::atomic::Ordering::SeqCst), 40, "each of both got the header");
+        let asked = bursting.channel.asked.lock().unwrap().clone();
+        assert_eq!(asked[0]["agent"]["args"]["requests"], 20);
+        assert_eq!(asked.last().unwrap()["agent"]["args"]["summary"]["done"], 20);
+        assert!(!asked.iter().any(|body| body.to_string().contains("Bearer")), "no secret reaches lazyrunner");
     }
 
     #[tokio::test]

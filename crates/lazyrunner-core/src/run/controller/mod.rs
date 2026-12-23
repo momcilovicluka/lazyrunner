@@ -8,6 +8,7 @@ mod audit;
 mod bookmarks;
 mod branches;
 mod builds;
+mod bursts;
 mod causes;
 mod code_map;
 pub mod compare;
@@ -245,7 +246,7 @@ pub struct Controller {
     log_path: PathBuf,
     events: UnboundedSender<Event>,
     guard: Option<Arc<Guard>>,
-    ports: HashMap<String, Option<u16>>,
+    pub(crate) ports: HashMap<String, Option<u16>>,
     modes: HashMap<String, Option<Mode>>,
     frameworks: HashMap<String, Framework>,
     ready_pending: Vec<String>,

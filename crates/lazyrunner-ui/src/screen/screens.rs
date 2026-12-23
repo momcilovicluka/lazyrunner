@@ -126,7 +126,7 @@ impl Screen {
     pub fn of(overlay: Option<&Overlay>) -> Option<Self> {
         Some(match overlay? {
             Overlay::Stack { .. } | Overlay::Code(_) | Overlay::Health { .. } | Overlay::Flame(_) => Self::Stack,
-            Overlay::Requests(_) | Overlay::Compare(_) => Self::Requests,
+            Overlay::Requests(_) | Overlay::Compare(_) | Overlay::Burst(_) => Self::Requests,
             Overlay::Migrations { .. } => Self::Migrations,
             Overlay::Audit { .. } => Self::Audit,
             Overlay::Lint(_) => Self::Lint,
@@ -287,6 +287,7 @@ fn typing(ui: &Ui) -> bool {
     }
     match &ui.overlay {
         Some(Overlay::Requests(view)) => view.typing || view.url_edit.is_some() || view.form.is_some(),
+        Some(Overlay::Burst(view)) => matches!(view.stage, super::burst::Stage::Form(_)),
         Some(Overlay::Timeline(view)) => view.typing,
         Some(Overlay::Tests { .. }) => ui.tests_typing,
         Some(Overlay::Code(_)) => super::code::typing(ui),
@@ -375,6 +376,7 @@ pub(super) fn looked_at(ui: &Ui, controller: &Controller) -> Option<usize> {
         Some(Overlay::Lint(_)) => super::lint::looked_at(ui, controller),
         Some(Overlay::Flame(view)) => Some(view.app.clone()),
         Some(Overlay::Compare(view)) => Some(view.request.app.clone()),
+        Some(Overlay::Burst(view)) => Some(view.request.app.clone()),
         _ => None,
     };
     key.as_deref().and_then(place)

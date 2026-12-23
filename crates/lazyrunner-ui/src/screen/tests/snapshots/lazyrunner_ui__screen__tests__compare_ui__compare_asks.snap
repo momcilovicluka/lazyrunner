@@ -5,7 +5,7 @@ expression: frame
   K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
  requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
  Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter · y copy (curl…)
- m baseline · C compare · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log
+ m baseline · C compare · b burst · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log
                          ┌─ Compare ────────────────────────────────────────────────────────────────────┐
                          │ Send POST /api/orders in main, then in sample-fix?                           │
                          │ It changes data: each one repeats what the request did.                      │

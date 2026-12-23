@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use crate::screen::Ui;
 use crate::screen::copy::{self, Pick};
 
+mod burst;
 mod compare;
 mod confirm;
 pub(crate) mod databases;
@@ -80,7 +81,7 @@ const MIXED: &str = "other requests ran meanwhile, so some of these lines may be
 /// The envelope's field for the label an agent gives itself, so two in one worktree tell themselves apart (#36).
 pub const AGENT_LABEL: &str = "agent";
 /// What a dashboard asks again and again: follow mode doesn't go after it, and the log doesn't say it.
-const QUIET: [&str; 2] = [WATCH, SUMMARY];
+const QUIET: [&str; 3] = [WATCH, SUMMARY, "burst_load"];
 /// The refusal of what needs the user's yes first; it carries a token for the same request again.
 pub(crate) const NEEDS_CONFIRM: &str = "needs_confirm";
 /// Where a needs_confirm that says itself what a yes does ends, and what to do begins.
@@ -195,6 +196,8 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "requests" => requests(controller, args),
         "request" => one_request(controller, args),
         "replayed" => replay::replayed(controller, args),
+        "burst_load" => burst::load(ui, controller, args),
+        "burst_done" => burst::done(ui, controller, args, &identity),
         "next_request" => waits::next_request(controller, args, &identity),
         "next_error" => waits::next_error(ui.now, controller, args, &identity),
         "actions" => Ok(drive::actions(ui, controller)),
@@ -220,6 +223,9 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         "query_result" => query::answer(controller, args),
         "set_log_level" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| levels::set(controller, args, &identity))
+        }
+        "burst" => {
+            in_repo(controller, request["repo"].as_str()).and_then(|()| burst::plan(ui, controller, args, &identity))
         }
         "compare" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| compare::plan(controller, args, &identity))

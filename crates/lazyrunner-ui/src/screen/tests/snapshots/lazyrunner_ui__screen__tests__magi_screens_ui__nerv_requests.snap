@@ -5,8 +5,8 @@ expression: frame
   K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
  requests  endpoints  spec  heatmap    4 shown · 1 error · avg 400 ms
  Tab requests/endpoints · j k choose · Enter details · v errors only · a app · s sort (time) · / filter
- y copy (curl…) · m baseline · C compare · p profile its app · . send again · u edit its URL and send
- ] [ its bars · w open · o log · O open in editor · c clear · Esc back
+ y copy (curl…) · m baseline · C compare · b burst · p profile its app · . send again
+ u edit its URL and send · ] [ its bars · w open · o log · O open in editor · c clear · Esc back
  ┌ 高 調 波  · HARMONICS ───────────────────────────────────────────────────────────────────────────────────────┐
  │ ORDERS   ⣀⣀⣀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⣀⣀⣀⣀⡀⠀⠀⠀⠀⠀⠀⢀⣀⣀⣀⣀⣀⣀⣀⡀⠀⠀⠀⠀⠀⠀⢀⣀⣀⣀⣀⣀⣀⣀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⣀⣀⣀⣀⣀⠀⠀⠀⠀⠀⠀⢀⣀⣀⣀⣀⣀⣀⣀⡀⠀⠀           NORMAL │
  │          ⠀⠀⠈⠉⠉⠉⠉⠉⠉⠉⠁⠀⠀⠀⠀⠀⠀⠉⠉⠉⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠀⠉⠉⠉⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠈⠉⠉⠉⠉⠉⠉⠉⠁⠀⠀⠀⠀⠀⠀⠈⠉⠉⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠀⠉⠉⠉                  │
@@ -27,4 +27,4 @@ expression: frame
  ╚═══════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                       MAGI
-  b  build   U  start all                                      :  commands   x  menu   ?  keys   ,  settings
+  U  start all                                                 :  commands   x  menu   ?  keys   ,  settings
