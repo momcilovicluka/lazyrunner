@@ -1,11 +1,13 @@
-//! Presets (#61): what a language needs to run as a command app, as data - its run, build and install, when it's up,
-//! what counts as its code, what its errors and stack frames look like, the tools it needs and the folders it puts
-//! first on PATH (a `.venv`). A command app names one (`"preset": "python"`) and gets each field it leaves out; a
+//! Presets (#61): a language's toolchain, what it needs to run as a command app, as data - its run, build and install,
+//! when it's up, what counts as its code, what its errors and stack frames look like, the tools it needs and the
+//! folders it puts first on PATH (a `.venv`). A command app names one (`"preset": "python"`) and gets each field it leaves out; a
 //! preset's `options` fill in what depends on the app's folder (a `uv.lock`: `uv sync`), the first that holds for
 //! each field. lazyrunner's own are in `projects/presets`; a `presets` folder beside your profiles and a profile's own
-//! `"presets"` add to them or replace them.
+//! `"presets"` add to them or replace them. Each of lazyrunner's own is an app type too (#108): `"type": "python"` is
+//! short for a command app with that preset, so a new language is a file here, not a kind of app in the code.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
@@ -45,6 +47,30 @@ const PRESETS_FOLDER: &str = "presets";
 /// lazyrunner's own presets.
 pub fn bundled() -> Vec<Value> {
     BUNDLED.iter().filter_map(|preset| serde_json::from_str(preset).ok()).collect()
+}
+
+/// The languages an app's `"type"` can name: lazyrunner's own presets, by id.
+pub fn languages() -> &'static [String] {
+    static LANGUAGES: LazyLock<Vec<String>> =
+        LazyLock::new(|| bundled().iter().map(|preset| text(field(preset, "id"))).collect());
+    &LANGUAGES
+}
+
+/// The language an app's `"type"` names, if it names one.
+pub fn type_language(app: &Value) -> Option<&'static str> {
+    let kind = text(field(app, "type"));
+    languages().iter().map(String::as_str).find(|language| language.eq_ignore_ascii_case(&kind))
+}
+
+/// The profile with each app of a language's type as the command app it's short for.
+pub fn as_commands(mut data: Value) -> Value {
+    for app in data.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(language) = type_language(app) {
+            app["type"] = TYPE_COMMAND.into();
+            app["preset"] = language.into();
+        }
+    }
+    data
 }
 
 fn own<'a>(profile: &'a Value, id: &str) -> Option<&'a Value> {
@@ -125,6 +151,15 @@ pub fn apply(app: &Value, preset: &Value, folder: Option<&Path>) -> Value {
     Value::Object(filled)
 }
 
+/// The preset an app is filled in from: its type's language, or the one a command app names.
+fn preset_id(app: &Value) -> Option<String> {
+    if let Some(language) = type_language(app) {
+        return Some(language.to_string());
+    }
+    let is_command = text(field(app, "type")).eq_ignore_ascii_case(TYPE_COMMAND);
+    is_command.then(|| text(field(app, "preset"))).filter(|id| !id.is_empty())
+}
+
 /// The profile with its command apps' presets filled in - `root` the repo's, so an option can look in an app's folder
 /// - and a problem for each preset that isn't known.
 pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Value, Vec<String>) {
@@ -133,10 +168,7 @@ pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Valu
     let mut problems = Vec::new();
     let Some(apps) = data.get_mut("apps").and_then(Value::as_array_mut) else { return (data, problems) };
     for (index, app) in apps.iter_mut().enumerate() {
-        let id = text(field(app, "preset"));
-        if id.is_empty() || !text(field(app, "type")).eq_ignore_ascii_case(TYPE_COMMAND) {
-            continue;
-        }
+        let Some(id) = preset_id(app) else { continue };
         match find(&id, &profile, dirs) {
             Some(preset) => {
                 let folder = root.map(|root| root.join(native(&text(field(app, "cwd")))));

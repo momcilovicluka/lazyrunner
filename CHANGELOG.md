@@ -3,6 +3,16 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.180.0] - 2026-12-23
+
+### Added
+- Python, Go, Rust and Java are app types: `"type": "python"` is short for a command app with that language's preset, and everything you set yourself still wins. Profiles that name the preset work as before (#108).
+- `profile init` writes these types, `profile check` and the start sheet suggest them, and the settings editor has a picker for the language (#108).
+- `get_status` and a bug report say a command app's language (#108).
+
+### Fixed
+- An app that listens on `127.0.0.1` only, uvicorn's default, showed as answering two seconds slower than it does.
+
 ## [1.179.0] - 2026-12-23
 
 ### Added

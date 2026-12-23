@@ -165,6 +165,7 @@ pub fn resolve_text(found: &Found, dirs: &ProfileDirs, raw: &str) -> Result<Proj
         let count = if problems.len() == 1 { "a problem".to_string() } else { format!("{} problems", problems.len()) };
         bail!("lazyrunner: {file} has {count}:\n  - {}", problems.join("\n  - "));
     }
+    let data = super::preset::as_commands(data);
     let mut project = to_project(&data, &found.path);
     if in_repo {
         project.repo_marker = REPO_PROFILE_FILE.to_string();

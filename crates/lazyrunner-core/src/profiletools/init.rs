@@ -53,6 +53,11 @@ fn preset_files() -> Vec<String> {
     files.map(|file| file.to_lowercase()).collect()
 }
 
+/// The languages of lazyrunner's presets, as a person writes them.
+fn preset_names() -> Vec<String> {
+    crate::profile::preset::bundled().iter().map(|preset| text(field(preset, "name"))).collect()
+}
+
 /// The files init looks at (solutions, projects, package.json and the presets' files), breadth first in name order,
 /// skipping build output, packages and the like.
 pub fn scaffold_files(root: &Path) -> Vec<PathBuf> {
@@ -236,8 +241,8 @@ fn compose_candidate(root: &Path, dir: &Path, notes: &mut Vec<String>) -> Map<St
     app
 }
 
-/// A folder that looks like one of lazyrunner's presets' (a Python project): a command app with that preset, when
-/// the preset knows how it runs there.
+/// A folder that looks like one of lazyrunner's presets' (a Python project): an app of that language's type, when its
+/// preset knows how it runs there.
 fn preset_candidate(root: &Path, dir: &Path, notes: &mut Vec<String>) -> Option<Map<String, Value>> {
     let preset = crate::profile::preset::looks_like(dir)?;
     let (id, kind) = (text(field(&preset, "id")), text(field(&preset, "name")));
@@ -248,15 +253,14 @@ fn preset_candidate(root: &Path, dir: &Path, notes: &mut Vec<String>) -> Option<
     let mut chars = name.chars();
     let name: String = chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
     app.insert("name".into(), json!(name));
-    app.insert("type".into(), json!(crate::profile::TYPE_COMMAND));
-    app.insert("preset".into(), json!(id));
+    app.insert("type".into(), json!(id));
     if path != "." {
         app.insert("cwd".into(), json!(path));
     }
     let filled = crate::profile::preset::apply(&Value::Object(app.clone()), &preset, Some(dir));
     let Some(run) = filled.get("run").filter(|run| !run.is_null()) else {
         notes.push(format!(
-            "{path} looks like a {kind} project, but how it runs isn't clear - add it as a command app with \"preset\": \"{id}\" and its run"
+            "{path} looks like a {kind} project, but how it runs isn't clear - add it with \"type\": \"{id}\" and its run"
         ));
         return None;
     };
@@ -428,8 +432,9 @@ pub fn init(dir: Option<&Path>, save: bool, here: &Path, dirs: &ProfileDirs) -> 
     let apps: Vec<String> = json::list(&profile["apps"]).into_iter().map(|app| text(field(app, "name"))).collect();
     if apps.is_empty() {
         let message = format!(
-            "lazyrunner: found nothing to run in {} - no .csproj with a launch profile that has an applicationUrl, no package.json with a dev, start or serve script",
-            root.display()
+            "lazyrunner: found nothing to run in {} - no .csproj with a launch profile that has an applicationUrl, no package.json with a dev, start or serve script, no {} project that says how it runs, no compose file",
+            root.display(),
+            crate::profile::check::one_of(&preset_names())
         );
         return fail(message, scaffold_notes.iter().map(dim).collect());
     }
@@ -470,7 +475,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_python_folder_becomes_a_command_app_with_its_preset_and_one_whose_run_is_unclear_a_note() {
+    fn a_python_folder_becomes_a_python_app_and_one_whose_run_is_unclear_a_note() {
         let repo = crate::testing::TempDir::new("init-python");
         crate::testing::write(repo.join("services/pricing/manage.py"), "");
         crate::testing::write(repo.join("services/pricing/requirements.txt"), "");
@@ -480,13 +485,43 @@ mod tests {
         let apps: Vec<&Value> = profile["apps"].as_array().into_iter().flatten().collect();
         assert_eq!(apps.len(), 1, "{apps:?}");
         let pricing = apps[0];
-        assert_eq!((pricing["type"].as_str(), pricing["preset"].as_str()), (Some("command"), Some("python")));
+        assert_eq!((pricing["type"].as_str(), pricing.get("preset")), (Some("python"), None));
         assert_eq!(
             (pricing["key"].as_str(), pricing["port"].as_u64()),
             (Some("pricing"), Some(u64::from(COMMAND_PORT)))
         );
         assert!(pricing["cwd"].as_str().is_some_and(|cwd| cwd.ends_with("pricing")), "{pricing}");
-        assert!(notes.iter().any(|note| note.contains("lib looks like a Python project")), "{notes:?}");
+        let unclear = notes.iter().find(|note| note.contains("lib looks like a Python project"));
+        assert!(unclear.is_some_and(|note| note.contains("add it with \"type\": \"python\" and its run")), "{notes:?}");
+    }
+
+    #[test]
+    fn a_folder_of_each_language_becomes_an_app_of_its_type_that_profile_check_passes() {
+        let repo = crate::testing::TempDir::new("init-languages");
+        crate::testing::write(repo.join("ledger/go.mod"), "");
+        crate::testing::write(repo.join("ledger/main.go"), "");
+        crate::testing::write(repo.join("pricing/manage.py"), "");
+        crate::testing::write(repo.join("quotes/pom.xml"), "<artifactId>spring-boot-maven-plugin</artifactId>");
+        crate::testing::write(repo.join("search/Cargo.toml"), "");
+        crate::testing::write(repo.join("search/src/main.rs"), "");
+        let dirs = ProfileDirs { user: repo.join("u"), bundled: repo.join("b"), only: None };
+        let saved = init(Some(repo.path()), true, repo.path(), &dirs);
+        assert_eq!(saved.code, 0, "{:?}", saved.notes);
+        let written = json::read(&repo.join(REPO_PROFILE_FILE)).unwrap();
+        let apps = list(field(&written, "apps"));
+        let types: Vec<(&str, &str)> =
+            apps.iter().filter_map(|app| Some((app["key"].as_str()?, app["type"].as_str()?))).collect();
+        assert_eq!(types, [("ledger", "go"), ("pricing", "python"), ("quotes", "java"), ("search", "rust")]);
+        assert!(saved.notes.iter().all(|note| note.tone != Tone::Error), "{:?}", saved.notes);
+    }
+
+    #[test]
+    fn a_repo_with_nothing_to_run_is_told_what_init_looks_for() {
+        let repo = crate::testing::TempDir::new("init-nothing");
+        let dirs = ProfileDirs { user: repo.join("u"), bundled: repo.join("b"), only: None };
+        let nothing = init(Some(repo.path()), false, repo.path(), &dirs);
+        assert_eq!(nothing.code, 1);
+        assert!(nothing.notes[0].text.contains("no Python, Go, Rust or Java project"), "{:?}", nothing.notes);
     }
 
     #[test]
@@ -498,20 +533,20 @@ mod tests {
         let (profile, notes) = scaffold(repo.path());
         let apps: Vec<&Value> = profile["apps"].as_array().into_iter().flatten().collect();
         let kinds: Vec<&str> = apps.iter().filter_map(|app| app["type"].as_str()).collect();
-        assert_eq!(kinds, ["compose", "command"], "{apps:?}");
+        assert_eq!(kinds, ["compose", "go"], "{apps:?}");
         assert_eq!((apps[0]["key"].as_str(), apps[0]["cwd"].as_str()), (Some("services"), None));
         assert!(notes.iter().any(|note| note.contains("name those it starts in \"services\"")), "{notes:?}");
     }
 
     #[test]
-    fn a_spring_boot_folder_becomes_a_java_command_app() {
+    fn a_spring_boot_folder_becomes_a_java_app() {
         let repo = crate::testing::TempDir::new("init-java");
         let pom = "<project><build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>";
         crate::testing::write(repo.join("services/pricing/pom.xml"), pom);
         let (profile, _) = scaffold(repo.path());
         let apps: Vec<&Value> = profile["apps"].as_array().into_iter().flatten().collect();
         assert_eq!(apps.len(), 1, "{apps:?}");
-        assert_eq!((apps[0]["preset"].as_str(), apps[0]["key"].as_str()), (Some("java"), Some("pricing")));
+        assert_eq!((apps[0]["type"].as_str(), apps[0]["key"].as_str()), (Some("java"), Some("pricing")));
     }
 
     #[test]

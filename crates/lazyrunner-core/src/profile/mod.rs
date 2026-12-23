@@ -10,6 +10,8 @@
 
 pub mod change;
 pub mod check;
+#[cfg(test)]
+mod language_tests;
 pub mod load;
 pub mod pasted;
 pub mod preset;
@@ -29,7 +31,8 @@ pub const SCHEMA_VERSION: i64 = 1;
 pub const REPO_PROFILE_FILE: &str = ".lazyrunner.json";
 /// The id of a folder with no profile and no name lazyrunner can make one of.
 const UNPROFILED_ID: &str = "project";
-/// An app's `"type"`.
+/// An app's `"type"`; a language is one too (`"python"`), short for a command app with its preset
+/// ([`preset::languages`]).
 pub const TYPE_DOTNET: &str = "dotnet";
 pub const TYPE_NPM: &str = "npm";
 pub const TYPE_COMMAND: &str = "command";
@@ -44,6 +47,12 @@ pub const CWD_PLACEHOLDER: &str = "{cwd}";
 pub const HOST_PLACEHOLDER: &str = "{host}";
 /// A `path` folder from the home folder (`~/.cargo/bin`) instead of the app's.
 pub const HOME_PREFIX: &str = "~/";
+
+/// Every `"type"` an app can have.
+pub fn types() -> Vec<&'static str> {
+    let languages = preset::languages().iter().map(String::as_str);
+    [TYPE_DOTNET, TYPE_NPM].into_iter().chain(languages).chain([TYPE_COMMAND, TYPE_COMPOSE]).collect()
+}
 
 /// Where a profile came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

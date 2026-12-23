@@ -514,17 +514,41 @@ fn check_app<'a>(app: &'a Value, index: usize, keys: &mut HashMap<String, &'a Va
         }
         Some(super::TYPE_COMMAND) => {
             known_fields(app, FIELDS.command, &at, problems);
-            check_command_app(app, &at, problems);
+            check_command_app(app, &text(field(app, "preset")), &at, problems);
         }
         Some(super::TYPE_COMPOSE) => {
             known_fields(app, FIELDS.compose, &at, problems);
             check_compose_app(app, &at, problems);
         }
-        _ => {
-            let kind = text(field(app, "type"));
-            problems.push(format!("{at}.type must be 'dotnet', 'npm', 'command' or 'compose' (it is '{kind}')"));
-        }
+        _ => match super::preset::type_language(app) {
+            Some(language) => check_language_app(app, language, &at, problems),
+            None => {
+                let kind = text(field(app, "type"));
+                let types: Vec<String> = super::types().iter().map(|name| format!("'{name}'")).collect();
+                problems.push(format!("{at}.type must be {} (it is '{kind}')", one_of(&types)));
+            }
+        },
     }
+}
+
+/// Names as a message lists what one can be: `Python, Go or Rust`.
+pub fn one_of(names: &[String]) -> String {
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => names.concat(),
+    }
+}
+
+/// An app of a language's type: a command app whose preset is its type's, so it names no other.
+fn check_language_app(app: &Value, language: &str, at: &str, problems: &mut Vec<String>) {
+    known_fields(app, FIELDS.command, at, problems);
+    if !field(app, "preset").is_null() {
+        problems.push(format!(
+            "{at}.preset is only for a command app: type '{language}' is a preset already - leave it out, or use \"type\": \"{}\"",
+            super::TYPE_COMMAND
+        ));
+    }
+    check_command_app(app, language, at, problems);
 }
 
 fn is_port(value: &Value) -> bool {
@@ -553,10 +577,9 @@ fn check_compose_app(app: &Value, at: &str, problems: &mut Vec<String>) {
 /// What a command's text looks like, in messages.
 const COMMAND_EXAMPLE: &str = "\"uvicorn main:app --port {port}\"";
 
-/// A command app: what it runs (text, or a list of arguments, or from its preset), where, its port - which `{port}`
-/// needs - and the rest as [`check_command_fields`] says.
-fn check_command_app(app: &Value, at: &str, problems: &mut Vec<String>) {
-    let preset = text(field(app, "preset"));
+/// A command app: what it runs (text, or a list of arguments, or from `preset`, empty without one), where, its port -
+/// which `{port}` needs - and the rest as [`check_command_fields`] says.
+fn check_command_app(app: &Value, preset: &str, at: &str, problems: &mut Vec<String>) {
     if field(app, "run").is_null() {
         problems.push(if preset.is_empty() {
             format!("{at}.run must be a command: text, or a list of arguments, e.g. {COMMAND_EXAMPLE}")

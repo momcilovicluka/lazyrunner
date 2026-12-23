@@ -9,12 +9,12 @@ use std::io::Write as _;
 use std::path::Path;
 
 use lazyrunner_core::changelog::VERSION;
-use lazyrunner_core::links;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::profile::AppKind;
 use lazyrunner_core::run::checks::Status;
 use lazyrunner_core::run::secrets::{SECRET_WORDS, mask_text};
 use lazyrunner_core::run::{Controller, checks};
+use lazyrunner_core::{apptypes, links};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ fn pretty(value: &Value) -> Vec<u8> {
 }
 
 /// lazyrunner, the project and its apps, the terminal; the tools' versions come after.
-fn about(ui: &Ui, controller: &Controller, size: (u16, u16)) -> String {
+pub(super) fn about(ui: &Ui, controller: &Controller, size: (u16, u16)) -> String {
     let mut lines = vec![
         format!("lazyrunner {VERSION} ({} {})", std::env::consts::OS, std::env::consts::ARCH),
         format!("project: {}  ·  branch: {}", controller.project.name, controller.branch),
@@ -70,9 +70,10 @@ fn about(ui: &Ui, controller: &Controller, size: (u16, u16)) -> String {
     ];
     for (app, state) in controller.apps.iter().zip(&controller.states) {
         let kind = app.traits().name;
+        let language = apptypes::language(app).map_or(String::new(), |language| format!(", {language}"));
         let up = if state.is_up() { ", up" } else { "" };
         lines.push(format!(
-            "  {} ({kind}): {}{up}, {} errors, {} warnings",
+            "  {} ({kind}{language}): {}{up}, {} errors, {} warnings",
             app.name,
             state.status.name(),
             state.errors,

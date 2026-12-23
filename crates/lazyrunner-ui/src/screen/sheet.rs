@@ -396,7 +396,7 @@ fn started_with(
                     .filter(|_| command.compose.is_none())
             {
                 let id = lazyrunner_core::json::text(&found["id"]);
-                let value = format!("{id} - suggested: \"preset\": \"{id}\" in the profile sets it");
+                let value = format!("{id} - suggested: \"type\": \"{id}\" in the profile sets it");
                 rows.push(Row::Suggested { key: "preset".into(), value });
             }
             rows.push(pair("run", &command.run.join(" ")));

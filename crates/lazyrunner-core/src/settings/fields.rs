@@ -43,7 +43,7 @@ pub enum Kind {
     Map(Box<Kind>),
     /// An object that opens into its own fields.
     Object(Vec<Field>),
-    /// A list of objects, each one of `shapes` (an app is a .NET, npm, command or compose app).
+    /// A list of objects, each one of `shapes` (an app is a .NET, npm, language, command or compose app).
     Items(Vec<Shape>),
     /// Set by what it is (an app's `type`): shown, not edited.
     Fixed(Value),
@@ -58,11 +58,12 @@ impl Kind {
     }
 }
 
-/// One kind of item a list holds: its name, the field that tells it apart (`type`: `dotnet`), and its fields.
+/// One kind of item a list holds: its name, the field that tells it apart and what it says for one (`type`: `dotnet`;
+/// `type`: `python`, `go`...), and its fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub name: String,
-    pub tag: Option<(String, String)>,
+    pub tag: Option<(String, Vec<String>)>,
     pub required: Vec<String>,
     pub fields: Vec<Field>,
 }
@@ -71,7 +72,7 @@ impl Shape {
     /// Whether `item` is one of these: its tag says so, else it has every required field.
     pub fn fits(&self, item: &Value) -> bool {
         match &self.tag {
-            Some((key, value)) => text(field(item, key)) == *value,
+            Some((key, values)) => values.contains(&text(field(item, key))),
             None => self.required.iter().all(|key| item.get(key).is_some()),
         }
     }
@@ -267,18 +268,29 @@ impl Reader<'_> {
     fn shape(&self, node: &Value) -> Shape {
         let target = self.resolve(node);
         let properties = field(target, "properties");
-        let tag = properties.as_object().into_iter().flatten().find_map(|(key, property)| {
-            property.get("const").and_then(Value::as_str).map(|value| (key.clone(), value.to_string()))
-        });
+        let required: Vec<String> = list(field(target, "required")).into_iter().map(text).collect();
         let name = text(field(target, "title"));
         let name = if name.is_empty() { ref_name(node).map(label).unwrap_or_default() } else { name };
         Shape {
             name,
-            tag,
-            required: list(field(target, "required")).into_iter().map(text).collect(),
+            tag: tag(properties, &required),
+            required,
             fields: self.fields(properties, field(target, "required"), OTHER),
         }
     }
+}
+
+/// The property that tells a shape's items apart, and what it says for one: its `const`, or the values a property
+/// that must be there is one of (an app's language).
+fn tag(properties: &Value, required: &[String]) -> Option<(String, Vec<String>)> {
+    properties.as_object()?.iter().find_map(|(key, property)| {
+        let values = match field(property, "const").as_str() {
+            Some(value) => vec![value.to_string()],
+            None if required.contains(key) => field(property, "enum").as_array()?.iter().map(text).collect(),
+            None => return None,
+        };
+        Some((key.clone(), values))
+    })
 }
 
 fn number_kind(node: &Value, word: Option<String>) -> Kind {
@@ -417,7 +429,7 @@ mod tests {
 
         let profile = profile();
         let Kind::Items(shapes) = &Field::find(profile, "apps").unwrap().kind else { panic!("apps are items") };
-        let dotnet = shapes.iter().find(|shape| shape.tag == Some(("type".into(), "dotnet".into()))).unwrap();
+        let dotnet = shapes.iter().find(|shape| shape.tag == Some(("type".into(), vec!["dotnet".into()]))).unwrap();
         let project = Field::find(&dotnet.fields, "project").unwrap();
         assert!(matches!(project.kind, Kind::Text { path: true, .. }));
         assert!(Field::find(&dotnet.fields, "health").unwrap().kind.opens());
@@ -436,6 +448,21 @@ mod tests {
         );
         let own = field_at(config(), &crate::settings::parse_path("apps.api.launchProfile"), &Value::Null).unwrap();
         assert_eq!(own.team.as_deref(), Some("launchProfile"));
+    }
+
+    #[test]
+    fn an_app_of_a_languages_type_has_that_languages_fields_and_its_type_is_one_of_them() {
+        let languages = crate::profile::preset::languages();
+        for language in languages {
+            let data = serde_json::json!({ "apps": [{ "key": "pricing", "type": language }] });
+            let at = |name: &str| field_at(profile(), &crate::settings::parse_path(&format!("apps[0].{name}")), &data);
+            assert_eq!(at("type").map(|field| &field.kind), Some(&Kind::Pick(languages.to_vec())), "{language}");
+            assert!(at("run").is_some_and(|run| !run.required), "its folder may say it");
+            assert!(
+                at("preset").is_none() && at("launchProfile").is_none(),
+                "{language}: a command app's, a .NET app's"
+            );
+        }
     }
 
     #[test]

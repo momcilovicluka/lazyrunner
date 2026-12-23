@@ -1,8 +1,9 @@
 # Project profiles
 
 A **profile** tells lazyrunner what a project is: the file that marks its repo, the folder whose changes need a rebuild,
-and the apps it runs - .NET APIs and npm frontends, side by side as columns. Everything about *how* lazyrunner runs them
-(building, ports, readiness, logs) is in its code; the profile only says *what*. One JSON file per project.
+and the apps it runs - .NET APIs, npm frontends, Python, Go, Rust and Java services - side by side as columns.
+Everything about *how* lazyrunner runs them (building, ports, readiness, logs) is in its code; the profile only says
+*what*. One JSON file per project.
 
 This guide is for people and for LLMs alike: "write a lazyrunner profile for this repo" is a task an agent can do with it,
 using `lazyrunner profile init` and `lazyrunner profile check` (below).
@@ -133,7 +134,7 @@ An ASP.NET (or any dotnet run) project. lazyrunner builds it with dotnet build, 
 | `migrations` | object |  | Optional. Where its EF Core migrations are, for the migrations view (M), when lazyrunner shouldn't find them itself (the model snapshots in the app's project and the projects it builds). dotnet ef runs with this app's project as the startup project (its Development settings, the database picked with d) and its last build. |
 | `migrations.project` | path |  | The project with the migrations, when it isn't the app's own. Example: `"src/Shop.Data/Shop.Data.csproj"`. |
 | `migrations.contexts` | array of strings |  | Its DbContexts. Without them, those of the model snapshots in project, else what dotnet ef dbcontext list finds. Example: `["ShopDbContext"]`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
+| `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
@@ -167,7 +168,7 @@ A folder with package.json, run with npm run <script>. It needs no build from la
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed until a call is seen (a .NET app's own calls are seen in its log without this). Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
+| `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
@@ -205,9 +206,9 @@ The script builds and keeps watching, and a .NET app serves the output. The app 
 | `ready` | object | yes | When the build is done. |
 | `ready.file` | path | yes | A file the build writes, relative to dir: the app is ready once it is newer than the start. Example: `"dist/index.html"`. |
 
-#### A command app ("type": "command")
+#### A Python, Go, Rust or Java app ("type": "python", "go", "rust", "java")
 
-Any long-running command - a Python, Go or Rust service, a queue emulator, a script - with what .NET and npm apps get, each optional: a build before it starts, an install (i), when it counts as up, what counts as its code (restart on code change), and what its errors and stack frames look like. Stopping takes its whole process tree down.
+A service in one of these languages: a command app (below) with its language's preset. Each field it leaves out - its run, build, install, when it's up, what counts as its code, what its errors and stack frames look like - comes from what's in its folder; anything set here wins. The same as "type": "command" with "preset": "python".
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
@@ -215,10 +216,9 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `name` | string | yes | The column's title. Example: `"Pricing"`. |
 | `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
-| `type` | `"command"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `type` | string | yes | Its language: python (its install by uv.lock, requirements.txt or pyproject.toml, its .venv on PATH), go (go mod download, go build), rust (cargo build) or java (Maven or Gradle, by its wrapper when it has one). |
 | `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
-| `run` | text or list |  | The long-running command; required unless its preset knows it for this folder. Example: `"uvicorn main:app --port {port}"`. |
-| `preset` | string |  | Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go) or rust (cargo build, cargo run by a src/main.rs). Example: `"python"`. |
+| `run` | text or list |  | The long-running command; required unless its folder says it: a manage.py, main.py or app.py, a main.go, a src/main.rs, or Spring Boot or Quarkus in its pom.xml or build.gradle. Example: `"uvicorn main:app --port {port}"`. |
 | `path` | array of strings |  | Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin). Example: `[".venv/Scripts",".venv/bin"]`. |
 | `tools` | array of strings |  | Optional. Programs the startup checklist shows with their versions. Example: `["python","uv"]`. |
 | `cwd` | path |  | Optional. Where it runs, from the repo root (the root without it). Example: `"services/pricing"`. |
@@ -243,7 +243,57 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed. Example: `["orders"]`. |
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
-| `health` | object |  | Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
+| `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
+| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
+| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
+| `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
+| `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
+| `health.gcPercent` | number |  | Optional. A .NET app's % time in garbage collection, an alert after 30 s over it. Default 20. Example: `15`. |
+| `health.heapGrowthPercent` | number |  | Optional. How much a .NET app's GC heap may grow over 10 minutes without dropping back to its earlier low before it's a leak suspect, in percent. Default 20. Example: `30`. |
+| `health.exceptionsPerSecond` | number |  | Optional. A .NET app's exceptions a second, an alert after 10 s over it. Default 10. Example: `5`. |
+| `health.path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
+| `health.expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
+
+#### A command app ("type": "command")
+
+Any long-running command - a Python, Go or Rust service, a queue emulator, a script - with what .NET and npm apps get, each optional: a build before it starts, an install (i), when it counts as up, what counts as its code (restart on code change), and what its errors and stack frames look like. Stopping takes its whole process tree down.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `key` | app key | yes | Short name, unique in the profile. Example: `"pricing"`. |
+| `name` | string | yes | The column's title. Example: `"Pricing"`. |
+| `icon` | character |  | One character before the app's name in its title bar. Default: `■`. Example: `"◆"`. |
+| `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
+| `type` | `"command"` | yes | The app type: what lazyrunner does with the app follows from it. |
+| `enabled` | boolean |  | Optional. false: the team leaves it out - it doesn't run unless a machine turns it on (apps.<key>.enabled in its settings, which wins over this either way). Default: `True`. |
+| `run` | text or list |  | The long-running command; required unless its preset knows it for this folder. Example: `"uvicorn main:app --port {port}"`. |
+| `preset` | string |  | Optional. A preset that fills in each field this app leaves out - by what's in its folder: python (its install by uv.lock or requirements.txt, its .venv on PATH, its errors and stack frames, *.py as its code), go (go mod download, go build, go run . by a main.go), rust (cargo build, cargo run by a src/main.rs) or java (Maven or Gradle, Spring Boot or Quarkus). With one of these, "type": "python" says the same. Example: `"python"`. |
+| `path` | array of strings |  | Optional. Folders from cwd (or from your home folder, starting ~/) put first on PATH when they exist, and where its programs are looked for first (a .venv's Scripts, ~/.cargo/bin). Example: `[".venv/Scripts",".venv/bin"]`. |
+| `tools` | array of strings |  | Optional. Programs the startup checklist shows with their versions. Example: `["python","uv"]`. |
+| `cwd` | path |  | Optional. Where it runs, from the repo root (the root without it). Example: `"services/pricing"`. |
+| `port` | integer |  | Optional. Its port: {port} in run, build, install and env is replaced with it, and the ports view (P) and port conflicts see it. Without ready it is up once the port listens. Example: `8000`. |
+| `build` | text or list |  | Optional. Runs before it starts and on b, one build at a time; skipped when nothing in cwd changed since its last good build (as git sees the folder). Example: `"cargo build"`. |
+| `install` | text or list |  | Optional. Installs its packages, as npm ci does an npm app's: i runs it. Example: `"uv sync"`. |
+| `setup` |  |  | Optional. Runs before i's install while none of its own path folders is there - it makes them ([] for none). Example: `"python -m venv .venv"`. |
+| `installFrom` | array of strings |  | Optional. The files its install installs from, from cwd: when they change since lazyrunner's last install, the startup checklist and the panel say it's due. Example: `["uv.lock","pyproject.toml"]`. |
+| `ready` | object |  | Optional. When it counts as up: one of port, line or http. Without it, once its port listens - or once it has started, when it has no port. |
+| `ready.port` | integer |  | Up once this port listens. Example: `8000`. |
+| `ready.line` | string |  | Up once a line of its output matches this regular expression. Example: `"Uvicorn running on"`. |
+| `ready.orPort` | boolean |  | With line: up once the line shows or its port listens, whichever comes first. |
+| `ready.http` | string |  | Up once this path on its port answers with a 2xx (it needs port). Example: `"/health"`. |
+| `watch` | array of strings |  | Optional. Globs of its code, from cwd (** any folders, * and ? within a name): with restart on code change, saving one restarts it - built first when it builds. .git, .venv, venv, node_modules, target, __pycache__, bin, obj, dist and build are never watched. Example: `["**/*.py"]`. |
+| `errors` | array of strings |  | Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes). Example: `["^ERROR","Traceback"]`. |
+| `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
+| `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
+| `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
+| `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint, a .NET app with an .editorconfig, by dotnet format on its solution - unless every one of its .NET apps is false; a command app only with a run here. |
+| `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
+| `lint.env` | object |  | Optional. Variables its lint gets on top of lazyrunner's own, with a run or without. Example: `{"NODE_OPTIONS":"--max-old-space-size=8192"}`. |
+| `dependsOn` | array of app keys |  | Optional. The apps it calls, by key: the stack map (K) draws these edges dashed. Example: `["orders"]`. |
+| `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
+| `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
+| `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
 | `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
 | `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
@@ -275,7 +325,7 @@ Docker Compose services as one app: starting it runs docker compose up for them,
 
 #### An app's health ("health")
 
-Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.
+Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second.
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
@@ -292,14 +342,14 @@ Optional, on a .NET, npm or command app. What the Stack screen's Health tab (K) 
 
 #### A preset ("presets")
 
-What a language needs to run as a command app ("preset" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust); a presets folder beside your profiles and a profile's "presets" add to them or replace them.
+What a language needs to run as a command app ("preset" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust, java), each an app type too; a presets folder beside your profiles and a profile's "presets" add to them or replace them.
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
 | `id` | string |  | Its name, as "preset" says it (a profile's own presets go by their key). Example: `"python"`. |
 | `name` | string |  | The language, in messages. Example: `"Python"`. |
 | `nerdIcon` | character |  | Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\uf0ac, a globe) or the character itself. |
-| `detect` | object |  | Optional. The files that mark a folder as this language's: profile check suggests the preset for a command app there, and profile init adds one. |
+| `detect` | object |  | Optional. The files that mark a folder as this language's: profile check suggests lazyrunner's own for a command app there, and profile init adds an app of its type. |
 | `detect.anyFile` | array of strings |  | Example: `["pyproject.toml"]`. |
 | `tools` | array of strings |  | Optional. Programs the startup checklist shows with their versions. Example: `["python","uv"]`. |
 | `path` | array of strings |  | Optional. Folders from the app's cwd put first on PATH when they exist, and where its programs are looked for first. Example: `[".venv/Scripts",".venv/bin"]`. |
@@ -391,23 +441,22 @@ in `package.json` runs. A branch that adds a `dev:mock` script gets the mock set
 
 When a branch switch needs another variant, lazyrunner restarts the app; otherwise npm's own watcher picks up the change.
 
-**Any other command.** A Python, Go or Rust service, a queue emulator, a script: a `command` app with its `run`, and
+**Any other command.** A queue emulator, a script, a service in another language: a `command` app with its `run`, and
 as much as it needs of the rest - a `port` (`{port}` in its commands and env), a `build` before it starts, an
 `install` for `i`, when it's `ready`, the `watch` globs of its code, and patterns for its `errors`, `warnings` and
 stack `frames`:
 
 ```json
-{ "key": "pricing", "name": "Pricing", "type": "command", "cwd": "services/pricing",
-  "run": "uvicorn main:app --port {port}", "port": 8000, "install": "uv sync",
-  "ready": { "line": "Uvicorn running on" }, "watch": ["**/*.py"] }
+{ "key": "mail", "name": "Mail", "type": "command", "cwd": "tools/mail",
+  "run": "ruby mail.rb --port {port}", "port": 8025, "install": "bundle install",
+  "ready": { "line": "Listening on" }, "watch": ["**/*.rb"] }
 ```
 
-**A Python service.** A command app with `"preset": "python"`: the preset fills in what it leaves out by what's in
-its folder - `uv sync` or `pip install -r requirements.txt` for `i`, its `.venv` first on PATH, `*.py` as its code,
+**A Python service.** `"type": "python"`: what the app leaves out is filled in by what's in its folder - `uv sync` or `pip install -r requirements.txt` for `i`, its `.venv` first on PATH, `*.py` as its code,
 its tracebacks as errors and their frames as links, and a run for Django (`manage.py`), `main.py` or `app.py`:
 
 ```json
-{ "key": "pricing", "name": "Pricing", "type": "command", "preset": "python", "cwd": "services/pricing",
+{ "key": "pricing", "name": "Pricing", "type": "python", "cwd": "services/pricing",
   "run": "uvicorn main:app --port {port}", "port": 8000 }
 ```
 
@@ -418,19 +467,26 @@ with its output in the panel's log and its result, or by an agent (`run_task`):
 "tasks": [{ "key": "seed", "name": "Seed the database", "run": "python seed.py", "cwd": "tools" }]
 ```
 
-**A Go or Rust service.** `"preset": "go"` (`go mod download`, `go build ./...` before a start, `go run .` where
-there's a `main.go`) or `"preset": "rust"` (`cargo build`, `cargo run` where there's a `src/main.rs`); either way
-with its errors coloured, its frames as links and its code watched. Give it a `run` when it isn't the folder's main
-(`["go", "run", "./cmd/api"]`, `"cargo run -p api"`).
+**A Go, Rust or Java service.** `"type": "go"` (`go mod download`, `go build ./...` before a start, `go run .` where
+there's a `main.go`), `"type": "rust"` (`cargo build`, `cargo run` where there's a `src/main.rs`) or `"type": "java"`
+(Maven or Gradle, by its wrapper when it has one; Spring Boot's or Quarkus' run); each with its errors coloured, its
+frames as links and its code watched. Give it a `run` when it isn't the folder's main (`["go", "run", "./cmd/api"]`,
+`"cargo run -p api"`).
 
-**Your own preset.** A preset is the fields it fills in, plus `options` for what depends on the folder (the first
+A language's type is short for a command app with that preset: `"type": "command", "preset": "python"` is the same
+app, and a `presets/python.json` of yours or a profile's own `"presets": { "python": … }` changes both. An older
+lazyrunner that doesn't know the type stops with `type must be 'dotnet', 'npm', 'command' or 'compose' (it is
+'python')`; the longer form works there.
+
+**Your own preset.** For a language lazyrunner has no type for, or your own way to run one it has. A preset is the fields it fills in, plus `options` for what depends on the folder (the first
 whose `when` holds - a file there, a program on PATH - wins). Put one in a `presets` folder beside your profiles
-(`presets/go.json`), or in a profile's `"presets"` (the preset table below):
+(`presets/ruby.json`), or in a profile's `"presets"` (the preset table above), and a command app names it (`"preset":
+"ruby"`):
 
 ```json
 "presets": {
-  "go": { "build": "go build ./...", "watch": ["**/*.go"], "errors": ["^panic:", "level=error"],
-          "options": [{ "when": { "anyFile": ["go.mod"] }, "install": "go mod download" }] }
+  "ruby": { "watch": ["**/*.rb"], "errors": ["Error \\("],
+            "options": [{ "when": { "anyFile": ["Gemfile"] }, "install": "bundle install" }] }
 }
 ```
 
@@ -446,7 +502,7 @@ changes apps without copying the whole profile.
 `enabled: false` leaves the app out (no column); `"frontend": false` does that for every npm app. `includeInAll:
 false` keeps it running on Stop all / Restart all; npm apps follow `stopFrontendOnStop` (`,` then `s`) unless set.
 
-**Not yet:** toggles, hooks before and after start, and migrations or tests for a command app.
+**Not yet:** toggles, hooks before and after start, and migrations or tests for a Python, Go, Rust, Java or command app.
 
 ## Writing a profile for a repo
 
@@ -471,16 +527,20 @@ The same steps for a person and for an LLM. Each says what to look for and which
      `angular.json` `serve.options.port`, `.env` `PORT`), else the code the script runs (a `PORT` constant,
      `listen(4300)`), else the tool's default (Vite 5173, Angular 4200, webpack 8080)
    - scripts that only some branches have: a variant per script, with `when`
-4. **`watch`** - the folder that holds the .NET code the apps build from: the common folder of the .NET projects and
+4. **Python, Go, Rust and Java services** - a folder with a `pyproject.toml`, `requirements.txt` or `manage.py`, a
+   `go.mod`, a `Cargo.toml`, a `pom.xml` or a `build.gradle`: one app per service with its language as `type` and its
+   folder as `cwd`, a `port` when it listens on one, and a `run` when the folder doesn't say it (`uvicorn main:app
+   --port {port}`). Leave libraries out.
+5. **`watch`** - the folder that holds the .NET code the apps build from: the common folder of the .NET projects and
    their libraries, without the tests (usually `src`); `.` if there is no .NET app.
-5. **`detect`** - only for a profile kept outside the repo: a file only this repo has, usually its `.sln`.
-6. **Names** - what the team calls each app; keys short and lowercase (`api`, `admin`; the folder's name is fine).
+6. **`detect`** - only for a profile kept outside the repo: a file only this repo has, usually its `.sln`.
+7. **Names** - what the team calls each app; keys short and lowercase (`api`, `admin`; the folder's name is fine).
    Leave `$schema` out of a committed file: the path to the schema is different on every machine (map
    `.lazyrunner.json` to `projects/profile.schema.json` in your editor instead - VS Code: `json.schemas`).
-7. **Check** - `lazyrunner profile check` until it says OK (the next section). Fix errors; read the warnings.
-8. **Save** - `.lazyrunner.json` at the repo root (committed, shared with the team), or
+8. **Check** - `lazyrunner profile check` until it says OK (the next section). Fix errors; read the warnings.
+9. **Save** - `.lazyrunner.json` at the repo root (committed, shared with the team), or
    `%APPDATA%\lazyrunner\projects\<id>.json` (yours only; then `detect` is required).
-9. **Run `lazyrunner`** in the repo. It shows what the profile runs and asks to trust it; the person answers.
+10. **Run `lazyrunner`** in the repo. It shows what the profile runs and asks to trust it; the person answers.
 
 **Rules for LLMs:**
 - Use only the fields in the reference above; never invent one (`lazyrunner profile check` reports unknown fields).
@@ -541,7 +601,8 @@ profile leaves an app out for the team unless a machine turns it on.
 ## Limits for now
 
 - one marker file in `detect.anyFile`, one folder in `watch`
-- app types are `dotnet`, `npm` and `command` (what each does is in `crates/lazyrunner-core/src/apptypes.rs`)
+- app types are `dotnet`, `npm`, `python`, `go`, `rust`, `java`, `command` and `compose` (what each does is in
+  `crates/lazyrunner-core/src/apptypes.rs`, a language's in `projects/presets`)
 - the apps are columns side by side, focused with 1-9
 - a watch build's page (`w`) opens at the root of the app that serves it; there is no field for a path under it
 

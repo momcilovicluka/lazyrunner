@@ -123,8 +123,8 @@ fn broken_profiles_get_one_clear_message_naming_the_field() {
         ),
         (
             "unknown type",
-            Box::new(|d| d["apps"][1]["type"] = json!("python")),
-            "apps[1] (billing).type must be 'dotnet', 'npm', 'command' or 'compose'",
+            Box::new(|d| d["apps"][1]["type"] = json!("ruby")),
+            "apps[1] (billing).type must be 'dotnet', 'npm', 'python', 'go', 'rust', 'java', 'command' or 'compose'",
             false,
         ),
         (
@@ -759,7 +759,7 @@ fn a_repo_profiles_command_app_gets_its_preset_by_whats_in_its_folder_and_one_wi
     let offered = apptypes::setup_problems(&repo, worker, "apps[1] (worker)", &project.apps);
     let said: Vec<&str> = offered.iter().map(|problem| problem.message.as_str()).collect();
     assert!(
-        said.iter().any(|message| message.contains("looks like a Python project: \"preset\": \"python\"")),
+        said.iter().any(|message| message.contains("looks like a Python project: \"type\": \"python\"")),
         "{said:?}"
     );
 }
