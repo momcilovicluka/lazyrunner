@@ -31,6 +31,7 @@ use crate::profile_cli::install_dir;
 mod burst;
 mod compare;
 mod compare_all;
+mod compare_suites;
 mod next;
 mod query;
 mod reach;
@@ -394,6 +395,9 @@ impl<C: Channel> Server<C> {
             "get_requests" => self.agent("requests", args).await,
             "get_request" if !args["id"].is_u64() => Err("bad_args: which request? (an id from get_requests)".into()),
             "get_request" => self.agent("request", args).await,
+            "compare" if args["suite"].is_string() => {
+                self.compare_suites(&args, &params["_meta"]["progressToken"], out).await
+            }
             "compare" if args["endpoints"] == true => self.compare_all(args).await,
             "replay_request" | "compare" | "burst" if !args["id"].is_u64() => {
                 Err("bad_args: which request? (an id from get_requests)".into())
@@ -1206,6 +1210,29 @@ mod tests {
         let both = call(2, "compare", json!({ "endpoints": true, "id": 7 }));
         let refused = text(&ask(&comparing, both).await.0.unwrap());
         assert!(refused.starts_with("bad_args: either"), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn compare_with_a_suite_asks_until_both_runs_are_over() {
+        let comparing = server(|body, call| match (body["agent"]["op"].as_str(), call) {
+            (Some("compare"), _) => open(json!({ "id": 3, "doing": "compares Cart with main" })),
+            (_, 1) => open(json!({ "running": true, "doing": "fix-login: testing · main: 3/40 tests" })),
+            _ => open(json!({ "suite": "dotnet:cart", "same": true, "flipped": [] })),
+        });
+        let asking = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "compare",
+            "arguments": { "suite": "Cart", "with": "main" }, "_meta": { "progressToken": "t" } } });
+        let (answer, notes) = ask(&comparing, asking).await;
+        let answer: Value = serde_json::from_str(&text(&answer.unwrap())).unwrap();
+        assert_eq!(answer["same"], true, "{answer}");
+        assert_eq!(notes[0]["params"]["message"], "fix-login: testing · main: 3/40 tests");
+        let asked = comparing.channel.asked.lock().unwrap().clone();
+        assert_eq!(asked[0]["agent"]["args"], json!({ "suite": "Cart", "with": "main" }));
+        assert_eq!((&asked[1]["agent"]["args"]["id"], &asked[1]["agent"][POLL]), (&json!(3), &json!(true)));
+        for (field, value) in [("id", json!(7)), ("endpoints", json!(true)), ("body", json!("{}"))] {
+            let both = call(2, "compare", json!({ "suite": "Cart", field: value }));
+            let refused = text(&ask(&comparing, both).await.0.unwrap());
+            assert!(refused.starts_with("bad_args: a suite"), "{refused}");
+        }
     }
 
     #[tokio::test]

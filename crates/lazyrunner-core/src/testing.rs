@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub mod other_side;
+
 /// tests/fixtures/sample.json: five apps, two .NET APIs and three npm apps (a dev server, a watch build an API
 /// serves, and one with two variants).
 pub fn sample_profile() -> PathBuf {

@@ -332,6 +332,11 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_request(ui, id);
             Some(format!("opened request {id}"))
         }
+        "compare" if args["suite"].is_string() => {
+            super::compare_suites::watch(ui);
+            result["doing"].as_str().map(str::to_string)
+        }
+        "compare_result" => None,
         "compare" if args["endpoints"] == true => {
             let view = requests::View { tab: Tab::Endpoints, ..Default::default() };
             ui.overlay = Some(Overlay::Requests(Box::new(view)));
@@ -578,6 +583,7 @@ fn requests_view(ui: &mut Ui, controller: &Controller, args: &Value, result: &Va
 fn busy_view(ui: &Ui, controller: &Controller) -> bool {
     match ui.overlay {
         Some(Overlay::Tests { .. }) => controller.tests_active(),
+        Some(Overlay::CompareSuites(_)) => ui.suites_compared.running().is_some(),
         Some(Overlay::Migrations { .. }) => controller.migrations_active(),
         Some(Overlay::Lint(_)) => controller.lint_active(),
         _ => false,

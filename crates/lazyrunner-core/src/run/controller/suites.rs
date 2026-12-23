@@ -54,6 +54,16 @@ fn reason(lines: &[String]) -> Option<String> {
     Some(sentence.chars().take(160).collect())
 }
 
+/// Why a `dotnet test` run that says it failed left no failed test: its test host crashed, say, and the tests after that
+/// never ran. None when it didn't.
+fn broke_off(suite: &Suite, code: Option<i32>) -> Option<String> {
+    const SIGNS: [&str; 2] = ["crashed", "aborted"];
+    let code = code.filter(|code| *code != 0 && matches!(suite.runner, Runner::Dotnet { .. }))?;
+    let line = suite.lines.iter().map(|line| line.trim()).find(|line| SIGNS.iter().any(|sign| line.contains(sign)));
+    let why = line.map_or_else(String::new, |line| format!(": {}", line.chars().take(160).collect::<String>()));
+    Some(format!("the run failed without a failed test (exit code {code}){why}"))
+}
+
 /// The suites' results added up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Totals {
@@ -406,7 +416,8 @@ impl Controller {
             self.fail_suites(&keys, "the test build didn't start", why);
             return;
         }
-        let spec = self.commands.test_build(&file);
+        let mut spec = self.commands.test_build(&file);
+        spec.env.extend(crate::run::tools::own_build_servers(&self.root));
         self.next_job += 1;
         let id = self.next_job;
         match Child::spawn(&spec, Tag::TestBuild { job: id }, self.events.clone(), self.guard.as_ref()) {
@@ -562,6 +573,7 @@ impl Controller {
         // A run of some tests only is a run of those in their history.
         let ran_now: Vec<suites::TestResult> =
             tests.iter().filter(|test| !failed_only || suites::asked_for(&requested, &test.name)).cloned().collect();
+        let broke = broke_off(suite, code);
         let code = suite.code.take();
         let base = suite.base.take();
         let ran = if failed_only {
@@ -570,7 +582,14 @@ impl Controller {
             suite.set_tests(tests);
             0
         };
-        suite.status = if suite.failed > 0 { Status::Failed } else { Status::Passed };
+        suite.status = match (suite.failed, &broke) {
+            (0, None) => Status::Passed,
+            (0, Some(broke)) => {
+                suite.note.clone_from(broke);
+                Status::Error
+            }
+            _ => Status::Failed,
+        };
         let kept = if failed_only {
             suite.save_merged(&dir).err()
         } else {
@@ -592,7 +611,7 @@ impl Controller {
         let mut note = if failed_only {
             String::new()
         } else {
-            self.record_duration_as(Kind::Test, key, &name, seconds, failed == 0)
+            self.record_duration_as(Kind::Test, key, &name, seconds, failed == 0 && broke.is_none())
         };
         if collected {
             note.push_str(&self.read_coverage(key, now));
@@ -604,10 +623,13 @@ impl Controller {
         if failed > 0 {
             let text = format!("✗ {name}{again} - {failed} failed, {passed} passed{skipped} ({took}){note}");
             self.add_log(text, Hue::Red);
+        } else if let Some(broke) = &broke {
+            let text = format!("✗ {name}{again} - {broke}, {passed} passed{skipped} ({took}){note}");
+            self.add_log(text, Hue::Red);
         } else {
             self.add_log(format!("✓ {name}{again} - {passed} passed{skipped} ({took}){note}"), Hue::Green);
         }
-        if red_before && !failed_only && failed == 0 {
+        if red_before && !failed_only && failed == 0 && broke.is_none() {
             // A whole run gone green after a red one: the panel's banner celebrates it.
             self.celebrate = Some((format!("{name}: all {passed} tests green"), now + super::watch::CELEBRATE_FOR));
         }
@@ -836,6 +858,20 @@ mod tests {
     use crate::run::tools::{Commands, ServerCommand};
     use crate::run::{Controller, Event};
     use crate::testing::{TempDir, sample_profile, sample_repo};
+
+    #[test]
+    fn a_dotnet_run_that_fails_without_a_failed_test_broke_off() {
+        let dotnet = Runner::Dotnet { project: "Cart.Tests.csproj".into() };
+        let mut suite = Suite::new("dotnet:cart", "Cart", dotnet);
+        assert_eq!(super::broke_off(&suite, Some(0)), None);
+        assert_eq!(super::broke_off(&suite, None), None, "nothing is known of it");
+        let said = |suite: &Suite| super::broke_off(suite, Some(1)).unwrap();
+        assert_eq!(said(&suite), "the run failed without a failed test (exit code 1)");
+        suite.lines.push("  The active test run was aborted. Reason: Test host process crashed".into());
+        assert!(said(&suite).ends_with(": The active test run was aborted. Reason: Test host process crashed"));
+        suite.runner = Runner::Npm { dir: "web".into(), vitest: false };
+        assert_eq!(super::broke_off(&suite, Some(1)), None, "a coverage threshold fails jest too");
+    }
 
     /// A suite's run prints a line and writes jest results: its first test passes, the second fails unless it runs
     /// on its own (the failed tests again); the test build does nothing.

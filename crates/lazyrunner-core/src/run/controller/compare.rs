@@ -45,6 +45,7 @@ pub struct EveryEndpoint {
 }
 
 const UP: &str = "up";
+pub(super) const NONE_OPEN: &str = "no other worktree has a lazyrunner open: open one there first (Alt+w lists them)";
 
 impl Controller {
     /// The other worktrees that answer for `app` now, as last read; why none does otherwise.
@@ -57,7 +58,7 @@ impl Controller {
             .filter(|other| other.project == self.project.id && elsewhere(&other.root))
             .collect();
         if others.is_empty() {
-            return Err("no other worktree has a lazyrunner open: open one there first (Alt+w lists them)".into());
+            return Err(NONE_OPEN.into());
         }
         let sharing = self.sharing();
         let found: Vec<There> = others
@@ -157,6 +158,17 @@ impl Controller {
         every.skipped = picked.skipped.into_iter().map(|(request, skip)| (request.clone(), skip)).collect();
         every
     }
+
+    /// Where the lazyrunner of the checkout in `root` keeps its suites' results: a suite of the same key and runner
+    /// reads its last ones there ([`crate::run::suites::Suite::load_last`]), to be compared with this one's.
+    pub fn tests_dir_in(&self, root: &Path) -> PathBuf {
+        if worktrees::same_path(root, &self.root) {
+            return self.tests_dir();
+        }
+        let main = self.is_main_checkout(root);
+        let own = if main { self.state_dir.clone() } else { worktrees::linked_state_folder(&self.state_dir, root) };
+        own.join(super::own_state::TESTS)
+    }
 }
 
 /// Where `request` goes at its app's port here and at the one there, as its app here is served (http, https).
@@ -233,6 +245,35 @@ mod tests {
         let every = controller.every_endpoint(&root, |_| Vec::new());
         assert_eq!(every.targets.iter().map(|target| target.request.app.as_str()).collect::<Vec<_>>(), ["billing"]);
         assert!(every.left_out[0].1.contains("has the same port"), "{:?}", every.left_out);
+    }
+
+    #[tokio::test]
+    async fn another_worktrees_suite_results_are_read_where_its_lazyrunner_keeps_them() {
+        use crate::run::controller::own_state::own_state_dir;
+        use crate::run::suites::{Outcome, Runner, Suite, TestResult};
+        let temp = TempDir::new("compare-tests-dir");
+        let (controller, _events) = controller(&temp, json!({}));
+        assert_eq!(controller.tests_dir_in(&controller.root), controller.tests_dir());
+        let git = |args: &[&str]| {
+            let who = ["-c", "user.name=tests", "-c", "user.email=tests@localhost", "-c", "commit.gpgsign=false"];
+            let done = std::process::Command::new("git").current_dir(&controller.root).args(who).args(args).output();
+            assert!(done.is_ok_and(|done| done.status.success()), "git {args:?}");
+        };
+        let fix = temp.join("repo-fix");
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(&["worktree", "add", "-q", "-b", "fix", &fix.display().to_string()]);
+        let dir = controller.tests_dir_in(&fix);
+        assert_eq!(dir, own_state_dir(&controller.state_dir, &fix).join("tests"), "where its own lazyrunner writes");
+        let suite = || Suite::new("npm:cart", "Cart", Runner::Npm { dir: "web/cart".into(), vitest: false });
+        let (name, message, stack) = ("Cart adds".into(), String::new(), String::new());
+        let theirs =
+            Suite { tests: vec![TestResult { name, outcome: Outcome::Passed, ms: 4.0, message, stack }], ..suite() };
+        std::fs::create_dir_all(&dir).unwrap();
+        theirs.save_merged(&dir).unwrap();
+        let mut read = suite();
+        read.load_last(&dir);
+        assert_eq!(read.tests, theirs.tests);
     }
 
     #[tokio::test]

@@ -298,6 +298,14 @@ pub fn build_command(root: &Path, project: &str) -> Spec {
     Spec { program: find_on_path("dotnet").unwrap_or_else(|| "dotnet".into()), args, dir, env: Vec::new() }
 }
 
+/// What gives the builds of the checkout in `root` a C# compiler and MSBuild nodes of their own. .NET shares them between
+/// builds, and stopping a build ends those it started: another worktree's build using them breaks off without an error.
+pub fn own_build_servers(root: &Path) -> [(OsString, OsString); 2] {
+    let slug = super::worktrees::state_slug(root);
+    let id = format!("lazyrunner-{}", slug.rsplit('-').next().unwrap_or_default());
+    ["SharedCompilationId", "MSBUILDNODEHANDSHAKESALT"].map(|name| (name.into(), id.clone().into()))
+}
+
 /// `dotnet restore` of an app's project: its packages, before a first build in a new worktree.
 pub fn restore_command(root: &Path, project: &str) -> Spec {
     let path = root.join(project);
@@ -713,6 +721,16 @@ mod tests {
             log_file: None,
             enabled: true,
         }
+    }
+
+    #[test]
+    fn each_checkout_builds_with_servers_of_its_own() {
+        let of = |root: &str| own_build_servers(Path::new(root));
+        assert_eq!(of("/work/my shop"), of("/work/my shop"), "the same from build to build");
+        assert_ne!(of("/work/my shop"), of("/work/my shop-fix"));
+        let [(name, id), (_, salt)] = of("/work/my shop");
+        assert_eq!((name.to_str(), &id), (Some("SharedCompilationId"), &salt));
+        assert!(!id.to_string_lossy().contains(' '), "it's part of a command line: {id:?}");
     }
 
     #[test]

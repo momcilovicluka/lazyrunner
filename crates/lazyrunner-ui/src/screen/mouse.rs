@@ -222,6 +222,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::compare::click(ui, controller, target)
         || super::compare_all::click(ui, controller, target, double)
         || super::burst::click(ui, controller, target)
+        || super::compare_suites::click(ui, controller, target, double)
         || super::code::click(ui, controller, target, double)
         || super::durations::click(ui, controller, target)
         || super::problems::click(ui, target)
