@@ -87,6 +87,20 @@ const PROBLEMS: Keys = &[
     ("g G", "first / last"),
     ("Esc q E", "close (Esc: the filter first)"),
 ];
+const EVENTS: Keys = &[
+    ("j k", "choose"),
+    ("Enter Space", "details (on a property: only its value)"),
+    ("] [", "its properties"),
+    ("x", "on a property: without its value"),
+    ("v", "level"),
+    ("a", "one app"),
+    ("/", "filter"),
+    ("f", "follow its request"),
+    ("r", "its request in H"),
+    ("y", "copy"),
+    ("g G", "first / last"),
+    ("Esc q V", "back"),
+];
 const REQUESTS: Keys = &[
     ("Tab", "requests / endpoints / spec / heatmap"),
     ("j k", "choose"),
@@ -391,13 +405,14 @@ const LINT: Keys = &[
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 24] = [
+pub const ALL: [(&str, Keys); 25] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
     ("Flame graph", FLAME),
     ("Problems", PROBLEMS),
     ("Requests", REQUESTS),
+    ("Events", EVENTS),
     ("Compare", COMPARE),
     ("Every endpoint", COMPARE_ALL),
     ("Burst", BURST),
@@ -432,6 +447,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Requests(view) if view.tab == Tab::Spec => ("Spec", SPEC),
         Overlay::Requests(view) if view.tab == Tab::Heatmap => ("Heatmap", HEATMAP),
         Overlay::Requests(_) => ("Requests", REQUESTS),
+        Overlay::Events(_) => ("Events", EVENTS),
         Overlay::Compare(_) => ("Compare", COMPARE),
         Overlay::CompareAll(_) => ("Every endpoint", COMPARE_ALL),
         Overlay::Burst(_) => ("Burst", BURST),

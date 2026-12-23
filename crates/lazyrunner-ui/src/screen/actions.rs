@@ -42,6 +42,8 @@ pub enum Run {
     RepeatHistory,
     Tests,
     Requests,
+    /// `V`: the structured events the apps sent.
+    Events,
     Migrations,
     /// A: outdated and vulnerable packages.
     Audit,
@@ -338,6 +340,14 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Problems",
             "every app's errors and warnings, grouped: how often, where, since when",
             Run::Problems,
+        )
+        .safe(),
+        action(
+            "Tools",
+            "V",
+            "Events: the structured logs the apps sent",
+            "by level, property and request - with \"logs\": \"lazyrunner\" in the profile",
+            Run::Events,
         )
         .safe(),
         action(

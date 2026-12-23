@@ -3,6 +3,17 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.179.0] - 2026-12-23
+
+### Added
+- `V`: the structured events the .NET apps sent, each with its properties, as a screen of their own - in the bar while the profile has `"logs": "lazyrunner"`. `v` narrows to a level and those above it, `a` to an app, and `/` filters by words and properties: `StatusCode=500`, `SourceContext~Orders`, `Region!=EU`.
+- An event's details: its message, its properties and its exception. `]` `[` pick a property, `Enter` narrows to its value and `x` leaves it out.
+- `f` follows an event's request: only its events, from the first on, with those of the apps it called. `V` on a request in `H` does the same, and `r` goes from an event to its request.
+- An agent's `get_events` narrows the same way: by app, level, filter, time and request. Passwords, tokens and what else looks like a secret come to it masked.
+
+### Fixed
+- Stopping an app could reset another app's connection to lazyrunner, where its structured logs and traces come in, so some could come late or get lost.
+
 ## [1.178.0] - 2026-12-23
 
 ### Added

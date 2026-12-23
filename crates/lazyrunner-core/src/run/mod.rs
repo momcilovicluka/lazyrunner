@@ -43,6 +43,7 @@ pub mod diagnostics;
 pub mod diff;
 pub mod divergence;
 pub mod entries;
+pub mod event_filter;
 pub mod event_requests;
 pub mod faults;
 pub mod gate;

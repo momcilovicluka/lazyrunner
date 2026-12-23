@@ -323,6 +323,12 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             };
             Some(format!("read {}'s {what}", controller.apps[app].name))
         }
+        "events" => {
+            if super::events::there(controller) {
+                super::events::show(ui, crate::agent::events::narrowed(controller, args).ok()?);
+            }
+            Some(format!("read the events ({} matching)", result["matching"].as_u64().unwrap_or_default()))
+        }
         "requests" => {
             requests_view(ui, controller, args, result);
             Some(format!("read the requests ({} matching)", result["matching"].as_u64().unwrap_or_default()))

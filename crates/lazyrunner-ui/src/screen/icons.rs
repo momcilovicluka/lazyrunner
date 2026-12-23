@@ -147,6 +147,8 @@ pub enum Icon {
     Jobs,
     /// Lint's findings (#125).
     Lint,
+    /// The structured events the apps sent.
+    Events,
     /// A .NET app's runtime: its garbage collection, heap, thread pool and exceptions (#119).
     Runtime,
     /// A parsed view's entry with more lines than it shows, folded or open (#27).
@@ -343,7 +345,9 @@ pub fn icon(nerd: bool, icon: Icon) -> &'static str {
         (Icon::Jobs, false) => "⧗",
         (Icon::Jobs, true) => "\u{f017}", // clock
         (Icon::Lint, false) => "⚑",
-        (Icon::Lint, true) => "\u{f024}", // flag
+        (Icon::Events, false) => "≣",
+        (Icon::Events, true) => "\u{f0f6}", // file-text
+        (Icon::Lint, true) => "\u{f024}",   // flag
         (Icon::Runtime, false) => "⚙",
         (Icon::Runtime, true) => "\u{f0e4}", // dashboard
         (Icon::Fold { open: false }, false) => "▸",
@@ -537,6 +541,7 @@ mod tests {
             Icon::PullRequest,
             Icon::Jobs,
             Icon::Lint,
+            Icon::Events,
             Icon::Runtime,
             Icon::Fold { open: false },
             Icon::Fold { open: true },

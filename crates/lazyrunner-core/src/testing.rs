@@ -224,3 +224,9 @@ pub mod clock {
         AHEAD.with(|ahead| ahead.set(ahead.get() + by));
     }
 }
+
+/// A program that runs until it's killed (30 s at most), as an app beside another.
+pub fn long_running() -> std::process::Child {
+    let (program, args) = if cfg!(windows) { ("ping", vec!["-n", "30", "127.0.0.1"]) } else { ("sleep", vec!["30"]) };
+    std::process::Command::new(program).args(args).stdout(std::process::Stdio::null()).spawn().expect("a program")
+}

@@ -71,6 +71,7 @@ pub fn prompt(ui: &Ui) -> bool {
         || matches!(&ui.overlay, Some(Overlay::Worktrees { filter, branch, .. }) if filter.typing || branch.filter.typing)
         || super::worktree_new::typing(ui)
         || matches!(&ui.overlay, Some(Overlay::Requests(view)) if view.typing || view.form.is_some())
+        || super::events::typing(ui)
         || matches!(&ui.overlay, Some(Overlay::Timeline(view)) if view.typing)
         || (ui.tests_typing && matches!(ui.overlay, Some(Overlay::Tests { .. })))
         || super::code::typing(ui)
@@ -660,6 +661,11 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
                 from_view(ui, controller, name);
             }
         }
+        Some(Overlay::Events(_)) => {
+            if !super::events::key(ui, controller, name, key) {
+                from_view(ui, controller, name);
+            }
+        }
         Some(Overlay::Migrations { .. }) => {
             if !super::migrations::key(ui, controller, name) {
                 from_view(ui, controller, name);
@@ -930,6 +936,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::RepeatHistory => super::repeat::open_history(ui, controller),
         Run::Tests => super::seen::open(ui, controller, super::jumps::View::Tests),
         Run::Requests => super::seen::open(ui, controller, super::jumps::View::Requests),
+        Run::Events => super::events::open(ui, controller),
         Run::Migrations => super::seen::open(ui, controller, super::jumps::View::Migrations),
         Run::Audit => super::seen::open(ui, controller, super::jumps::View::Audit),
         Run::Ports => super::ports::open(ui, controller, None),

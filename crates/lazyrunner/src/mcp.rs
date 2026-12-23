@@ -392,6 +392,7 @@ impl<C: Channel> Server<C> {
             "get_status" => self.agent("status", json!({})).await,
             "get_logs" => self.agent("logs", args).await,
             "get_errors" => self.agent("errors", args).await,
+            "get_events" => self.agent("events", args).await,
             "get_requests" => self.agent("requests", args).await,
             "get_request" if !args["id"].is_u64() => Err("bad_args: which request? (an id from get_requests)".into()),
             "get_request" => self.agent("request", args).await,
@@ -962,7 +963,7 @@ mod tests {
         let with = |kind: io::ErrorKind| server(move |_, _| Err(io::Error::new(kind, "no")));
         let closed = with(io::ErrorKind::NotFound);
         let (answer, _) = ask(&closed, list).await;
-        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 50));
+        assert!(answer.unwrap()["result"]["tools"].as_array().is_some_and(|tools| tools.len() == 51));
         let status_call = call(2, "get_status", json!({}));
         let answer = ask(&closed, status_call.clone()).await.0.unwrap();
         assert_eq!(answer["result"]["isError"], true);

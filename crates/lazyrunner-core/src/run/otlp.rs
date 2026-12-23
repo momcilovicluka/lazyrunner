@@ -199,10 +199,11 @@ pub fn listen(events: UnboundedSender<Event>) -> Option<u16> {
     Some(port)
 }
 
-/// One connection: request after request, each answered at once, its spans sent on.
+/// One connection: request after request, each answered at once, its spans sent on. Read and written as it is, never
+/// cloned: on Windows a clone passes on to the programs lazyrunner starts, which hold it open and reset it.
 fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
-    let Ok(mut writer) = stream.try_clone() else { return };
-    let mut reader = BufReader::new(stream);
+    let mut writer = &stream;
+    let mut reader = BufReader::new(&stream);
     loop {
         let mut first = String::new();
         if reader.read_line(&mut first).unwrap_or(0) == 0 {
@@ -478,6 +479,7 @@ Content-Length: {}
             outside: false,
             served: None,
             request_id: None,
+            trace: None,
             source: Default::default(),
             timed: None,
         };
@@ -490,5 +492,20 @@ Content-Length: {}
         assert!(fall.spans[1].critical && !fall.spans[0].critical, "the call ended last");
         assert!((fall.unaccounted - 25.0).abs() < 0.001, "{}", fall.unaccounted);
         assert!(traces.apps.contains("orders"));
+    }
+
+    #[tokio::test]
+    async fn a_program_started_meanwhile_doesnt_hold_an_apps_connection_open() {
+        let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut stream = TcpStream::connect(("127.0.0.1", listen(events).expect("a port"))).unwrap();
+        stream.write_all(format!("POST /web{TRACES} HTTP/1.1\r\nContent-Length: 0\r\n\r\n").as_bytes()).unwrap();
+        stream.read_exact(&mut vec![0; OK.len()]).unwrap();
+        let mut other = crate::testing::long_running();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let closed = stream.read_to_end(&mut Vec::new());
+        other.kill().unwrap();
+        other.wait().unwrap();
+        assert!(closed.is_ok(), "closed once lazyrunner closes it: {closed:?}");
     }
 }

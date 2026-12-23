@@ -38,6 +38,7 @@ pub mod dive;
 pub mod divergence;
 pub mod durations;
 pub mod editor;
+pub mod events;
 pub mod faults;
 pub mod flame;
 pub mod fold;
@@ -401,6 +402,8 @@ pub enum Overlay {
     },
     /// `H`: the HTTP requests the .NET apps served.
     Requests(Box<requests::View>),
+    /// `V`: the structured events the apps sent.
+    Events(Box<events::View>),
     /// `C` on a request: how another worktree's app answers it (#118).
     Compare(Box<compare::View>),
     /// `C` on the endpoints: how another worktree's apps answer each of them (#118).
@@ -461,6 +464,7 @@ impl Overlay {
             Self::Timeline(_) => "timeline",
             Self::Tests { .. } => "tests",
             Self::Requests(_) => "requests",
+            Self::Events(_) => "events",
             Self::Compare(_) => "compare",
             Self::CompareAll(_) => "compare_all",
             Self::Burst(_) => "burst",
@@ -1166,6 +1170,7 @@ impl Ui {
             || matches!(self.overlay, Some(Overlay::Palette { .. }))
             || self.picker.as_ref().is_some_and(|picker| picker.filtering || picker.new_name.is_some())
             || matches!(&self.overlay, Some(Overlay::Requests(view)) if view.typing)
+            || events::typing(self)
             || (self.tests_typing && matches!(self.overlay, Some(Overlay::Tests { .. })))
             || matches!(&self.overlay, Some(Overlay::Worktrees { filter, branch, .. }) if filter.typing || branch.filter.typing)
             || worktree_new::typing(self);
@@ -1381,7 +1386,7 @@ fn body(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<
         ui.last_screen = screen;
     }
     let Some(screen) = screen else { return under_bar(ui, controller, width, rows) };
-    let mut lines = vec![screens::bar(ui, screen, width)];
+    let mut lines = vec![screens::bar(ui, controller, screen, width)];
     let body = under_bar(ui, controller, width, rows.saturating_sub(1));
     lines.extend(screens::slide(ui, body, width));
     lines.resize(lines.len().max(rows), Vec::new());
@@ -1429,7 +1434,7 @@ fn opened_over(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) 
     ui.overlay = ui.behind.take();
     let lines = match screens::current(ui).filter(|_| ui.picker.is_none()) {
         Some(screen) => {
-            let mut lines = vec![screens::bar(ui, screen, width)];
+            let mut lines = vec![screens::bar(ui, controller, screen, width)];
             lines.extend(under_bar(ui, controller, width, rows.saturating_sub(1)));
             lines
         }
@@ -1467,6 +1472,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Timeline(_)) => return timeline::rows(ui, controller, width, rows),
         Some(Overlay::Tests { .. }) => return suites::rows(ui, controller, width, rows),
         Some(Overlay::Requests(_)) => return requests::rows(ui, controller, width, rows),
+        Some(Overlay::Events(_)) => return events::rows(ui, controller, width, rows),
         Some(Overlay::Compare(_)) => return compare_paint::rows(ui, controller, width, rows),
         Some(Overlay::CompareAll(_)) => return compare_all_paint::rows(ui, controller, width, rows),
         Some(Overlay::Burst(_)) => return burst_paint::rows(ui, controller, width, rows),

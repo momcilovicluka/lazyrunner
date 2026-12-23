@@ -17,6 +17,7 @@ const GONE: &str = "Skipped a place: its line left the buffer, or the filter or 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
     Requests,
+    Events,
     Tests,
     Migrations,
     Audit,
@@ -90,6 +91,7 @@ impl Jumps {
 fn view(overlay: Option<&Overlay>) -> Option<View> {
     match overlay {
         Some(Overlay::Requests(_)) => Some(View::Requests),
+        Some(Overlay::Events(_)) => Some(View::Events),
         Some(Overlay::Tests { .. }) => Some(View::Tests),
         Some(Overlay::Migrations { .. }) => Some(View::Migrations),
         Some(Overlay::Audit { .. }) => Some(View::Audit),
@@ -200,6 +202,7 @@ pub(super) fn go(ui: &mut Ui, controller: &mut Controller, place: &Place) -> boo
         ui.overlay = None;
         match place.view {
             Some(View::Requests) => super::requests::open(ui),
+            Some(View::Events) => super::events::open(ui, controller),
             Some(View::Tests) => super::suites::open(ui, controller),
             Some(View::Migrations) => super::migrations::open(ui, controller),
             Some(View::Audit) => super::audit::open(ui, controller),

@@ -373,6 +373,7 @@ mod tests {
             outside: false,
             served: None,
             request_id: None,
+            trace: None,
             source: super::super::requests::Source::Events,
             timed: Some(vec![300.0, 300.0, 900.0]),
         };
