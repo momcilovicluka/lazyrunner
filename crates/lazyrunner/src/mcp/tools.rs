@@ -151,15 +151,17 @@ pub fn list(apps: &str) -> Vec<Value> {
             "compare",
             "Your branch against another: a request from get_requests sent to this worktree's app and to `with`'s (a \
              worktree with a lazyrunner open; not needed when only one is), and what differs. `headers`, `body`, \
-             `confirm`: as in replay_request.",
+             `confirm`: as in replay_request. With `endpoints` instead of `id`: every GET endpoint requested in this \
+             run, and those that differ.",
             json!({
                 "id": { "type": "integer", "minimum": 1 },
+                "endpoints": { "type": "boolean" },
                 "with": { "type": "string" },
                 "headers": { "type": "object", "additionalProperties": { "type": "string" } },
                 "body": { "type": "string" },
                 "confirm": { "type": "boolean" },
             }),
-            &["id"],
+            &[],
             false,
         )),
         destructive(tool(
@@ -671,7 +673,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 29_300;
+    const BUDGET: usize = 29_350;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

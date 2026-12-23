@@ -254,6 +254,9 @@ fn when_only_the_second_doesnt_answer_what_the_first_said_is_known() {
             asked.push(byte[0]);
         }
         stream.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n").unwrap();
+        // Closed with something still unread, Windows resets the connection, and the answer can be lost with it.
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let _ = stream.read_to_end(&mut asked);
     });
     let asked = Asked { method: "POST".into(), headers: Vec::new(), body: None };
     let failure = compare(&asked, (&here, &there), &[]).unwrap_err();

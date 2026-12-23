@@ -34,7 +34,7 @@ fn opened(label: &str, state: &str) -> Screen {
     opened_with(label, state, json!({}))
 }
 
-fn opened_with(label: &str, state: &str, settings: Value) -> Screen {
+pub(super) fn opened_with(label: &str, state: &str, settings: Value) -> Screen {
     let mut screen = screen(label, settings);
     let secrets = screen.temp.join("secrets.json");
     std::fs::write(&secrets, SECRETS).unwrap();

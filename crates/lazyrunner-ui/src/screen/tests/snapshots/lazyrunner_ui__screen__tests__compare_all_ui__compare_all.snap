@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_all_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Δ Every endpoint  main ▌▐ sample-fix   2 differ · 1 didn't answer · 1 slower here · 1 the same
+ 5 endpoints compared in 1.4 s
+ j k choose · Enter in full · v all of them · . again · C another worktree · y copy · Esc back
+ ▲ Billing's endpoints aren't compared: Billing isn't running here - start it to compare
+   ENDPOINT                               APP         main          sample-fix
+ ✗ /api/customers                         Orders      500  31 ms    200  12 ms    another status
+ ✗ /api/products                          Orders      200           —             no answer from sample-fix: connection refused
+ ~ /api/orders/{id}                       Orders      200  12 ms    200  14 ms    3 differences, $.items[id=4].total first · 1 i…
+ ▲ /api/stock/{id}                        Orders      200  480 ms   200  12 ms    the same, 40.0× slower here
+ ─ Other methods may change data: Enter asks, then compares that one
+   DELETE /api/orders/{id}                Orders
+   POST /api/orders                       Orders
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ GET /api/customers?page=2   another status
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  s  stop   S  stop all                                                            :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing 5 endpoints with sample-fix…

@@ -30,6 +30,7 @@ use crate::profile_cli::install_dir;
 
 mod burst;
 mod compare;
+mod compare_all;
 mod next;
 mod query;
 mod reach;
@@ -393,6 +394,7 @@ impl<C: Channel> Server<C> {
             "get_requests" => self.agent("requests", args).await,
             "get_request" if !args["id"].is_u64() => Err("bad_args: which request? (an id from get_requests)".into()),
             "get_request" => self.agent("request", args).await,
+            "compare" if args["endpoints"] == true => self.compare_all(args).await,
             "replay_request" | "compare" | "burst" if !args["id"].is_u64() => {
                 Err("bad_args: which request? (an id from get_requests)".into())
             }
@@ -1158,6 +1160,52 @@ mod tests {
         assert!(!asked.iter().any(|body| body.to_string().contains("Bearer")), "no secret reaches lazyrunner");
         let missing = text(&ask(&comparing, call(2, "compare", json!({}))).await.0.unwrap());
         assert!(missing.starts_with("bad_args: which request?"), "{missing}");
+    }
+
+    #[tokio::test]
+    async fn compare_with_endpoints_lists_those_that_differ_and_names_what_isnt_sent() {
+        use std::io::{Read, Write};
+        let serve = |total: u32| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let mut asked = [0; 2048];
+                    let read = stream.read(&mut asked).unwrap_or(0);
+                    let orders = String::from_utf8_lossy(&asked[..read]).contains("/api/orders");
+                    let body = if orders { format!("{{\"total\":{total}}}") } else { "[]".to_string() };
+                    let head =
+                        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = stream.write_all((head + &body).as_bytes());
+                }
+            });
+            port
+        };
+        let (here, there) = (serve(12), serve(15));
+        let comparing = server(move |_, _| {
+            let target = |id: u64, path: &str| {
+                json!({ "id": id, "app": "orders", "path": path,
+                    "here": format!("http://127.0.0.1:{here}{path}"), "there": format!("http://127.0.0.1:{there}{path}") })
+            };
+            open(json!({ "here": "fix-login", "there": "main", "shared_database": "Shop", "ignore": [],
+                "targets": [target(3, "/api/products"), target(7, "/api/orders/7")],
+                "others": [{ "id": 9, "method": "POST", "path": "/api/orders" }], "skipped": [], "left_out": [] }))
+        });
+        let arguments = json!({ "endpoints": true, "headers": { "Authorization": "Bearer abc" } });
+        let said = text(&ask(&comparing, call(1, "compare", arguments)).await.0.unwrap());
+        let answer: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!((&answer["compared"], &answer["same"]), (&json!(2), &json!(1)), "{said}");
+        let differs = &answer["endpoints"][0];
+        assert_eq!((&differs["id"], &differs["verdict"]), (&json!(7), &json!("differs")), "{said}");
+        assert_eq!((&differs["differences"], &differs["first"]), (&json!(1), &json!("$.total")), "{said}");
+        assert_eq!(answer["endpoints"].as_array().unwrap().len(), 1);
+        assert_eq!(answer["not_sent"]["requests"][0]["method"], "POST");
+        let asked = comparing.channel.asked.lock().unwrap().clone();
+        assert_eq!(asked[0]["agent"]["args"]["endpoints"], true);
+        assert!(!asked.iter().any(|body| body.to_string().contains("Bearer")), "no secret reaches lazyrunner");
+        let both = call(2, "compare", json!({ "endpoints": true, "id": 7 }));
+        let refused = text(&ask(&comparing, both).await.0.unwrap());
+        assert!(refused.starts_with("bad_args: either"), "{refused}");
     }
 
     #[tokio::test]

@@ -1702,6 +1702,17 @@ known. What a key like `token` or `password` holds is shown as `***`, in the dif
 the view doesn't stop what was sent: the log says how it went. An agent's `compare` does the same, with the headers and
 body it gives.
 
+`C` on the endpoints compares **every endpoint**: each GET endpoint the apps served in this run, with its last arguments,
+goes to this worktree's apps and to the other one's, a few at a time, and those that differ are listed as they come, the
+worst first - another status, no answer, another body, then the same answer at least twice as slow. Those that answer
+the same are only counted until `v`. `Enter` compares the picked one in full, and `Esc` there comes back to it. The other
+methods' endpoints are listed under them and never sent along: `Enter` on one asks first, then compares that one.
+Streams and files are named, not compared, and an app that doesn't run in both says so. `Esc` stops it and `h` goes
+back while it goes on; `C` shows the results again, `.` there compares every one again, `C` there picks another worktree
+and `y` copies the list. When the two may not use
+the same database it says so: other data shows as differences too. An agent's `compare` with `"endpoints": true` does
+the same.
+
 **A burst** (`b` on a request, #121) answers "is this endpoint slower after my change?": the same request many times
 over, several at once, to its app on this machine - which has to run here. A small form first: how many requests (200)
 or, after `Space`, for how many seconds, how many at once (10), and a ramp-up. `Enter` starts it, `Esc` stops it at
@@ -2023,7 +2034,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
-| `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true` |
+| `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true`. With `"endpoints": true` instead of an `id`: every GET endpoint requested in this run, those that differ listed the worst first (40 at most), each with the `id` to compare in full; the other methods' are named, not sent |
 | `burst` | A request from `get_requests` sent `requests` times (200) or for `seconds`, `at_once` (10) together, after a `ramp_up`: p50, p95, p99, answers a second, errors by status, the app's CPU and memory, and `compared` - faster or slower than the endpoint's last burst, the user's baseline and, with `with`, another worktree's app; `headers` and `body` as in `replay_request`. At most 10 000 requests or 60 s. Anything but a GET or HEAD: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |

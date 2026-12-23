@@ -379,8 +379,9 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
             let Some(request) = shown(view, controller).get(view.index).map(|request| (*request).clone()) else {
                 return true;
             };
-            super::compare::start(ui, controller, &request);
+            super::compare::start(ui, controller, &request, None);
         }
+        "C" if view.tab == Tab::Endpoints => super::compare_all::open(ui, controller),
         "b" if view.tab == Tab::Requests => {
             let Some(request) = shown(view, controller).get(view.index).map(|request| (*request).clone()) else {
                 return true;
@@ -655,6 +656,7 @@ pub(super) fn send_again(ui: &mut Ui, controller: &mut Controller, request: &Req
 /// How the requests sent again went, to the log.
 pub fn poll_replays(ui: &mut Ui, controller: &mut Controller) {
     super::compare::poll(ui, controller);
+    super::compare_all::poll(ui, controller);
     super::burst::poll(ui, controller);
     ui.replays.retain(|results| match results.try_recv() {
         Ok((hue, line)) => {
@@ -1286,7 +1288,7 @@ fn hint(view: &View, controller: &Controller) -> String {
         (Tab::Spec | Tab::Heatmap, _) => super::spec::hint(view).to_string(),
         (Tab::Endpoints, _) => format!(
             " Tab requests/endpoints · j k choose · l its requests · Enter details · v errors only · a app · \
-             s sort ({sort}) · / filter · y copy · o log · O open in editor · c clear · Esc back"
+             s sort ({sort}) · / filter · C compare every one · y copy · o log · O open in editor · c clear · Esc back"
         ),
         (Tab::Requests, filtered) => format!(
             " {} · j k choose · Enter details · v errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \

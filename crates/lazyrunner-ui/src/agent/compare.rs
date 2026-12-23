@@ -3,7 +3,7 @@
 //! to one database - and `lazyrunner mcp` sends them and compares the answers, so the headers and body it's given
 //! never reach the screen or the log.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use lazyrunner_core::output::Hue;
@@ -19,7 +19,16 @@ use super::{Answer, CLIENT_CHARS, Refusal, clean};
 
 /// The worktree `with` names (its name or its folder); without it the only one there is.
 pub(super) fn picked(others: Vec<There>, with: Option<&str>) -> Result<There, Refusal> {
-    let names = others.iter().map(|other| other.name.as_str()).collect::<Vec<_>>().join(", ");
+    one_of(others, with, |other| (other.name.clone(), other.root.clone()))
+}
+
+/// The one of `others` that `with` names, each `known` by its name and folder; without it the only one there is.
+pub(super) fn one_of<T>(
+    others: Vec<T>,
+    with: Option<&str>,
+    known: impl Fn(&T) -> (String, PathBuf),
+) -> Result<T, Refusal> {
+    let names = others.iter().map(|other| known(other).0).collect::<Vec<_>>().join(", ");
     let Some(with) = with else {
         let mut others = others.into_iter();
         return match (others.next(), others.next()) {
@@ -27,7 +36,10 @@ pub(super) fn picked(others: Vec<There>, with: Option<&str>) -> Result<There, Re
             _ => Err(("bad_args", format!("with which worktree? (\"with\": one of {names})"))),
         };
     };
-    let named = |other: &There| other.name.eq_ignore_ascii_case(with) || same_path(&other.root, Path::new(with));
+    let named = |other: &T| {
+        let (name, root) = known(other);
+        name.eq_ignore_ascii_case(with) || same_path(&root, Path::new(with))
+    };
     let found = others.into_iter().find(named);
     found
         .ok_or_else(|| ("not_found", format!("no worktree \"{}\" to compare with: {names}", clean(with, CLIENT_CHARS))))

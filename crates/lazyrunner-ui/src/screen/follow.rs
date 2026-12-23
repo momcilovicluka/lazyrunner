@@ -332,6 +332,11 @@ fn show(ui: &mut Ui, controller: &mut Controller, op: &str, args: &Value, result
             open_request(ui, id);
             Some(format!("opened request {id}"))
         }
+        "compare" if args["endpoints"] == true => {
+            let view = requests::View { tab: Tab::Endpoints, ..Default::default() };
+            ui.overlay = Some(Overlay::Requests(Box::new(view)));
+            result["doing"].as_str().map(str::to_string)
+        }
         "replay" | "compare" | "burst" => {
             open_request(ui, args["id"].as_u64()?);
             result["doing"].as_str().map(str::to_string)

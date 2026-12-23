@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.177.0] - 2026-12-23
+
+### Added
+- `C` on the endpoints in `H` compares every endpoint with another worktree: each GET endpoint the apps served in this run is sent to both, and those that differ are listed, the worst first - another status, no answer, another body, or the same answer much slower. `Enter` compares one in full, and `C` shows the results again later. Endpoints of other methods are listed apart and only sent one by one, each asked about first (#118).
+- An agent's `compare` does the same with `"endpoints": true`.
+
 ## [1.176.0] - 2026-12-23
 
 ### Added

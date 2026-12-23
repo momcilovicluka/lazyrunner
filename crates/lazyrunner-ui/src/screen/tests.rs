@@ -6944,6 +6944,7 @@ mod adopt_ui;
 mod agents_ui;
 mod branches_ui;
 mod burst_ui;
+mod compare_all_ui;
 mod compare_ui;
 mod event_requests_ui;
 mod folds_ui;
