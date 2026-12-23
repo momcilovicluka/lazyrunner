@@ -455,6 +455,8 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
             }
         }
         "y" => copy_failures(ui, controller, &selected, &label),
+        "C" if !a_suite => controller.add_log("C compares a suite with another worktree - choose one.", Hue::DarkGray),
+        "C" => super::compare_suites::open(ui, controller, &selected[0]),
         _ => return false,
     }
     true
@@ -867,7 +869,7 @@ fn hint(width: usize, picking: bool) -> Vec<Vec<Seg>> {
     } else {
         " j k choose · 1-9 an app · < > first / last · r run it (a side or an app: all of it) · R run all · Alt+r \
          run the affected · l its tests · f / F failed again · Alt+f flaky again · [ ] a run · w / W watch · v all / \
-         failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · Enter / Space on a side \
+         failed / flaky / affected · / filter · s stop · o log · O open in editor · y copy failures · C compare with another worktree · Enter / Space on a side \
          or an app folds it · z folds all · Esc back"
     };
     super::viewbar::keys(text, width)
@@ -939,7 +941,7 @@ fn outcome_mark(nerd: bool, outcome: Outcome) -> (&'static str, C) {
 }
 
 /// The end of a long name (it says the most): "…Tests.CartTests.Totals".
-fn end_of(text: &str, cells: usize) -> String {
+pub(super) fn end_of(text: &str, cells: usize) -> String {
     let count = text.chars().count();
     if count <= cells {
         return text.to_string();

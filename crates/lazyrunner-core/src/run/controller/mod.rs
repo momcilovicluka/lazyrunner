@@ -12,6 +12,7 @@ mod bursts;
 mod causes;
 mod code_map;
 pub mod compare;
+pub mod compare_suites;
 pub mod compose;
 mod coverage;
 mod handover;

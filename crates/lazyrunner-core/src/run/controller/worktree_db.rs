@@ -110,7 +110,8 @@ impl Controller {
         (!self.is_main_checkout(root)).then(|| worktrees::linked_state_folder(&self.state_dir, root))
     }
 
-    fn is_main_checkout(&self, root: &Path) -> bool {
+    /// Whether `root` is the project's main checkout.
+    pub(super) fn is_main_checkout(&self, root: &Path) -> bool {
         match self.worktrees.main() {
             Some(main) => worktrees::same_path(&main.path, root),
             None => tools::git_dir(root).is_some_and(|dir| !worktrees::linked(&dir)),

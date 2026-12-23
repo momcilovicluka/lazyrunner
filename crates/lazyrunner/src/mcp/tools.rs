@@ -151,11 +151,12 @@ pub fn list(apps: &str) -> Vec<Value> {
             "compare",
             "Your branch against another: a request from get_requests sent to this worktree's app and to `with`'s (a \
              worktree with a lazyrunner open; not needed when only one is), and what differs. `headers`, `body`, \
-             `confirm`: as in replay_request. With `endpoints` instead of `id`: every GET endpoint requested in this \
-             run, and those that differ.",
+             `confirm`: as in replay_request. Not `id` but `endpoints`: every GET endpoint requested in this run; or \
+             `suite` (from list_tests), run in both.",
             json!({
                 "id": { "type": "integer", "minimum": 1 },
                 "endpoints": { "type": "boolean" },
+                "suite": { "type": "string" },
                 "with": { "type": "string" },
                 "headers": { "type": "object", "additionalProperties": { "type": "string" } },
                 "body": { "type": "string" },

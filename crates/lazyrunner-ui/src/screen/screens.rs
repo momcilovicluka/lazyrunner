@@ -130,7 +130,7 @@ impl Screen {
             Overlay::Migrations { .. } => Self::Migrations,
             Overlay::Audit { .. } => Self::Audit,
             Overlay::Lint(_) => Self::Lint,
-            Overlay::Tests { .. } => Self::Tests,
+            Overlay::Tests { .. } | Overlay::CompareSuites(_) => Self::Tests,
             Overlay::Ports { .. } => Self::Ports,
             Overlay::Durations { .. } => Self::Durations,
             Overlay::Problems(_) => Self::Problems,

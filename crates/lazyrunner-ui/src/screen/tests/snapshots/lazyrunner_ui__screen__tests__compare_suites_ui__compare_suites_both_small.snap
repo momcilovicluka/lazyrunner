@@ -1,0 +1,18 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_suites_ui.rs
+expression: "screen.render(SMALL.0, SMALL.1)"
+---
+  K  E  H  M  A  I ⚗ TESTS   P  D  ~  d
+ j k scroll · n N another test · y copy it · Esc back
+ Orders.Tests.CartTests.Totals
+ main ✓ passed in 12 ms      ▌▐ sample-fix ✗ failed in 14 ms
+                             ▌▐ Expected: 15
+                             ▌▐ Actual:   12.5
+────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   ⚗ ✓2 ✗1
+  u  start   b  build   U  start all           :  commands
+
+ 12:00:00   Δ Comparing Orders.Tests with sample-fix…
+ 12:00:00   Running tests: Orders.Tests, up to 4 at once
+ 12:00:00   ⧗ tests: Orders.Tests queued behind sample-old (
+ 12:00:00   Δ Orders.Tests in main and sample-fix: 2 fail in

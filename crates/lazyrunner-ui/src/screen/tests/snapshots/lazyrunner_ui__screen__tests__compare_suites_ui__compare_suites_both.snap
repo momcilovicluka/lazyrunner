@@ -1,0 +1,27 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_suites_ui.rs
+expression: frame
+---
+  K Stack  E Problems  H Requests  M Migrations  A Audit  I Lint ⚗ TESTS   P Ports  D Durations  ~ Timeline  d Database
+ Δ Compare  main ▌▐ sample-fix   Orders.Tests   2 fail in one · 2 only in one · 1 much slower in one
+ j k scroll · n N another test · y copy it · Enter / Esc back to the list
+ Orders.Tests.CartTests.Totals
+ main ✓ passed in 12 ms                                         ▌▐ sample-fix ✗ failed in 14 ms
+                                                                ▌▐ Expected: 15
+                                                                ▌▐ Actual:   12.5
+                                                                ▌▐
+                                                                ▌▐ at Orders.Tests.CartTests.Totals() in CartTests.cs:line 42
+                                                                ▌▐
+                                                                ▌▐
+                                                                ▌▐
+                                                                ▌▐
+                                                                ▌▐
+                                                                ▌▐
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   ⚗ ✓2 ✗1   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                               :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing Orders.Tests with sample-fix…
+ 12:00:00   Running tests: Orders.Tests, up to 4 at once
+ 12:00:00   ⧗ tests: Orders.Tests queued behind sample-old (you): build Orders - 1 runs at once (parallelRuns)
+ 12:00:00   Δ Orders.Tests in main and sample-fix: 2 fail in one · 2 only in one · 1 much slower in one

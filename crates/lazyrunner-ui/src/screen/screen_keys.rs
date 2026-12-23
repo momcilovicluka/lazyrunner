@@ -121,6 +121,18 @@ const BURST: Keys = &[
     ("q h", "back, it goes on"),
     ("H", "close"),
 ];
+const COMPARE_SUITES: Keys = &[
+    ("Esc", "stop both / back to the tests"),
+    ("j k", "choose"),
+    ("Enter", "both results of the test side by side"),
+    ("n N", "another test, while both results show"),
+    ("y", "copy the comparison / the test"),
+    (".", "again"),
+    ("C", "with another worktree"),
+    ("g G", "first / last"),
+    ("q h", "back, it goes on"),
+    ("T", "close"),
+];
 const COMPARE: Keys = &[
     ("j k", "choose"),
     ("n N", "next / previous difference"),
@@ -222,6 +234,7 @@ const TESTS: Keys = &[
     ("o", "its log"),
     ("O", "its failed test in your editor"),
     ("y", "copy failures"),
+    ("C", "compare with another worktree"),
     ("Esc q T", "back"),
 ];
 const PORTS: Keys = &[
@@ -378,7 +391,7 @@ const LINT: Keys = &[
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 23] = [
+pub const ALL: [(&str, Keys); 24] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -388,6 +401,7 @@ pub const ALL: [(&str, Keys); 23] = [
     ("Compare", COMPARE),
     ("Every endpoint", COMPARE_ALL),
     ("Burst", BURST),
+    ("Compare tests", COMPARE_SUITES),
     ("Spec", SPEC),
     ("Heatmap", HEATMAP),
     ("Migrations", MIGRATIONS),
@@ -421,6 +435,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Compare(_) => ("Compare", COMPARE),
         Overlay::CompareAll(_) => ("Every endpoint", COMPARE_ALL),
         Overlay::Burst(_) => ("Burst", BURST),
+        Overlay::CompareSuites(_) => ("Compare tests", COMPARE_SUITES),
         Overlay::Migrations { .. } => ("Migrations", MIGRATIONS),
         Overlay::Audit { .. } => ("Audit", AUDIT),
         Overlay::Tests { .. } => ("Tests", TESTS),

@@ -169,7 +169,8 @@ impl Controller {
         }
         self.pause_test_build(&format!("the {} build", app.name));
         self.pause_migrations();
-        let spec = self.commands.build(&self.root, project);
+        let mut spec = self.commands.build(&self.root, project);
+        spec.env.extend(tools::own_build_servers(&self.root));
         let file = Path::new(project).file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
         self.pane(key, &format!("──── ⚙ {} · dotnet build {file} ────", clock()), Hue::Cyan);
         self.failed_build_errors.remove(key);

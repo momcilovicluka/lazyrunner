@@ -23,6 +23,8 @@ pub mod compare;
 pub mod compare_all;
 mod compare_all_paint;
 mod compare_paint;
+pub mod compare_suites;
+mod compare_suites_paint;
 pub mod copy;
 pub mod coverage;
 pub mod crashes;
@@ -405,6 +407,8 @@ pub enum Overlay {
     CompareAll(Box<compare_all::View>),
     /// `b` on a request: the same request many times over, several at once (#121).
     Burst(Box<burst::View>),
+    /// `C` on a suite: how it does in another worktree (#118).
+    CompareSuites(Box<compare_suites::View>),
     /// `T`: the test suites; the selected one, how far its details are scrolled, and the test picked in it (`l`).
     Tests {
         index: usize,
@@ -460,6 +464,7 @@ impl Overlay {
             Self::Compare(_) => "compare",
             Self::CompareAll(_) => "compare_all",
             Self::Burst(_) => "burst",
+            Self::CompareSuites(_) => "compare_suites",
             Self::Install { .. } => "install",
             Self::Copy { .. } => "copy",
             Self::Places { .. } => "places",
@@ -653,6 +658,8 @@ pub struct Ui {
     pub compare_all: compare_all::State,
     /// The burst under way or the last one, its view open or not, and how its form was last filled in.
     pub burst: burst::State,
+    /// The suite compared with another worktree's, its view open or not.
+    pub suites_compared: compare_suites::State,
     /// The tunnels' public URLs already copied (#102).
     pub shared: Vec<String>,
     /// When each app's public URL was copied (its host shimmers).
@@ -840,6 +847,7 @@ impl Ui {
             comparing: Vec::new(),
             compare_all: compare_all::State::default(),
             burst: burst::State::default(),
+            suites_compared: compare_suites::State::default(),
             shared: Vec::new(),
             tunnel_copied: HashMap::new(),
             phases: phases::Phases::default(),
@@ -1096,6 +1104,7 @@ impl Ui {
             || compare_paint::animating(self)
             || compare_all_paint::animating(self)
             || burst_paint::animating(self)
+            || compare_suites_paint::animating(self)
             || health::animating(self, controller)
             || flame::animating(self)
             || request_waterfall::animating(self)
@@ -1461,6 +1470,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Compare(_)) => return compare_paint::rows(ui, controller, width, rows),
         Some(Overlay::CompareAll(_)) => return compare_all_paint::rows(ui, controller, width, rows),
         Some(Overlay::Burst(_)) => return burst_paint::rows(ui, controller, width, rows),
+        Some(Overlay::CompareSuites(_)) => return compare_suites_paint::rows(ui, controller, width, rows),
         Some(Overlay::Install { .. }) => return overlays::install(ui, controller, width, rows),
         Some(Overlay::Copy { .. }) => return overlays::copy(ui, controller, width, rows),
         Some(Overlay::Places { .. }) => return editor::rows(ui, controller, width, rows),

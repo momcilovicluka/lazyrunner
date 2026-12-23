@@ -3,6 +3,16 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.178.0] - 2026-12-23
+
+### Added
+- `C` on a suite in `T` runs it here and in another worktree, there by the lazyrunner open in it, and lists only what differs: the tests that pass in one and fail in the other, those only one has, and those that took more than twice as long. `Enter` puts a test's two results side by side, and `Esc` stops both (#118).
+- An agent's `compare` does the same with a `suite` from `list_tests`.
+
+### Fixed
+- A .NET suite whose test host crashed without a failed test counted as passed in `T`. It's an error now, and says why.
+- Stopping a build or a test run in one worktree could break off a .NET build in another one, with "0 errors": they shared one C# compiler. Each worktree's builds have their own now.
+
 ## [1.177.0] - 2026-12-23
 
 ### Added

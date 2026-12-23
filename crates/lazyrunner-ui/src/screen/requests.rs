@@ -658,6 +658,7 @@ pub fn poll_replays(ui: &mut Ui, controller: &mut Controller) {
     super::compare::poll(ui, controller);
     super::compare_all::poll(ui, controller);
     super::burst::poll(ui, controller);
+    super::compare_suites::poll(ui, controller);
     ui.replays.retain(|results| match results.try_recv() {
         Ok((hue, line)) => {
             controller.add_log(line, hue);

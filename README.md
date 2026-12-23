@@ -1799,6 +1799,16 @@ MCP's `get_test_results` marks each failure `new` and `flaky`. With `test` (its 
 answers that one test's history: its state, its last runs - when, how it did, its time, its failure's first line and
 the commit it ran on with how many files differed - and where its outcome turned, on which code.
 
+**In another worktree** (`C` on a suite, #118): the suite runs here and in another worktree - there by the lazyrunner
+open in it (Worktrees, below), queued behind what runs there - and only what differs is listed: the tests that pass in
+one and fail in the other, those only one has, and those that took more than twice as long in one (from 50 ms on: less
+is chance). `Enter` puts a test's two results side by side, `n` `N` go to the next and previous test there, `y` copies
+the comparison or that test, `.` runs both again and `C` picks another worktree. When both use one database the runs
+come one after the other, and it says so. `h` goes back to the tests while it goes on - the log says how it went, and
+`C` shows it - and `Esc` stops both, the one there only while no other suites run with it. Results from an earlier run
+are never taken for this one's: when the suite doesn't build in one, or its lazyrunner closes, that's what it says. An
+agent's `compare` with a `suite` does the same.
+
 Each suite's row in the list ends with its last time and a small line of its last times. Its details start with its
 last runs as a row of cells - green, red, the newest on the right - and its times as a braille line two rows high under
 them, the usual time dotted across, amber where a run was slower than the usual and red where it failed (`usual 7 s ·
@@ -2034,7 +2044,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
-| `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true`. With `"endpoints": true` instead of an `id`: every GET endpoint requested in this run, those that differ listed the worst first (40 at most), each with the `id` to compare in full; the other methods' are named, not sent |
+| `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true`. With `"endpoints": true` instead of an `id`: every GET endpoint requested in this run, those that differ listed the worst first (40 at most), each with the `id` to compare in full; the other methods' are named, not sent. With a `suite` from `list_tests` instead of an `id`: the suite run in both, and the tests that pass in one only, are in one only or got much slower (40 of each at most) |
 | `burst` | A request from `get_requests` sent `requests` times (200) or for `seconds`, `at_once` (10) together, after a `ramp_up`: p50, p95, p99, answers a second, errors by status, the app's CPU and memory, and `compared` - faster or slower than the endpoint's last burst, the user's baseline and, with `with`, another worktree's app; `headers` and `body` as in `replay_request`. At most 10 000 requests or 60 s. Anything but a GET or HEAD: after `"confirm": true` |
 | `get_screen` | The screen as you see it, as text - for what the other tools don't show |
 | `start_apps`, `stop_apps`, `restart_apps`, `build` | An app, or every app |
