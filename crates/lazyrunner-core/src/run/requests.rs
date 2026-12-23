@@ -616,6 +616,7 @@ fn answered(
     let tls = ureq::tls::TlsConfig::builder().disable_verification(true).build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(REPLAY_TIMEOUT))
+        .ip_family(super::local_address::family_of(url))
         .http_status_as_error(false)
         .max_redirects(0)
         .proxy(None)

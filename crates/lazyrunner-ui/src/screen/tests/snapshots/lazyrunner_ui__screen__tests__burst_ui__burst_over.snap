@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/burst_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ ⚒ Burst  GET /api/orders/43 · Orders   200 requests, 10 at once   done in 1.8 s
+ . again · b another · m baseline · C another worktree's app · y copy · Esc back
+ 200 answered · 109/s   p50 61 ms   p95 182 ms   p99 273 ms   max 293 ms
+ 200 ×200
+  p95 182 ms · 12% faster than the baseline
+   p50 ms               69 → 61       -12%           errors %              0 → 0
+   p99 ms              310 → 273      -12%           CPU %                34 → 34
+   max ms              330 → 293      -11%           memory MB           290 → 290
+   requests/s          109 → 109
+ p95 182 ms · 21% slower than the last burst
+ ████████
+ ████████ ▂▂▂▂▂▂▂▂
+ ████████ ████████          ▅▅▅▅▅▅▅▅ ▂▂▂▂▂▂▂▂
+       70      100      150      200      300      500      700       1s ms
+     ▲p50                       ▲p95     ▲p99
+ Orders  CPU 34%, 61% at most  memory 312 MB
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample
+  s  stop   S  stop all                                                            :  commands   x  menu   ?  keys   ,  settings

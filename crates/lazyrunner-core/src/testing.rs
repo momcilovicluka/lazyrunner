@@ -21,6 +21,11 @@ pub fn ended_test_run(controller: &mut crate::run::Controller, by: Option<&str>,
     controller.end_test_run(by.map(str::to_string), &keys)
 }
 
+/// App `key` as if it listened on `port`: a test's own server answers for it.
+pub fn on_port(controller: &mut crate::run::Controller, key: &str, port: u16) {
+    controller.ports.insert(key.to_string(), Some(port));
+}
+
 /// App `key` peaked at `mb` of memory in its last run, as Health sampled it.
 pub fn peaked(controller: &mut crate::run::Controller, key: &str, mb: f32) {
     controller.note_memory(key, std::time::Instant::now(), mb);

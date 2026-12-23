@@ -161,6 +161,11 @@ fn typing(ui: &Ui) -> bool {
     keys::prompt(ui) && ui.user_key_at.is_some_and(|at| ui.now.saturating_duration_since(at) < TYPING)
 }
 
+/// What `y` would send now: requests that change data, once the user said so.
+fn sends(ui: &Ui) -> Option<String> {
+    crate::screen::burst::asking(ui).or_else(|| crate::screen::compare::asking(ui))
+}
+
 /// Presses keys as the user would - in follow mode too - for what no tool covers.
 pub fn press_keys(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     let Some(spec) = args["keys"].as_str() else {
@@ -185,11 +190,22 @@ pub fn press_keys(ui: &mut Ui, controller: &mut Controller, args: &Value) -> Res
         )));
     }
     let (following, user_key_at) = (std::mem::replace(&mut ui.follow.on, false), ui.user_key_at);
+    let mut unasked = None;
     for key in pressed {
+        unasked = sends(ui).filter(|_| keys::key_name(&key) == "y" && !confirmed(args));
+        if unasked.is_some() {
+            break;
+        }
         keys::press(ui, controller, key);
     }
     ui.follow.on |= following;
     ui.user_key_at = user_key_at;
+    if let Some(what) = unasked {
+        let why = format!(
+            "lazyrunner asks the user first: {what} Ask them, then press y alone with \"confirm\": true - or Esc"
+        );
+        return Err(("refused", why));
+    }
     Ok(format!("pressed {}", clean(spec, CLIENT_CHARS)))
 }
 

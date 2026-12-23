@@ -18,7 +18,7 @@ use super::replay::{along, find};
 use super::{Answer, CLIENT_CHARS, Refusal, clean};
 
 /// The worktree `with` names (its name or its folder); without it the only one there is.
-fn picked(others: Vec<There>, with: Option<&str>) -> Result<There, Refusal> {
+pub(super) fn picked(others: Vec<There>, with: Option<&str>) -> Result<There, Refusal> {
     let names = others.iter().map(|other| other.name.as_str()).collect::<Vec<_>>().join(", ");
     let Some(with) = with else {
         let mut others = others.into_iter();

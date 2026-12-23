@@ -162,6 +162,25 @@ pub fn list(apps: &str) -> Vec<Value> {
             &["id"],
             false,
         )),
+        destructive(tool(
+            "burst",
+            "Load-tests an endpoint: a request from get_requests sent `requests` times (200) or for `seconds`, \
+             `at_once` (10) together - its p50/p95/p99, errors, the app's CPU, and whether it's faster than the last \
+             burst, the user's baseline and `with`'s worktree. `headers`, `body`: as in replay_request; `confirm` for all but GET and HEAD.",
+            json!({
+                "id": { "type": "integer", "minimum": 1 },
+                "requests": { "type": "integer", "minimum": 1 },
+                "seconds": { "type": "number" },
+                "at_once": { "type": "integer", "minimum": 1 },
+                "ramp_up": { "type": "number", "description": "seconds" },
+                "with": { "type": "string" },
+                "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+                "body": { "type": "string" },
+                "confirm": { "type": "boolean" },
+            }),
+            &["id"],
+            false,
+        )),
         tool(
             "get_screen",
             "A fallback - use the dedicated tools first: lazyrunner's screen as the user sees it now, as text.",
@@ -652,7 +671,7 @@ mod tests {
     use super::*;
 
     /// What `tools/list` may weigh at most, in characters of its JSON: an agent pays for it in every session (#112).
-    const BUDGET: usize = 28_300;
+    const BUDGET: usize = 29_300;
 
     #[test]
     fn the_tool_list_stays_within_its_budget() {

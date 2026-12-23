@@ -220,6 +220,7 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         || super::health::click(ui, controller, target, double)
         || super::flame::click(ui, target, double)
         || super::compare::click(ui, controller, target)
+        || super::burst::click(ui, controller, target)
         || super::code::click(ui, controller, target, double)
         || super::durations::click(ui, controller, target)
         || super::problems::click(ui, target)

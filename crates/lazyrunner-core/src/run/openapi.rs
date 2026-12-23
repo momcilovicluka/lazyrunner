@@ -195,8 +195,12 @@ const MOST_BODY: u64 = 4096;
 
 /// Sends `method` to `url` with these headers and, when given, a JSON body: what came back.
 pub fn send(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>) -> Result<Sent, String> {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().timeout_global(Some(SEND_TIMEOUT)).http_status_as_error(false).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(SEND_TIMEOUT))
+        .ip_family(super::local_address::family_of(url))
+        .http_status_as_error(false)
+        .build()
+        .into();
     let mut request = ureq::http::Request::builder().method(method).uri(url);
     for (name, value) in headers.iter().filter(|(_, value)| !value.is_empty()) {
         request = request.header(name.as_str(), value.as_str());

@@ -80,24 +80,37 @@ impl View {
     pub fn other(&self) -> &There {
         &self.others[self.there]
     }
+}
 
-    /// What the app's log said this request had that isn't sent, since the log doesn't keep it.
-    pub fn missing(&self) -> Option<String> {
-        let bytes = self.request.sent_length.parse::<u64>().ok().filter(|bytes| *bytes > 0)?;
-        self.asked.body.is_none().then(|| format!("its {bytes}-byte body isn't in the log, so it's sent without one"))
-    }
+/// The question open before a request that changes data, if one is.
+pub fn asking(ui: &Ui) -> Option<String> {
+    let Some(Overlay::Compare(view)) = &ui.overlay else { return None };
+    let request = &view.request;
+    matches!(view.stage, Stage::Asking).then(|| format!("send {} {} in both worktrees?", request.method, request.path))
+}
 
-    /// What goes with it: the headers and body it was last sent with from the spec tab, not what the app's log saw.
-    pub fn remembered(&self) -> Option<String> {
-        let mut with: Vec<String> = self.asked.headers.iter().map(|(name, _)| name.clone()).collect();
-        with.extend(self.asked.body.as_ref().map(|body| format!("a {}-byte body", body.len())));
-        (!with.is_empty()).then(|| format!("with {}, as last sent from the spec tab", with.join(", ")))
-    }
+/// `request` as it's sent again: with the headers and body it was last sent with from the spec tab, if it was.
+pub fn asked(ui: &Ui, request: &Request) -> Asked {
+    let (headers, body) = super::spec::last_sent(ui, request).unwrap_or_default();
+    Asked { method: request.method.clone(), headers, body }
+}
 
-    /// Whether a header that says who's asking goes with it.
-    pub fn signed(&self) -> bool {
-        self.asked.headers.iter().any(|(name, _)| secret_header(name))
-    }
+/// What the app's log said a request had that isn't sent, since the log doesn't keep it.
+pub fn missing(request: &Request, asked: &Asked) -> Option<String> {
+    let bytes = request.sent_length.parse::<u64>().ok().filter(|bytes| *bytes > 0)?;
+    asked.body.is_none().then(|| format!("its {bytes}-byte body isn't in the log, so it's sent without one"))
+}
+
+/// What goes with it, by name: what the spec tab remembers, not what the app's log saw.
+pub fn remembered(asked: &Asked) -> Option<String> {
+    let mut with: Vec<String> = asked.headers.iter().map(|(name, _)| name.clone()).collect();
+    with.extend(asked.body.as_ref().map(|body| format!("a {}-byte body", body.len())));
+    (!with.is_empty()).then(|| format!("with {}, as last sent from the spec tab", with.join(", ")))
+}
+
+/// Whether a header that says who's asking goes with it.
+pub fn signed(asked: &Asked) -> bool {
+    asked.headers.iter().any(|(name, _)| secret_header(name))
 }
 
 fn view_mut(ui: &mut Ui) -> Option<&mut View> {
@@ -122,10 +135,9 @@ pub fn start(ui: &mut Ui, controller: &mut Controller, request: &Request) {
     let Some(Overlay::Requests(back)) = ui.overlay.take_if(|overlay| matches!(overlay, Overlay::Requests(_))) else {
         return;
     };
-    let (headers, body) = super::spec::last_sent(ui, request).unwrap_or_default();
     let view = View {
         app: app_name(controller, &request.app),
-        asked: Asked { method: request.method.clone(), headers, body },
+        asked: asked(ui, request),
         request: request.clone(),
         stage: Stage::Picking(there),
         raw: false,
