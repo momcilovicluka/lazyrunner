@@ -4,7 +4,7 @@
 //! no headers and no body: those of a request sent from the spec tab are known, and what's missing is said. Drawn by
 //! [`super::compare_paint`].
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
@@ -16,7 +16,7 @@ use lazyrunner_core::run::requests::{REPLAYABLE, Request};
 use lazyrunner_core::run::secrets::secret_header;
 
 use super::keys::wrapped;
-use super::requests::{self, app_name, ms};
+use super::requests::{app_name, ms};
 use super::{Overlay, Ui, copy};
 
 /// Ctrl+d / Ctrl+u move this far.
@@ -72,8 +72,8 @@ pub struct View {
     pub index: usize,
     /// The first line shown of the two bodies.
     pub top: usize,
-    /// The requests it was opened from, shown again when it closes.
-    pub back: Box<requests::View>,
+    /// What it was opened from - the requests, or every endpoint - shown again when it closes.
+    pub back: Option<Box<Overlay>>,
 }
 
 impl View {
@@ -110,7 +110,11 @@ pub fn remembered(asked: &Asked) -> Option<String> {
 
 /// Whether a header that says who's asking goes with it.
 pub fn signed(asked: &Asked) -> bool {
-    asked.headers.iter().any(|(name, _)| secret_header(name))
+    signed_headers(&asked.headers)
+}
+
+pub fn signed_headers(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(name, _)| secret_header(name))
 }
 
 fn view_mut(ui: &mut Ui) -> Option<&mut View> {
@@ -120,21 +124,26 @@ fn view_mut(ui: &mut Ui) -> Option<&mut View> {
     }
 }
 
-/// `C`: compares `request` with another worktree; why it can't goes to the log.
-pub fn start(ui: &mut Ui, controller: &mut Controller, request: &Request) {
+/// `C`: compares `request` with another worktree - the one in `with` when it's known; why it can't goes to the log.
+pub fn start(ui: &mut Ui, controller: &mut Controller, request: &Request, with: Option<&Path>) {
     controller.read_instances(std::time::Duration::ZERO);
     let others = match controller.comparable(&request.app) {
         Ok(others) => others,
         Err(why) => return controller.add_log(format!("Can't compare: {why}."), Hue::Yellow),
     };
-    let there = ui.compared_with.as_ref().and_then(|last| others.iter().position(|other| other.root == *last));
-    let there = there.unwrap_or(0);
+    let place = |root: &Path| others.iter().position(|other| other.root == root);
+    let known = with.and_then(place);
+    if with.is_some() && known.is_none() {
+        let (name, there) = (app_name(controller, &request.app), with.map(|root| controller.worktree_name(root)));
+        let there = there.unwrap_or_default();
+        return controller.add_log(format!("Can't compare: {name} doesn't run in {there}."), Hue::Yellow);
+    }
+    let there = known.or_else(|| ui.compared_with.as_deref().and_then(place)).unwrap_or(0);
     if let Err(why) = controller.compare_urls(request, &others[there]) {
         return controller.add_log(format!("Can't compare: {why}."), Hue::Yellow);
     }
-    let Some(Overlay::Requests(back)) = ui.overlay.take_if(|overlay| matches!(overlay, Overlay::Requests(_))) else {
-        return;
-    };
+    let from = |overlay: &mut Overlay| matches!(overlay, Overlay::Requests(_) | Overlay::CompareAll(_));
+    let Some(back) = ui.overlay.take_if(from) else { return };
     let view = View {
         app: app_name(controller, &request.app),
         asked: asked(ui, request),
@@ -145,9 +154,9 @@ pub fn start(ui: &mut Ui, controller: &mut Controller, request: &Request) {
         top: 0,
         there,
         others,
-        back,
+        back: Some(Box::new(back)),
     };
-    let only = view.others.len() == 1;
+    let only = known.is_some() || view.others.len() == 1;
     ui.overlay = Some(Overlay::Compare(Box::new(view)));
     if only {
         picked(ui, controller, there);
@@ -260,10 +269,10 @@ fn targets(comparison: &Comparison) -> Vec<usize> {
     comparison.differences.iter().enumerate().filter(|(_, each)| !each.ignored).map(|(at, _)| at).collect()
 }
 
-/// Closes it, back to the requests.
+/// Closes it, back to what it was opened from.
 fn close(ui: &mut Ui) {
     if let Some(Overlay::Compare(view)) = ui.overlay.take() {
-        ui.overlay = Some(Overlay::Requests(view.back));
+        ui.overlay = view.back.map(|back| *back);
     }
 }
 
@@ -412,4 +421,14 @@ pub fn mark(change: Change) -> &'static str {
         Change::Removed => "−",
         Change::Changed => "~",
     }
+}
+
+/// `text`'s last `cells` cells, after an `…` when it's longer: a path's end says most.
+pub fn ending(text: &str, cells: usize) -> String {
+    if unicode_width::UnicodeWidthStr::width(text) <= cells {
+        return text.to_string();
+    }
+    let over = unicode_width::UnicodeWidthStr::width(text) + 1 - cells.max(1);
+    let skipped = super::seg::take_cells(text, over);
+    format!("…{}", &text[skipped.len()..])
 }

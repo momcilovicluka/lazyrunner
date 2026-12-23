@@ -24,6 +24,7 @@ use crate::screen::copy::{self, Pick};
 
 mod burst;
 mod compare;
+mod compare_all;
 mod confirm;
 pub(crate) mod databases;
 pub(crate) mod db_sync;
@@ -226,6 +227,9 @@ fn answer(ui: &mut Ui, controller: &mut Controller, request: &Value, op: &str, a
         }
         "burst" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| burst::plan(ui, controller, args, &identity))
+        }
+        "compare" if args["endpoints"] == true => {
+            in_repo(controller, request["repo"].as_str()).and_then(|()| compare_all::plan(controller, args, &identity))
         }
         "compare" => {
             in_repo(controller, request["repo"].as_str()).and_then(|()| compare::plan(controller, args, &identity))

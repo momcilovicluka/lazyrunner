@@ -108,7 +108,7 @@ fn question(ui: &Ui, controller: &Controller, view: &View, width: usize, rows: u
             super::overlays::boxed(&title, lines, FORM_FOOTER, width, rows, BOX_INNER)
         }
         Stage::Picking(others, at) => {
-            compare_paint::which((ui.nerd, Icon::Burst), (others, *at), &view.app, width, rows)
+            compare_paint::which((ui.nerd, Icon::Burst), compare_paint::running(others, &view.app), *at, (width, rows))
         }
         Stage::Asking(settings, there) => {
             let inner = super::overlays::box_inner(width, BOX_INNER);

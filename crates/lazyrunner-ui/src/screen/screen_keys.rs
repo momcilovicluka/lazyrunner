@@ -98,7 +98,7 @@ const REQUESTS: Keys = &[
     ("/", "filter"),
     ("y", "copy as"),
     ("m", "baseline"),
-    ("C", "compare with another worktree"),
+    ("C", "compare it (endpoints: every one) with another worktree"),
     ("b", "a burst of it"),
     ("p", "profile its app"),
     (".", "send it again"),
@@ -129,7 +129,19 @@ const COMPARE: Keys = &[
     (".", "send it again"),
     ("C", "compare with another worktree"),
     ("g G", "first / last"),
-    ("Esc q h", "back to the requests"),
+    ("Esc q h", "back to the requests or endpoints"),
+    ("H", "close"),
+];
+const COMPARE_ALL: Keys = &[
+    ("Esc", "stop it / back to the requests"),
+    ("j k", "choose"),
+    ("Enter Space l", "compare it in full"),
+    ("v", "those that answer the same too"),
+    (".", "every endpoint again"),
+    ("C", "compare with another worktree"),
+    ("y", "copy the list"),
+    ("g G", "first / last"),
+    ("q h", "back, it goes on"),
     ("H", "close"),
 ];
 const SPEC: Keys = &[
@@ -366,7 +378,7 @@ const LINT: Keys = &[
 ];
 
 /// Every screen's keys, by its title, for a filtered key reference.
-pub const ALL: [(&str, Keys); 22] = [
+pub const ALL: [(&str, Keys); 23] = [
     ("Stack", MAP),
     ("Code map", CODE),
     ("Health", HEALTH),
@@ -374,6 +386,7 @@ pub const ALL: [(&str, Keys); 22] = [
     ("Problems", PROBLEMS),
     ("Requests", REQUESTS),
     ("Compare", COMPARE),
+    ("Every endpoint", COMPARE_ALL),
     ("Burst", BURST),
     ("Spec", SPEC),
     ("Heatmap", HEATMAP),
@@ -406,6 +419,7 @@ pub fn of(overlay: Option<&Overlay>, picker: bool) -> Option<(&'static str, Keys
         Overlay::Requests(view) if view.tab == Tab::Heatmap => ("Heatmap", HEATMAP),
         Overlay::Requests(_) => ("Requests", REQUESTS),
         Overlay::Compare(_) => ("Compare", COMPARE),
+        Overlay::CompareAll(_) => ("Every endpoint", COMPARE_ALL),
         Overlay::Burst(_) => ("Burst", BURST),
         Overlay::Migrations { .. } => ("Migrations", MIGRATIONS),
         Overlay::Audit { .. } => ("Audit", AUDIT),

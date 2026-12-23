@@ -54,6 +54,8 @@ mod tests {
             let (mut stream, _) = app.accept().unwrap();
             let _ = stream.read(&mut [0; 1024]);
             stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+            stream.shutdown(std::net::Shutdown::Write).unwrap();
+            let _ = stream.read_to_end(&mut Vec::new());
         });
         let (status, ms) = crate::run::requests::send("GET", &url, &[], None).unwrap();
         assert!(status == 200 && ms < 1500.0, "{status} in {ms} ms");

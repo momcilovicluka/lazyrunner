@@ -264,13 +264,14 @@ async fn requests_fly_to_the_app_and_wait_there_and_nothing_moves_with_reduced_m
     }
     std::thread::sleep(Duration::from_millis(150));
     let frame = screen.render(WIDE.0, WIDE.1);
-    assert!(frame.contains("•▐"), "they wait at the app: {frame}");
+    // On a busy machine they may have waited long enough to be drawn as slow ones.
+    assert!(frame.contains("•▐") || frame.contains("●▐"), "they wait at the app: {frame}");
     assert_eq!(screen.ui.next_change(&screen.controller), Some(screen.ui.now), "every frame is drawn");
     let mut still = opened_with("burst-still", serve(None), json!({ "reducedMotion": true }));
     still.ui.motion.enabled = true;
     still.press("b Enter");
     let frame = still.render(WIDE.0, WIDE.1);
-    assert!(!frame.contains('•') && frame.contains("in flight"), "{frame}");
+    assert!(!frame.contains('•') && !frame.contains("●▐") && frame.contains("in flight"), "{frame}");
     assert_eq!(still.ui.next_change(&still.controller), None);
 }
 

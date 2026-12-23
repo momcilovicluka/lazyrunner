@@ -5,6 +5,7 @@
 //! when nothing differs a green sweep runs down the seam and `SAME` stamps into the title. With reduced motion it's all
 //! there at once.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use lazyrunner_core::run::Controller;
@@ -13,7 +14,7 @@ use lazyrunner_core::run::controller::compare::There;
 use unicode_width::UnicodeWidthStr;
 
 use super::columns::fit;
-use super::compare::{self, Stage, View, mark, verdict};
+use super::compare::{self, Stage, View, ending, mark, verdict};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
 use super::motion::ease;
@@ -61,13 +62,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let mut view = view;
     let out = match &view.stage {
         Stage::Picking(_) | Stage::Asking => {
-            ui.overlay = Some(Overlay::Requests(std::mem::take(&mut view.back)));
-            let mut under = super::requests::rows(ui, controller, width, rows);
+            ui.overlay = view.back.take().map(|back| *back);
+            let mut under = match &ui.overlay {
+                Some(Overlay::CompareAll(_)) => super::compare_all_paint::rows(ui, controller, width, rows),
+                _ => super::requests::rows(ui, controller, width, rows),
+            };
             // A click beside the box isn't one on the request there.
             under.iter_mut().flatten().for_each(|seg| seg.target = None);
-            if let Some(Overlay::Requests(back)) = ui.overlay.take() {
-                view.back = back;
-            }
+            view.back = ui.overlay.take().map(Box::new);
             over(under, question(ui, controller, &view, width, rows))
         }
         _ => answers(ui, controller, &mut view, (width, rows)),
@@ -82,21 +84,20 @@ pub(super) fn over(under: Vec<Vec<Seg>>, asked: Vec<Vec<Seg>>) -> Vec<Vec<Seg>> 
     under.into_iter().map(|row| asked.next().filter(|line| !line.is_empty()).unwrap_or(row)).collect()
 }
 
-/// The box that asks which of the `others` that run `app`.
-pub(super) fn which(
+/// The box that asks which of the `others` - each its checkout, its name, and what runs there.
+pub(super) fn which<'a>(
     (nerd, icon): (bool, Icon),
-    (others, at): (&[There], usize),
-    app: &str,
-    width: usize,
-    rows: usize,
+    others: impl Iterator<Item = (&'a Path, &'a str, String)>,
+    at: usize,
+    (width, rows): (usize, usize),
 ) -> Vec<Vec<Seg>> {
     let inner = super::overlays::box_inner(width, BOX_INNER);
-    let lines = others.iter().enumerate().map(|(each, other)| {
+    let lines = others.enumerate().map(|(each, (root, name, runs))| {
         let row = vec![
             seg(format!(" {} ", each + 1), C::DarkGray),
-            seg("● ", worktrees::color(&other.root)),
-            seg(other.name.clone(), C::White),
-            seg(format!("  {app} on :{}", other.port), C::DarkGray),
+            seg("● ", worktrees::color(root)),
+            seg(name, C::White),
+            seg(format!("  {runs}"), C::DarkGray),
         ];
         aim(if each == at { focus_row(row, inner) } else { row }, Target::Item(each))
     });
@@ -105,12 +106,17 @@ pub(super) fn which(
     super::overlays::boxed(&title, lines.collect(), footer, width, rows, BOX_INNER)
 }
 
+/// The worktrees that run `app`, for [`which`].
+pub(super) fn running<'a>(others: &'a [There], app: &'a str) -> impl Iterator<Item = (&'a Path, &'a str, String)> {
+    others.iter().map(move |other| (other.root.as_path(), other.name.as_str(), format!("{app} on :{}", other.port)))
+}
+
 /// Which worktree, or whether to send what changes data.
 fn question(ui: &Ui, controller: &Controller, view: &View, width: usize, rows: usize) -> Vec<Vec<Seg>> {
     let what = format!("{} {}", view.request.method, view.request.path);
     let inner = super::overlays::box_inner(width, BOX_INNER);
     if let Stage::Picking(at) = view.stage {
-        return which((ui.nerd, Icon::Compare), (&view.others, at), &view.app, width, rows);
+        return which((ui.nerd, Icon::Compare), running(&view.others, &view.app), at, (width, rows));
     }
     let (here, there) = (controller.worktree_name(&controller.root), &view.other().name);
     let mut said = vec![(format!("Send {} in {here}, then in {there}?", ellipsis(&what, 40).trim_end()), C::White)];
@@ -378,16 +384,6 @@ fn one(difference: &Difference, halves: &Halves, lit: Option<f64>, waiting: bool
         theirs.push(seg(format!(" {IGNORED} "), C::DarkGray));
     }
     (mine, theirs)
-}
-
-/// `text`'s last `cells` cells, after an `…` when it's longer: a path's end says most.
-fn ending(text: &str, cells: usize) -> String {
-    if text.width() <= cells {
-        return text.to_string();
-    }
-    let over = text.width() + 1 - cells.max(1);
-    let skipped = take_cells(text, over);
-    format!("…{}", &text[skipped.len()..])
 }
 
 fn one_line(text: &str) -> String {

@@ -1,0 +1,15 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/compare_all_ui.rs
+expression: "screen.render(60, 15)"
+---
+  K  E ⇄ REQUESTS   M  A  I  T  P  D  ~  d
+ Δ Every endpoint  main ▌▐ sample-fix   2 differ · 1 didn't
+ ✗ /api/customers       500  200  another status
+ ✗ /api/products        200  —    no answer from sample-fi…
+ ~ /api/orders/{id}     200  200  3 differences, $.items[i…
+ ▲ /api/stock/{id}      200  200  the same, 40.0× slower h…
+────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1
+  s  stop   S  stop all    :  commands   x  menu   ?  keys
+
+ 12:00:00   Δ Comparing 5 endpoints with sample-fix…
