@@ -85,6 +85,86 @@ fn apps_of_one_folder_share_a_suite_unless_their_tests_differ() {
     assert_eq!(found, [suite("command:api", "Command · make test"), suite("command:api:slow", "Command · make slow")]);
 }
 
+#[test]
+fn a_java_apps_tests_are_found_in_any_module_and_named_by_its_build_tool() {
+    let temp = TempDir::new("command-suites-java");
+    let root = temp.path();
+    write(root.join("services/cart/pom.xml"), "<project/>");
+    write(root.join("services/cart/mvnw.cmd"), "");
+    write(root.join("services/cart/core/src/test/java/com/shop/CartTest.java"), "");
+    write(root.join("services/tax/build.gradle.kts"), "");
+    write(root.join("services/tax/src/test/kotlin/TaxTest.kt"), "");
+    write(root.join("services/mail/pom.xml"), "<project/>");
+    write(root.join("services/mail/src/main/java/com/shop/Mail.java"), "");
+    let apps = apps(root, json!(["cart", "tax", "mail"].map(|key| app(key, "java", json!({})))));
+    let found: Vec<(String, String)> =
+        suites(root, &apps).into_iter().map(|suite| (suite.key, suite.runner.group())).collect();
+    let suite = |key: &str, group: &str| (key.to_string(), group.to_string());
+    assert_eq!(
+        found,
+        [suite("java:services/cart", "Java · mvnw test"), suite("java:services/tax", "Java · gradle test")],
+        "mail has none"
+    );
+}
+
+/// The tests of a Java app built with what `file` is of.
+fn java(temp: &TempDir, file: &str) -> CommandTests {
+    write(temp.join("services/cart").join(file), "");
+    let run = json!({ "type": "java", "tests": { "run": [PROGRAM, "test"], "detect": {} } });
+    tests(temp.path(), run)
+}
+
+fn asked(tests: &CommandTests, name: &str) -> String {
+    let spec = tests.spec(Path::new("unused.xml"), &[name.into()]).unwrap();
+    spec.args.iter().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn maven_and_gradle_are_each_asked_for_a_test_their_own_way() {
+    let temp = TempDir::new("command-suites-java-asked");
+    assert_eq!(
+        asked(&java(&temp, "pom.xml"), "com.shop.CartTest$WhenEmpty.adds"),
+        "test -Dtest=com.shop.CartTest$WhenEmpty#adds -Dsurefire.failIfNoSpecifiedTests=false"
+    );
+    let temp = TempDir::new("command-suites-java-asked-gradle");
+    let gradle = java(&temp, "build.gradle");
+    assert_eq!(asked(&gradle, "com.shop.CartTest.adds()"), "test --tests com.shop.CartTest.adds");
+}
+
+#[test]
+fn every_modules_results_of_this_run_are_read_and_what_cut_it_short_is_said() {
+    let temp = TempDir::new("command-suites-java-results");
+    let tests = java(&temp, "pom.xml");
+    let folder = temp.join("services/cart");
+    let unused = temp.join("state.xml");
+    write(folder.join("tax/target/surefire-reports/TEST-Old.xml"), PASSED);
+    let before = tests.before(&unused);
+    write(folder.join("core/target/surefire-reports/TEST-CartTest.xml"), PASSED);
+    write(folder.join("core/target/surefire-reports/testng-results.xml"), "<testng-results/>");
+    write(folder.join("web/target/failsafe-reports/TEST-WebIT.xml"), &PASSED.replace("CartTest", "WebIT"));
+    let report = tests.read(&unused, &before, &[]).unwrap().unwrap();
+    let mut names: Vec<&str> = report.tests.iter().map(|test| test.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!((names, &report.broke_off), (vec!["CartTest.adds", "WebIT.adds"], &None));
+    let summary = ["[INFO] Reactor Summary for Shop 1.0:", "[INFO] Shop Web ......... SKIPPED"].map(String::from);
+    let cut = tests.read(&unused, &before, &summary).unwrap().unwrap();
+    assert_eq!(cut.broke_off.as_deref(), Some("Maven didn't get to Shop Web"));
+}
+
+#[test]
+fn a_save_in_any_modules_code_is_of_a_java_apps_tests() {
+    let temp = TempDir::new("command-suites-java-sources");
+    let tests = java(&temp, "pom.xml");
+    let folder = tests.folder();
+    let has = |file: &str| tests.sources().has(&folder.join(file));
+    for file in
+        ["src/main/java/A.java", "core/src/test/kotlin/B.kt", "core/src/test/resources/cart.json", "core/pom.xml"]
+    {
+        assert!(has(file), "{file}");
+    }
+    assert!(!has("core/target/classes/src/A.class") && !has("README.md"));
+}
+
 /// A program that's there on every machine that runs these.
 const PROGRAM: &str = if cfg!(windows) { "cmd" } else { "sh" };
 

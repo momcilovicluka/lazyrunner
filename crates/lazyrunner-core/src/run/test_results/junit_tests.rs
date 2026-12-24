@@ -203,6 +203,19 @@ fn a_class_that_failed_before_its_tests_is_a_whole_file_that_failed() {
 }
 
 #[test]
+fn what_failed_around_a_classes_tests_is_its_class_and_a_test_of_that_name_that_passed_isnt() {
+    for name in ["initializationError", "executionError", "classMethod"] {
+        let class = |inside: &str| {
+            format!(r#"<testsuite><testcase name="{name}" classname="com.shop.DbTest">{inside}</testcase></testsuite>"#)
+        };
+        let report = read_junit(&class(r#"<failure message="no database"/>"#)).unwrap();
+        assert_eq!(outcomes(&report), [("com.shop.DbTest (whole file)", Failed)]);
+        let report = read_junit(&class("")).unwrap();
+        assert_eq!(outcomes(&report), [(format!("com.shop.DbTest.{name}").as_str(), Passed)]);
+    }
+}
+
+#[test]
 fn a_suite_that_counts_failures_or_tests_it_doesnt_name_didnt_pass() {
     let hidden = r#"<testsuite name="cart" tests="1" errors="1"><testcase classname="Cart" name="adds"/></testsuite>"#;
     let report = read_junit(hidden).unwrap();

@@ -1,6 +1,6 @@
 //! A command app's tests as a suite (#91): found by what its `"tests"` looks for in its folder, run by its command,
-//! and read from the file that writes or from what it prints. Python, Go and Rust are data here (their presets), so
-//! another language is too, as long as its results are in one of the formats there are.
+//! and read from the files that writes or from what it prints. Python, Go, Rust and Java are data here (their
+//! presets), so another language is too, as long as its results are in one of the formats there are.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,14 +11,13 @@ use regex::Regex;
 
 use super::child::Spec;
 use super::held_program::{OwnTarget, TARGET_VARIABLE};
-use super::picked;
 use super::suites::{Runner, Suite, walk_until};
 use super::test_results::Report;
 use super::test_results::go::{Printed, printed, read_go_json};
 use super::test_results::junit::read_junit_files;
 use super::test_results::libtest::read_libtest;
-use super::tools;
 use super::watcher::{Sources, glob_pattern};
+use super::{jvm_builds, picked, result_places, tools};
 use crate::apptypes;
 use crate::profile::tested::{Format, RESULTS_PLACEHOLDER, TESTS_PLACEHOLDER, Tests};
 use crate::profile::{App, Command, preset};
@@ -29,6 +28,12 @@ pub const RESULTS_EXTENSION: &str = "xml";
 const NO_LANGUAGE: &str = "command";
 /// The words of a command that name its tool, at most (`uv run pytest`).
 const TOOL_WORDS: usize = 3;
+/// How a word starts that only empties a build's folder first (`cleanTest`), which doesn't name what runs the tests.
+const CLEANS: &str = "clean";
+/// How the results files of a build of modules start, one for each class: other files are beside them.
+const CLASS_FILE: &str = "TEST-";
+/// The code of a build's modules, each in its own folder, beside what the app's own `watch` names.
+const MODULES_CODE: [&str; 4] = ["**/src/**", "**/pom.xml", "**/*.gradle", "**/*.gradle.kts"];
 /// python's option before the module it runs.
 const MODULE: &str = "-m";
 
@@ -94,7 +99,7 @@ impl CommandTests {
         let rest = run.iter().skip(1).take_while(|word| !word.starts_with('-') && !word.contains(['{', '.', '/']));
         [program.to_string_lossy().into_owned()]
             .into_iter()
-            .chain(rest.cloned())
+            .chain(rest.filter(|word| !word.starts_with(CLEANS)).cloned())
             .take(TOOL_WORDS)
             .collect::<Vec<_>>()
             .join(" ")
@@ -108,7 +113,16 @@ impl CommandTests {
 
     /// What a save has to be of to be of its code.
     pub fn sources(&self) -> Sources {
-        Sources::new(&self.folder(), &self.command.watch)
+        Sources::new(&self.folder(), &self.watched())
+    }
+
+    /// The globs of its code: the app's own `watch`, and for a build of modules theirs. None is every file.
+    pub fn watched(&self) -> Vec<String> {
+        let watch = self.command.watch.iter().cloned();
+        if watch.len() == 0 || !self.tests.format.is_of_a_build() {
+            return watch.collect();
+        }
+        watch.chain(MODULES_CODE.map(String::from)).collect()
     }
 
     /// What asks its command for `names`, when it can be asked for them.
@@ -151,16 +165,20 @@ impl CommandTests {
 
     /// The files its results are in: where the tool chooses the place, those there; else `file`, lazyrunner's own.
     fn results_files(&self, file: &Path) -> Vec<PathBuf> {
-        let Some(own) = &self.tests.results else { return vec![file.to_path_buf()] };
-        let place = self.folder().join(own);
-        let place = self.own_target().map_or(place.clone(), |target| target.moved(place));
-        let Ok(entries) = std::fs::read_dir(&place) else { return vec![place] };
-        let is_xml = |path: &PathBuf| {
-            path.is_file()
-                && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case(RESULTS_EXTENSION))
-        };
-        let mut files: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).filter(is_xml).collect();
+        let places = &self.tests.results;
+        if places.is_empty() {
+            return vec![file.to_path_buf()];
+        }
+        let prefix = if self.tests.format.is_of_a_build() { CLASS_FILE } else { "" };
+        let mut files: Vec<PathBuf> = places
+            .iter()
+            .flat_map(|place| match self.own_target() {
+                Some(target) => result_places::in_place(target.moved(self.folder().join(place)), prefix),
+                None => result_places::files(&self.folder(), place, prefix),
+            })
+            .collect();
         files.sort();
+        files.dedup();
         files
     }
 
@@ -175,7 +193,7 @@ impl CommandTests {
         match self.tests.format {
             Format::GoJson => return read_go_json(&lines.join("\n")).map(Some),
             Format::Libtest => return read_libtest(&lines.join("\n")).map(Some),
-            Format::Junit => {}
+            Format::Junit | Format::Surefire | Format::Gradle => {}
         }
         let fresh = |path: &PathBuf| written(path).is_some_and(|at| before.get(path) != Some(&at));
         let mut texts = Vec::new();
@@ -188,7 +206,24 @@ impl CommandTests {
         if texts.is_empty() {
             return Ok(None);
         }
-        read_junit_files(texts.iter().map(|(name, text)| (name.as_str(), text.as_str()))).map(Some)
+        let report = read_junit_files(texts.iter().map(|(name, text)| (name.as_str(), text.as_str())))?;
+        let broke_off = report.broke_off.or_else(|| jvm_builds::cut_short(self.tests.format, lines));
+        Ok(Some(Report { broke_off, ..report }))
+    }
+
+    /// Why a run that printed `lines` left no results, when its tool says.
+    pub fn why_none(&self, lines: &[String]) -> Option<String> {
+        jvm_builds::why(self.tests.format, lines)
+    }
+
+    /// Whether a run that failed only had modules without any of the tests it was asked for.
+    pub fn only_none_asked(&self, lines: &[String]) -> bool {
+        jvm_builds::only_none_asked(self.tests.format, lines)
+    }
+
+    /// What to say of a run without results that had none to write, as nothing changed since the last one.
+    pub fn unchanged(&self, lines: &[String]) -> Option<String> {
+        jvm_builds::unchanged(self.tests.format, lines)
     }
 }
 
@@ -240,6 +275,8 @@ pub fn suites(root: &Path, apps: &[App]) -> Vec<Suite> {
 pub enum Line {
     /// A test finished: shown when it didn't pass.
     Test { shown: Option<String> },
+    /// A class of them did: shown when one didn't pass.
+    Tests { count: usize, shown: Option<String> },
     /// Worth showing.
     Said(String),
     /// A passed test's own noise, or a runner's.
@@ -252,6 +289,7 @@ pub fn line(format: Format, text: &str) -> Line {
         Format::Junit => pytest_line(text),
         Format::GoJson => go_line(text),
         Format::Libtest => libtest_line(text),
+        Format::Surefire | Format::Gradle => jvm_builds::line(text),
     }
 }
 

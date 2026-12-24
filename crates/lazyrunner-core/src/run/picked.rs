@@ -1,10 +1,12 @@
 //! Asking a command app's test tool for some of its tests by name (#91): from the names the results gave them
 //! (`tests.test_cart.TestCart.test_adds`, `shop/cart.TestAdds`, `shop.cart::tests::adds`) to what the tool takes
-//! (`tests/test_cart.py::TestCart::test_adds`, `^TestAdds$`, `--exact cart::tests::adds`). Names it can't be asked
+//! (`tests/test_cart.py::TestCart::test_adds`, `^TestAdds$`, `--exact cart::tests::adds`; Maven and Gradle:
+//! [`picked_java`]). Names it can't be asked
 //! for give nothing, and all of the suite runs then: too much rather than too little.
 
 use std::path::Path;
 
+use super::picked_java;
 use super::suites::{UNDER, WHOLE_FILE};
 use crate::profile::tested::Format;
 
@@ -22,6 +24,8 @@ pub fn arguments(format: Format, names: &[String], folder: &Path) -> Option<Vec<
         Format::Junit => names.iter().map(|name| pytest_node(name, folder)).collect(),
         Format::GoJson => go_pattern(names).map(|pattern| vec![pattern]),
         Format::Libtest => libtest_filters(names),
+        Format::Surefire => picked_java::surefire(names),
+        Format::Gradle => picked_java::gradle(names),
     }
 }
 
@@ -35,6 +39,7 @@ pub fn class_of(format: Format, test: &str) -> Option<&str> {
             Some((modules, _)) => Some(modules),
             None => test.split_once('.').map(|(program, _)| program),
         },
+        Format::Surefire | Format::Gradle => picked_java::class_of(test),
     }
 }
 

@@ -1,12 +1,12 @@
 //! How a command app's tests run (`"tests"`, #91), as data: the command, the format of its results, how it's asked
-//! for some of its tests, and what tells that the app has any. Python's, Go's and Rust's presets have one; a `false`
-//! leaves the app's tests out.
+//! for some of its tests, and what tells that the app has any. Python's, Go's, Rust's and Java's presets have one; a
+//! `false` leaves the app's tests out.
 
 use serde_json::{Map, Value};
 
 use super::load::words;
 use super::native;
-use crate::json::{field, keys, list, text, truthy};
+use crate::json::{field, keys, list, text};
 
 /// In a test command, the results file lazyrunner reads; and in what's added to it for some tests, those tests.
 pub const RESULTS_PLACEHOLDER: &str = "{results}";
@@ -26,16 +26,22 @@ pub enum Format {
     GoJson,
     /// What `cargo test` prints.
     Libtest,
+    /// The JUnit XML files Maven's Surefire and Failsafe write, one for each class of each module.
+    Surefire,
+    /// Gradle's, which name a test by what it shows.
+    Gradle,
 }
 
 impl Format {
-    pub const ALL: [Self; 3] = [Self::Junit, Self::GoJson, Self::Libtest];
+    pub const ALL: [Self; 5] = [Self::Junit, Self::GoJson, Self::Libtest, Self::Surefire, Self::Gradle];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Junit => "junit",
             Self::GoJson => "go-json",
             Self::Libtest => "libtest",
+            Self::Surefire => "surefire",
+            Self::Gradle => "gradle",
         }
     }
 
@@ -45,7 +51,12 @@ impl Format {
 
     /// The results are what the run prints, not a file it writes.
     pub fn is_printed(self) -> bool {
-        self != Self::Junit
+        matches!(self, Self::GoJson | Self::Libtest)
+    }
+
+    /// They're of a build of modules, each with its own folder of results.
+    pub fn is_of_a_build(self) -> bool {
+        matches!(self, Self::Surefire | Self::Gradle)
     }
 }
 
@@ -60,8 +71,9 @@ pub struct Tests {
     /// texts; both empty: it has.
     pub any_file: Vec<String>,
     pub any_file_contains: Vec<(String, Vec<String>)>,
-    /// Where the tool writes its results when it chooses the place: a file or a folder, from the app's folder.
-    pub results: Option<String>,
+    /// Where the tool writes its results when it chooses the place: files or folders, from the app's folder, `**/` at
+    /// the start for every module's.
+    pub results: Vec<String>,
     pub env: Vec<(String, String)>,
 }
 
@@ -82,19 +94,32 @@ impl Tests {
                 .flatten()
                 .map(|(file, says)| (file.clone(), list(says).into_iter().map(text).collect()))
                 .collect(),
-            results: truthy(field(tests, "results")).then(|| native(&text(field(tests, "results")))),
+            results: places(field(tests, "results")).into_iter().map(|place| native(&place)).collect(),
             env: vars.filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string()))).collect(),
         })
     }
 }
 
-/// `"tests"` of an app on top of its preset's: each of its fields wins, its variables join the preset's.
+/// One place, or a list of them.
+fn places(results: &Value) -> Vec<String> {
+    let all = if results.is_array() { list(results).into_iter().map(text).collect() } else { vec![text(results)] };
+    all.into_iter().filter(|place| !place.is_empty()).collect()
+}
+
+/// `"tests"` of an app on top of its preset's: each of its fields wins, its variables join the preset's. Where the
+/// preset's tool leaves its results is left out when the app's tests are written in another format, or its `run` is told
+/// where to write them.
 pub fn merged(mine: Option<Value>, preset: Value) -> Value {
     let (mut merged, mine) = match (preset, mine) {
         (Value::Object(preset), Some(Value::Object(mine))) => (preset, mine),
         (preset, None) => return preset,
         (_, Some(mine)) => return mine,
     };
+    let another = |name: &str| mine.get(name).is_some_and(|own| merged.get(name) != Some(own));
+    let told = mine.get("run").is_some_and(|run| words(run).join(" ").contains(RESULTS_PLACEHOLDER));
+    if another("format") || told {
+        merged.remove("results");
+    }
     for (name, value) in mine {
         let value = match (merged.get("env"), value) {
             (Some(Value::Object(env)), Value::Object(vars)) if name == "env" => {
@@ -173,7 +198,11 @@ fn check_detect(detect: &Value, at: &str, problems: &mut Vec<String>) {
 fn check_results(tests: &Value, at: &str, whole: bool, problems: &mut Vec<String>) {
     let results = field(tests, "results");
     if !results.is_null() {
-        super::check::relative_path(results, &format!("{at}.results"), problems);
+        let each = if results.is_array() { list(results) } else { vec![results] };
+        if each.is_empty() {
+            problems.push(format!("{at}.results names no file or folder"));
+        }
+        each.into_iter().for_each(|place| super::check::relative_path(place, &format!("{at}.results"), problems));
     }
     let Some(format) = Format::parse(&text(field(tests, "format"))).filter(|_| whole) else { return };
     let told = words(field(tests, "run")).join(" ").contains(RESULTS_PLACEHOLDER);

@@ -3,6 +3,17 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.185.0] - 2026-12-24
+
+### Added
+- Java apps have their tests in `T`: Maven and Gradle, the project's own `mvnw` or `gradlew` first, all modules as one suite. Picked and failed tests, test watch and "affected" work as for the other languages (#108).
+- A Maven or Gradle run in which a module didn't compile or wasn't reached is never green, and says which module or line it was (#108).
+- `"tests"` of an app: `results` can name several places, and every module's folder with `**/` (#108).
+
+### Fixed
+- An app that logs a call answered with `500 Internal Server Error`, or a query of a table named `errors`, no longer has that line counted as its own error, unless it logs it as one (#94).
+- A Python app with a `uv.lock` no longer makes its profile read as changed because of the audit its preset gives it (#93).
+
 ## [1.184.0] - 2026-12-24
 
 ### Added

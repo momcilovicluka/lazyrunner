@@ -32,7 +32,7 @@ fn tests_of(temp: &TempDir, fields: &Value) -> Option<Tests> {
 }
 
 #[test]
-fn python_go_and_rust_know_how_their_tests_run_and_java_doesnt_yet() {
+fn python_go_and_rust_know_how_their_tests_run() {
     let temp = TempDir::new("tested-presets");
     let tests = |language: &str| tests_of(&temp, &json!({ "type": language }));
     let python = tests("python").unwrap();
@@ -45,8 +45,42 @@ fn python_go_and_rust_know_how_their_tests_run_and_java_doesnt_yet() {
     assert_eq!((go.format, go.picked), (Format::GoJson, vec!["-run".to_string(), "{tests}".into()]));
     let rust = tests("rust").unwrap();
     assert_eq!((rust.format, rust.picked), (Format::Libtest, vec!["--".to_string(), "{tests}".into()]));
-    assert_eq!(tests("java"), None);
+    assert_eq!(tests("java"), None, "a folder without a build of Maven's or Gradle's");
     assert_eq!(tests_of(&temp, &json!({})), None, "a command app without a preset says how, or has none");
+}
+
+/// A Java app's tests in a folder with these files.
+fn java_tests(files: &[&str]) -> Tests {
+    let temp = TempDir::new("tested-java");
+    files.iter().for_each(|file| write(temp.join("shop").join(file), ""));
+    tests_of(&temp, &json!({ "type": "java" })).unwrap()
+}
+
+#[test]
+fn a_java_apps_tests_run_with_what_its_folder_builds_with_its_wrapper_first() {
+    let run = |files: &[&str]| java_tests(files).run.join(" ");
+    const MAVEN: &str = "test -B -fae";
+    const GRADLE: &str = "cleanTest test --no-build-cache --continue";
+    assert_eq!(run(&["pom.xml"]), format!("mvn {MAVEN}"));
+    assert_eq!(run(&["pom.xml", "mvnw"]), format!("./mvnw {MAVEN}"));
+    assert_eq!(run(&["build.gradle.kts"]), format!("gradle {GRADLE}"));
+    assert_eq!(run(&["build.gradle", "gradlew.bat"]), format!("./gradlew {GRADLE}"));
+    let both = java_tests(&["pom.xml", "mvnw", "build.gradle", "gradlew"]);
+    assert_eq!((both.format, both.run[0].as_str()), (Format::Surefire, "./mvnw"));
+    assert_eq!(both.results, java_tests(&["pom.xml"]).results, "one tool's, not some of each");
+}
+
+#[test]
+fn a_java_app_whose_own_run_is_told_where_to_write_its_results_doesnt_keep_mavens_place() {
+    let own = |tests: Value| {
+        let temp = TempDir::new("tested-java-own");
+        write(temp.join("shop/pom.xml"), "");
+        tests_of(&temp, &json!({ "type": "java", "tests": tests })).unwrap()
+    };
+    let told = own(json!({ "run": "java -jar console.jar --reports-dir={results}", "format": "junit" }));
+    assert!(told.results.is_empty(), "{:?}", told.results);
+    let verify = own(json!({ "run": "mvn verify" }));
+    assert_eq!((verify.format, verify.results), (Format::Surefire, java_tests(&["pom.xml"]).results));
 }
 
 #[test]
@@ -97,6 +131,24 @@ fn a_profile_that_says_nothing_of_its_tests_access_lines_and_calls_keeps_the_has
 }
 
 #[test]
+fn what_an_option_of_a_preset_knows_of_tests_and_packages_changes_no_hash_either() {
+    // As above, in folders an option is for.
+    for (language, files, hash) in [
+        ("python", vec!["uv.lock"], "BE99A068BB12D2FD9D82C8959E86AF717BCE67AAB19D0E23219E48A951539ED4"),
+        ("java", vec!["pom.xml"], "B573B4F236676BFD230A0B6F89248328FA57AFDBA1F27126C04865A31AAE3803"),
+        ("java", vec!["pom.xml", "mvnw"], "B6D5AC20D37CBE231C3514D87506F9559EF0C592D451FD7DC93881ECBF95CA79"),
+        ("java", vec!["build.gradle", "gradlew"], "DDA524A555A8F75C4F30268407CCE8FE00869FA7D8422E3592B61068D1F3FD4B"),
+    ] {
+        let temp = TempDir::new("tested-hash-options");
+        files.iter().for_each(|file| write(temp.join("shop").join(file), ""));
+        let project = load(&temp, &profile(app(&json!({ "type": language })))).unwrap();
+        assert_eq!(project.hash, hash, "{language}, {files:?}");
+        let own = json!({ "type": language, "tests": { "env": { "APP_ENV": "test" } } });
+        assert_ne!(load(&temp, &profile(app(&own))).unwrap().hash, hash, "{language}: its own variable is a change");
+    }
+}
+
+#[test]
 fn what_is_wrong_with_an_apps_tests_is_said_with_what_to_write() {
     let problems = |tests: Value| {
         let data = profile(app(&json!({ "tests": tests })));
@@ -104,11 +156,17 @@ fn what_is_wrong_with_an_apps_tests_is_said_with_what_to_write() {
     };
     let (said, schema) = problems(json!({ "run": "x {results}", "format": "junit" }));
     assert!(said.is_empty() && !schema, "{said}");
+    let modules = json!({ "run": "mvn verify", "format": "surefire", "results": ["**/target/failsafe-reports"] });
+    assert_eq!(problems(modules), (String::new(), false));
     assert_eq!(problems(json!(false)), (String::new(), false));
     for (tests, wanted, in_schema) in [
         (json!(["Cart.Tests"]), "tests must be false, or an object", true),
         (json!({ "format": "junit" }), "tests.run must be a command", false),
-        (json!({ "run": "x {results}" }), "tests.format must be 'junit', 'go-json' or 'libtest'", false),
+        (
+            json!({ "run": "x {results}" }),
+            "tests.format must be 'junit', 'go-json', 'libtest', 'surefire' or 'gradle'",
+            false,
+        ),
         (json!({ "run": "x", "format": "trx" }), "(it is 'trx')", true),
         (json!({ "run": "x", "format": "junit" }), "doesn't say where the results are", false),
         (json!({ "run": "x {results}", "format": "junit", "results": "out" }), "only one says where they are", false),
@@ -123,6 +181,9 @@ fn what_is_wrong_with_an_apps_tests_is_said_with_what_to_write() {
         (json!({ "run": "x", "format": "libtest", "env": { "A": 1 } }), "env must name text values", true),
         (json!({ "run": "x", "formt": "libtest" }), "did you mean format?", true),
         (json!({ "run": "x", "format": "junit", "results": "C:/out" }), "relative to the repo root", true),
+        (json!({ "run": "x", "format": "gradle", "results": ["out", "C:/out"] }), "relative to the repo root", true),
+        (json!({ "run": "x", "format": "surefire", "results": [] }), "names no file or folder", true),
+        (json!({ "run": "x", "format": "surefire" }), "doesn't say where the results are", false),
     ] {
         let (said, schema) = problems(tests.clone());
         assert!(said.contains(wanted), "{tests}: {said}");

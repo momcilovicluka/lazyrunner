@@ -441,6 +441,10 @@ impl Suite {
                     self.done += 1;
                     shown
                 }
+                Line::Tests { count, shown } => {
+                    self.done += count;
+                    shown
+                }
                 Line::Said(text) => Some(text),
                 Line::Noise => None,
             };
@@ -784,7 +788,7 @@ fn split_stack(text: &str) -> (String, String) {
 /// (`Shop.Tests.CartTests.*`), or a jest or vitest `describe` (`cart.*`).
 pub const UNDER: &str = ".*";
 /// What follows a class's name in its tests' full names (.NET), a `describe`'s (jest, vitest), or a module's (Rust).
-const NAME_PARTS: [&str; 3] = [".", " ", "::"];
+const NAME_PARTS: [&str; 4] = [".", " ", "::", "$"];
 
 /// The class a test's full name is in (`Shop.Tests.CartTests` of `Shop.Tests.CartTests.Adds(1, 2)`).
 pub fn class_of(test: &str) -> Option<&str> {

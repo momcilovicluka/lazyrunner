@@ -1,8 +1,9 @@
-//! Python, Go and Rust suites (#91) in the tests view and for an agent.
+//! Python, Go, Rust and Java suites (#91, #108) in the tests view and for an agent.
 
 use lazyrunner_core::profile::{App, ProfileDirs, import};
 use lazyrunner_core::run::command_suite::CommandTests;
 use lazyrunner_core::run::suites::{Outcome, Runner, Status, Suite, TestResult};
+use lazyrunner_core::testing::TempDir;
 use serde_json::json;
 
 use super::super::theme::C;
@@ -20,13 +21,20 @@ fn passed(name: &str) -> TestResult {
 
 /// The suite a command app of the profile named `key` has, its tests the ones its language's preset says.
 fn command_suite(root: &std::path::Path, language: &str, key: &str) -> Suite {
+    suite_with(root, language, key, &json!({ "detect": {} }))
+}
+
+/// The suite of one whose profile says `tests`.
+fn suite_with(root: &std::path::Path, language: &str, key: &str, tests: &serde_json::Value) -> Suite {
     let app = json!({ "key": key, "name": format!("{key} service"), "type": language, "cwd": format!("services/{key}"),
-        "run": "serve", "tests": { "detect": {} } });
+        "run": "serve", "tests": tests });
     let profile = json!({ "schemaVersion": 1, "id": "shop", "name": "Shop", "watch": ["."], "detect": { "anyFile": ["go.mod"] },
         "apps": [app] });
-    let path = root.join(format!("{key}.json"));
+    // A folder of its own: the screens of tests that run at once share theirs.
+    let folder = TempDir::new("languages-profile");
+    let path = folder.join(format!("{key}.json"));
     lazyrunner_core::testing::write(&path, &profile.to_string());
-    let dirs = ProfileDirs { user: root.join("n"), bundled: root.join("n"), only: None };
+    let dirs = ProfileDirs { user: folder.join("n"), bundled: folder.join("n"), only: None };
     let apps: Vec<App> = import(&path, &dirs).unwrap().apps;
     let tests = CommandTests::of(root, &apps[0]).expect("its language has tests");
     let mut suite = Suite::new(tests.key(), apps[0].name.clone(), Runner::Command(Box::new(tests)));
@@ -104,4 +112,28 @@ async fn an_agent_reads_a_go_suites_failure() {
     let one = agent(&mut screen, "tests", json!({ "suite": GO }), None)["result"].take();
     assert_eq!(one["failures"][0]["name"], "shop/cart.TestQuote", "{one}");
     assert_eq!(one["failures"][0]["message"], "panic: no price");
+}
+
+#[tokio::test]
+async fn a_java_suite_names_its_build_tool_and_dims_what_isnt_its_own_code() {
+    let mut screen = screen("languages-java", json!({}));
+    with_suites(&mut screen);
+    let root = screen.controller.root.clone();
+    // Which build tool it is, is the folder's to say, and a profile alone has none.
+    let tests =
+        json!({ "run": "mvn test", "format": "surefire", "results": "**/target/surefire-reports", "detect": {} });
+    let mut java = suite_with(&root, "java", "orders", &tests);
+    let stack = "org.opentest4j.AssertionFailedError: expected: <2> but was: <1>\n\tat org.junit.jupiter.api.Assertions.fail(Assertions.java:39)\n\tat com.shop.CartTest$WhenEmpty.adds(CartTest.java:21)";
+    java.set_tests(vec![failed("com.shop.CartTest$WhenEmpty.adds", "expected: <2> but was: <1>", stack)]);
+    java.status = Status::Failed;
+    let runner = java.runner.clone();
+    screen.controller.suites.as_mut().unwrap().splice(1..1, [java]);
+    screen.press("T");
+    screen.press("j");
+    let frame = screen.frame();
+    assert!(frame.contains("Java · mvn test") && frame.contains("CartTest.java:21"), "{frame}");
+    let shown = super::super::suite_frames::shown(&runner, stack, 5);
+    let color = |part: &str| shown.iter().find(|(line, _)| line.contains(part)).map(|(_, color)| *color);
+    assert_eq!((color("Assertions.java:39"), color("CartTest.java:21")), (Some(C::DarkGray), Some(C::Gray)));
+    assert_eq!(runner.class_of("com.shop.CartTest$WhenEmpty.adds"), Some("com.shop.CartTest$WhenEmpty"));
 }

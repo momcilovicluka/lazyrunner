@@ -99,6 +99,7 @@ fn type_name(node: &Value) -> String {
     if let Some(name) = ref_name(node) {
         return match name {
             "relativePath" => "path",
+            "relativePaths" => "path or list",
             "command" => "text or list",
             "appKey" => "app key",
             "icon" | "nerdIcon" => "character",

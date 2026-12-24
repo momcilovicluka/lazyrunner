@@ -400,12 +400,14 @@ impl AppState {
             Some(_) => None,
             None => self.patterns.requests.read(&text).map(|it| requests::Finished { ended: Some(now), ..it }),
         };
+        let mut is_known = called.is_some();
         if let Some(said) = called {
             self.outgoing.client_line(&self.key, said, now);
         } else if served.is_none()
             && let Some(command) = self.patterns.sql.read(&text)
         {
             self.sql.add(command, now);
+            is_known = true;
         }
         // An access line that is an error or a warning too says more than its request: it stays in the column.
         if served.is_some() && !self.patterns.alarming(&text) {
@@ -458,7 +460,9 @@ impl AppState {
         if app.is_dotnet() {
             self.outgoing.line(&self.key, &text, now);
         }
-        let hue = self.hue_of(app, &text);
+        // "Internal Server Error" in a call's answer, or a table of errors in a query, is no error of the app's own.
+        let is_plain = is_known && !self.patterns.alarming(&text);
+        let hue = if is_plain { Hue::Gray } else { self.hue_of(app, &text) };
         let colors_errors = app.traits().colors_errors;
         if LEVEL_ERROR.is_match(&text) || (colors_errors && hue == Hue::Red) {
             self.errors += 1;

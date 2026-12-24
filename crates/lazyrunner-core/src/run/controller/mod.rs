@@ -44,6 +44,8 @@ mod held_program_tests;
 mod hooks;
 mod impact;
 mod instances;
+#[cfg(test)]
+mod java_suites_tests;
 mod jobs;
 mod launch;
 mod lint;

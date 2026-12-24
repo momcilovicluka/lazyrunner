@@ -132,3 +132,17 @@ async fn an_app_that_turns_its_database_off_uses_none() {
     shop.find_configured_calls();
     assert!(shop.database_users().is_empty());
 }
+
+#[tokio::test]
+async fn a_logged_call_or_query_is_an_error_only_when_the_apps_own_patterns_say_so() {
+    let temp = TempDir::new("stack-plain-lines");
+    let mut shop = shop(&temp, &[]);
+    let errors = |shop: &Controller| shop.state("storefront").unwrap().errors;
+    let failed = r#"HTTP Request: GET http://localhost:48202/orders "HTTP/1.1 500 Internal Server Error""#;
+    print(&mut shop, "storefront", &format!("INFO:httpx:{failed}"));
+    print(&mut shop, "storefront", "(0.004) SELECT * FROM errors; args=(); alias=default");
+    assert_eq!(errors(&shop), 0, "the map has the failed call");
+    print(&mut shop, "storefront", &format!("ERROR:shop:{failed}"));
+    print(&mut shop, "storefront", "ValueError: no such order");
+    assert_eq!(errors(&shop), 2);
+}

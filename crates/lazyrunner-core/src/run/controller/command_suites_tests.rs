@@ -26,18 +26,19 @@ fn app(root: &Path, language: &str, tests: Value) -> App {
     resolve(&found, &dirs).unwrap().apps.remove(0)
 }
 
-/// Prints `whole.txt`, or `picked.txt` when it's asked for some tests, and exits with what `exit.txt` says.
+/// Prints `whole.txt`, or `picked.txt` when it's asked for some tests, leaves what's in `leaves` in its folder and
+/// exits with what `exit.txt` says.
 fn stand_in(root: &Path) -> Value {
     let folder = root.join("services/cart");
     write(folder.join("exit.txt"), "0");
     if cfg!(windows) {
-        let script = "@echo off\r\nif \"%1\"==\"\" (type whole.txt) else (type picked.txt)\r\nset /p code=<exit.txt\r\nexit /b %code%\r\n";
+        let script = "@echo off\r\nif \"%1\"==\"\" (type whole.txt) else (type picked.txt)\r\nif exist leaves xcopy /s /y /q /i leaves . >nul\r\nset /p code=<exit.txt\r\nexit /b %code%\r\n";
         write(folder.join("tests.cmd"), script);
         json!("./tests.cmd")
     } else {
         write(
             folder.join("tests.sh"),
-            "if [ -z \"$1\" ]; then cat whole.txt; else cat picked.txt; fi\nexit $(cat exit.txt)\n",
+            "if [ -z \"$1\" ]; then cat whole.txt; else cat picked.txt; fi\nif [ -d leaves ]; then cp -R leaves/. .; fi\nexit $(cat exit.txt)\n",
         );
         json!("sh tests.sh")
     }
@@ -83,7 +84,7 @@ impl Shop {
         Self { controller, events, root }
     }
 
-    async fn settle(&mut self) {
+    pub async fn settle(&mut self) {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while self.controller.tests_active() {
             match tokio::time::timeout_at(deadline, self.events.recv()).await {
@@ -98,7 +99,7 @@ impl Shop {
         self.settle().await;
     }
 
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         self.controller.suites.as_ref().unwrap()[0].key.clone()
     }
 
@@ -111,7 +112,7 @@ impl Shop {
     }
 
     /// The suite as lazyrunner shows it after a restart.
-    fn restarted(&self) -> Suite {
+    pub fn restarted(&self) -> Suite {
         let mut found = command_suites(&self.root, &self.controller.apps).remove(0);
         found.load_last(&self.controller.tests_dir());
         found
@@ -122,7 +123,7 @@ fn command_suites(root: &Path, apps: &[App]) -> Vec<Suite> {
     discover(root, apps).into_iter().filter(|suite| suite.runner.command().is_some()).collect()
 }
 
-fn counts(suite: &Suite) -> (Status, usize, usize, usize) {
+pub(super) fn counts(suite: &Suite) -> (Status, usize, usize, usize) {
     (suite.status, suite.passed, suite.failed, suite.skipped)
 }
 
