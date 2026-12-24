@@ -33,6 +33,7 @@ const SEARCH_BUDGET: usize = 20_000;
 const LONGEST_SCANNED: usize = 2_000;
 /// The files a link may name: source, markup, styles, data and text - never anything the system would run.
 const EXTENSIONS: &str = "cs|fs|vb|cshtml|razor|xaml|csproj|props|targets|ts|tsx|js|jsx|mjs|cjs|vue|svelte|css|scss|less|html|json|xml|yml|yaml|md|sql|txt|config|log|py|pyi|go|rs|java|kt|kts|scala|rb|php|swift|dart|ex|exs|erl|lua|c|h|cc|cpp|hpp|toml|gradle|ini|cfg";
+const KOTLIN: &str = "kt";
 /// Source files the system would run, not open, when there's no editor to open them in.
 pub const RUNNABLE: [&str; 6] = ["py", "rb", "php", "lua", "exs", "erl"];
 
@@ -84,7 +85,7 @@ static JVM_CLASS: LazyLock<Regex> =
 /// A JVM frame in a library: the JDK's, Kotlin's, Scala's, Spring's, Quarkus', Netty's, Apache's...
 static JVM_LIBRARY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^\s*at\s+(?:[\w.$@-]+/+)?(java|javax|jakarta|jdk|sun|com\.sun|kotlin|kotlinx|scala|groovy|org\.springframework|io\.quarkus|io\.vertx|io\.netty|io\.smallrye|org\.apache|org\.hibernate|org\.junit|com\.fasterxml|reactor)\.",
+        r"^\s*at\s+(?:[\w.$@-]+/+)?(java|javax|jakarta|jdk|sun|com\.sun|kotlin|kotlinx|scala|groovy|org\.springframework|io\.quarkus|io\.vertx|io\.netty|io\.smallrye|org\.apache|org\.hibernate|org\.junit|junit|org\.opentest4j|org\.testng|org\.assertj|org\.hamcrest|org\.mockito|(?:worker\.)?org\.gradle|com\.fasterxml|reactor)\.",
     )
     .expect("a valid pattern")
 });
@@ -183,7 +184,8 @@ pub fn openable(path: &str) -> bool {
 }
 
 /// Where a file a link names is: as given when absolute, else under `root`; a bare name (a build error shows only
-/// the file's) is looked for under `root`, outside build output and packages.
+/// the file's) is looked for under `root`, outside build output and packages. A Kotlin file's folders can leave out
+/// the start of its package, so it's also looked for with less and less of it.
 pub fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
     if !openable(path) {
         return None;
@@ -200,7 +202,9 @@ pub fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
         return None; // never the end of a path under the root
     }
     let wanted: Vec<_> = given.components().collect();
-    search(root, &wanted)
+    let kotlin = given.extension().is_some_and(|extension| extension.eq_ignore_ascii_case(KOTLIN));
+    let shortest = if kotlin { wanted.len() } else { 1 };
+    (0..shortest).find_map(|left_out| search(root, &wanted[left_out..]))
 }
 
 /// The first file under `root` whose path ends with `wanted`: breadth first, not into links (junctions, symlinks),
@@ -402,6 +406,32 @@ mod tests {
         assert_eq!(resolve(dir.path(), "src/cart/cart.ts"), Some(dir.join("web/src/cart/cart.ts")));
         assert_eq!(resolve(dir.path(), "Orders.cs"), None, "only in bin");
         assert_eq!(resolve(dir.path(), "Missing.cs"), None);
+    }
+
+    #[test]
+    fn a_kotlin_file_is_found_without_the_start_of_its_package_and_a_java_one_isnt() {
+        let dir = TempDir::new("links-kotlin");
+        write(dir.join("src/test/kotlin/tax/RateTest.kt"), "");
+        write(dir.join("src/test/kotlin/RateTest.kt"), "");
+        write(dir.join("src/test/java/tax/TaxTest.java"), "");
+        let found = resolve(dir.path(), "com/shop/tax/RateTest.kt");
+        assert_eq!(found, Some(dir.join("src/test/kotlin/tax/RateTest.kt")), "as much of it as there is");
+        assert_eq!(resolve(dir.path(), "com/shop/RateTest.kt"), Some(dir.join("src/test/kotlin/RateTest.kt")));
+        assert_eq!(resolve(dir.path(), "com/shop/tax/TaxTest.java"), None);
+    }
+
+    #[test]
+    fn a_frame_of_a_test_library_is_a_librarys_and_a_tests_own_isnt() {
+        for library in [
+            "org.junit.jupiter.api.Assertions.fail(Assertions.java:1)",
+            "org.gradle.api.X.run(X.java:2)",
+            "worker.org.gradle.process.Y.main(Y.java:3)",
+            "org.assertj.core.api.Z.isTrue(Z.java:4)",
+            "junit.framework.A.b(A.java:5)",
+        ] {
+            assert!(library_frame(&format!("\tat {library}"), None), "{library}");
+        }
+        assert!(!library_frame("\tat com.shop.CartTest$WhenEmpty.adds(CartTest.java:21)", None));
     }
 
     #[test]

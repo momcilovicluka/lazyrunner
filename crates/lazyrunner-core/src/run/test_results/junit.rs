@@ -22,6 +22,9 @@ const SKIPPED: &str = "skipped";
 const OUTPUTS: [&str; 2] = ["system-err", "system-out"];
 /// pytest's message for a test file it couldn't load.
 const NOT_COLLECTED: &str = "collection failure";
+/// What Surefire and Gradle call what failed around a class's tests, before them (`@BeforeAll`, `@BeforeClass`) or
+/// after (`@AfterAll`): no test's own name.
+const OF_ITS_CLASS: [&str; 3] = ["initializationError", "executionError", "classMethod"];
 /// A JUnit file: each test by its class's name and its own; a test file (pytest) or class (Surefire) that failed
 /// before its tests as one failed test. A failure's message is its message, its stack the text under it.
 ///
@@ -87,8 +90,9 @@ fn test(case: Node) -> TestResult {
         stack = joined(printed.iter().map(String::as_str));
     }
     let not_collected = class.is_empty() && message == NOT_COLLECTED;
-    if not_collected || name.is_empty() {
-        return TestResult { ms, ..whole(if name.is_empty() { class } else { name }, message, stack) };
+    let of_its_class = name.is_empty() || (!class.is_empty() && OF_ITS_CLASS.contains(&name));
+    if not_collected || of_its_class {
+        return TestResult { ms, ..whole(if of_its_class { class } else { name }, message, stack) };
     }
     TestResult { name: full_name(class, name), outcome: Outcome::Failed, ms, message, stack }
 }

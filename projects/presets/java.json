@@ -69,9 +69,17 @@
     { "when": { "anyFileContains": { "pom.xml": "quarkus-maven-plugin" } }, "run": "mvn quarkus:dev", "watch": [] },
     { "when": { "anyFileContains": { "build.gradle": "org.springframework.boot", "build.gradle.kts": "org.springframework.boot" } }, "run": "gradle bootRun" },
     { "when": { "anyFileContains": { "build.gradle": "io.quarkus", "build.gradle.kts": "io.quarkus" } }, "run": "gradle quarkusDev", "watch": [] },
-    { "when": { "anyFile": ["mvnw", "mvnw.cmd"] }, "install": "./mvnw -q dependency:go-offline", "build": "./mvnw -q compile", "installFrom": ["pom.xml"] },
-    { "when": { "anyFile": ["gradlew", "gradlew.bat"] }, "install": "./gradlew -q dependencies", "build": "./gradlew -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"] },
-    { "when": { "anyFile": ["pom.xml"] }, "install": "mvn -q dependency:go-offline", "build": "mvn -q compile", "installFrom": ["pom.xml"], "tools": ["java", "mvn"] },
-    { "when": { "anyFile": ["build.gradle", "build.gradle.kts"] }, "install": "gradle -q dependencies", "build": "gradle -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"], "tools": ["java", "gradle"] }
+    { "when": { "anyFile": ["mvnw", "mvnw.cmd"] }, "install": "./mvnw -q dependency:go-offline", "build": "./mvnw -q compile", "installFrom": ["pom.xml"],
+      "tests": { "run": "./mvnw test -B -fae", "format": "surefire", "picked": "-Dtest={tests} -Dsurefire.failIfNoSpecifiedTests=false",
+        "results": ["**/target/surefire-reports", "**/target/failsafe-reports"], "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } } },
+    { "when": { "anyFile": ["gradlew", "gradlew.bat"] }, "install": "./gradlew -q dependencies", "build": "./gradlew -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"],
+      "tests": { "run": "./gradlew cleanTest test --no-build-cache --continue", "format": "gradle", "picked": "{tests}",
+        "results": "**/build/test-results/*", "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } } },
+    { "when": { "anyFile": ["pom.xml"] }, "install": "mvn -q dependency:go-offline", "build": "mvn -q compile", "installFrom": ["pom.xml"], "tools": ["java", "mvn"],
+      "tests": { "run": "mvn test -B -fae", "format": "surefire", "picked": "-Dtest={tests} -Dsurefire.failIfNoSpecifiedTests=false",
+        "results": ["**/target/surefire-reports", "**/target/failsafe-reports"], "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } } },
+    { "when": { "anyFile": ["build.gradle", "build.gradle.kts"] }, "install": "gradle -q dependencies", "build": "gradle -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"], "tools": ["java", "gradle"],
+      "tests": { "run": "gradle cleanTest test --no-build-cache --continue", "format": "gradle", "picked": "{tests}",
+        "results": "**/build/test-results/*", "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } } }
   ]
 }

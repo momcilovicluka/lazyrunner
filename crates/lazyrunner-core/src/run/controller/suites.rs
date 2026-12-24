@@ -61,6 +61,9 @@ fn reason(lines: &[String]) -> Option<String> {
 /// the tests after that never ran. None when it didn't.
 fn broke_off(suite: &Suite, code: Option<i32>) -> Option<String> {
     const SIGNS: [&str; 3] = ["crashed", "aborted", "no tests ran"];
+    if suite.runner.command().is_some_and(|tests| tests.only_none_asked(&suite.lines)) {
+        return None;
+    }
     let ended = match (&suite.runner, code) {
         (_, Some(0)) | (Runner::Npm { .. } | Runner::Nx { .. }, _) | (Runner::Dotnet { .. }, None) => return None,
         (_, Some(code)) => format!("exit code {code}"),
@@ -590,12 +593,20 @@ impl Controller {
         let file = if failed_only { suite.rerun_file(&dir) } else { suite.results_file(&dir) };
         let (name, seconds) = (suite.name.clone(), suite.seconds);
         let red_before = suite.failed > 0 || suite.before == Status::Error;
-        let report = match suite.results(&file) {
+        let results = suite.results(&file);
+        if results == Ok(None) && code == Some(0) && self.nothing_changed(key) {
+            return;
+        }
+        let Some(suite) = self.suite_mut(key) else { return };
+        let report = match results {
             Ok(Some(report)) => report,
             unread => {
                 suite.status = Status::Error;
                 let exit = code.map_or_else(|| "?".to_string(), |code| code.to_string());
-                let said = || reason(&suite.lines).unwrap_or_else(|| format!("no results (exit code {exit})"));
+                let why = suite.runner.command().and_then(|tests| tests.why_none(&suite.lines));
+                let missed = (failed_only && code == Some(0)).then(|| crate::run::jvm_builds::NONE_FOUND.to_string());
+                let why = why.or_else(|| reason(&suite.lines)).or(missed);
+                let said = || why.clone().unwrap_or_else(|| format!("no results (exit code {exit})"));
                 let printed = suite.runner.command().is_some_and(|tests| tests.tests.format.is_printed());
                 let (note, why) = match unread {
                     Err(error) if printed => (error.clone(), error),
@@ -679,6 +690,18 @@ impl Controller {
             // A whole run gone green after a red one: the panel's banner celebrates it.
             self.celebrate = Some((format!("{name}: all {passed} tests green"), now + super::watch::CELEBRATE_FOR));
         }
+    }
+
+    /// Whether the run of suite `key` that's over had no tests to run because nothing changed since the last one:
+    /// what that one found still holds, so the suite is as it was. Without a run before, it's one without results.
+    fn nothing_changed(&mut self, key: &str) -> bool {
+        let Some(suite) = self.suite_mut(key).filter(|suite| !suite.tests.is_empty()) else { return false };
+        let Some(why) = suite.runner.command().and_then(|tests| tests.unchanged(&suite.lines)) else { return false };
+        suite.judge(suite.broke_off.clone().as_deref());
+        suite.note.clone_from(&why);
+        let text = format!("– {}: {why} - its results are those", suite.name);
+        self.add_log(text, Hue::DarkGray);
+        true
     }
 
     /// The folder suite `key`'s run collects its code coverage into, emptied, when it collects it: the setting is on,

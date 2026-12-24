@@ -214,15 +214,17 @@ pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Valu
 /// What lazyrunner's own presets learned after languages were app types (#91, #93, #94).
 const LEARNED: [&str; 5] = [TESTS, "requests", "audit", CALLS, DATABASE];
 
-/// The profile without the tests, access lines, audit, calls and database its apps got from lazyrunner's own presets: an app that says
-/// nothing of them has the hash it had before presets knew any, so nothing about it reads as changed.
+/// The profile without the tests, access lines, audit, calls and database its apps got from lazyrunner's own presets,
+/// or from one of their options: an app that says nothing of them has the hash it had before presets knew any, so
+/// nothing about it reads as changed.
 pub fn without_what_presets_learned(mut data: Value) -> Value {
     for app in data.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
         let id = text(field(app, "preset"));
         let known = bundled().into_iter().find(|preset| text(field(preset, "id")).eq_ignore_ascii_case(&id));
         let (Some(preset), Some(app)) = (known, app.as_object_mut()) else { continue };
+        let layers: Vec<&Value> = list(field(&preset, "options")).into_iter().chain([&preset]).collect();
         for name in LEARNED {
-            if preset.get(name).is_some_and(|learned| app.get(name) == Some(learned)) {
+            if layers.iter().filter_map(|layer| layer.get(name)).any(|learned| app.get(name) == Some(learned)) {
                 app.remove(name);
             }
         }

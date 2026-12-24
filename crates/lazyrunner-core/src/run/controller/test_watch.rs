@@ -70,6 +70,13 @@ impl TestWatch {
         self.due.contains(key).then(|| self.why.get(key).map(String::as_str))
     }
 
+    /// The command apps' folders it listens to for saves, and the globs of what counts there.
+    #[cfg(test)]
+    pub(super) fn listens(&self) -> Vec<(PathBuf, Vec<String>)> {
+        let commands = self.watchers.iter().filter_map(|((folder, globs), _)| Some((folder.clone(), globs.clone()?)));
+        commands.collect()
+    }
+
     /// `r` / `f` and the like reset what a save was about to run of these.
     pub(super) fn ran_by_hand(&mut self, keys: &[String]) {
         for key in keys {
@@ -361,7 +368,7 @@ impl Controller {
             .filter(|suite| self.test_watch.suites.contains(&suite.key))
             .filter_map(|suite| match &suite.runner {
                 Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => Some((dir.clone(), None)),
-                Runner::Command(tests) => Some((tests.folder(), Some(tests.command.watch.clone()))),
+                Runner::Command(tests) => Some((tests.folder(), Some(tests.watched()))),
                 Runner::Dotnet { .. } => None,
             })
             .collect();

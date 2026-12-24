@@ -137,6 +137,7 @@
       }
     },
     "relativePath": { "type": "string", "minLength": 1, "pattern": "^[^:]+$", "description": "Relative to the repo root; / or \\ both work." },
+    "relativePaths": { "oneOf": [{ "$ref": "#/$defs/relativePath" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/relativePath" } }] },
     "appKey": { "type": "string", "pattern": "^[a-z][a-z0-9]*$", "description": "Lowercase letters and digits, starting with a letter." },
     "icon": { "type": "string", "minLength": 1, "maxLength": 1, "description": "One character before the app's name in its title bar.", "default": "■", "examples": ["◆"] },
     "nerdIcon": { "type": "string", "minLength": 1, "maxLength": 1, "description": "Optional. Its icon in the title bar when Nerd Font icons are on (nerdIcons): one Nerd Font character. Without it .NET's, or the framework's in package.json (Angular, React, Vue) else Node.js's, as a JSON escape (\\uf0ac, a globe) or the character itself." },
@@ -449,13 +450,13 @@
     },
     "tests": {
       "title": "How a command app's tests run (\"tests\")",
-      "description": "Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out.",
+      "description": "Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go, rust and java presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out.",
       "oneOf": [{ "const": false }, { "type": "object", "minProperties": 1 }],
       "additionalProperties": false,
       "properties": {
         "run": { "$ref": "#/$defs/command", "description": "What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's.", "examples": ["python -m pytest --junitxml={results}"] },
-        "format": { "type": "string", "enum": ["junit", "go-json", "libtest"], "description": "What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints.", "examples": ["junit"] },
-        "picked": { "$ref": "#/$defs/command", "description": "Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite.", "examples": ["-- {tests}"] },
+        "format": { "type": "string", "enum": ["junit", "go-json", "libtest", "surefire", "gradle"], "description": "What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. surefire: Maven's JUnit XML files, one for each class of each module. gradle: Gradle's.", "examples": ["junit"] },
+        "picked": { "$ref": "#/$defs/command", "description": "Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest, Class#method for surefire (after -Dtest=), --tests Class.method for gradle. Without it every run is of the whole suite.", "examples": ["-- {tests}"] },
         "detect": {
           "type": "object", "additionalProperties": false,
           "description": "Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has.",
@@ -464,7 +465,7 @@
             "anyFileContains": { "type": "object", "additionalProperties": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "array", "items": { "type": "string", "minLength": 1 } }] }, "description": "Files, or globs of them, with a text one has, or several.", "examples": [{ "pyproject.toml": "[tool.pytest" }] }
           }
         },
-        "results": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "description": "Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read.", "examples": ["target/nextest/default/junit.xml"] },
+        "results": { "$ref": "#/$defs/relativePaths", "description": "Optional, for junit, surefire and gradle. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part, or several of them. **/ at the start is every module's folder, * any part of a name. Only what this run wrote is read.", "examples": ["target/nextest/default/junit.xml", ["**/target/surefire-reports"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch.", "examples": [{ "APP_ENV": "test" }] }
       },
       "examples": [{ "run": "python -m pytest --junitxml={results}", "format": "junit", "picked": "{tests}" }, false]

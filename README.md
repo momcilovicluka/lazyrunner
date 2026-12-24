@@ -1895,13 +1895,13 @@ profile's apps with their suites - the selected one on the right:
   run side by side without building again. An app's build pauses that test build, which runs again after it.
 - **npm**: an npm app whose `test` script runs jest or vitest; in an Nx workspace, each project with tests (`nx test`).
   `npm ci` pauses the suites that run from its folder.
-- **Python, Go and Rust**: an app of that type with tests in its folder, run with pytest, `go test` or `cargo test`.
-  Any other command app has its suite here too once its profile says how its tests run (`"tests"`, see
+- **Python, Go, Rust and Java**: an app of that type with tests in its folder, run with pytest, `go test`, `cargo
+  test`, or Maven or Gradle (by its wrapper when it has one; all of its modules are one suite). Any other command app has its suite here too once its profile says how its tests run (`"tests"`, see
   [projects/README.md](projects/README.md)). The row starts with the language's icon.
 
 A .NET test project belongs to the app whose project it references, an npm or Nx suite to the npm app whose folder
 it runs in; an app's `"tests"` in the profile (test project paths or names, Nx project names) says otherwise. A
-Python, Go, Rust or command app's tests are its own. Choose
+Python, Go, Rust, Java or command app's tests are its own. Choose
 Backend, Frontend or an app and `r` (or a double click on it - the pointer on one says so) runs all of its suites;
 `Enter` or `Space` on one, or a click, folds it (see "Foldable groups"); `1`-`9` jump to the apps' sections, numbered
 in the list. A box opened from the tests or requests view (`,` settings, `?`,
@@ -1968,7 +1968,7 @@ those its stack goes through first (`in its stack`), then those of its project a
 the test never passed in the runs kept, or a commit isn't in the checkout any more. `y` copies it with the failure, and
 the MCP's `get_test_results` gives each failure its `likely_cause`.
 
-**Python, Go and Rust suites** do what the others do - picked tests, failed ones again, test watch, likely cause,
+**Python, Go, Rust and Java suites** do what the others do - picked tests, failed ones again, test watch, likely cause,
 history, comparing with another worktree, an agent's tools - with these differences:
 
 - `cargo test` and `go test` print their results, so lazyrunner reads them from what they print, and the log (`o`) has
@@ -1985,7 +1985,15 @@ history, comparing with another worktree, an agent's tools - with these differen
 - A change counts when it's in the app's own folder: any file there but build output and packages for what's affected,
   the app's `watch` files for test watch and the likely cause. A crate it uses from another folder isn't seen.
 - Code coverage isn't collected for them yet, and `O` on a passed test can't find its file.
-- Frames of a library (site-packages, Go's and Rust's own sources, the cargo registry) are dimmed in a failure's stack.
+- Frames of a library (site-packages, Go's and Rust's own sources, the cargo registry, the JDK, JUnit, Gradle) are
+  dimmed in a failure's stack.
+- Maven runs with `-fae`, so a module with failed tests doesn't stop the ones that don't need it. A run that didn't get
+  to every module, or in which one didn't compile, says so and isn't green, however many tests passed.
+- Gradle leaves a test task out when nothing changed. Its tests therefore run with `cleanTest` first, which clears only
+  that task's results: the code isn't built again. A `"run"` of your own without it keeps the results of the last run,
+  and says so.
+- Gradle's results name a test by what it shows. A test with a `@DisplayName`, and one case of a parameterized test,
+  can't be asked for by that, so its whole class runs, as it does for one case in Maven.
 
 **A run that broke off** is never green: a test that ends the whole program (`exit(0)`), a test host that crashed, an
 exit code no failed test explains. The suite says what happened, still does after a restart, and turns green again only

@@ -1,5 +1,5 @@
 //! A failed test's stack in the tests view: a .NET, jest or vitest test's own frames alone, and a command app's
-//! (Python, Go, Rust: #91) with its libraries' frames dimmed, as its column has them.
+//! (Python, Go, Rust, Java: #91) with its libraries' frames dimmed, as its column has them.
 
 use lazyrunner_core::links::{self, Target};
 use lazyrunner_core::run::suites::Runner;
