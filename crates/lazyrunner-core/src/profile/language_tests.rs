@@ -206,6 +206,23 @@ fn a_java_app_is_audited_by_its_own_build_tool_its_wrapper_first() {
 }
 
 #[test]
+fn a_java_app_with_its_builds_wrapper_needs_no_maven_or_gradle_installed() {
+    let temp = TempDir::new("language-java-wrapper");
+    let repo = shop(&temp);
+    let java = || with(typed(apptypes::JAVA), &json!({ "run": "java -jar shop.jar" }));
+    let folder = repo.join("java");
+    let needs = || load(&temp, &repo, &[java()]).unwrap().apps[0].command().unwrap().tools.clone();
+    for (build, tool, wrapper) in [("pom.xml", "mvn", "mvnw"), ("build.gradle", "gradle", "gradlew")] {
+        write(folder.join(build), "");
+        assert_eq!(needs(), ["java", tool]);
+        write(folder.join(wrapper), "");
+        assert_eq!(needs(), ["java"], "{wrapper} fetches its own");
+        std::fs::remove_file(folder.join(build)).unwrap();
+        std::fs::remove_file(folder.join(wrapper)).unwrap();
+    }
+}
+
+#[test]
 fn an_apps_own_audit_wins_over_its_presets_and_false_is_none() {
     let temp = TempDir::new("language-audit-own");
     let repo = shop(&temp);

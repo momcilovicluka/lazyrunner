@@ -402,7 +402,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Tools",
             "K Tab",
             "Code map: what depends on what in the code",
-            ".NET projects and namespaces, TypeScript projects and folders - references and imports, cycles",
+            "Each language's projects and their namespaces, folders, modules or packages - references, imports, cycles",
             Run::Code,
         )
         .safe(),

@@ -2,7 +2,8 @@
 //! code uses another's; under them the projects - .NET ones by their `<ProjectReference>`s, TypeScript ones (an Nx
 //! workspace's, or an Angular app) by their imports and Nx's implicit dependencies; inside a .NET project its
 //! namespaces (their `using`s), inside a TypeScript project its folders, and inside a folder its NgModules and
-//! components (their `imports: [...]`). Read with patterns, no compiler, each file once until it changes (kept in
+//! components (their `imports: [...]`). The Python, Go, Rust and Java projects the command apps are written in are
+//! beside them, with their modules or packages inside ([`languages`], #95). Read with patterns, no compiler, each file once until it changes (kept in
 //! the state folder): what references what, which parts go round in a cycle, which links a rule doesn't allow (the
 //! profile's `layers`, Nx's module boundaries), and what a change to a part affects.
 
@@ -13,9 +14,12 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::apptypes;
 use crate::profile::{App, AppKind, Layer};
 
 pub use super::code_ts::nx_links;
+
+mod languages;
 
 /// Folders no code of the project's own is in.
 pub(crate) const NOT_CODE: [&str; 12] =
@@ -43,6 +47,10 @@ pub enum Kind {
     /// Inside a folder: an NgModule, and a component.
     Module,
     Component,
+    /// Inside a Python project or a Rust crate: a module.
+    SourceModule,
+    /// Inside a Go module, or a Java one: a package.
+    Package,
 }
 
 impl Kind {
@@ -53,8 +61,9 @@ impl Kind {
             Self::Tests => "tests",
             Self::Namespace => "namespace",
             Self::Folder => "folder",
-            Self::Module => "module",
+            Self::Module | Self::SourceModule => "module",
             Self::Component => "component",
+            Self::Package => "package",
         }
     }
 }
@@ -64,6 +73,41 @@ impl Kind {
 pub enum Stack {
     Dotnet,
     Node,
+    Python,
+    Go,
+    Rust,
+    /// And Kotlin.
+    Java,
+}
+
+impl Stack {
+    pub const ALL: [Self; 6] = [Self::Dotnet, Self::Node, Self::Python, Self::Go, Self::Rust, Self::Java];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dotnet => ".NET",
+            Self::Node => "TypeScript",
+            Self::Python => "Python",
+            Self::Go => "Go",
+            Self::Rust => "Rust",
+            Self::Java => "Java",
+        }
+    }
+
+    /// The language of a command app ([`apptypes::language`]) whose code it is; none for .NET's and npm's own apps.
+    pub fn language(self) -> Option<&'static str> {
+        match self {
+            Self::Dotnet | Self::Node => None,
+            Self::Python => Some(apptypes::PYTHON),
+            Self::Go => Some(apptypes::GO),
+            Self::Rust => Some(apptypes::RUST),
+            Self::Java => Some(apptypes::JAVA),
+        }
+    }
+
+    fn of(language: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|stack| stack.language() == Some(language))
+    }
 }
 
 /// A part of the code: an app, a project, or a namespace, folder, module or component inside one.
@@ -124,6 +168,9 @@ pub struct CodeMap {
     pub links: Vec<Link>,
     pub breaks: Vec<Break>,
     pub files: Vec<Source>,
+    /// The apps run from a project that's another app's already ([`Part::app`]), with that project: two programs of
+    /// one crate or module.
+    pub shared: Vec<(String, usize)>,
 }
 
 impl CodeMap {
@@ -250,6 +297,12 @@ impl CodeMap {
         declared.or(Some(file.part))
     }
 
+    /// Whether a project is an app's own.
+    fn is_run_by(&self, project: usize, app: &str) -> bool {
+        self.parts[project].app.as_deref() == Some(app)
+            || self.shared.iter().any(|(other, at)| *at == project && other == app)
+    }
+
     /// How many projects two apps' code shares.
     pub fn shared_projects(&self, one: &str, other: &str) -> usize {
         let theirs: BTreeSet<usize> = self.app_projects(other).into_iter().collect();
@@ -258,9 +311,8 @@ impl CodeMap {
 
     /// The projects an app's code is: its own, and all they depend on.
     pub fn app_projects(&self, app: &str) -> Vec<usize> {
-        let own: Vec<usize> = (0..self.parts.len())
-            .filter(|&at| self.parts[at].inside.is_none() && self.parts[at].app.as_deref() == Some(app))
-            .collect();
+        let own: Vec<usize> =
+            (0..self.parts.len()).filter(|&at| self.parts[at].inside.is_none() && self.is_run_by(at, app)).collect();
         let mut all: BTreeSet<usize> = own.iter().copied().collect();
         for &at in &own {
             all.extend(self.reach(at, true, true));
@@ -309,7 +361,8 @@ impl Tarjan<'_> {
 }
 
 /// What a file says, once read: a C# file's namespace and `using`s, a TypeScript file's imports (each with whether
-/// it's lazy), its decorated classes, and how many NgModules and components it has.
+/// it's lazy), its decorated classes, and how many NgModules and components it has. The other languages' files have
+/// imports too, and a Go or Java one its package as the namespace.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Parsed {
     #[serde(default)]
@@ -322,6 +375,17 @@ pub struct Parsed {
     pub classes: Vec<Decorated>,
     #[serde(default)]
     pub modules: usize,
+    /// Rust: the modules it says more of than their name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub declared: Vec<Declared>,
+}
+
+/// A Rust module declared with its file (`#[path = "…"] mod rate;`), or for the tests alone (`#[cfg(test)]`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Declared {
+    pub name: String,
+    pub path: Option<String>,
+    pub is_test: bool,
 }
 
 /// An NgModule or a component: its class, which, and what its `imports: [...]` names.
@@ -431,7 +495,11 @@ pub(crate) fn files(dir: &Path, wanted: &dyn Fn(&str) -> bool, stop: &dyn Fn(&Pa
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
+            // What the folder's listing says; only a link's own target is asked for.
+            let is_folder = entry
+                .file_type()
+                .map_or_else(|_| path.is_dir(), |kind| kind.is_dir() || (kind.is_symlink() && path.is_dir()));
+            if is_folder {
                 let skip = NOT_CODE.iter().any(|skip| name.eq_ignore_ascii_case(skip));
                 if !skip && depth < DEPTH && !stop(&path) {
                     queue.push_back((path, depth + 1));
@@ -444,13 +512,14 @@ pub(crate) fn files(dir: &Path, wanted: &dyn Fn(&str) -> bool, stop: &dyn Fn(&Pa
     found
 }
 
-/// The whole map: the .NET projects under the root, the TypeScript ones in the npm apps' folders, the apps on top,
-/// and the links the profile's `layers` and Nx's module boundaries don't allow. Each file is read only when it
-/// changed since `cache` read it.
+/// The whole map: the .NET projects under the root, the TypeScript ones in the npm apps' folders, those of the command
+/// apps' languages, the apps on top, and the links the profile's `layers` and Nx's module boundaries don't allow. Each
+/// file is read only when it changed since `cache` read it.
 pub fn scan(root: &Path, apps: &[App], layers: &[Layer], cache: &mut FileCache) -> CodeMap {
     let mut map = CodeMap::default();
     dotnet(root, apps, &mut map, cache);
     let constraints = super::code_ts::node(root, apps, &mut map, cache);
+    languages::add(root, apps, &mut map, cache);
     stack(root, apps, &mut map);
     map.breaks = breaks(&map, layers, &constraints);
     cache.prune();
@@ -458,17 +527,18 @@ pub fn scan(root: &Path, apps: &[App], layers: &[Layer], cache: &mut FileCache) 
 }
 
 /// The apps on top: each with the projects its code is and their files, linked to another when its code uses that
-/// app's own projects.
+/// app's own projects. A command app is there when its projects are.
 fn stack(root: &Path, apps: &[App], map: &mut CodeMap) {
     let first = map.parts.len();
     let mut closures = Vec::new();
-    let apps: Vec<&App> = apps.iter().filter(|app| app.command().is_none()).collect();
+    let shown = |app: &&App| app.command().is_none() || !map.app_projects(&app.key).is_empty();
+    let apps: Vec<&App> = apps.iter().filter(shown).collect();
     for app in &apps {
         let projects = map.app_projects(&app.key);
         let (stack, path) = match &app.kind {
             AppKind::Dotnet { project, .. } => (Stack::Dotnet, root.join(project)),
             AppKind::Npm { dir, .. } => (Stack::Node, root.join(dir)),
-            AppKind::Command(_) => continue,
+            AppKind::Command(command) => (map.parts[projects[0]].stack, root.join(&command.cwd)),
         };
         map.parts.push(Part {
             id: format!("app:{}", app.key),
@@ -488,8 +558,9 @@ fn stack(root: &Path, apps: &[App], map: &mut CodeMap) {
     }
     for (at, closure) in closures.iter().enumerate() {
         for (other_at, other) in apps.iter().enumerate() {
-            let uses = closure.iter().any(|&part| map.parts[part].app.as_deref() == Some(&other.key));
-            if other_at != at && uses {
+            // Two apps run from one project don't use each other for it.
+            let uses = |&part: &usize| map.is_run_by(part, &other.key) && !map.is_run_by(part, &apps[at].key);
+            if other_at != at && closure.iter().any(uses) {
                 map.links.push(Link { from: first + at, to: first + other_at, lazy: false, implicit: false });
             }
         }
@@ -571,7 +642,8 @@ struct Project {
 
 /// The .NET projects: every `.csproj` under the root, and those the apps reference, with their namespaces.
 fn dotnet(root: &Path, apps: &[App], map: &mut CodeMap, cache: &mut FileCache) {
-    let mut found: Vec<PathBuf> = files(root, &|name| name.to_lowercase().ends_with(".csproj"), &|_| false);
+    let mut found: Vec<PathBuf> =
+        files(root, &|name| name.to_lowercase().ends_with(".csproj"), &languages::is_built_or_installed);
     for app in apps {
         if let AppKind::Dotnet { project, .. } = &app.kind {
             found.extend(super::build::projects(&root.join(project)));

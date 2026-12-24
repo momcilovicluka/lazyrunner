@@ -40,7 +40,7 @@ pub fn catalog(folder: &Path, root: &Path) -> Catalog {
 }
 
 /// A build script without its comments; what looks like one inside quotes (a glob's `**/*`, an address) stays.
-fn uncommented(text: &str) -> Cow<'_, str> {
+pub fn uncommented(text: &str) -> Cow<'_, str> {
     static QUOTED_OR_COMMENT: LazyLock<Regex> =
         LazyLock::new(|| pattern(r#""[^"\n]*"|'[^'\n]*'|(?s:/\*.*?\*/)|//[^\n]*"#));
     QUOTED_OR_COMMENT.replace_all(

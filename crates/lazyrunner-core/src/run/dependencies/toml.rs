@@ -8,10 +8,10 @@ use regex::Regex;
 use super::{pattern, requirement};
 
 /// A `key = value` and the table it's in; an array's value is all its lines.
-struct Entry {
-    table: String,
-    key: String,
-    value: String,
+pub struct Entry {
+    pub table: String,
+    pub key: String,
+    pub value: String,
 }
 
 const QUOTES: [char; 2] = ['"', '\''];
@@ -32,7 +32,7 @@ fn bare(line: &str) -> (&str, i32) {
     (line, open)
 }
 
-fn entries(text: &str) -> Vec<Entry> {
+pub fn entries(text: &str) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     let (mut table, mut open) = (String::new(), 0);
     let mut long_text: Option<&str> = None;
@@ -65,7 +65,7 @@ fn entries(text: &str) -> Vec<Entry> {
 }
 
 /// The texts in a value: `["fastapi>=0.110", "psycopg[binary]"]`.
-fn texts(value: &str) -> impl Iterator<Item = &str> {
+pub fn texts(value: &str) -> impl Iterator<Item = &str> {
     static TEXT: LazyLock<Regex> = LazyLock::new(|| pattern(r#""([^"\n]*)"|'([^'\n]*)'"#));
     TEXT.captures_iter(value).filter_map(|found| found.get(1).or_else(|| found.get(2))).map(|text| text.as_str())
 }

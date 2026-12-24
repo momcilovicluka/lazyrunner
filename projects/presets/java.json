@@ -69,7 +69,7 @@
     { "when": { "anyFileContains": { "pom.xml": "quarkus-maven-plugin" } }, "run": "mvn quarkus:dev", "watch": [] },
     { "when": { "anyFileContains": { "build.gradle": "org.springframework.boot", "build.gradle.kts": "org.springframework.boot" } }, "run": "gradle bootRun" },
     { "when": { "anyFileContains": { "build.gradle": "io.quarkus", "build.gradle.kts": "io.quarkus" } }, "run": "gradle quarkusDev", "watch": [] },
-    { "when": { "anyFile": ["mvnw", "mvnw.cmd"] }, "install": "./mvnw -q dependency:go-offline", "build": "./mvnw -q compile", "installFrom": ["pom.xml"],
+    { "when": { "anyFile": ["mvnw", "mvnw.cmd"] }, "install": "./mvnw -q dependency:go-offline", "build": "./mvnw -q compile", "installFrom": ["pom.xml"], "tools": ["java"],
       "tests": { "run": "./mvnw test -B -fae", "format": "surefire", "picked": "-Dtest={tests} -Dsurefire.failIfNoSpecifiedTests=false",
         "results": ["**/target/surefire-reports", "**/target/failsafe-reports"], "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } },
       "audit": {
@@ -77,7 +77,7 @@
           "get": "winget install Google.OSVScanner, or brew install osv-scanner" },
         "outdated": { "run": "./mvnw -B dependency:tree versions:display-dependency-updates -DprocessDependencyManagement=false -DprocessPluginDependencies=false -DprocessPluginDependenciesInPluginManagement=false -Dversions.outputLineWidth=300", "format": "maven" },
         "change": "set {package} to {version} in pom.xml - under dependencyManagement when another package brings it in, or by the version of the parent or BOM that manages it" } },
-    { "when": { "anyFile": ["gradlew", "gradlew.bat"] }, "install": "./gradlew -q dependencies", "build": "./gradlew -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"],
+    { "when": { "anyFile": ["gradlew", "gradlew.bat"] }, "install": "./gradlew -q dependencies", "build": "./gradlew -q classes", "installFrom": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"], "tools": ["java"],
       "tests": { "run": "./gradlew cleanTest test --no-build-cache --continue", "format": "gradle", "picked": "{tests}",
         "results": "**/build/test-results/*", "detect": { "anyFile": ["**/src/test/**/*.java", "**/src/test/**/*.kt", "**/src/test/**/*.groovy", "**/src/test/**/*.scala"] } },
       "audit": {

@@ -2471,7 +2471,7 @@ fn with_code(screen: &mut Screen) {
     let why = "layers: Orders.Core must not reference Shared.Kernel".to_string();
     let breaks = vec![Break { from: 1, to: 2, why }];
     let files = vec![Source { path: PathBuf::from("/work/sample/src/Orders.Core/Pricing/Rate.cs"), part: 7 }];
-    screen.controller.set_code_map(CodeMap { parts, links, breaks, files });
+    screen.controller.set_code_map(CodeMap { parts, links, breaks, files, ..CodeMap::default() });
 }
 
 #[tokio::test]
@@ -6981,6 +6981,7 @@ mod agents_ui;
 mod audit_languages_ui;
 mod branches_ui;
 mod burst_ui;
+mod code_languages_ui;
 mod compare_all_ui;
 mod compare_suites_ui;
 mod compare_ui;

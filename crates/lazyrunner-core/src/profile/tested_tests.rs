@@ -132,12 +132,12 @@ fn a_profile_that_says_nothing_of_its_tests_access_lines_and_calls_keeps_the_has
 
 #[test]
 fn what_an_option_of_a_preset_knows_of_tests_and_packages_changes_no_hash_either() {
-    // As above, in folders an option is for.
+    // As above, in folders an option is for; a wrapper's is from when it stopped asking for its tool on PATH.
     for (language, files, hash) in [
         ("python", vec!["uv.lock"], "BE99A068BB12D2FD9D82C8959E86AF717BCE67AAB19D0E23219E48A951539ED4"),
         ("java", vec!["pom.xml"], "B573B4F236676BFD230A0B6F89248328FA57AFDBA1F27126C04865A31AAE3803"),
-        ("java", vec!["pom.xml", "mvnw"], "B6D5AC20D37CBE231C3514D87506F9559EF0C592D451FD7DC93881ECBF95CA79"),
-        ("java", vec!["build.gradle", "gradlew"], "DDA524A555A8F75C4F30268407CCE8FE00869FA7D8422E3592B61068D1F3FD4B"),
+        ("java", vec!["pom.xml", "mvnw"], "EC01336D207EF1B35702249ED22C087974250EC134720C27B8D4C2A0A64F4262"),
+        ("java", vec!["build.gradle", "gradlew"], "BDDE196182072FFF9A42C6A06B2DF7540AC3C70627D5F471AE25A6893C614B7A"),
     ] {
         let temp = TempDir::new("tested-hash-options");
         files.iter().for_each(|file| write(temp.join("shop").join(file), ""));

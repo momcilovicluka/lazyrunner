@@ -1009,6 +1009,7 @@ fn dependencies(controller: &mut Controller, args: &Value) -> Answer {
                     "name": part.name,
                     "kind": part.kind.name(),
                     "dotnet": matches!(part.stack, lazyrunner_core::run::code::Stack::Dotnet),
+                    "language": part.stack.name(),
                     "path": path(at),
                     "dependsOn": map.reach(at, true, false).len(),
                     "usedBy": map.reach(at, false, false).len(),
