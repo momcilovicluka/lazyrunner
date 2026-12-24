@@ -150,23 +150,23 @@ fn tools(audit: &Audit) -> [(String, &'static str); 2] {
 }
 
 #[test]
-fn python_go_and_rust_have_an_audit_and_java_none_yet() {
+fn each_language_has_an_audit_that_says_how_to_get_its_tool_and_to_fix_what_it_finds() {
     let temp = TempDir::new("language-audit");
     let repo = shop(&temp);
     let audits = LANGUAGES.map(|language| (language, audit_of(&temp, &repo, typed(language))));
     for (language, audit) in audits {
-        let Some(audit) = audit else {
-            assert_eq!(language, apptypes::JAVA);
-            continue;
-        };
+        let audit = audit.unwrap();
         let formats = tools(&audit).map(|(_, format)| format);
         let expected = match language {
             apptypes::PYTHON => ["pip-audit", "pip-list"],
             apptypes::GO => ["govulncheck", "go-list"],
+            apptypes::JAVA => ["osv-scanner", "maven"],
             _ => ["cargo-audit", "cargo-outdated"],
         };
         assert_eq!(formats, expected, "{language}");
-        assert!(audit.fix[0].iter().any(|word| word.contains(AUDIT_PACKAGE)), "{language}: {:?}", audit.fix);
+        // No command changes a Java app's build files: its fix is said.
+        let fixes = audit.fix.first().map(|command| command.join(" ")).or(audit.change);
+        assert!(fixes.is_some_and(|fix| fix.contains(AUDIT_PACKAGE)), "{language}");
         let get = audit.vulnerable.unwrap().get;
         assert!(get.is_some_and(|get| get.contains("install")), "{language}: how to get it");
     }
@@ -182,6 +182,27 @@ fn a_python_app_with_a_uv_lock_is_audited_by_uv_which_keeps_its_lock() {
     assert_eq!(ran[0], ("uv audit --frozen --output-format json".into(), "uv-audit"));
     assert_eq!(ran[1], ("uv pip list --outdated --format json".into(), "pip-list"));
     assert_eq!(audit.fix[1], ["uv", "sync"]);
+}
+
+#[test]
+fn a_java_app_is_audited_by_its_own_build_tool_its_wrapper_first() {
+    let temp = TempDir::new("language-audit-java");
+    let repo = shop(&temp);
+    let lists = |file: &str| {
+        write(repo.join("java").join(file), "");
+        let app = with(typed(apptypes::JAVA), &json!({ "run": "java -jar shop.jar" }));
+        let project = load(&temp, &repo, &[app]).unwrap();
+        let audit = project.apps[0].command().unwrap().audit.clone().unwrap();
+        assert!(audit.looks_up_listed() && audit.fix.is_empty(), "{file}");
+        let [vulnerable, (outdated, format)] = tools(&audit);
+        assert_eq!(vulnerable.0, "osv-scanner scan source --format json --lockfile {packages}");
+        (outdated.split(' ').next().unwrap().to_string(), format)
+    };
+    assert_eq!(lists("App.java"), ("mvn".into(), "maven"));
+    assert_eq!(lists("mvnw"), ("./mvnw".into(), "maven"));
+    std::fs::rename(repo.join("java"), repo.join("maven")).unwrap();
+    assert_eq!(lists("build.gradle.kts"), ("gradle".into(), "gradle"));
+    assert_eq!(lists("gradlew"), ("./gradlew".into(), "gradle"));
 }
 
 #[test]
@@ -213,12 +234,18 @@ fn an_audit_that_cant_work_is_told_what_it_needs() {
         (json!({ "vulnerable": { "run": "", "format": "govulncheck" } }), "audit.vulnerable.run must be a command"),
         (
             json!({ "vulnerable": { "run": "x", "format": "go-list" } }),
-            "audit.vulnerable.format must be 'pip-audit', 'uv-audit', 'govulncheck' or 'cargo-audit'",
+            "audit.vulnerable.format must be 'pip-audit', 'uv-audit', 'govulncheck', 'cargo-audit' or 'osv-scanner'",
         ),
         (
             json!({ "outdated": { "run": "x" } }),
-            "audit.outdated.format must be 'pip-list', 'go-list' or 'cargo-outdated'",
+            "audit.outdated.format must be 'pip-list', 'go-list', 'cargo-outdated', 'maven' or 'gradle'",
         ),
+        (
+            json!({ "vulnerable": { "run": "osv {packages}", "format": "osv-scanner" } }),
+            "audit.vulnerable.run says {packages}, the packages that outdated lists: that one's format must be 'maven' or \
+             'gradle'",
+        ),
+        (json!({ "vulnerable": tool, "change": "edit it" }), "audit.change must be text that says {package}"),
         (json!({ "vulnerable": tool, "fix": "go get" }), "audit.fix must be a list of commands"),
         (json!({ "vulnerable": tool, "fix": ["go mod tidy"] }), "audit.fix must say {package}"),
         (json!({ "vulnerable": tool, "fixes": [] }), "fixes is not a profile field - did you mean fix?"),

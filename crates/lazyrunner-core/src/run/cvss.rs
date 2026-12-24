@@ -15,14 +15,18 @@ const INTERACTION: [(&str, f64); 2] = [("N", 0.85), ("R", 0.62)];
 
 /// The specification's word for the vector's base score; none for one it can't read.
 pub fn severity(vector: &str) -> Option<Severity> {
-    let score = base_score(vector)?;
-    Some(match score {
+    base_score(vector).map(rated)
+}
+
+/// The specification's word for a base score.
+pub fn rated(score: f64) -> Severity {
+    match score {
         _ if score >= 9.0 => Severity::Critical,
         _ if score >= 7.0 => Severity::High,
         _ if score >= 4.0 => Severity::Moderate,
         _ if score > 0.0 => Severity::Low,
         _ => Severity::Info,
-    })
+    }
 }
 
 /// The base score, 0 to 10, by the specification's section 7.1.

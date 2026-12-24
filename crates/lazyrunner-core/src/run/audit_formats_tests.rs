@@ -30,7 +30,7 @@ fn pip_audits_findings_have_no_severity_and_the_version_that_fixes_them_all() {
         { "name": "clean", "version": "2.0", "vulns": [] },
         { "name": "shop", "skip_reason": "Dependency not found on PyPI and could not be audited: shop (0.1.0)" },
     ], "fixes": [] });
-    let Listed { packages, gaps } = read(Format::PipAudit, &report.to_string());
+    let Listed { packages, gaps, .. } = read(Format::PipAudit, &report.to_string());
     let names: Vec<&str> = packages.iter().map(|package| package.name.as_str()).collect();
     assert_eq!(names, ["flask", "stuck"]);
     assert_eq!((packages[0].severity, fix(&packages[0])), (Some(Severity::Unknown), Some(("1.0", true))));
@@ -256,7 +256,7 @@ fn output_that_isnt_the_formats_is_an_error_not_an_app_without_findings() {
 fn an_exit_code_of_1_is_findings_for_those_that_exit_so_and_a_failure_for_the_rest() {
     let on_one: Vec<&str> =
         Format::ALL.into_iter().filter(|format| format.finished(Some(1))).map(Format::name).collect();
-    assert_eq!(on_one, ["pip-audit", "uv-audit", "cargo-audit"]);
+    assert_eq!(on_one, ["pip-audit", "uv-audit", "cargo-audit", "osv-scanner"]);
     assert!(Format::ALL.into_iter().all(|format| format.finished(Some(0)) && !format.finished(Some(2))));
     assert!(Format::ALL.into_iter().all(|format| !format.finished(None)), "killed");
 }

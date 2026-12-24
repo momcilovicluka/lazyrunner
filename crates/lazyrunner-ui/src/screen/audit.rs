@@ -197,11 +197,13 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "R" => controller.audit(None),
         "+" => controller.set_audit_parallelism(controller.audit_parallelism() + 1),
         "-" => controller.set_audit_parallelism(controller.audit_parallelism().saturating_sub(1)),
-        "i" => match chosen.as_ref().and_then(|(app, package)| audit::command(app, package)) {
-            Some(_) => *confirm = true,
-            None => {
-                controller.add_log("There's nothing to install for that - no fixed version is known", Hue::DarkGray)
+        "i" => match &chosen {
+            Some((app, package)) if audit::command(app, package).is_some() => *confirm = true,
+            Some((app, package)) => {
+                let why = audit_told::no_fix(app, package);
+                controller.add_log(format!("{}: {why}", package.name), Hue::DarkGray);
             }
+            None => controller.add_log("There's no package to fix here", Hue::DarkGray),
         },
         "m" if key.modifiers == KeyModifiers::ALT => {
             match controller.audit_apps().get(*app).map(|the_app| fixable(controller, the_app, Severity::Info).len()) {
@@ -931,6 +933,10 @@ fn details(
         }
         None if package.severity.is_some() => {
             title(&mut out, "FIX");
+            wrapped(&mut out, &audit_told::no_fix(app, package), C::Gray);
+        }
+        None if audit::by_hand(app, package).is_some() => {
+            title(&mut out, "TO UPDATE IT");
             wrapped(&mut out, &audit_told::no_fix(app, package), C::Gray);
         }
         None => {}

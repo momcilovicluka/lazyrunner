@@ -1197,6 +1197,7 @@ fn audit(controller: &Controller) -> Value {
                             "new": scan.new.contains(&package.name),
                             "advisories": advisories,
                             "fix": audit::command(app, package),
+                            "byHand": audit::by_hand(app, package),
                             "in": folder,
                             "projects": package.projects,
                         })

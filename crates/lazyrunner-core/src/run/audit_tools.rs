@@ -8,9 +8,10 @@ use std::process::{Output, Stdio};
 
 use super::audit::{Failure, Found, Package, Severity, both, gently, sorted};
 use super::audit_formats::{Format, Listed};
+use super::audit_listed::{Folder, with_list};
 use super::tools;
 use crate::output::strip_ansi;
-use crate::profile::{App, Audit, AuditTool, Command};
+use crate::profile::{AUDIT_PACKAGES, App, Audit, AuditTool, Command};
 
 /// The variable pip-audit takes the Python to look at from: without it, one installed on its own (pipx, or for the
 /// whole machine) looks at itself, and finds nothing of the app's.
@@ -18,31 +19,64 @@ const PIP_AUDIT_PYTHON: &str = "PIPAPI_PYTHON_LOCATION";
 const PYTHON: &str = "python";
 const CARGO_LOCK: &str = "Cargo.lock";
 const CARGO_LOCK_OPTIONS: [&str; 2] = ["--file", "-f"];
+/// How Gradle takes a script of someone else's to run before the project's.
+const GRADLE_SCRIPT_OPTION: &str = "--init-script";
 /// What marks a line as the one that says what went wrong, and an unhandled Python exception, whose last line does.
 const ERROR_WORDS: [&str; 3] = ["error", "fatal", "failed"];
 const TRACEBACK: &str = "Traceback (most recent call last)";
+/// Gradle's line before the one that says why, and how Maven starts that one: other lines have those words too.
+const GRADLE_WHY: &str = "* What went wrong:";
+const GRADLE_WHERE: &str = "* Where:";
+const MAVEN_WHY: &str = "[ERROR] ";
 /// The most of a failure's text that's kept.
 const REASON_CELLS: usize = 300;
 
-/// Scans `app` with its audit's tools, side by side.
+/// Scans `app` with its audit's tools: side by side, or one after the other when one looks up what the other listed.
 pub fn scan(root: &Path, app: &App) -> Result<Found, Failure> {
     let Some((command, audit)) = app.command().and_then(|command| Some((command, command.audit.as_ref()?))) else {
         return Err(Failure::missing("it has no \"audit\" in its profile"));
     };
     let list = |tool: &Option<AuditTool>| tool.as_ref().map(|tool| run(root, app, command, tool));
+    if let Some(tool) = audit.vulnerable.as_ref().filter(|_| audit.looks_up_listed()) {
+        let listed = list(&audit.outdated).unwrap_or_else(|| Err("nothing lists its packages".into()));
+        let vulnerable = look_up(root, app, command, tool, &listed);
+        return combine(audit, Some(vulnerable), Some(listed));
+    }
     let (vulnerable, outdated) = both(|| list(&audit.vulnerable), || list(&audit.outdated));
     combine(audit, vulnerable, outdated)
+}
+
+/// Runs the tool that looks up the packages the other one `listed`. Without any there's nothing to look up.
+fn look_up(
+    root: &Path,
+    app: &App,
+    command: &Command,
+    tool: &AuditTool,
+    listed: &Result<Listed, Failure>,
+) -> Result<Listed, Failure> {
+    let packages = match listed {
+        Ok(listed) => &listed.packages,
+        Err(failure) => return Err(failure.clone()),
+    };
+    if packages.is_empty() {
+        return Ok(Listed::default());
+    }
+    let folder = Folder::new()?;
+    let list = folder.list(packages)?;
+    run(root, app, command, &AuditTool { run: with_list(&tool.run, AUDIT_PACKAGES, &list), ..tool.clone() })
 }
 
 /// Why `app`'s vulnerable packages can't be looked for as things are: the tool isn't installed. It only looks for the
 /// program, and runs nothing.
 pub fn missing_tool(root: &Path, app: &App) -> Option<String> {
     let command = app.command()?;
-    missing(root, command, command.audit.as_ref()?.vulnerable.as_ref()?)
+    let audit = command.audit.as_ref()?;
+    let lists = audit.outdated.as_ref().filter(|_| audit.looks_up_listed());
+    [audit.vulnerable.as_ref(), lists].into_iter().flatten().find_map(|tool| missing(root, command, tool))
 }
 
-/// What both halves say together. Only the vulnerable ones' failure fails the scan (what's outdated still counts); the
-/// rest that wasn't looked at are its gaps.
+/// What both halves say together. Only the vulnerable ones' failure fails the scan (what's outdated still counts), and
+/// so does one that only got to some of the packages; the rest that wasn't looked at are its gaps.
 fn combine(
     audit: &Audit,
     vulnerable: Option<Result<Listed, Failure>>,
@@ -71,6 +105,7 @@ fn combine(
         Some(Err(failure)) => (Listed::default(), Some(failure)),
     };
     let behind = behind.unwrap_or_default();
+    let error = error.or_else(|| Some(found.broke_off.or(behind.broke_off)?.into()));
     let gaps = found.gaps.into_iter().chain(behind.gaps).chain(gaps).collect();
     Ok(Found { packages: sorted(merge(found.packages, behind.packages)), error, gaps })
 }
@@ -114,16 +149,23 @@ fn run(root: &Path, app: &App, command: &Command, tool: &AuditTool) -> Result<Li
     }
     let done = output(root, app, command, tool).map_err(|error| failed(tool, &format!("{error:#}")))?;
     let (printed, said) = (String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
-    if !tool.format.finished(done.status.code()) {
-        return Err(failed(tool, &reason(&said, done.status.code())));
+    let code = done.status.code();
+    if !tool.format.finished(code) {
+        // Maven says what went wrong in its output.
+        let told = if said.trim().is_empty() && tool.format.lists_all() { &printed } else { &said };
+        return Err(failed(tool, &reason(told, code)));
     }
-    tool.format.read(&printed, &said).map_err(|error| {
+    let mut listed = tool.format.read(&printed, &said).map_err(|error| {
         // One that exits with 1 both when it finds something and when it can't go on: what it said tells why.
         match said.trim().is_empty() || !printed.trim().is_empty() {
-            true => format!("{}'s output couldn't be read: {error}", name(tool)).into(),
-            false => failed(tool, &reason(&said, done.status.code())),
+            true => Failure::from(format!("{}'s output couldn't be read: {error}", name(tool))),
+            false => failed(tool, &reason(&said, code)),
         }
-    })
+    })?;
+    if tool.format.partly(code) && listed.broke_off.is_none() {
+        listed.broke_off = Some(failed(tool, &reason(&said, code)).why);
+    }
+    Ok(listed)
 }
 
 /// The tool, in messages: the program it's about.
@@ -175,6 +217,8 @@ fn output(root: &Path, app: &App, command: &Command, tool: &AuditTool) -> anyhow
     let spec = tools::command_spec(root, app, &tool.run)?;
     let mut running = std::process::Command::new(spec.program);
     running.args(spec.args).current_dir(spec.dir);
+    // It has to be there for as long as the tool runs.
+    let folder = (tool.format == Format::Gradle).then(Folder::new).transpose()?;
     match tool.format {
         // Without the file, cargo audit makes a lock file itself.
         Format::CargoAudit if !names_lock(tool) => {
@@ -185,6 +229,9 @@ fn output(root: &Path, app: &App, command: &Command, tool: &AuditTool) -> anyhow
             running.envs(tools::program_path(&dir, &folders, PYTHON).map(|python| (PIP_AUDIT_PYTHON, python)));
         }
         _ => {}
+    }
+    if let Some(folder) = &folder {
+        running.arg(GRADLE_SCRIPT_OPTION).arg(folder.script()?);
     }
     // The app's own variables last: they win.
     running.envs(spec.env).stdin(Stdio::null());
@@ -200,13 +247,17 @@ pub(super) fn reason(said: &str, code: Option<i32>) -> String {
         ERROR_WORDS.iter().any(|word| line.contains(word))
     };
     let raised = lines.iter().any(|line| line.starts_with(TRACEBACK));
-    let first = if raised { None } else { lines.iter().position(is_error) };
+    let under =
+        |heading: &str| lines.iter().position(|line| *line == heading).map(|at| at + 1).filter(|at| *at < lines.len());
+    let built = under(GRADLE_WHY).or_else(|| lines.iter().position(|line| line.starts_with(MAVEN_WHY)));
+    let first = if raised { None } else { built.or_else(|| lines.iter().position(is_error)) };
     let Some(at) = first.or(lines.len().checked_sub(1)) else {
         return code.map_or("it was stopped".into(), |code| format!("it exited with {code} and said nothing"));
     };
     // "There are errors with the package patterns:" - the line after says which.
     let next = lines.get(at + 1).filter(|_| lines[at].ends_with(':')).copied().unwrap_or_default();
-    let line = format!("{} {next}", lines[at]);
+    let place = under(GRADLE_WHERE).map_or(String::new(), |at| format!("({})", lines[at]));
+    let line = format!("{} {next}{place}", lines[at].trim_start_matches(MAVEN_WHY));
     line.trim().chars().filter(|c| !c.is_control()).take(REASON_CELLS).collect()
 }
 

@@ -45,6 +45,7 @@ fn go_audit() -> Audit {
         vulnerable: tool("govulncheck -json ./...", Format::Govulncheck),
         outdated: tool("go list -m -u -json all", Format::GoList),
         fix: vec![words("go get {package}@{version}"), words("go mod tidy")],
+        change: None,
     }
 }
 
@@ -105,6 +106,40 @@ async fn a_go_apps_findings_say_whats_called_and_their_severity_is_unknown() {
     assert!(asked.contains("y installs · n doesn't - go get example.com/json@v1.9.3 && go mod tidy"), "{asked}");
     assert!(screen.controller.audit_installing().is_none(), "nothing runs before a yes");
     screen.press("n");
+}
+
+#[tokio::test]
+async fn a_java_apps_fix_is_what_to_change_by_hand() {
+    let mut screen = languages("audit-java");
+    let words = |line: &str| line.split(' ').map(String::from).collect::<Vec<_>>();
+    let tool = |run: &str, format: Format| Some(AuditTool { run: words(run), format, program: None, get: None });
+    screen.controller.apps[0].kind = service(Some(Audit {
+        vulnerable: tool("osv-scanner scan source --lockfile {packages}", Format::OsvScanner),
+        outdated: tool("gradle -q lazyrunnerPackages", Format::Gradle),
+        fix: Vec::new(),
+        change: Some("set {package} to {version} in the build file".into()),
+    }));
+    let bad = Package { told: Told::default(), ..found("org.shop:cart", Reach::Called, &[]) };
+    let fix = Some(Fix { package: "org.shop:old".into(), version: "v2.0.0".into(), major: true });
+    let old = Package { name: "org.shop:old".into(), current: "v1.0.0".into(), direct: true, ..Package::default() };
+    let old = Package { latest: Some("v2.0.0".into()), fix, ..old };
+    land(&mut screen, Ok(vec![bad, old].into()));
+    screen.press("A");
+    screen.press("l");
+    let frame = screen.render(WIDE.0, WIDE.1);
+    let shown = |frame: &str| frame.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(shown(&frame).contains("FIX") && shown(&frame).contains("no command installs it"), "{frame}");
+    screen.press("i");
+    let said = screen.controller.log.back().unwrap().text.clone();
+    assert_eq!(said, "org.shop:cart: no command installs it: set org.shop:cart to v1.9.3 in the build file");
+    assert!(!screen.render(WIDE.0, WIDE.1).contains("y installs"), "nothing to say yes to");
+    screen.press("j");
+    let frame = screen.render(WIDE.0, WIDE.1);
+    assert!(frame.contains("TO UPDATE IT"), "an outdated one's too: {frame}");
+    let answer = agent(&mut screen, "audit", json!({}), None)["result"].clone();
+    let packages = &answer["apps"][0]["packages"];
+    assert_eq!(packages[1]["byHand"], "set org.shop:old to v2.0.0 in the build file", "{answer}");
+    assert!(packages[1]["fix"].is_null());
 }
 
 #[tokio::test]

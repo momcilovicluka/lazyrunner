@@ -8,6 +8,7 @@ pub mod app;
 pub mod audit;
 mod audit_fix;
 pub mod audit_formats;
+mod audit_listed;
 pub mod audit_tools;
 pub mod bookmarks;
 pub mod branch_changes;

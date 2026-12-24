@@ -747,6 +747,11 @@ pub fn command(app: &App, package: &Package) -> Option<String> {
     (!each.is_empty()).then(|| each.join(" && "))
 }
 
+/// What to change by hand for `package`'s fix, for a command app whose audit has no command that installs it.
+pub fn by_hand(app: &App, package: &Package) -> Option<String> {
+    super::audit_fix::by_hand(app.command()?.audit.as_ref()?, package)
+}
+
 /// What a fix runs with: `dotnet`, `npm`, or as the app's own commands do, the program first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Runs {

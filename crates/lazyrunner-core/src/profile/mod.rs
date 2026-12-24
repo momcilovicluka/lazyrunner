@@ -173,14 +173,24 @@ pub const AUDIT_OUTDATED: &str = "outdated";
 pub const AUDIT_PACKAGE: &str = "{package}";
 pub const AUDIT_VERSION: &str = "{version}";
 pub const AUDIT_CURRENT: &str = "{current}";
+/// Where a command says the file with the packages its `outdated` tool listed.
+pub const AUDIT_PACKAGES: &str = "{packages}";
 
 /// How a command app's packages are audited (`"audit"`, #93): what lists the vulnerable ones and the outdated ones, and
-/// the commands that install a fix, one after another.
+/// the commands that install a fix, one after another - or, where no command can, what to change by hand.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Audit {
     pub vulnerable: Option<AuditTool>,
     pub outdated: Option<AuditTool>,
     pub fix: Vec<Vec<String>>,
+    pub change: Option<String>,
+}
+
+impl Audit {
+    /// Whether the vulnerable packages are looked for among those `outdated` lists.
+    pub fn looks_up_listed(&self) -> bool {
+        self.vulnerable.as_ref().is_some_and(|tool| tool.run.iter().any(|word| word.contains(AUDIT_PACKAGES)))
+    }
 }
 
 /// One of an audit's tools: its command, what it prints, the program that has to be there when that isn't the

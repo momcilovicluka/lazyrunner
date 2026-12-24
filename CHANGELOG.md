@@ -3,6 +3,17 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.186.0] - 2026-12-24
+
+### Added
+- `A` scans Java apps too, with Maven or Gradle: the app's own build lists its packages and the newest releases, and osv-scanner (free, no account) finds the vulnerable ones. It sends the packages' names and versions to osv.dev (#108).
+- Where no command can install a fix, the details say what to change by hand; an audit in the profile says it with `change` (#108).
+- A Java package that can't be worked out, a build that fails or a lookup that broke off says `couldn't scan` and why, never that there's nothing (#108).
+
+### Fixed
+- A background lazyrunner, as an agent starts it, no longer opens a terminal window for each git it runs, taking the keyboard from what you were typing in.
+- Versions ending in `.Final`, `.GA`, `.RELEASE`, `-jre` or `-android` count as releases, not as something before one (#108).
+
 ## [1.185.0] - 2026-12-24
 
 ### Added

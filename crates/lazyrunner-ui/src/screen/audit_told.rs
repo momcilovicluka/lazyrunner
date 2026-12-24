@@ -4,7 +4,7 @@
 
 use lazyrunner_core::profile::App;
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::audit::{AppAudit, Package, Reach, Severity};
+use lazyrunner_core::run::audit::{self, AppAudit, Package, Reach, Severity};
 
 use super::overlays::words;
 use super::seg::{Seg, seg};
@@ -101,8 +101,11 @@ pub(super) fn details(package: &Package, room: usize) -> Vec<Vec<Seg>> {
     out
 }
 
-/// Why there's nothing to install for a vulnerable package.
+/// Why there's nothing to install for a package - with what to change instead, when its app's audit says.
 pub(super) fn no_fix(app: &App, package: &Package) -> String {
+    if let Some(change) = audit::by_hand(app, package) {
+        return format!("no command installs it: {change}");
+    }
     match &package.fix {
         Some(fix) if !fix.version.is_empty() => {
             format!("{} fixes it - {}'s audit has no command that installs it", fix.version, app.name)
