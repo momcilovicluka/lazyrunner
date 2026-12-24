@@ -1,7 +1,7 @@
 //! What a command app's audit tools print (#93), read into the audit's packages: `pip-audit`, `uv audit`,
 //! `govulncheck` and `cargo audit` for the vulnerable ones, `pip list` (uv's too), `go list` and `cargo outdated` for
-//! the outdated. Only what a tool says is taken over - no severity where it gives none - and output that isn't the
-//! format's is an error, never an app without findings.
+//! the outdated; a Java app's are in [`java`]. Only what a tool says is taken over - no severity where it gives none -
+//! and output that isn't the format's is an error, never an app without findings.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -22,8 +22,13 @@ const GO_LIBRARY: [&str; 2] = ["stdlib", "toolchain"];
 /// The one version of its JSON govulncheck has had, and the depth at which it can say what isn't called.
 const GO_PROTOCOL: &str = "v1.";
 const GO_SYMBOLS: &str = "symbol";
+/// What osv-scanner exits with when it said an error, whatever else it found.
+const OSV_PARTLY: i32 = 127;
 /// The kind of `cargo audit` warning that has no advisory.
 const YANKED: &str = "yanked";
+
+#[path = "audit_formats_java.rs"]
+mod java;
 
 /// A tool's output, by the name a profile's `"format"` gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,20 +40,30 @@ pub enum Format {
     PipList,
     GoList,
     CargoOutdated,
+    OsvScanner,
+    Maven,
+    Gradle,
 }
 
 /// Advisories, each with the versions it's fixed in, by their package's name and version.
 type Advised = BTreeMap<(String, String), Vec<(Advisory, Vec<String>)>>;
 
-/// What one tool found, and what it says it left out.
+/// What one tool found, what it says it left out, and why there may be more vulnerable packages than it could look at.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Listed {
     pub packages: Vec<Package>,
     pub gaps: Vec<String>,
+    pub broke_off: Option<String>,
+}
+
+impl From<Vec<Package>> for Listed {
+    fn from(packages: Vec<Package>) -> Self {
+        Self { packages, ..Self::default() }
+    }
 }
 
 impl Format {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::PipAudit,
         Self::UvAudit,
         Self::Govulncheck,
@@ -56,6 +71,9 @@ impl Format {
         Self::PipList,
         Self::GoList,
         Self::CargoOutdated,
+        Self::OsvScanner,
+        Self::Maven,
+        Self::Gradle,
     ];
 
     pub fn name(self) -> &'static str {
@@ -67,6 +85,9 @@ impl Format {
             Self::PipList => "pip-list",
             Self::GoList => "go-list",
             Self::CargoOutdated => "cargo-outdated",
+            Self::OsvScanner => "osv-scanner",
+            Self::Maven => "maven",
+            Self::Gradle => "gradle",
         }
     }
 
@@ -76,7 +97,12 @@ impl Format {
 
     /// Whether it lists vulnerable packages, not outdated ones.
     pub fn finds_vulnerable(self) -> bool {
-        matches!(self, Self::PipAudit | Self::UvAudit | Self::Govulncheck | Self::CargoAudit)
+        matches!(self, Self::PipAudit | Self::UvAudit | Self::Govulncheck | Self::CargoAudit | Self::OsvScanner)
+    }
+
+    /// Whether it lists every package the app uses, not only the outdated ones: another tool can look those up.
+    pub fn lists_all(self) -> bool {
+        matches!(self, Self::Maven | Self::Gradle)
     }
 
     /// Whether it reads what's installed in the app's environment (a `.venv`), not its lock or module file.
@@ -86,21 +112,30 @@ impl Format {
 
     /// Whether the tool finished with this exit code. pip-audit, uv and cargo audit exit with 1 when they find
     /// something; govulncheck's JSON says it with 0, so its 1 is a scan that broke off, whatever it printed before.
+    /// osv-scanner exits with 1 too, and [`Self::partly`] says when it broke off.
     pub fn finished(self, code: Option<i32>) -> bool {
-        code == Some(0) || (code == Some(1) && matches!(self, Self::PipAudit | Self::UvAudit | Self::CargoAudit))
+        let finds = matches!(self, Self::PipAudit | Self::UvAudit | Self::CargoAudit | Self::OsvScanner);
+        code == Some(0) || (code == Some(1) && finds) || self.partly(code)
+    }
+
+    /// Whether this exit code says that a part of the scan failed; what the rest found is printed.
+    pub fn partly(self, code: Option<i32>) -> bool {
+        self == Self::OsvScanner && code == Some(OSV_PARTLY)
     }
 
     /// The packages in what the tool printed: `out` its output, `said` its error output.
     pub fn read(self, out: &str, said: &str) -> Result<Listed> {
-        let values = values(out)?;
         match self {
-            Self::PipAudit => pip_audit(only(&values)?),
-            Self::UvAudit => uv_audit(only(&values)?),
-            Self::Govulncheck => govulncheck(&values),
-            Self::CargoAudit => cargo_audit(only(&values)?),
-            Self::PipList => pip_list(only(&values)?, said),
-            Self::GoList => go_list(&values),
-            Self::CargoOutdated => cargo_outdated(&values),
+            Self::PipAudit => pip_audit(only(&values(out)?)?),
+            Self::UvAudit => uv_audit(only(&values(out)?)?),
+            Self::Govulncheck => govulncheck(&values(out)?),
+            Self::CargoAudit => cargo_audit(only(&values(out)?)?),
+            Self::PipList => pip_list(only(&values(out)?)?, said),
+            Self::GoList => go_list(&values(out)?),
+            Self::CargoOutdated => cargo_outdated(&values(out)?),
+            Self::OsvScanner => java::osv_scanner(only(&values(out)?)?, said),
+            Self::Maven => java::maven(out),
+            Self::Gradle => java::gradle(out),
         }
     }
 }
@@ -217,7 +252,7 @@ fn pip_audit(report: &Value) -> Result<Listed> {
         }
     }
     let gaps = (!skipped.is_empty()).then(|| format!("not on PyPI, so not looked up: {}", skipped.join(", ")));
-    Ok(Listed { packages, gaps: gaps.into_iter().collect() })
+    Ok(Listed { gaps: gaps.into_iter().collect(), ..packages.into() })
 }
 
 /// `uv audit --output-format json`: `{ "vulnerabilities": [{ "dependency": { "name", "version" }, "display_id",
@@ -251,7 +286,7 @@ fn uv_audit(report: &Value) -> Result<Listed> {
             None => packages.push(remark(name, String::new(), Vec::new(), Some(note))),
         }
     }
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 /// A package a tool only informs about: unmaintained, yanked, archived.
@@ -302,11 +337,11 @@ fn govulncheck(messages: &[Value]) -> Result<Listed> {
             known.calls.push(call);
         }
     }
-    let packages = found
+    let packages: Vec<Package> = found
         .into_iter()
         .map(|((module, version), findings)| go_package(module, version, findings, &entries, knows_calls))
         .collect();
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 /// How far a finding's first frame gets: a function called, its package imported, or only its module there.
@@ -386,7 +421,7 @@ fn cargo_audit(report: &Value) -> Result<Listed> {
             add_warning(&mut packages, &line(kind), warning)?;
         }
     }
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 fn crate_of(item: &Value) -> Result<(String, String)> {
@@ -453,7 +488,7 @@ fn pip_list(report: &Value, said_beside: &str) -> Result<Listed> {
         bail!("it couldn't reach the package index");
     }
     let items = report.as_array().ok_or_else(|| anyhow!("it isn't a list"))?;
-    let packages = items
+    let packages: Vec<Package> = items
         .iter()
         .map(|item| {
             let mut package = behind(said(item, "name")?, said(item, "version")?, said(item, "latest_version")?, false);
@@ -461,7 +496,7 @@ fn pip_list(report: &Value, said_beside: &str) -> Result<Listed> {
             Ok(package)
         })
         .collect::<Result<_>>()?;
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 /// `go list -m -u -json all`: each module after another, `{ "Path", "Version", "Update": { "Version" }, "Indirect",
@@ -486,7 +521,7 @@ fn go_list(modules: &[Value]) -> Result<Listed> {
             false => behind(path, version, update, direct),
         });
     }
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 /// What `cargo outdated` writes for a version that didn't change, and for a crate the newest versions don't need.
@@ -522,7 +557,7 @@ fn cargo_outdated(reports: &[Value]) -> Result<Listed> {
             packages.push(package);
         }
     }
-    Ok(Listed { packages, gaps: Vec::new() })
+    Ok(packages.into())
 }
 
 #[cfg(test)]

@@ -1280,7 +1280,7 @@ app's two run one after the other (an npm app's side by side). `+` and `-` chang
 its own once the rest are done; only then does it count. Each scan is kept in the state folder (`audit.json`), so `A`
 opens on the last one and says how old it is; a scan that fails keeps the one before, and its time, and says why.
 
-**Python, Go and Rust apps** are scanned by their own tools, in the app's folder with its `.venv` first on PATH:
+**Python, Go, Rust and Java apps** are scanned by their own tools, in the app's folder with its `.venv` first on PATH:
 
 | | Vulnerable | Outdated | `i` installs with |
 |---|---|---|---|
@@ -1288,12 +1288,14 @@ opens on the last one and says how old it is; a scan that fails keeps the one be
 | Python with uv | `uv audit` (a uv that has it) | `uv pip list --outdated` | `uv lock --upgrade-package pkg==fixed`, then `uv sync` |
 | Go | `govulncheck` | `go list -m -u all` | `go get module@fixed`, then `go mod tidy` |
 | Rust | `cargo audit` | `cargo outdated` | `cargo update -p crate@now --precise fixed` |
+| Java with Maven | `osv-scanner` | `dependency:tree`, `versions:display-dependency-updates` | nothing: the details say what to change |
+| Java with Gradle | `osv-scanner` | lazyrunner's own task for Gradle | nothing: the details say what to change |
 
 You install these tools yourself (`pip install pip-audit`, `go install golang.org/x/vuln/cmd/govulncheck@latest`, `cargo
-install cargo-audit cargo-outdated`). One that's missing, or that fails, is said over the packages - `✗ couldn't scan:
-govulncheck isn't installed - to get it: …` - and the app never counts as one without vulnerabilities; what's outdated
-still lists, and what the scan before found stays. The startup checklist names the missing ones and the apps that wait
-for them. A yellow `!` line says what a scan left out.
+install cargo-audit cargo-outdated`, `winget install Google.OSVScanner`). One that's missing, or that fails, is said
+over the packages - `✗ couldn't scan: govulncheck isn't installed - to get it: …` - and the app never counts as one
+without vulnerabilities; what's outdated still lists, and what the scan before found stays. The startup checklist names
+the missing ones and the apps that wait for them. A yellow `!` line says what a scan left out.
 
 A severity is only what the tool says. pip-audit, uv and govulncheck give none, and a Rust advisory not always: those
 are `UNKNOWN`, sorted under high and over moderate. They count as findings - in the header (`3 unknown severity`), the
@@ -1305,7 +1307,18 @@ crate is `INFO`.
 A Python or Rust app's fix changes its `.venv` or its lock file, not what you wrote (Go's changes `go.mod`): a `requirements.txt` that pins the old version
 still does, and a crate whose `Cargo.toml` doesn't allow the new version has nothing to install - its details say so.
 Another tool, or an app of type `command`, goes in the profile's `"audit"` ([its guide](projects/README.md)). An app
-without one - a Java app, for now - isn't in the view, and is named under the apps.
+without one isn't in the view, and is named under the apps.
+
+**A Java app** is listed by its own build, `mvnw` or `gradlew` first: every package it runs with, also those another one
+brings in, and the newest release of those it asks for itself (Maven's `versions` plugin before 2.25 names pre-releases
+too). Then `osv-scanner` looks them all up - free, without an account or a key; it sends the packages' names and versions
+to osv.dev, your own among them. Nothing in the app's files changes: Gradle gets lazyrunner's script beside the build's
+own (`--init-script`), Maven downloads its two plugins as it does any other. No command changes a `pom.xml` or a build
+file safely either, so `i` installs nothing: the details say what to set to which version. When a package can't be worked
+out, or osv-scanner didn't get to all of them, the app says `couldn't scan` and why, with what was found. What only the
+tests, the compiler or the build itself use isn't looked at. In a build of several modules a scan is of the app's own
+folder and the modules under it. A build with a `gradle/verification-metadata.xml` keeps its checks: only the lookup of
+newer versions, which downloads no code, goes without.
 
 **The rest of the solution** comes after the apps, when the repo has a solution file (`.sln` or `.slnx`, up to three
 folders down): its projects that no app builds - a service the profile doesn't run, a tool, a library only another

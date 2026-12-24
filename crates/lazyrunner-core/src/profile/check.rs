@@ -155,7 +155,7 @@ pub const FIELDS: Fields = Fields {
         "audit",
         "options",
     ],
-    audit: &[super::AUDIT_VULNERABLE, super::AUDIT_OUTDATED, "fix"],
+    audit: &[super::AUDIT_VULNERABLE, super::AUDIT_OUTDATED, "fix", "change"],
     audit_tool: &["run", "format", "tool", "get"],
     task: &["key", "name", "run", "cwd", "env"],
     app_lint: &["run", "env"],

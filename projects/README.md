@@ -244,10 +244,11 @@ A service in one of these languages: a command app (below) with its language's p
 | `database.drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
 | `database.log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
 | `database.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
-| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
+| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go, rust and java have one); false leaves it out of the view, as an app without one is. |
 | `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
+| `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go, rust and java presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -313,10 +314,11 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `database.drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
 | `database.log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
 | `database.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
-| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
+| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go, rust and java have one); false leaves it out of the view, as an app without one is. |
 | `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
+| `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go, rust and java presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -384,8 +386,8 @@ A program the audit view runs in the app's folder, its path folders first on PAT
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
-| `run` | text or list | yes | The command. It has to print its JSON. Example: `"govulncheck -json ./..."`. |
-| `format` |  | yes | What its output is read as: pip-audit, uv-audit, govulncheck or cargo-audit for vulnerable; pip-list (uv pip list has it too), go-list or cargo-outdated for outdated. Example: `"govulncheck"`. |
+| `run` | text or list | yes | The command. It has to print its JSON (Maven its log). {packages} in vulnerable's is a file with the packages that outdated lists, one group:artifact:version= a line as in a gradle.lockfile, for an outdated of the format maven or gradle: it runs first. Example: `"govulncheck -json ./..."`. |
+| `format` |  | yes | What its output is read as: pip-audit, uv-audit, govulncheck, cargo-audit or osv-scanner for vulnerable; pip-list (uv pip list has it too), go-list, cargo-outdated, maven (dependency:tree with versions:display-dependency-updates) or gradle (the lazyrunnerPackages task, which lazyrunner hands to Gradle itself) for outdated. Example: `"govulncheck"`. |
 | `tool` | string |  | Optional. The program that has to be there, when it isn't the command's first word. Example: `"cargo-audit"`. |
 | `get` | string |  | Optional. How to get the program, for when it isn't there. Example: `"go install golang.org/x/vuln/cmd/govulncheck@latest"`. |
 
@@ -455,6 +457,7 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
+| `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
 | `options` | array of objects |  | Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own. Example: `[{"when":{"anyFile":["uv.lock"]},"install":"uv sync"}]`. |
 
 #### How a command app's tests run ("tests")
@@ -638,7 +641,7 @@ an `id` group for what the two share. `turnOn` names what makes a client that lo
 say; nothing sets it. `false` turns either off.
 
 **Its packages in `A`.** The audit view runs what an app's `audit` names: a tool that lists its `vulnerable` packages, one
-that lists its `outdated` ones (either is enough), and the commands that install a `fix`. The python, go and rust
+that lists its `outdated` ones (either is enough), and the commands that install a `fix`. The python, go, rust and java
 presets have one; an app's own replaces it whole, and `false` leaves the app out of the view, as a command app without
 one is. A Python script whose dependencies `uv` looks after, only for its vulnerable packages:
 
@@ -649,11 +652,24 @@ one is. A Python script whose dependencies `uv` looks after, only for its vulner
 }
 ```
 
-`format` is how the output reads, one lazyrunner knows: `pip-audit`, `uv-audit`, `govulncheck` or `cargo-audit` for
-`vulnerable`, `pip-list`, `go-list` or `cargo-outdated` for `outdated`. `get` says how to get the tool when it's
-missing, and `tool` names it when it isn't the command's first word (`cargo-audit` for `cargo audit`). The commands
-run in the app's folder without a shell, as its `run` does, and only when you scan or say yes to a fix; a package name
-or version that doesn't look like one is never put in a command.
+`format` is how the output reads, one lazyrunner knows: `pip-audit`, `uv-audit`, `govulncheck`, `cargo-audit` or
+`osv-scanner` for `vulnerable`, `pip-list`, `go-list`, `cargo-outdated`, `maven` or `gradle` for `outdated`. `get` says
+how to get the tool when it's missing, and `tool` names it when it isn't the command's first word (`cargo-audit` for
+`cargo audit`). The commands run in the app's folder without a shell, as its `run` does, and only when you scan or say
+yes to a fix; a package name or version that doesn't look like one is never put in a command.
+
+Where no command can install a fix, `change` says what to change by hand (`"set {package} to {version} in pom.xml"`), as
+the java preset does. Its `outdated` lists every package the app uses, and `{packages}` in the command of `vulnerable` is
+a file with that list: `outdated` runs first then. Only the formats `maven` and `gradle` list them all. For `gradle`
+lazyrunner adds its own `--init-script`, which has the task `lazyrunnerPackages`; a Java app that needs an option for its
+build (a profile, a settings file) says so in an `audit` of its own:
+
+```json
+"audit": {
+  "outdated": { "run": "./gradlew -q -Penv=dev lazyrunnerPackages", "format": "gradle" },
+  "vulnerable": { "run": "osv-scanner scan source --format json --lockfile {packages}", "format": "osv-scanner" }
+}
+```
 
 **Your own preset.** For a language lazyrunner has no type for, or your own way to run one it has. A preset is the fields it fills in, plus `options` for what depends on the folder (the first
 whose `when` holds - a file there, a program on PATH - wins). Put one in a `presets` folder beside your profiles

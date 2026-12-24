@@ -355,7 +355,8 @@ fn to_audit(audit: &Value) -> Option<super::Audit> {
     };
     let (vulnerable, outdated) = (tool(super::AUDIT_VULNERABLE), tool(super::AUDIT_OUTDATED));
     let fix = list(field(audit, "fix")).into_iter().map(words).collect();
-    (vulnerable.is_some() || outdated.is_some()).then_some(super::Audit { vulnerable, outdated, fix })
+    let change = truthy(field(audit, "change")).then(|| text(field(audit, "change")));
+    (vulnerable.is_some() || outdated.is_some()).then_some(super::Audit { vulnerable, outdated, fix, change })
 }
 
 fn to_command(app: &Value) -> super::Command {

@@ -232,6 +232,131 @@ fn a_rust_app_is_audited_by_its_lock_file_or_says_it_has_none() {
     );
 }
 
+/// Gradle's list, as lazyrunner's script prints it: `cart` with a newer version, `money` through it.
+const GRADLE_LIST: &str = r#"lazyrunner-package {"project":":","name":"org.shop:cart","version":"1.0.0","direct":true}
+lazyrunner-package {"project":":","name":"org.shop:money","version":"1.1","direct":false}
+lazyrunner-package {"project":":","name":"org.shop:cart","latest":"2.0.0"}
+lazyrunner-package {"project":":","done":["runtimeClasspath"]}
+"#;
+
+/// osv-scanner's report with a high vulnerability of `money`, fixed in 1.2.
+fn osv_report() -> String {
+    let affected = json!([{ "package": { "name": "org.shop:money" }, "ranges": [{ "events": [{ "fixed": "1.2" }] }] }]);
+    let found = json!({ "id": "GHSA-aaaa", "summary": "Rounds up.", "affected": affected });
+    let item = json!({ "package": { "name": "org.shop:money", "version": "1.1" }, "vulnerabilities": [found],
+                       "groups": [{ "ids": ["GHSA-aaaa"], "max_severity": "7.5" }] });
+    json!({ "results": [{ "packages": [item] }] }).to_string()
+}
+
+/// A Java app with the audit its preset has for a folder with this build file.
+fn java(temp: &TempDir, build: &str) -> App {
+    let preset: Value = serde_json::from_str(include_str!("../../../../projects/presets/java.json")).unwrap();
+    let options = preset["options"].as_array().unwrap().iter();
+    let mut options = options.filter(|option| option["when"]["anyFile"][0] == build);
+    let audit = options.find_map(|option| option.get("audit")).unwrap();
+    app(temp, "java", json!({ "path": ["bin"], "audit": audit }))
+}
+
+#[test]
+fn a_gradle_apps_packages_are_listed_by_gradle_and_looked_up_by_osv_scanner() {
+    let temp = TempDir::new("audit-gradle");
+    let bin = temp.join("app/bin");
+    stand_in(&bin, "gradle", &[answers("-q", GRADLE_LIST, 0)]);
+    stand_in(&bin, "osv-scanner", &[answers("scan", &osv_report(), 1)]);
+    let app = java(&temp, "build.gradle");
+    let found = scan(temp.path(), &app).unwrap();
+    assert_eq!(names(&found), ["org.shop:money", "org.shop:cart"]);
+    assert_eq!((found.error.as_ref(), found.gaps.len()), (None, 0));
+    let money = &found.packages[0];
+    assert_eq!((money.severity, money.direct, money.told.unplaced), (Some(Severity::High), false, false));
+    assert_eq!(audit::command(&app, money), None, "nothing changes the build files for you");
+    assert!(audit::by_hand(&app, money).unwrap().starts_with("set org.shop:money to 1.2 in the build file"));
+    let (gradle, osv) = (ran(&temp, "app/bin/gradle-q.ran"), ran(&temp, "app/bin/osv-scannerscan.ran"));
+    assert!(gradle.contains("lazyrunnerPackages --init-script") && gradle.ends_with("packages.gradle"), "{gradle}");
+    assert!(osv.starts_with("scan source --format json --lockfile") && osv.ends_with("gradle.lockfile"), "{osv}");
+    for file in [gradle.rsplit(' ').next().unwrap(), osv.rsplit(' ').next().unwrap()] {
+        assert!(!Path::new(file).exists() && !Path::new(file).starts_with(temp.path()), "gone, and never the app's");
+    }
+}
+
+#[test]
+fn a_java_app_is_never_clean_when_its_packages_arent_all_known_or_looked_up() {
+    let temp = TempDir::new("audit-gradle-fails");
+    let bin = temp.join("app/bin");
+    let app = java(&temp, "build.gradle");
+    let clean = answers("scan", r#"{ "results": [] }"#, 0);
+    let error = |gradle: Reply, osv: Reply| {
+        stand_in(&bin, "gradle", &[gradle]);
+        stand_in(&bin, "osv-scanner", &[osv]);
+        match scan(temp.path(), &app) {
+            Ok(found) => found.error.expect("it's said").why,
+            Err(failure) => failure.why,
+        }
+    };
+    let said = "\nFAILURE: Build failed with an exception.\n\n* Where:\nBuild file 'build.gradle' line: 7\n\n\
+                * What went wrong:\nCould not compile it.\n";
+    let broken = Reply { first: "-q", out: "", said, code: 1 };
+    assert_eq!(error(broken, clean), "gradle -q failed: Could not compile it. (Build file 'build.gradle' line: 7)");
+    let gone = r#"lazyrunner-package {"project":":","unresolved":"org.shop:gone:1.0","why":"Could not find it."}"#;
+    let partly = format!("{gone}\n{GRADLE_LIST}");
+    let clean = answers("scan", r#"{ "results": [] }"#, 0);
+    let expected = "not all of its packages are known: org.shop:gone:1.0: Could not find it.";
+    assert_eq!(error(answers("-q", &partly, 0), clean), expected);
+    let offline = Reply { first: "scan", out: "", said: "Error: osv.dev API query failed: no such host", code: 129 };
+    let expected = "osv-scanner scan failed: Error: osv.dev API query failed: no such host";
+    assert_eq!(error(answers("-q", GRADLE_LIST, 0), offline), expected);
+    let half = Reply { first: "scan", out: r#"{ "results": [] }"#, said: "something failed", code: 127 };
+    assert_eq!(error(answers("-q", GRADLE_LIST, 0), half), "osv-scanner scan failed: something failed");
+}
+
+#[test]
+fn a_java_app_without_packages_has_none_to_look_up() {
+    let temp = TempDir::new("audit-gradle-none");
+    let bin = temp.join("app/bin");
+    let done = r#"lazyrunner-package {"project":":","done":["runtimeClasspath"]}"#;
+    stand_in(&bin, "gradle", &[answers("-q", done, 0)]);
+    stand_in(&bin, "osv-scanner", &[]);
+    assert_eq!(scan(temp.path(), &java(&temp, "build.gradle")), Ok(Found::default()));
+    assert_eq!(ran(&temp, "app/bin/osv-scannerscan.ran"), "", "it would say that there's nothing to scan");
+}
+
+#[test]
+fn a_maven_apps_failure_is_the_line_maven_says_it_in() {
+    let temp = TempDir::new("audit-maven");
+    let bin = temp.join("app/bin");
+    let app = java(&temp, "pom.xml");
+    stand_in(&bin, "osv-scanner", &[answers("scan", &osv_report(), 1)]);
+    let out =
+        "[INFO] com.example:error-page:jar:1.0\n[INFO] BUILD FAILURE\n[ERROR] Failed to execute goal: no such host\n";
+    stand_in(&bin, "mvn", &[answers("-B", out, 1)]);
+    let why = scan(temp.path(), &app).unwrap_err().why;
+    assert_eq!(why, "mvn -B failed: Failed to execute goal: no such host");
+    let tree = "[INFO] com.example:shop:jar:1.0\n[INFO] \\- org.shop:cart:jar:1.0.0:compile\n[INFO]    \\- \
+                org.shop:money:jar:1.1:compile\n[INFO]   org.shop:cart ... 1.0.0 -> 2.0.0\n[INFO] BUILD SUCCESS\n";
+    stand_in(&bin, "mvn", &[answers("-B", tree, 0)]);
+    let found = scan(temp.path(), &app).unwrap();
+    assert_eq!((names(&found), &found.error), (vec!["org.shop:money", "org.shop:cart"], &None));
+    assert!(audit::by_hand(&app, &found.packages[1]).unwrap().contains("org.shop:cart to 2.0.0 in pom.xml"));
+}
+
+#[test]
+fn a_java_app_misses_the_tool_that_looks_up_or_the_one_that_lists() {
+    let temp = TempDir::new("audit-java-missing");
+    let bin = temp.join("app/bin");
+    let app = |osv: &str| {
+        let vulnerable =
+            json!({ "run": format!("{osv} scan {{packages}}"), "format": "osv-scanner", "get": "brew it" });
+        let audit = json!({ "vulnerable": vulnerable, "outdated": { "run": "no-such-gradle -q", "format": "gradle" } });
+        super::tests::app(&temp, "java", json!({ "path": ["bin"], "audit": audit }))
+    };
+    assert_eq!(
+        missing_tool(temp.path(), &app("no-osv")).as_deref(),
+        Some("no-osv isn't installed - to get it: brew it")
+    );
+    stand_in(&bin, "osv", &[]);
+    assert_eq!(missing_tool(temp.path(), &app("osv")).as_deref(), Some("no-such-gradle isn't installed"));
+}
+
 #[test]
 fn an_audit_with_one_half_says_the_other_wasnt_looked_at() {
     let temp = TempDir::new("audit-half");

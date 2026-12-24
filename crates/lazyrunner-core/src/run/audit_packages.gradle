@@ -1,0 +1,70 @@
+// lazyrunner hands this to Gradle with --init-script to list the packages an app runs with (#108): nothing in the
+// project's own files changes. Each project prints a line for every package, with its version and whether the project
+// asks for it itself; one for the newest release of each it asks for; and one for everything that couldn't be worked out.
+import groovy.json.JsonOutput
+
+def MARK = 'lazyrunner-package '
+def UNFINISHED = ~/(?i).*[.\-_+](alpha|beta|b|cr|dev|ea|eap|m|milestone|pre|preview|rc|snapshot)[.\-_]?\d*([.\-_].*)?/
+
+allprojects {
+    tasks.register('lazyrunnerPackages') { task ->
+        // Gradle 7.4 and later: without it, a build that keeps its configuration can't run this.
+        if (task.metaClass.respondsTo(task, 'notCompatibleWithConfigurationCache', String))
+            task.notCompatibleWithConfigurationCache('it reads the project it lists')
+        doLast {
+            def project = task.project
+            def say = { Map line -> println(MARK + JsonOutput.toJson([project: project.path] + line)) }
+            def named = { id -> "$id.group:$id.module".toString() }
+            def why = { Throwable error ->
+                while (error.cause != null && error.cause != error) error = error.cause
+                (error.message ?: error.class.simpleName).readLines().first()
+            }
+            def runs = project.configurations.findAll { it.canBeResolved && it.name == 'runtimeClasspath' }
+            // An Android app has one for each of its variants.
+            if (runs.isEmpty()) runs = project.configurations.findAll {
+                it.canBeResolved && it.name.endsWith('RuntimeClasspath') && !it.name.toLowerCase().contains('test')
+            }
+            runs.each { runtime ->
+                def asked = [:]
+                try {
+                    def graph = runtime.incoming.resolutionResult
+                    graph.root.dependencies.findAll { it instanceof ResolvedDependencyResult }.each {
+                        def id = it.selected.id
+                        if (id instanceof ModuleComponentIdentifier) asked[named(id)] = id.version
+                    }
+                    graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.each {
+                        say(unresolved: it.attempted.displayName, why: why(it.failure))
+                    }
+                    graph.allComponents.collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }.each {
+                        say(name: named(it), version: it.version, direct: asked.containsKey(named(it)))
+                    }
+                } catch (Exception error) {
+                    say(unresolved: runtime.name, why: why(error))
+                    return
+                }
+                if (asked.isEmpty()) return
+                def any = asked.keySet().collect { project.dependencies.create("$it:+") }
+                def newest = project.configurations.detachedConfiguration(any as Dependency[])
+                newest.transitive = false
+                runtime.attributes.keySet().each { newest.attributes.attribute(it, runtime.attributes.getAttribute(it)) }
+                def rules = newest.resolutionStrategy
+                // Only for this look: the project's list of checksums can't have those of versions it doesn't use.
+                if (rules.metaClass.respondsTo(rules, 'disableDependencyVerification')) rules.disableDependencyVerification()
+                rules.componentSelection.all { selection ->
+                    def offered = selection.candidate
+                    if (offered.version ==~ UNFINISHED && !(asked[named(offered)] ==~ UNFINISHED))
+                        selection.reject('not a finished release')
+                }
+                try {
+                    newest.incoming.resolutionResult.root.dependencies.each {
+                        if (it instanceof UnresolvedDependencyResult) say(unasked: named(it.attempted), why: why(it.failure))
+                        else say(name: named(it.selected.id), latest: it.selected.id.version)
+                    }
+                } catch (Exception error) {
+                    say(unasked: runtime.name, why: why(error))
+                }
+            }
+            say(done: runs.collect { it.name })
+        }
+    }
+}

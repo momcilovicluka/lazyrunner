@@ -23,6 +23,12 @@ pub fn is_last(command: &[String]) -> bool {
     !command.iter().any(|word| PLACES.iter().any(|place| word.contains(place)))
 }
 
+/// What to change by hand to get `package`'s fix, for an app whose audit has no command for it.
+pub fn by_hand(audit: &Audit, package: &Package) -> Option<String> {
+    let (change, fix) = (audit.change.as_ref()?, package.fix.as_ref().filter(|fix| !fix.version.is_empty())?);
+    Some(change.replace(AUDIT_PACKAGE, &fix.package).replace(AUDIT_VERSION, &fix.version))
+}
+
 /// The commands that install the fixes of `packages`, one after another: each package's own, then those that run once.
 /// None for a package no fixed version is known for.
 pub fn commands(audit: &Audit, packages: &[Package]) -> Vec<Vec<String>> {
@@ -63,6 +69,7 @@ mod tests {
         Audit {
             vulnerable: None,
             outdated: None,
+            change: None,
             fix: fix.iter().map(|line| crate::profile::load::split(line)).collect(),
         }
     }

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::check::{FIELDS, known_fields, one_of, texts};
 use super::load::words;
-use super::{AUDIT_OUTDATED, AUDIT_PACKAGE, AUDIT_VULNERABLE};
+use super::{AUDIT_OUTDATED, AUDIT_PACKAGE, AUDIT_PACKAGES, AUDIT_VULNERABLE};
 use crate::json::{field, text};
 use crate::run::audit_formats::Format;
 
@@ -29,7 +29,30 @@ pub fn check(audit: &Value, at: &str, problems: &mut Vec<String>) {
             check_tool(tool, name == AUDIT_VULNERABLE, &format!("{at}.{name}"), problems);
         }
     }
+    check_listed(vulnerable, outdated, at, problems);
     check_fix(field(audit, "fix"), &format!("{at}.fix"), problems);
+    let change = field(audit, "change");
+    if !change.is_null() && change.as_str().is_none_or(|change| !change.contains(AUDIT_PACKAGE)) {
+        problems.push(format!(
+            "{at}.change must be text that says {AUDIT_PACKAGE} where the package's name goes (and {{version}} for its \
+             version)"
+        ));
+    }
+}
+
+/// `{packages}` is what the other half lists: that one has to be there, and list them all.
+fn check_listed(vulnerable: &Value, outdated: &Value, at: &str, problems: &mut Vec<String>) {
+    let run = field(vulnerable, "run");
+    let listed = (run.is_string() || texts(run)) && words(run).iter().any(|word| word.contains(AUDIT_PACKAGES));
+    if listed && !Format::parse(&text(field(outdated, "format"))).is_some_and(Format::lists_all) {
+        let known = Format::ALL.into_iter().filter(|format| format.lists_all());
+        let known: Vec<String> = known.map(|format| format!("'{}'", format.name())).collect();
+        problems.push(format!(
+            "{at}.{AUDIT_VULNERABLE}.run says {AUDIT_PACKAGES}, the packages that {AUDIT_OUTDATED} lists: that one's \
+             format must be {}",
+            one_of(&known)
+        ));
+    }
 }
 
 fn is_command(value: &Value) -> bool {
