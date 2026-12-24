@@ -122,6 +122,7 @@ pub mod spinner;
 pub mod stack;
 pub mod status;
 pub mod suite_cause;
+mod suite_frames;
 pub mod suite_impact;
 pub mod suite_runs;
 pub mod suites;

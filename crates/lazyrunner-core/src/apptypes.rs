@@ -597,6 +597,7 @@ mod tests {
                 path: Vec::new(),
                 tools: Vec::new(),
                 compose: None,
+                tests: None,
             };
             App {
                 key: "a".into(),

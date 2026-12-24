@@ -28,6 +28,9 @@ const BUILD_TAIL: usize = 40;
 /// 8191); more failed tests than that and the whole suite runs.
 const MAX_NAMES: usize = 6000;
 
+/// What a suite says whose tests run again pass, while its last full run didn't get to them all.
+const BROKEN_BEFORE: &str = "its last full run broke off - ";
+
 /// The test build: the queued .NET suites' projects, built in one MSBuild run.
 pub struct TestBuild {
     pub id: u64,
@@ -44,8 +47,8 @@ pub struct TestBuild {
 /// What a run that left no results said went wrong: its first line naming something missing or an error, to its
 /// first full stop ("Test environment jest-environment-jsdom cannot be found").
 fn reason(lines: &[String]) -> Option<String> {
-    const SIGNS: [&str; 6] =
-        ["cannot be found", "Cannot find", "not found", "is not recognized", "error TS", "Error: "];
+    const SIGNS: [&str; 7] =
+        ["cannot be found", "Cannot find", "not found", "is not recognized", "error TS", "Error: ", "No module named"];
     let line = lines
         .iter()
         .map(|line| line.trim())
@@ -54,14 +57,25 @@ fn reason(lines: &[String]) -> Option<String> {
     Some(sentence.chars().take(160).collect())
 }
 
-/// Why a `dotnet test` run that says it failed left no failed test: its test host crashed, say, and the tests after that
-/// never ran. None when it didn't.
+/// Why a `dotnet test` run, or a command app's, that says it failed left no failed test: its test host crashed, say, and
+/// the tests after that never ran. None when it didn't.
 fn broke_off(suite: &Suite, code: Option<i32>) -> Option<String> {
-    const SIGNS: [&str; 2] = ["crashed", "aborted"];
-    let code = code.filter(|code| *code != 0 && matches!(suite.runner, Runner::Dotnet { .. }))?;
-    let line = suite.lines.iter().map(|line| line.trim()).find(|line| SIGNS.iter().any(|sign| line.contains(sign)));
-    let why = line.map_or_else(String::new, |line| format!(": {}", line.chars().take(160).collect::<String>()));
-    Some(format!("the run failed without a failed test (exit code {code}){why}"))
+    const SIGNS: [&str; 3] = ["crashed", "aborted", "no tests ran"];
+    let ended = match (&suite.runner, code) {
+        (_, Some(0)) | (Runner::Npm { .. } | Runner::Nx { .. }, _) | (Runner::Dotnet { .. }, None) => return None,
+        (_, Some(code)) => format!("exit code {code}"),
+        (Runner::Command(_), None) => "it was stopped from outside".into(),
+    };
+    let signs = || suite.lines.iter().find(|line| SIGNS.iter().any(|sign| line.contains(sign)));
+    let said = signs().map(|line| line.trim().chars().take(160).collect());
+    let said = said.or_else(|| suite.runner.command().and_then(|_| reason(&suite.lines)));
+    let why = said.map_or_else(String::new, |said: String| format!(": {said}"));
+    Some(format!("the run failed without a failed test ({ended}){why}"))
+}
+
+/// What installs a suite's packages, as its note says it.
+fn install_name(runner: &Runner) -> &'static str {
+    if runner.command().is_some() { "its install" } else { "npm ci" }
 }
 
 /// The suites' results added up.
@@ -115,6 +129,13 @@ impl Controller {
                     let mut known = known.remove(at);
                     known.app = suite.app; // the profile may have changed
                     known.coverage.coverlet = suite.coverage.coverlet;
+                    if suite.runner.command().is_some() && !known.is_active() {
+                        let own = known.runner.command_mut().and_then(|tests| tests.own_target.take());
+                        known.runner = suite.runner; // and how its tests run is in it
+                        if let Some(tests) = known.runner.command_mut() {
+                            tests.own_target = own;
+                        }
+                    }
                     suites.push(known);
                 }
                 None => suites.push(suite),
@@ -124,7 +145,7 @@ impl Controller {
         if suites.iter().all(|suite| suite.untested) {
             self.add_log(
                 "No tests found: .NET projects referencing Microsoft.NET.Test.Sdk, npm apps whose test script runs \
-                 jest or vitest, Nx projects with a test target.",
+                 jest or vitest, Nx projects with a test target, Python, Go, Rust or command apps with \"tests\".",
                 Hue::Yellow,
             );
         }
@@ -144,7 +165,7 @@ impl Controller {
         self.suites.as_ref()?.iter().find(|suite| suite.key == key)
     }
 
-    fn suite_mut(&mut self, key: &str) -> Option<&mut Suite> {
+    pub(super) fn suite_mut(&mut self, key: &str) -> Option<&mut Suite> {
         self.suites.as_mut()?.iter_mut().find(|suite| suite.key == key)
     }
 
@@ -189,7 +210,7 @@ impl Controller {
         let suite = self.suite(key)?;
         let file = suite.log_file(&self.tests_dir());
         if suite.status == Status::Running {
-            let _ = std::fs::write(&file, suite.lines.join("\n") + "\n");
+            let _ = std::fs::write(&file, suite.log_text());
         }
         file.is_file().then_some(file)
     }
@@ -337,7 +358,7 @@ impl Controller {
                     if let Some(child) = suite.child.take() {
                         child.kill();
                     }
-                    let _ = std::fs::write(suite.log_file(&dir), suite.lines.join("\n") + "\n");
+                    let _ = std::fs::write(suite.log_file(&dir), suite.log_text());
                     suite.status = Status::Cancelled;
                     suite.failed_only = false;
                     suite.rerun.clear();
@@ -431,12 +452,13 @@ impl Controller {
         }
     }
 
-    /// Starts queued suites that are ready (.NET: built; npm: no npm ci in their folder), up to the limit.
+    /// Starts queued suites that are ready (.NET: built; the others: no install in their folder), up to the limit.
     fn start_ready_suites(&mut self) {
         let limit = self.test_parallelism();
-        let npm_ci_dir = self.npm_ci.as_ref().and_then(|job| match &self.app(&job.key)?.kind {
+        let installing = self.npm_ci.as_ref().and_then(|job| match &self.app(&job.key)?.kind {
             AppKind::Npm { dir, .. } => Some(self.root.join(dir)),
-            AppKind::Dotnet { .. } | AppKind::Command(_) => None,
+            AppKind::Command(command) => Some(self.root.join(&command.cwd)),
+            AppKind::Dotnet { .. } => None,
         });
         for key in self.test_queue.clone() {
             let running = self.all_suites().filter(|suite| suite.status == Status::Running).count();
@@ -447,16 +469,17 @@ impl Controller {
             if matches!(suite.runner, Runner::Dotnet { .. }) && !suite.built {
                 continue;
             }
-            if suite.runner.npm_dir().is_some_and(|dir| Some(dir) == npm_ci_dir.as_deref()) {
-                suite.note = "waits for npm ci".into();
+            if installing.is_some() && suite.runner.packages_dir() == installing {
+                suite.note = format!("waits for {}", install_name(&suite.runner));
                 continue;
             }
             self.test_queue.retain(|queued| *queued != key);
+            self.choose_target(&key);
             self.start_suite(&key);
         }
     }
 
-    fn start_suite(&mut self, key: &str) {
+    pub(super) fn start_suite(&mut self, key: &str) {
         let dir = self.tests_dir();
         let now = (self.now)();
         self.next_job += 1;
@@ -467,7 +490,12 @@ impl Controller {
         let _ = std::fs::remove_file(&file);
         let mut names: Vec<String> = if suite.failed_only { suite.rerun.clone() } else { Vec::new() };
         let too_many = names.iter().map(|name| name.len() * 2 + 24).sum::<usize>() > MAX_NAMES;
-        if too_many {
+        let whole = if too_many {
+            Some("too many failed tests to name on a command line".to_string())
+        } else {
+            suite.runner.runs_whole(&names)
+        };
+        if whole.is_some() {
             names.clear();
             suite.failed_only = false;
             suite.rerun.clear();
@@ -479,14 +507,16 @@ impl Controller {
         let runner = suite.runner.clone();
         let name = suite.name.clone();
         let coverage = self.coverage_dir(key);
-        if too_many {
-            self.add_log(
-                format!("{name}: too many failed tests to name on a command line - all of it runs"),
-                Hue::DarkGray,
-            );
+        if let Some(why) = whole {
+            self.add_log(format!("{name}: {why} - all of it runs"), Hue::DarkGray);
         }
-        let code =
-            self.tests_code.get_or_insert_with(|| build::fingerprint(&self.root, &self.project.source_dir)).clone();
+        let code = match runner.command() {
+            // Its code is its own folder, which the profile's watch folder needn't hold.
+            Some(tests) => build::fingerprint(&self.root, &tests.command.cwd),
+            None => {
+                self.tests_code.get_or_insert_with(|| build::fingerprint(&self.root, &self.project.source_dir)).clone()
+            }
+        };
         let base = self.tests_base.get_or_insert_with(|| crate::run::impact::baseline(&self.root)).clone();
         let Some(suite) = self.suite_mut(key) else { return };
         suite.code = code;
@@ -499,6 +529,7 @@ impl Controller {
         suite.job = job;
         suite.status = Status::Running;
         suite.coverage.collecting = coverage.is_some();
+        suite.results_before = runner.command().map(|tests| tests.before(&file)).unwrap_or_default();
         let spawned = std::fs::create_dir_all(&dir)
             .map_err(anyhow::Error::from)
             .and_then(|()| match &coverage {
@@ -507,7 +538,9 @@ impl Controller {
             })
             .and_then(|spec| {
                 let tag = Tag::Suite { key: key.to_string(), job };
-                Ok(Child::spawn(&spec, tag, self.events.clone(), self.guard.as_ref())?)
+                // A command app's results can be what it prints, which needs its lines in order.
+                let spawn = if runner.command().is_some() { Child::spawn_joined } else { Child::spawn };
+                Ok(spawn(&spec, tag, self.events.clone(), self.guard.as_ref())?)
             });
         match spawned {
             Ok(child) => {
@@ -531,6 +564,9 @@ impl Controller {
 
     pub(super) fn suite_exited(&mut self, key: &str, job: u64, code: Option<i32>) {
         if self.suite(key).is_some_and(|suite| suite.job == job && suite.status == Status::Running) {
+            if code != Some(0) && self.run_beside_app(key) {
+                return;
+            }
             self.complete_suite(key, code);
             self.watched_run_over(key);
             self.pump_tests();
@@ -544,7 +580,7 @@ impl Controller {
         let now = (self.now)();
         let Some(suite) = self.suite_mut(key) else { return };
         suite.child = None;
-        let _ = std::fs::write(suite.log_file(&dir), suite.lines.join("\n") + "\n");
+        let _ = std::fs::write(suite.log_file(&dir), suite.log_text());
         suite.seconds = suite.started.map_or(0.0, |started| now.saturating_duration_since(started).as_secs_f64());
         suite.finished = Some(now);
         suite.last_run = Some(jiff::ZonedDateTime::now());
@@ -554,26 +590,36 @@ impl Controller {
         let file = if failed_only { suite.rerun_file(&dir) } else { suite.results_file(&dir) };
         let (name, seconds) = (suite.name.clone(), suite.seconds);
         let red_before = suite.failed > 0 || suite.before == Status::Error;
-        let tests = match suites::read_results(&suite.runner, &file) {
-            Ok((tests, _)) => tests,
-            Err(error) => {
+        let report = match suite.results(&file) {
+            Ok(Some(report)) => report,
+            unread => {
                 suite.status = Status::Error;
                 let exit = code.map_or_else(|| "?".to_string(), |code| code.to_string());
-                let readable = file.is_file();
-                suite.note = match (readable, reason(&suite.lines)) {
-                    (true, _) => "unreadable results".into(),
-                    (false, Some(reason)) => reason,
-                    (false, None) => format!("no results (exit code {exit})"),
+                let said = || reason(&suite.lines).unwrap_or_else(|| format!("no results (exit code {exit})"));
+                let printed = suite.runner.command().is_some_and(|tests| tests.tests.format.is_printed());
+                let (note, why) = match unread {
+                    Err(error) if printed => (error.clone(), error),
+                    Err(error) => ("unreadable results".into(), error),
+                    Ok(_) => (said(), said()),
                 };
-                let why = if readable { error } else { suite.note.clone() };
+                suite.note.clone_from(&note);
+                if !failed_only {
+                    suite.broke_off = Some(note.clone());
+                }
+                if let Err(error) = suite.save_unread(&dir, &note) {
+                    self.add_log(format!("! {name}'s broken-off run isn't saved ({error})"), Hue::Yellow);
+                }
                 self.add_log(format!("✗ {name}: {why} - o in the tests view opens its log"), Hue::Red);
                 return;
             }
         };
+        let tests = report.tests;
         // A run of some tests only is a run of those in their history.
         let ran_now: Vec<suites::TestResult> =
             tests.iter().filter(|test| !failed_only || suites::asked_for(&requested, &test.name)).cloned().collect();
-        let broke = broke_off(suite, code);
+        // A failed test explains the exit code.
+        let unexplained = || tests.iter().all(|test| test.outcome != Outcome::Failed).then(|| broke_off(suite, code));
+        let broke = report.broke_off.or_else(|| unexplained().flatten());
         let code = suite.code.take();
         let base = suite.base.take();
         let ran = if failed_only {
@@ -582,20 +628,20 @@ impl Controller {
             suite.set_tests(tests);
             0
         };
-        suite.status = match (suite.failed, &broke) {
-            (0, None) => Status::Passed,
-            (0, Some(broke)) => {
-                suite.note.clone_from(broke);
-                Status::Error
-            }
-            _ => Status::Failed,
-        };
-        let kept = if failed_only {
-            suite.save_merged(&dir).err()
+        if !failed_only {
+            suite.broke_off.clone_from(&broke);
+        }
+        let known = suite.broke_off.clone();
+        // A command app's own files are the project's, or not there: its results are only here.
+        let kept = if failed_only || broke.is_some() || suite.runner.command().is_some() {
+            suite.save_broken(&dir, broke.as_deref().or(known.as_deref())).err()
         } else {
             let _ = std::fs::remove_file(suite.merged_file(&dir));
             None
         };
+        // Its failed tests passing again don't make up for those a full run never got to.
+        let broke = broke.or_else(|| known.map(|why| format!("{BROKEN_BEFORE}{why}")));
+        suite.judge(broke.as_deref());
         let (passed, failed, skipped) = (suite.passed, suite.failed, suite.skipped);
         if let Some(error) = kept {
             self.add_log(format!("! {name}'s results since its last full run aren't saved ({error})"), Hue::Yellow);
@@ -794,27 +840,26 @@ impl Controller {
         );
     }
 
-    /// npm ci is about to rewrite `dir`'s node_modules: the suites running from it stop and run again after it.
+    /// An install is about to rewrite the packages in `dir` (npm ci its node_modules): the suites running from it stop
+    /// and run again after it.
     pub(super) fn pause_npm_suites(&mut self, dir: &Path) {
         let mut paused = Vec::new();
         for suite in self.suites.iter_mut().flatten() {
-            if suite.status == Status::Running && suite.runner.npm_dir() == Some(dir) {
+            if suite.status == Status::Running && suite.runner.packages_dir().as_deref() == Some(dir) {
                 if let Some(child) = suite.child.take() {
                     child.kill();
                 }
                 suite.status = Status::Queued;
-                suite.note = "waits for npm ci".into();
-                paused.push((suite.key.clone(), suite.name.clone()));
+                suite.note = format!("waits for {}", install_name(&suite.runner));
+                paused.push((suite.key.clone(), suite.name.clone(), install_name(&suite.runner)));
             }
         }
-        if paused.is_empty() {
-            return;
-        }
-        for (key, _) in paused.iter().rev() {
+        let Some(&(_, _, install)) = paused.first() else { return };
+        for (key, ..) in paused.iter().rev() {
             self.test_queue.insert(0, key.clone());
         }
-        let names: Vec<&str> = paused.iter().map(|(_, name)| name.as_str()).collect();
-        self.add_log(format!("Tests paused for npm ci - {} run again after it", names.join(", ")), Hue::DarkGray);
+        let names: Vec<&str> = paused.iter().map(|(_, name, _)| name.as_str()).collect();
+        self.add_log(format!("Tests paused for {install} - {} run again after it", names.join(", ")), Hue::DarkGray);
     }
 
     pub(super) fn note_suites(&mut self, keys: &[String], note: &str) {
@@ -1221,6 +1266,67 @@ mod tests {
         sample.run_tests(&keys(&["cart"]), false);
         run_until(&mut sample, &mut events, |sample| !sample.tests_active()).await;
         assert_eq!(restart(&sample), (1, 1), "until it runs whole");
+    }
+
+    /// A `dotnet test` whose test host crashes after its first test in a full run, and passes what it's asked for.
+    struct Crashing;
+
+    impl Commands for Crashing {
+        fn server(&self, root: &Path, app: &App, apps: &[App]) -> anyhow::Result<ServerCommand> {
+            Scripts.server(root, app, apps)
+        }
+
+        fn build(&self, root: &Path, key: &str) -> Spec {
+            Scripts.build(root, key)
+        }
+
+        fn npm_ci(&self, dir: &Path) -> anyhow::Result<Spec> {
+            Scripts.npm_ci(dir)
+        }
+
+        fn test(&self, _: &Runner, results: &Path, names: &[String]) -> anyhow::Result<Spec> {
+            let result = |name: &str, outcome: &str| {
+                format!(r#"<UnitTestResult testId="{name}" testName="Cart.{name}" outcome="{outcome}" />"#)
+            };
+            let (failed, code) = if names.is_empty() { ("Failed", 1) } else { ("Passed", 0) };
+            let tests = result("Adds", "Passed") + &result("Rounds", failed);
+            // What the run writes: copied there by it, so it isn't there before.
+            let next = results.with_extension("next");
+            crate::testing::write(&next, &format!("<TestRun><Results>{tests}</Results></TestRun>"));
+            let copy = if cfg!(windows) { "copy /y" } else { "cp" };
+            let name = |path: &Path| path.file_name().expect("a file").to_string_lossy().into_owned();
+            let script = format!("{copy} {} {}&& echo The test host crashed&& exit {code}", name(&next), name(results));
+            Ok(shell(script, results.parent().expect("the tests folder")))
+        }
+
+        fn test_build(&self, project: &Path) -> Spec {
+            Scripts.test_build(project)
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_tests_that_pass_again_dont_make_a_run_that_broke_off_green() {
+        let temp = TempDir::new("suites-crashed");
+        let (mut sample, mut events) = controller(&temp);
+        sample.commands = Arc::new(Crashing);
+        let key = "dotnet:cart".to_string();
+        let project = temp.join("cart").join("Cart.Tests.csproj");
+        let suite = Suite::new(key.clone(), "Cart", Runner::Dotnet { project });
+        sample.suites = Some(vec![suite]);
+        sample.run_tests(std::slice::from_ref(&key), false);
+        run_until(&mut sample, &mut events, |sample| !sample.tests_active()).await;
+        assert_eq!(sample.suite(&key).map(|suite| (suite.status, suite.failed)), Some((Status::Failed, 1)));
+        assert_eq!(sample.suite(&key).unwrap().broke_off, None, "a failed test explains its exit code");
+        // The same run, had it been known to break off.
+        sample.suites.iter_mut().flatten().for_each(|suite| suite.broke_off = Some("the test host crashed".into()));
+        sample.run_tests(std::slice::from_ref(&key), true);
+        run_until(&mut sample, &mut events, |sample| !sample.tests_active()).await;
+        let suite = sample.suite(&key).unwrap();
+        assert_eq!((suite.status, suite.failed, suite.passed), (Status::Error, 0, 2), "{}", log(&sample));
+        assert_eq!(suite.note, "its last full run broke off - the test host crashed");
+        let mut restarted = Suite::new(key.clone(), "Cart", suite.runner.clone());
+        restarted.load_last(&sample.tests_dir());
+        assert_eq!((restarted.status, restarted.note.as_str()), (Status::Error, "the test host crashed"));
     }
 
     #[tokio::test]

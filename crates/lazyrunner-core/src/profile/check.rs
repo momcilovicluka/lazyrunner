@@ -116,6 +116,7 @@ pub const FIELDS: Fields = Fields {
         "path",
         "tools",
         "env",
+        "tests",
         "lint",
         "dependsOn",
         "health",
@@ -143,6 +144,7 @@ pub const FIELDS: Fields = Fields {
         "warnings",
         "frames",
         "requests",
+        "tests",
         "options",
     ],
     task: &["key", "name", "run", "cwd", "env"],
@@ -186,6 +188,8 @@ impl Fields {
             self.migrations,
             self.health,
             super::sources::FIELDS,
+            &super::tested::FIELDS,
+            &super::tested::DETECT,
         ]
         .concat();
         all.sort_unstable();
@@ -624,6 +628,7 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
         }
     }
     check_ready(app, at, is_app, problems);
+    super::tested::check(field(app, super::tested::TESTS), &format!("{at}.tests"), is_app, problems);
     for name in ["path", "tools", "installFrom"] {
         let value = field(app, name);
         if !value.is_null() && !texts(value) {

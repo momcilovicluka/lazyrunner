@@ -389,6 +389,7 @@ mod tests {
             path: Vec::new(),
             tools: Vec::new(),
             compose: None,
+            tests: None,
         };
         let app = App {
             key: "pricing".into(),

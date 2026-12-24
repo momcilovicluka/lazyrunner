@@ -41,9 +41,11 @@ struct Pipe {
     finished: Arc<AtomicBool>,
 }
 
-/// Reads the output and waits for the exit of a child just spawned.
+/// Reads the output and waits for the exit of a child just spawned; `joined` is the pipe of its output and errors
+/// when they share one (not opened for overlapped I/O: a read of it then ends once it has read).
 pub(super) fn start(
     mut child: tokio::process::Child,
+    joined: Option<OwnedHandle>,
     pid: u32,
     tree: Tree,
     tag: Tag,
@@ -52,6 +54,7 @@ pub(super) fn start(
     let raw = child.raw_handle().ok_or_else(|| io::Error::other("the process has no handle"))?;
     let process = Arc::new(duplicate(raw as usize, false)?);
     let outputs = [
+        joined.map(Ok),
         child.stdout.take().map(|pipe| pipe.into_owned_handle()),
         child.stderr.take().map(|pipe| pipe.into_owned_handle()),
     ];

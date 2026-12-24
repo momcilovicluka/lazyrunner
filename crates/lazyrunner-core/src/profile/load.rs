@@ -173,7 +173,7 @@ pub fn resolve_text(found: &Found, dirs: &ProfileDirs, raw: &str) -> Result<Proj
     project.root = found.root.clone();
     project.source = found.source;
     project.file_hash = text_hash(raw);
-    project.hash = text_hash(&json::sorted(&data));
+    project.hash = text_hash(&json::sorted(&super::preset::without_what_presets_learned(data)));
     Ok(project)
 }
 
@@ -371,6 +371,7 @@ fn to_command(app: &Value) -> super::Command {
         path: texts("path"),
         tools: texts("tools"),
         compose: None,
+        tests: super::tested::Tests::read(field(app, super::tested::TESTS)),
     }
 }
 
@@ -404,6 +405,7 @@ fn to_compose(app: &Value) -> super::Command {
         path: Vec::new(),
         tools: vec![super::DOCKER.into()],
         compose: Some(compose),
+        tests: None,
     }
 }
 
@@ -423,7 +425,11 @@ fn to_app(app: &Value) -> App {
             AppKind::Npm { dir: native(&text(field(app, "dir"))), variants }
         }
     };
-    let tests = list(field(app, "tests")).into_iter().map(text).collect();
+    // A command app's is how its tests run, not their names.
+    let tests = match &kind {
+        AppKind::Command(_) => Vec::new(),
+        _ => list(field(app, "tests")).into_iter().map(text).collect(),
+    };
     let depends_on = list(field(app, "dependsOn")).into_iter().map(text).collect();
     let env = field(app, "env")
         .as_object()

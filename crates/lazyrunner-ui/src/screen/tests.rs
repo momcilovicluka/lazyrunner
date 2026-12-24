@@ -5421,6 +5421,7 @@ fn composed(label: &str) -> Screen {
         compose: Some(compose),
         setup: Vec::new(),
         install_from: Vec::new(),
+        tests: None,
     };
     screen.controller.apps[0].kind = AppKind::Command(Box::new(command));
     let state = &mut screen.controller.states[0];
@@ -5515,6 +5516,7 @@ fn python_app(label: &str) -> Screen {
         path: Vec::new(),
         tools: Vec::new(),
         compose: None,
+        tests: None,
     };
     screen.controller.apps[0].kind = AppKind::Command(Box::new(command));
     screen.controller.apps[0].icon = None; // its own icon would win
@@ -6996,6 +6998,7 @@ mod missing_db;
 mod settings_reach_ui;
 mod settings_ui;
 mod sources_ui;
+mod suites_languages_ui;
 mod theme_keep_ui;
 mod worktree_db_ui;
 mod worktree_new_ui;

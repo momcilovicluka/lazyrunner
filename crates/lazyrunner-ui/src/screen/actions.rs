@@ -410,7 +410,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Tools",
             "T",
             "Tests: run the project's test suites",
-            "dotnet test, jest, vitest - several at once in the background",
+            "dotnet, jest, vitest, pytest, go, cargo - several at once in the background",
             Run::Tests,
         )
         .safe(),

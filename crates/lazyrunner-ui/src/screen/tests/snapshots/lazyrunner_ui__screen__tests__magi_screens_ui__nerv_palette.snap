@@ -20,7 +20,7 @@ expression: frame
   ║  ◆  Share Orders through a tunnel (again: stop)  devtunnel or ngrok; the tool's own login      Alt+s   ║
   ║  ◆  The focused app's crashes this session  when, exit codes, last errors                      Alt+x   ║
   ║  ≡  Settings (on/off toggles, r checklist)  auto-restart, auto-start, checklist…                   ,   ║
-  ║  ✱  Tests: run the project's test suites  dotnet test, jest, vitest - several at once in the bac…  T   ║
+  ║  ✱  Tests: run the project's test suites  dotnet, jest, vitest, pytest, go, cargo - several at o…  T   ║
   ║                                                                                                        ║
   ║ type to search · ↑↓ or Alt+j k choose · Enter run · Esc close                                          ║
   ╚════════════════════════════════════════════════════════════════════════════════════════════════════════╝

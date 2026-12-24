@@ -254,7 +254,10 @@ impl There {
         if !new(suite["last_run"].as_str().and_then(local)) || !new(read.last_run) {
             return Err(self.said("the results there are an earlier run's"));
         }
-        Ok(read.tests)
+        match read.broke_off {
+            Some(why) => Err(self.said(&format!("the run there broke off: {why}"))),
+            None => Ok(read.tests),
+        }
     }
 
     /// The suite as the other lazyrunner has it now that the run is over.

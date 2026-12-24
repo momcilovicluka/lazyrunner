@@ -84,7 +84,9 @@ pub fn has_vitest_provider(dir: &Path) -> bool {
 /// The project's suites that can't collect coverage, and how many suites there are to collect it from.
 pub fn missing(root: &Path, apps: &[App]) -> (Vec<Missing>, usize) {
     let found = suites::discover(root, apps);
-    let tested: Vec<&suites::Suite> = found.iter().filter(|suite| !suite.untested).collect();
+    // A command app's coverage isn't collected yet: it needs nothing for it.
+    let counts = |suite: &&suites::Suite| !suite.untested && suite.runner.command().is_none();
+    let tested: Vec<&suites::Suite> = found.iter().filter(counts).collect();
     let mut missing: Vec<Missing> = Vec::new();
     for suite in &tested {
         let need = match &suite.runner {

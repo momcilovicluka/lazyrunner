@@ -47,6 +47,15 @@ pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
     seen
 }
 
+/// The programs that the processes of the tree under `root` run.
+pub fn tree_programs(root: u32) -> Vec<std::path::PathBuf> {
+    let pids: Vec<Pid> = tree_pids(&[root]).into_iter().map(Pid::from_u32).collect();
+    let mut system = System::new();
+    let program = without_threads().with_exe(sysinfo::UpdateKind::OnlyIfNotSet);
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, program);
+    system.processes().values().filter_map(|process| Some(process.exe()?.to_path_buf())).collect()
+}
+
 /// The processes of the tree under `root`, each with its depth (the root's is 0); none once the root is gone.
 pub fn tree_depths(root: u32) -> Vec<(u32, usize)> {
     let mut system = System::new();

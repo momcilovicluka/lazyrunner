@@ -1,7 +1,7 @@
 //! Test suites (T): the project's .NET test projects (`dotnet test`: NUnit, xUnit and MSTest alike), and its npm
-//! apps' jest or vitest tests (an Nx workspace's projects one by one), and what their last run found. Each run
-//! writes a TRX or jest JSON file to the project's state folder, so the last results are still there after a
-//! restart.
+//! apps' jest or vitest tests (an Nx workspace's projects one by one), a command app's own ([`command_suite`]: pytest,
+//! `go test`, `cargo test`), and what their last run found. Each run leaves a TRX, jest JSON or merged results file in
+//! the project's state folder, so the last results are still there after a restart.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::child::Child;
+use super::command_suite::{self, Before, CommandTests, Line};
+use super::test_results::{Report, xml};
+use super::{coverage, picked};
 use crate::json;
 use crate::output::strip_ansi;
 use crate::profile::{App, AppKind};
@@ -37,7 +40,7 @@ const SKIPPED: [&str; 15] = [
     "wwwroot",
 ];
 /// How a test file that failed as a whole (it doesn't compile) is named among its tests.
-const WHOLE_FILE: &str = " (whole file)";
+pub(crate) const WHOLE_FILE: &str = " (whole file)";
 /// How many folder entries a search for test projects reads at most.
 const SEARCH_BUDGET: usize = 200_000;
 /// What a .NET test project references.
@@ -56,22 +59,53 @@ pub enum Runner {
     Npm { dir: PathBuf, vitest: bool },
     /// `nx test <project>` in an Nx workspace (jest); results as jest's JSON.
     Nx { workspace: PathBuf, project: String },
+    /// A command app's test command (#91): `cargo test`, `go test`, pytest; results as its format says.
+    Command(Box<CommandTests>),
 }
 
 impl Runner {
     /// The tests view's group for it.
-    pub fn group(&self) -> &'static str {
+    pub fn group(&self) -> String {
         match self {
-            Runner::Dotnet { .. } => ".NET · dotnet test",
-            Runner::Npm { vitest: false, .. } => "npm · jest",
-            Runner::Npm { vitest: true, .. } => "npm · vitest",
-            Runner::Nx { .. } => "Nx · nx test",
+            Runner::Dotnet { .. } => ".NET · dotnet test".into(),
+            Runner::Npm { vitest: false, .. } => "npm · jest".into(),
+            Runner::Npm { vitest: true, .. } => "npm · vitest".into(),
+            Runner::Nx { .. } => "Nx · nx test".into(),
+            Runner::Command(tests) => tests.group(),
         }
     }
 
-    /// A backend suite (.NET), not a frontend one (npm, Nx).
+    /// A backend suite (.NET, a command app's), not a frontend one (npm, Nx).
     pub fn backend(&self) -> bool {
-        matches!(self, Runner::Dotnet { .. })
+        matches!(self, Runner::Dotnet { .. } | Runner::Command(_))
+    }
+
+    /// A command app's tests.
+    pub fn command(&self) -> Option<&CommandTests> {
+        match self {
+            Runner::Command(tests) => Some(tests),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn command_mut(&mut self) -> Option<&mut CommandTests> {
+        match self {
+            Runner::Command(tests) => Some(tests),
+            _ => None,
+        }
+    }
+
+    /// The class a test's full name is in: what runs its neighbours too. A Rust test's modules, a Go test's package.
+    pub fn class_of<'a>(&self, test: &'a str) -> Option<&'a str> {
+        match self {
+            Runner::Command(tests) => picked::class_of(tests.tests.format, test),
+            _ => class_of(test),
+        }
+    }
+
+    /// Why a run of `names` has to be one of the whole suite, when it has.
+    pub fn runs_whole(&self, names: &[String]) -> Option<String> {
+        self.command()?.runs_whole(names)
     }
 
     /// The npm folder it runs from (npm ci there rewrites what it needs).
@@ -79,12 +113,21 @@ impl Runner {
         match self {
             Runner::Npm { dir, .. } => Some(dir),
             Runner::Nx { workspace, .. } => Some(workspace),
-            Runner::Dotnet { .. } => None,
+            Runner::Dotnet { .. } | Runner::Command(_) => None,
         }
     }
 
+    /// The folder whose packages an install puts in place, under a run of it.
+    pub fn packages_dir(&self) -> Option<PathBuf> {
+        self.npm_dir().map(Path::to_path_buf).or_else(|| Some(self.command()?.folder()))
+    }
+
     fn extension(&self) -> &'static str {
-        if matches!(self, Runner::Dotnet { .. }) { "trx" } else { "json" }
+        match self {
+            Runner::Dotnet { .. } => "trx",
+            Runner::Npm { .. } | Runner::Nx { .. } => "json",
+            Runner::Command(_) => command_suite::RESULTS_EXTENSION,
+        }
     }
 }
 
@@ -106,11 +149,17 @@ pub struct TestResult {
     pub stack: String,
 }
 
-/// A suite's results since a run of some of its tests, kept until its next full run.
+/// A suite's results since a run of some of its tests, or of a full run that broke off, kept until its next full run.
 #[derive(Deserialize)]
 struct Merged {
     seconds: f64,
     tests: Vec<TestResult>,
+    /// Why these aren't all of the run's results, when it broke off.
+    #[serde(default)]
+    broke_off: Option<String>,
+    /// The last run left no results (it didn't build): these are the run's before.
+    #[serde(default)]
+    no_results: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +202,8 @@ pub struct Suite {
     pub failed: usize,
     pub skipped: usize,
     pub seconds: f64,
+    /// Why its last full run broke off, when it did: until it runs whole it hasn't passed, whatever its tests say.
+    pub broke_off: Option<String>,
     pub last_run: Option<jiff::ZonedDateTime>,
     /// The output worth showing (passed tests are only counted), the newest last.
     pub output: VecDeque<String>,
@@ -172,7 +223,9 @@ pub struct Suite {
     /// When its last run finished (while lazyrunner runs).
     pub finished: Option<Instant>,
     /// Collecting its code coverage (#33).
-    pub coverage: super::coverage::State,
+    pub coverage: coverage::State,
+    /// A command app's results files as they were before the run.
+    pub(crate) results_before: Before,
     pub(crate) job: u64,
     pub(crate) child: Option<Child>,
     /// All of the run's output, for its log file.
@@ -196,6 +249,7 @@ impl Suite {
             failed: 0,
             skipped: 0,
             seconds: 0.0,
+            broke_off: None,
             last_run: None,
             output: VecDeque::new(),
             done: 0,
@@ -206,7 +260,8 @@ impl Suite {
             code: None,
             base: None,
             finished: None,
-            coverage: super::coverage::State::default(),
+            coverage: coverage::State::default(),
+            results_before: Before::new(),
             job: 0,
             child: None,
             lines: Vec::new(),
@@ -231,15 +286,48 @@ impl Suite {
         dir.join(format!("{}.rerun.{}", self.file_name(), self.runner.extension()))
     }
 
-    /// The results since a run of some tests, merged into the last full run's; gone once it runs whole.
+    /// The results since a run of some tests, merged into the last full run's - or those of a full run that broke
+    /// off, and why; gone once it runs whole.
     pub fn merged_file(&self, dir: &Path) -> PathBuf {
         dir.join(format!("{}.merged.json", self.file_name()))
     }
 
     /// Keeps the results a run of some tests merged in, so a restart shows them.
     pub fn save_merged(&self, dir: &Path) -> std::io::Result<()> {
-        let merged = json!({ "seconds": self.seconds, "tests": self.tests });
+        self.save_broken(dir, self.broke_off.as_deref())
+    }
+
+    /// Keeps the results as [`Self::save_merged`] does, with why the run they're from broke off.
+    pub fn save_broken(&self, dir: &Path, broke_off: Option<&str>) -> std::io::Result<()> {
+        self.write_merged(dir, broke_off, false)
+    }
+
+    /// Saves that the last run left no results, and why, with the results of the run before.
+    pub fn save_unread(&self, dir: &Path, why: &str) -> std::io::Result<()> {
+        self.write_merged(dir, Some(why), true)
+    }
+
+    fn write_merged(&self, dir: &Path, broke_off: Option<&str>, no_results: bool) -> std::io::Result<()> {
+        let mut merged = json!({ "seconds": self.seconds, "tests": self.tests });
+        if let Some(why) = broke_off {
+            merged["broke_off"] = why.into();
+        }
+        if no_results {
+            merged["no_results"] = true.into();
+        }
         std::fs::write(self.merged_file(dir), serde_json::to_vec(&merged)?)
+    }
+
+    /// Red with a failed test, green without one - but for a run that broke off, which says why it isn't.
+    pub(crate) fn judge(&mut self, broke_off: Option<&str>) {
+        self.status = match (self.failed, broke_off) {
+            (0, None) => Status::Passed,
+            (0, Some(why)) => {
+                self.note = why.to_string();
+                Status::Error
+            }
+            _ => Status::Failed,
+        };
     }
 
     pub fn log_file(&self, dir: &Path) -> PathBuf {
@@ -263,19 +351,50 @@ impl Suite {
     pub fn load_last(&mut self, dir: &Path) {
         let merged = self.merged_file(dir);
         let kept = json::read_text(&merged).ok().and_then(|text| serde_json::from_str::<Merged>(&text).ok());
+        let mut unread = false;
         let (tests, seconds, file) = match kept {
-            Some(Merged { seconds, tests }) => (tests, Some(seconds), merged),
+            Some(Merged { seconds, tests, broke_off, no_results }) => {
+                (self.broke_off, unread) = (broke_off, no_results);
+                (tests, Some(seconds), merged)
+            }
+            // Its results are always kept merged: its own files are the project's, or not there at all.
+            None if self.runner.command().is_some() => return,
             None => {
                 let file = self.results_file(dir);
-                let Ok((tests, seconds)) = read_results(&self.runner, &file) else { return };
+                let Ok(Report { tests, seconds, .. }) = read_results(&self.runner, &file) else { return };
                 (tests, seconds, file)
             }
         };
         self.set_tests(tests);
         self.seconds = seconds.unwrap_or_default();
-        self.status = if self.failed > 0 { Status::Failed } else { Status::Passed };
+        self.judge(self.broke_off.clone().as_deref());
+        if let Some(why) = self.broke_off.clone().filter(|_| unread) {
+            (self.status, self.note) = (Status::Error, why);
+        }
         let modified = std::fs::metadata(&file).and_then(|meta| meta.modified()).ok();
         self.last_run = modified.and_then(|at| jiff::ZonedDateTime::try_from(at).ok());
+    }
+
+    /// The results of the run that's over: its file's, or what it printed. `Ok(None)`: it left none.
+    pub(crate) fn results(&self, file: &Path) -> Result<Option<Report>, String> {
+        match &self.runner {
+            Runner::Command(tests) => tests.read(file, &self.results_before, &self.lines),
+            _ if !file.is_file() => Ok(None),
+            runner => read_results(runner, file).map(Some),
+        }
+    }
+
+    /// All of the run's output as its log file has it.
+    pub(crate) fn log_text(&self) -> String {
+        let format = self.runner.command().map(|tests| tests.tests.format);
+        match format {
+            Some(format) => {
+                let lines: Vec<String> =
+                    self.lines.iter().filter_map(|line| command_suite::readable(format, line)).collect();
+                lines.join("\n") + "\n"
+            }
+            None => self.lines.join("\n") + "\n",
+        }
     }
 
     /// A run of the `requested` tests only: their results replace the last ones (jest and vitest also list the
@@ -316,6 +435,18 @@ impl Suite {
     pub(crate) fn receive(&mut self, line: &str) {
         let text = strip_ansi(line);
         self.lines.push(text.clone());
+        if let Some(format) = self.runner.command().map(|tests| tests.tests.format) {
+            let shown = match command_suite::line(format, &text) {
+                Line::Test { shown } => {
+                    self.done += 1;
+                    shown
+                }
+                Line::Said(text) => Some(text),
+                Line::Noise => None,
+            };
+            shown.into_iter().for_each(|text| self.show(text));
+            return;
+        }
         let trimmed = text.trim_start();
         if trimmed.starts_with("Passed ") || trimmed.starts_with("✓ ") {
             self.done += 1;
@@ -327,6 +458,10 @@ impl Suite {
         if trimmed.is_empty() || text.contains(": warning ") {
             return;
         }
+        self.show(text);
+    }
+
+    fn show(&mut self, text: String) {
         self.output.push_back(text);
         while self.output.len() > MAX_OUTPUT {
             self.output.pop_front();
@@ -337,7 +472,8 @@ impl Suite {
 // ---------------------------------------------------------------- finding them
 
 /// The project's suites: .NET projects referencing the test SDK, npm apps whose `test` script runs jest or vitest,
-/// and the Nx projects with tests of an npm app that is an Nx workspace. By kind, then name.
+/// the Nx projects with tests of an npm app that is an Nx workspace, and the command apps with tests of their own. By
+/// kind, then name.
 pub fn discover(root: &Path, apps: &[App]) -> Vec<Suite> {
     let mut suites = Vec::new();
     walk(root, |path| {
@@ -348,7 +484,7 @@ pub fn discover(root: &Path, apps: &[App]) -> Vec<Suite> {
             let relative = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
             let mut suite =
                 Suite::new(format!("dotnet:{relative}"), name, Runner::Dotnet { project: path.to_path_buf() });
-            suite.coverage.coverlet = super::coverage::references_coverlet(path, root);
+            suite.coverage.coverlet = coverage::references_coverlet(path, root);
             suites.push(suite);
         }
     });
@@ -367,6 +503,7 @@ pub fn discover(root: &Path, apps: &[App]) -> Vec<Suite> {
             }
         }
     }
+    suites.extend(command_suite::suites(root, apps));
     for suite in &mut suites {
         suite.app = owner(root, apps, suite);
     }
@@ -374,7 +511,7 @@ pub fn discover(root: &Path, apps: &[App]) -> Vec<Suite> {
 }
 
 /// The app a suite belongs to: the one whose `"tests"` name it, else the .NET app its project references, else the
-/// npm app whose folder it runs in.
+/// npm app whose folder it runs in, or the command app whose tests they are.
 fn owner(root: &Path, apps: &[App], suite: &Suite) -> Option<String> {
     let listed = apps.iter().find(|app| app.tests.iter().any(|test| answers_to(root, suite, test)));
     let found = listed.or_else(|| match &suite.runner {
@@ -391,6 +528,7 @@ fn owner(root: &Path, apps: &[App], suite: &Suite) -> Option<String> {
                 AppKind::Dotnet { .. } | AppKind::Command(_) => false,
             })
         }
+        Runner::Command(tests) => apps.iter().find(|app| app.key == tests.app),
     });
     found.map(|app| app.key.clone())
 }
@@ -400,12 +538,15 @@ fn owner(root: &Path, apps: &[App], suite: &Suite) -> Option<String> {
 fn answers_to(root: &Path, suite: &Suite, entry: &str) -> bool {
     let entry = entry.trim().replace('\\', "/");
     let path = match &suite.runner {
-        Runner::Dotnet { project } => Some(project),
-        Runner::Npm { dir, .. } => Some(dir),
+        Runner::Dotnet { project } => Some(project.clone()),
+        Runner::Npm { dir, .. } => Some(dir.clone()),
         Runner::Nx { .. } => None,
+        Runner::Command(tests) => Some(tests.folder()),
     };
-    let relative =
-        path.and_then(|path| path.strip_prefix(root).ok()).map(|path| path.to_string_lossy().replace('\\', "/"));
+    let relative = path
+        .as_deref()
+        .and_then(|path| path.strip_prefix(root).ok())
+        .map(|path| path.to_string_lossy().replace('\\', "/"));
     suite.name.eq_ignore_ascii_case(&entry) || relative.is_some_and(|relative| relative.eq_ignore_ascii_case(&entry))
 }
 
@@ -484,6 +625,17 @@ fn nx_suites(workspace: &Path) -> Vec<Suite> {
 /// Every file under `root`, breadth first, not into links, build output, packages or other checkouts, and only so
 /// far.
 pub(crate) fn walk(root: &Path, mut visit: impl FnMut(&Path)) {
+    let entered = |folder: &Path| {
+        !SKIPPED.iter().any(|skipped| folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case(skipped)))
+    };
+    walk_until(root, entered, |path| {
+        visit(path);
+        false
+    });
+}
+
+/// As [`walk`], into the folders `entered` lets it, until `visit` has found what it looks for.
+pub(crate) fn walk_until(root: &Path, entered: impl Fn(&Path) -> bool, mut visit: impl FnMut(&Path) -> bool) {
     let mut budget = SEARCH_BUDGET;
     let mut folders = VecDeque::from([root.to_path_buf()]);
     while let Some(folder) = folders.pop_front() {
@@ -495,12 +647,11 @@ pub(crate) fn walk(root: &Path, mut visit: impl FnMut(&Path)) {
             budget -= 1;
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() {
-                let skipped = SKIPPED.iter().any(|skipped| entry.file_name().eq_ignore_ascii_case(skipped));
-                if !skipped && !super::tools::another_checkout(&entry.path()) {
+                if entered(&entry.path()) && !super::tools::another_checkout(&entry.path()) {
                     folders.push_back(entry.path());
                 }
-            } else if kind.is_file() {
-                visit(&entry.path());
+            } else if kind.is_file() && visit(&entry.path()) {
+                return;
             }
         }
     }
@@ -508,19 +659,20 @@ pub(crate) fn walk(root: &Path, mut visit: impl FnMut(&Path)) {
 
 // ---------------------------------------------------------------- results
 
-/// The tests in a results file, and how long the run took when the file says.
-pub fn read_results(runner: &Runner, path: &Path) -> Result<(Vec<TestResult>, Option<f64>), String> {
+/// The tests in a .NET, npm or Nx suite's results file, and how long the run took when the file says. A command app's
+/// are read by [`CommandTests::read`].
+fn read_results(runner: &Runner, path: &Path) -> Result<Report, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("can't read {} ({error})", path.display()))?;
-    match runner {
-        Runner::Dotnet { .. } => read_trx(&text),
-        Runner::Npm { .. } | Runner::Nx { .. } => read_jest(&text),
-    }
+    let (tests, seconds) = match runner {
+        Runner::Dotnet { .. } => read_trx(&text)?,
+        Runner::Npm { .. } | Runner::Nx { .. } | Runner::Command(_) => read_jest(&text)?,
+    };
+    Ok(Report { tests, seconds, broke_off: None })
 }
 
 /// A TRX file (`dotnet test --logger trx`): each result named Namespace.Class.Method.
 fn read_trx(text: &str) -> Result<(Vec<TestResult>, Option<f64>), String> {
-    let text = text.trim_start_matches('\u{feff}');
-    let document = roxmltree::Document::parse(text).map_err(|error| format!("not a TRX file ({error})"))?;
+    let document = xml::parse(text).map_err(|why| format!("not a TRX file ({why})"))?;
     let named = |node: roxmltree::Node, name: &str| node.is_element() && node.tag_name().name() == name;
     let classes: HashMap<&str, &str> = document
         .descendants()
@@ -631,8 +783,8 @@ fn split_stack(text: &str) -> (String, String) {
 /// What a name in a run's list ends with when it stands for every test under a class or namespace
 /// (`Shop.Tests.CartTests.*`), or a jest or vitest `describe` (`cart.*`).
 pub const UNDER: &str = ".*";
-/// What follows a class's name in its tests' full names (.NET), or a `describe`'s (jest, vitest).
-const NAME_PARTS: [char; 2] = ['.', ' '];
+/// What follows a class's name in its tests' full names (.NET), a `describe`'s (jest, vitest), or a module's (Rust).
+const NAME_PARTS: [&str; 3] = [".", " ", "::"];
 
 /// The class a test's full name is in (`Shop.Tests.CartTests` of `Shop.Tests.CartTests.Adds(1, 2)`).
 pub fn class_of(test: &str) -> Option<&str> {
@@ -641,10 +793,13 @@ pub fn class_of(test: &str) -> Option<&str> {
 }
 
 /// Whether a run of `requested` asked for `name`: by its full name, or as a test under a class, namespace or
-/// `describe` asked for with [`UNDER`] - not one whose name only starts the same (`CartTestsSlow`, `cartography`).
+/// `describe` asked for with [`UNDER`], or in a file that failed as a whole - not one whose name only starts the same (`CartTestsSlow`, `cartography`).
 pub fn asked_for(requested: &[String], name: &str) -> bool {
-    requested.iter().any(|asked| match asked.strip_suffix(UNDER) {
-        Some(prefix) => name.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(NAME_PARTS)),
+    requested.iter().any(|asked| match asked.strip_suffix(UNDER).or_else(|| asked.strip_suffix(WHOLE_FILE)) {
+        Some(_) if asked == name => true,
+        Some(prefix) => {
+            name.strip_prefix(prefix).is_some_and(|rest| NAME_PARTS.iter().any(|part| rest.starts_with(part)))
+        }
         None => asked == name,
     })
 }
@@ -744,6 +899,14 @@ mod tests {
     }
 
     #[test]
+    fn a_trx_file_nested_far_too_deep_is_an_error_and_not_the_end_of_lazyrunner() {
+        const DEEP: usize = 100_000;
+        let deep = format!("{}{}", "<TestRun>".repeat(DEEP), "</TestRun>".repeat(DEEP));
+        assert!(read_trx(&deep).unwrap_err().contains("elements in one another"));
+        assert_eq!(read_trx(&format!("\u{feff}{TRX}")).unwrap().0.len(), 3, "a real one still reads");
+    }
+
+    #[test]
     fn jest_json_gives_each_test_and_a_file_that_failed_as_a_whole() {
         let json = r#"{ "startTime": 1000, "testResults": [
             { "name": "/w/src/cart.spec.ts", "endTime": 3500, "message": "", "assertionResults": [
@@ -798,6 +961,27 @@ mod tests {
         assert_eq!(restarted.tests, suite.tests);
         assert_eq!((restarted.status, restarted.seconds), (Status::Failed, 3.5));
         assert!(restarted.last_run.is_some());
+    }
+
+    #[test]
+    fn a_run_that_broke_off_is_still_not_green_after_a_restart() {
+        let temp = TempDir::new("suites-broke-off");
+        let restarted = |suite: &Suite| {
+            let mut restarted = Suite::new("npm:x", "X", suite.runner.clone());
+            restarted.load_last(temp.path());
+            (restarted.status, restarted.note, restarted.passed)
+        };
+        let mut suite = Suite::new("npm:x", "X", Runner::Npm { dir: "x".into(), vitest: false });
+        suite.set_tests(vec![test("a", Outcome::Passed)]);
+        suite.save_merged(temp.path()).unwrap();
+        assert_eq!(restarted(&suite), (Status::Passed, String::new(), 1));
+        assert!(!std::fs::read_to_string(suite.merged_file(temp.path())).unwrap().contains("broke_off"), "as before");
+        suite.broke_off = Some("the test host crashed".into());
+        suite.save_merged(temp.path()).unwrap();
+        assert_eq!(restarted(&suite), (Status::Error, "the test host crashed".into(), 1));
+        suite.set_tests(vec![test("a", Outcome::Failed)]);
+        suite.save_merged(temp.path()).unwrap();
+        assert_eq!(restarted(&suite).0, Status::Failed, "a failed test says more");
     }
 
     #[test]
@@ -910,7 +1094,7 @@ mod tests {
         let untested: Vec<&str> =
             suites.iter().filter(|suite| suite.untested).map(|suite| suite.name.as_str()).collect();
         assert_eq!(untested, ["ui"], "a test target, no test files");
-        let found: Vec<(String, &str, Option<String>)> = suites
+        let found: Vec<(String, String, Option<String>)> = suites
             .iter()
             .filter(|suite| !suite.untested)
             .map(|suite| (suite.name.clone(), suite.runner.group(), suite.app.clone()))
@@ -920,7 +1104,7 @@ mod tests {
             ("shop", "npm · vitest", "shop"),
             ("admin", "Nx · nx test", "docs"),
         ];
-        let expected = expected.map(|(name, group, app)| (name.to_string(), group, Some(app.to_string())));
+        let expected = expected.map(|(name, group, app)| (name.to_string(), group.to_string(), Some(app.to_string())));
         assert_eq!(found, expected, "no tests in ui, none in docs; Shop.Tests references the api's project");
     }
 }

@@ -137,6 +137,13 @@ pub fn command_spec(root: &Path, app: &App, words: &[String]) -> Result<Spec> {
     spec_in(dir, &folders, apptypes::command_port(command), &app.env, words)
 }
 
+/// A command app's test command to start, in its folder with its port and `path`, and the tests' own variables: the
+/// app's can name a database its tests shouldn't touch.
+pub fn tests_spec(root: &Path, command: &AppCommand, env: &[(String, String)], words: &[String]) -> Result<Spec> {
+    let (dir, folders) = command_folders(root, command);
+    spec_in(dir, &folders, apptypes::command_port(command), env, words)
+}
+
 /// A task's command to start, in its folder with its env.
 pub fn task_spec(root: &Path, task: &Task) -> Result<Spec> {
     spec_in(root.join(&task.cwd), &[], None, &task.env, &task.run)
@@ -394,6 +401,7 @@ fn test_command_with(runner: &Runner, results: &Path, names: &[String], coverage
             let env = vec![("NX_DAEMON".into(), "false".into())];
             Ok(Spec { program: node, args, dir: workspace.clone(), env })
         }
+        Runner::Command(tests) => tests.spec(results, names),
     }
 }
 
@@ -633,6 +641,7 @@ mod home_tests {
             path: vec!["~/.".into(), ".venv/Scripts".into()],
             tools: Vec::new(),
             compose: None,
+            tests: None,
         };
         let (_, folders) = command_folders(temp.path(), &command);
         assert_eq!(folders, [home().unwrap().join(".")], "the home folder's, the .venv isn't made yet");
@@ -705,6 +714,7 @@ mod tests {
             path: vec![".venv/Scripts".into()],
             tools: Vec::new(),
             compose: None,
+            tests: None,
             setup: Vec::new(),
             install_from: Vec::new(),
         };

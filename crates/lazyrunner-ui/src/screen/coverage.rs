@@ -60,7 +60,12 @@ fn on_for(controller: &Controller) -> bool {
 
 /// A .NET suite that can't collect coverage: its project doesn't reference coverlet.
 fn missing_collector(suite: &Suite) -> bool {
-    !coverage::collects(&suite.runner, suite.coverage.coverlet)
+    !not_collected(suite) && !coverage::collects(&suite.runner, suite.coverage.coverlet)
+}
+
+/// A command app's suite, whose coverage isn't collected yet (#91).
+fn not_collected(suite: &Suite) -> bool {
+    suite.runner.command().is_some()
 }
 
 /// A change in points as the view writes it: `+1.2`, `−2.1`, `±0.0`.
@@ -255,6 +260,9 @@ pub fn details(ui: &mut Ui, controller: &Controller, suite: &Suite, width: usize
     if !on_for(controller) {
         return Vec::new();
     }
+    if not_collected(suite) {
+        return vec![vec![seg(format!("No coverage: {}.", coverage::NOT_COLLECTED), C::DarkGray)]];
+    }
     let heading = |text: String| super::viewbar::heading(ui.nerd, (Icon::Coverage, C::DarkCyan), &text, C::DarkCyan);
     if missing_collector(suite) {
         let warn = icons::icon(ui.nerd, Icon::Warn);
@@ -373,6 +381,9 @@ pub fn open_drop(ui: &mut Ui, controller: &mut Controller) {
 pub fn json(controller: &Controller, suite: &Suite) -> Option<Value> {
     if !on_for(controller) {
         return None;
+    }
+    if not_collected(suite) {
+        return Some(json!({ "missing": coverage::NOT_COLLECTED }));
     }
     if missing_collector(suite) {
         return Some(json!({ "missing": "the test project doesn't reference coverlet.collector" }));

@@ -12,6 +12,16 @@
   "warnings": ["\\bWARNING\\b", "^\\S+Warning: "],
   "requests": ["(?:\\]| -) \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"],
   "frames": "File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)",
+  "tests": {
+    "run": "python -m pytest -v --junitxml={results}",
+    "format": "junit",
+    "picked": "{tests}",
+    "detect": {
+      "anyFile": ["pytest.ini", "**/conftest.py", "**/test_*.py", "**/*_test.py"],
+      "anyFileContains": { "pyproject.toml": "[tool.pytest", "setup.cfg": "[tool:pytest]" }
+    },
+    "env": { "VIRTUAL_ENV": "{cwd}/.venv", "PYTHONUNBUFFERED": "1" }
+  },
   "options": [
     { "when": { "anyFile": ["uv.lock"] }, "install": "uv sync", "setup": [], "installFrom": ["uv.lock", "pyproject.toml"], "tools": ["python", "uv"] },
     { "when": { "anyFile": ["pyproject.toml"], "program": "uv" }, "install": "uv sync", "setup": [], "installFrom": ["pyproject.toml"], "tools": ["python", "uv"] },

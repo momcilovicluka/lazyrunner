@@ -3,7 +3,8 @@
 //! then, if they pass, whole, so the green is real. A running suite is never cancelled: a save during its run runs it
 //! again after. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project
 //! is theirs or one they reference (`<ProjectReference>`, directly or not); a file no project owns affects all of
-//! them. npm and Nx ones follow their own folder, watched while they are. A suite can instead watch one test, pinned in the test picker (`a`): a save runs only it - the tight loop for
+//! them. npm and Nx ones follow their own folder, watched while they are, and so do command apps' (Python, Go, Rust:
+//! the app's `watch` globs there). A suite can instead watch one test, pinned in the test picker (`a`): a save runs only it - the tight loop for
 //! a new test. For this session only: opening lazyrunner never runs tests by itself.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -14,7 +15,7 @@ use super::Controller;
 use crate::output::Hue;
 use crate::run::impact::owning_project;
 use crate::run::suites::{Outcome, Runner};
-use crate::run::watcher::{self, CodeWatcher};
+use crate::run::watcher::{self, CodeWatcher, Sources};
 
 /// How long saving has to be quiet before the watched suites run.
 pub const QUIET: Duration = Duration::from_millis(400);
@@ -39,9 +40,12 @@ pub struct TestWatch {
     ran: HashMap<String, Instant>,
     /// Whether each watched suite (its pinned test, when it has one) was green after its last run: a flip notifies.
     colors: HashMap<String, bool>,
-    /// The npm and Nx suites' folders, watched.
-    watchers: Vec<(PathBuf, CodeWatcher)>,
+    /// The npm, Nx and command apps' suites' folders, watched.
+    watchers: Vec<(Watched, CodeWatcher)>,
 }
+
+/// A watched folder, and the globs of a command app's code there (`None`: an npm or Nx suite's).
+type Watched = (PathBuf, Option<Vec<String>>);
 
 impl TestWatch {
     /// How long until the saved suites run, while they wait for the quiet.
@@ -150,7 +154,7 @@ impl Controller {
     }
 
     /// A file was saved: the watched suites it belongs to run once saving is quiet. `dotnet`: a .NET source in the
-    /// profile's watch folder; otherwise one in a watched npm or Nx suite's folder.
+    /// profile's watch folder; otherwise one in a watched npm, Nx or command app's suite's folder.
     pub(super) fn test_file_saved(&mut self, path: &Path, dotnet: bool, now: Instant) {
         let owner = if dotnet { owning_project(path, &self.root) } else { None };
         let hit: Vec<(String, Option<String>)> = self
@@ -164,8 +168,12 @@ impl Controller {
                         Some(owner) => Some(affected(project, owner)?),
                         None => None,
                     },
-                    Runner::Npm { dir, .. } if !dotnet && path.starts_with(dir) => None,
-                    Runner::Nx { workspace, .. } if !dotnet && path.starts_with(workspace) => None,
+                    Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. }
+                        if !dotnet && path.starts_with(dir) && watcher::is_test_source(path) =>
+                    {
+                        None
+                    }
+                    Runner::Command(tests) if !dotnet && tests.sources().has(path) => None,
                     _ => return None,
                 };
                 Some((suite.key.clone(), why))
@@ -334,7 +342,7 @@ impl Controller {
         }
     }
 
-    /// The watched npm and Nx suites' folders are watched, no others; each watched suite's colour now is the one a
+    /// The watched npm, Nx and command apps' suites' folders are watched, no others; each watched suite's colour now is the one a
     /// flip is measured against.
     fn update_test_watchers(&mut self) {
         let watched: Vec<String> = self.test_watch.suites.iter().cloned().collect();
@@ -346,24 +354,29 @@ impl Controller {
                 self.test_watch.colors.insert(key, green);
             }
         }
-        let wanted: BTreeSet<PathBuf> = self
+        let wanted: BTreeSet<Watched> = self
             .suites
             .iter()
             .flatten()
             .filter(|suite| self.test_watch.suites.contains(&suite.key))
             .filter_map(|suite| match &suite.runner {
-                Runner::Npm { dir, .. } => Some(dir.clone()),
-                Runner::Nx { workspace, .. } => Some(workspace.clone()),
+                Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => Some((dir.clone(), None)),
+                Runner::Command(tests) => Some((tests.folder(), Some(tests.command.watch.clone()))),
                 Runner::Dotnet { .. } => None,
             })
             .collect();
-        self.test_watch.watchers.retain(|(dir, _)| wanted.contains(dir));
-        for dir in wanted {
-            if self.test_watch.watchers.iter().any(|(known, _)| *known == dir) {
+        self.test_watch.watchers.retain(|(watched, _)| wanted.contains(watched));
+        for watched in wanted {
+            if self.test_watch.watchers.iter().any(|(known, _)| *known == watched) {
                 continue;
             }
-            match watcher::watch_tests(&dir, self.events.clone()) {
-                Some(watching) => self.test_watch.watchers.push((dir, watching)),
+            let (dir, globs) = &watched;
+            let watching = match globs {
+                Some(globs) => watcher::watch_command_tests(Sources::new(dir, globs), self.events.clone()),
+                None => watcher::watch_tests(dir, self.events.clone()),
+            };
+            match watching {
+                Some(watching) => self.test_watch.watchers.push((watched, watching)),
                 None => self.add_log(format!("Can't watch {} for test changes", dir.display()), Hue::Yellow),
             }
         }
