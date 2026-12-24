@@ -6,7 +6,9 @@ use anyhow::{Result, anyhow, bail};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::{App, AppKind, Migrations, ProfileDirs, Project, REPO_PROFILE_FILE, Ready, Source, Variant, check, native};
+use super::{
+    App, AppKind, Migrations, ProfileDirs, Project, REPO_PROFILE_FILE, Ready, Source, Variant, check, native, outgoing,
+};
 use crate::json::{self, field, list, text, truthy};
 use crate::run::audit_formats::Format;
 use crate::run::compare_path::Pattern;
@@ -384,6 +386,8 @@ fn to_command(app: &Value) -> super::Command {
         warnings: texts("warnings"),
         frames: truthy(field(app, "frames")).then(|| text(field(app, "frames"))),
         requests: texts("requests"),
+        calls: outgoing::log(field(app, outgoing::CALLS)),
+        database: outgoing::database(field(app, outgoing::DATABASE)),
         audit: to_audit(field(app, "audit")),
         preset: truthy(field(app, "preset")).then(|| text(field(app, "preset"))),
         path: texts("path"),
@@ -419,6 +423,8 @@ fn to_compose(app: &Value) -> super::Command {
         warnings: vec![COMPOSE_WARNINGS.into()],
         frames: None,
         requests: Vec::new(),
+        calls: outgoing::Log::default(),
+        database: outgoing::Database::default(),
         audit: None,
         preset: None,
         path: Vec::new(),

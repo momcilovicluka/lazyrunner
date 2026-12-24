@@ -5415,6 +5415,8 @@ fn composed(label: &str) -> Screen {
         warnings: Vec::new(),
         frames: None,
         requests: Vec::new(),
+        calls: Default::default(),
+        database: Default::default(),
         audit: None,
         preset: None,
         path: Vec::new(),
@@ -5513,6 +5515,8 @@ fn python_app(label: &str) -> Screen {
         warnings: Vec::new(),
         frames: None,
         requests: Vec::new(),
+        calls: Default::default(),
+        database: Default::default(),
         audit: None,
         preset: None,
         path: Vec::new(),
@@ -6988,6 +6992,7 @@ mod hidden_ui;
 mod jobs_ui;
 mod keymap_ui;
 mod keys_ui;
+mod language_calls_ui;
 mod lint_ui;
 mod magi_audit_ui;
 mod magi_code_ui;

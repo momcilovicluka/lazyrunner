@@ -241,6 +241,8 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
+        "calls": { "$ref": "#/$defs/calls", "description": "Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
+        "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
@@ -291,6 +293,8 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
+        "calls": { "$ref": "#/$defs/calls", "description": "Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
+        "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
@@ -319,6 +323,25 @@
         "services": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Optional. The services it runs; all of the file's without it.", "examples": [["db", "redis"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables docker compose gets on top of lazyrunner's own: the compose file's ${VARIABLES}.", "examples": [{ "DB_PORT": "5433" }] },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] }
+      }
+    },
+    "calls": {
+      "title": "The calls an app makes (\"calls\")",
+      "description": "The lines its HTTP clients log for the calls it makes. One to another app's port is an edge of the stack map (K) with its rate, failures and - when the line says it - p95. Such a line is never a request the app served.",
+      "type": ["object", "boolean"], "not": { "const": true }, "additionalProperties": false,
+      "properties": {
+        "log": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions, the first that finds a call in a line wins. Groups: where it went, (?P<url>...) - or (?P<host>...) and (?P<port>...) - with (?P<path>...) when the line says it apart; (?P<method>...); how it ended, (?P<status>...) or, with no answer, (?P<error>...); its time, (?P<ms>...), or s, us or ns, as requests has it. A client that logs a call as two lines has a pattern without status and error for its start and one without url for its end; (?P<id>...) in both - the thread, the client's own id - says which belong together. The groups can be in alternatives (a|b|c), for a structured log.", "examples": [["HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})"]] },
+        "turnOn": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself.", "examples": [{ "httpx": "logging.basicConfig(level=logging.INFO)" }] }
+      }
+    },
+    "databaseUse": {
+      "title": "An app's database use (\"database\")",
+      "description": "What says an app uses a database: the stack map (K) draws its line to the database - a compose app's database service when there is one - dashed until a command is seen in its log.",
+      "type": ["object", "boolean"], "not": { "const": true }, "additionalProperties": false,
+      "properties": {
+        "drivers": { "type": "array", "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "required": ["name"], "additionalProperties": false, "properties": { "name": { "type": "string", "minLength": 1 }, "anyFileContains": { "type": "object", "additionalProperties": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }] } } } }] }, "description": "Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts.", "examples": [["psycopg", { "name": "django", "anyFileContains": { "**/settings**.py": "django.db.backends.postgresql" } }]] },
+        "log": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute.", "examples": [["^Hibernate: "]] },
+        "turnOn": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself.", "examples": [{ "sqlalchemy": "create_engine(..., echo=True)" }] }
       }
     },
     "audit": {
@@ -378,6 +401,8 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line." },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame, with file and line groups." },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time." },
+        "calls": { "$ref": "#/$defs/calls", "description": "Optional. How the language's HTTP clients log a call, as an app's calls." },
+        "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. The language's database packages and SQL logs, as an app's database." },
         "tests": { "$ref": "#/$defs/tests", "description": "Optional. How its tests run, as an app's tests." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view finds an app's vulnerable and outdated packages and installs a fix." },
         "options": {
@@ -390,7 +415,7 @@
               "run": { "$ref": "#/$defs/command" }, "build": { "$ref": "#/$defs/command" }, "install": { "$ref": "#/$defs/command" },
               "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }] }, "installFrom": { "type": "array", "items": { "type": "string" } },
               "ready": { "type": "object" }, "watch": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } },
-              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "audit": { "$ref": "#/$defs/audit" }, "path": { "type": "array", "items": { "type": "string" } },
+              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "calls": { "$ref": "#/$defs/calls" }, "database": { "$ref": "#/$defs/databaseUse" }, "audit": { "$ref": "#/$defs/audit" }, "path": { "type": "array", "items": { "type": "string" } },
               "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }, "tests": { "$ref": "#/$defs/tests" }
             }
           },

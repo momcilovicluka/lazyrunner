@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.184.0] - 2026-12-24
+
+### Added
+- The stack map (`K`) shows the calls Python, Go, Rust and Java apps make to the other apps, read from their HTTP client's own log: httpx, requests, slog, zap, resty, tracing, ureq, RestTemplate, WebClient, java.net.http, OkHttp, Feign and Quarkus. A time the client doesn't log is left out, never guessed (#94).
+- It draws their line to the database when their dependency files name a driver, with the commands a minute once the app logs its SQL (#94).
+- An app's start sheet says what turns on the log of a client or SQL library that's silent; lazyrunner doesn't set it for you (#94).
+- `"calls"` and `"database"` in the profile, for a client, a driver or a log format of your own (#94).
+
 ## [1.183.0] - 2026-12-24
 
 ### Added

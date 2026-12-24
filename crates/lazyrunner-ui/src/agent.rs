@@ -1093,10 +1093,10 @@ fn dependencies(controller: &mut Controller, args: &Value) -> Answer {
 /// The failed calls an agent sees, the newest.
 const FAILED_CALLS_SHOWN: usize = 10;
 
-/// The stack map (K, #51): each app's state and port; who calls whom - from the calls the .NET apps made (their
-/// HttpClient log, by the port a call went to), the profile's dependsOn and the apps' own config (a dev server's proxy,
+/// The stack map (K, #51): each app's state and port; who calls whom - from the calls the apps made (a .NET app's
+/// HttpClient log, an npm app's hook, a command app's own client's log, by the port a call went to), the profile's dependsOn and the apps' own config (a dev server's proxy,
 /// an environment file) - with each edge's last minute (for a caller that can't log its calls, what the called app
-/// served); the apps that use the database and its commands; and the newest failed calls, with what came back.
+/// served); the apps that use the database and its commands (`commandsSeen` false: only its packages say so); and the newest failed calls, with what came back.
 pub(crate) fn stack(controller: &Controller) -> Value {
     let now = std::time::Instant::now();
     let apps: Vec<Value> = controller

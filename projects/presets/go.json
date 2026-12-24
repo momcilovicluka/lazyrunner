@@ -15,6 +15,34 @@
     "\\bmethod=\"?(?P<method>[A-Z]+)\\b|\\b(?:path|uri|url)=\"?(?P<path>/[^\"\\s]*)|\\bstatus(?:_code)?=(?P<status>\\d{3})\\b|\\b(?:latency|duration|elapsed|took)(?:_ms=(?P<ms>[\\d.]+)|=(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+))",
     "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:path|uri|url)\":\"(?P<path>/[^\"]*)\"|\"status(?:_code)?\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"?(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+|\\d{5,}))"
   ],
+  "calls": {
+    "log": [
+      "\\bmethod=\"?(?P<method>[A-Z]+)\\b|\\b(?:url|uri)=\"?(?P<url>https?://[^\"\\s]+)|\\bstatus(?:_code)?=\"?(?P<status>\\d{3})\\b|\\b(?:err|error)=\"?(?P<error>[A-Za-z])|\\b(?:latency|duration|elapsed|took)(?:_ms=(?P<ms>[\\d.]+)|=(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+))",
+      "\"method\": ?\"(?P<method>[A-Z]+)\"|\"(?:url|uri)\": ?\"(?P<url>https?://[^\"]+)\"|\"status(?:_code)?\": ?(?P<status>\\d{3})\\b|\"(?:err|error)\": ?\"(?P<error>[^\"])|\"(?:latency|duration|elapsed|took)(?:_ms\": ?(?P<ms>[\\d.]+)|\": ?\"?(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+|\\d{5,}\\b))",
+      "^HOST {3}: (?P<host>\\S+)$",
+      "^STATUS {7}: (?P<status>\\d{3})\\b"
+    ],
+    "turnOn": {
+      "net/http": "log method, url, status and duration of each call with slog or zap",
+      "resty": "client.SetDebug(true)"
+    }
+  },
+  "database": {
+    "drivers": [
+      "github.com/lib/pq", "github.com/jackc/pgx**", "github.com/go-sql-driver/mysql",
+      "github.com/microsoft/go-mssqldb", "github.com/denisenkom/go-mssqldb", "github.com/sijms/go-ora**",
+      "gorm.io/gorm", "github.com/jinzhu/gorm"
+    ],
+    "log": [
+      "^\\d{4}/\\d\\d/\\d\\d \\d\\d:\\d\\d:\\d\\d \\S.*\\.go:\\d+$",
+      "\\blevel=(?:INFO|DEBUG)\\b.* msg=(?:Batch)?Query\\b(?:.* time=(?P<ns>[\\d.]+(?:ns|[uµμm]?s))\\b)?",
+      "\"level\":\"(?:info|INFO|debug|DEBUG)\".*\"msg\":\"(?:Batch)?Query\""
+    ],
+    "turnOn": {
+      "gorm": "gorm.Config{Logger: logger.Default.LogMode(logger.Info)}",
+      "pgx": "a tracelog.TraceLog that logs through slog or zap, as its Tracer"
+    }
+  },
   "audit": {
     "vulnerable": { "run": "govulncheck -json ./...", "format": "govulncheck", "get": "go install golang.org/x/vuln/cmd/govulncheck@latest (and Go's bin folder, ~/go/bin, on PATH)" },
     "outdated": { "run": "go list -mod=readonly -m -u -json all", "format": "go-list" },

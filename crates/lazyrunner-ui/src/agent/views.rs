@@ -242,11 +242,12 @@ pub fn timeline(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
 
 /// An app's start sheet (`x`, `e`): what it's started with - its command line, its launch profile or its profile's
 /// fields - and its environment with where each variable comes from, secrets masked. Without `app`, the focused one.
-pub fn sheet(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
+pub fn sheet(ui: &Ui, controller: &mut Controller, args: &Value) -> Answer {
     let app = match args["app"].as_str() {
         Some(_) => super::app_index(controller, args)?,
         None => ui.focus.min(controller.apps.len().saturating_sub(1)),
     };
+    controller.know_database_apps();
     let text = crate::screen::sheet::copied(controller, app);
     Ok(json!({ "app": controller.apps[app].key, "text": text }))
 }

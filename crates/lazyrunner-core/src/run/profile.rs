@@ -539,10 +539,14 @@ mod tests {
         let hook = dir.clone();
         let answering = std::thread::spawn(move || {
             let asking = hook.join("profile-request.4242.json");
-            while !asking.exists() {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            let asked: Value = serde_json::from_str(&std::fs::read_to_string(&asking).unwrap()).unwrap();
+            // As the hook does: a request that isn't there whole yet is read again.
+            let read = || serde_json::from_str::<Value>(&std::fs::read_to_string(&asking).ok()?).ok();
+            let asked = loop {
+                match read() {
+                    Some(asked) => break asked,
+                    None => std::thread::sleep(std::time::Duration::from_millis(20)),
+                }
+            };
             std::fs::remove_file(&asking).unwrap();
             assert_eq!(asked["seconds"], 3);
             std::fs::write(asked["out"].as_str().unwrap(), r#"{ "nodes": [] }"#).unwrap();

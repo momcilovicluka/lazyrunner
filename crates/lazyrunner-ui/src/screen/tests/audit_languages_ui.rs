@@ -25,6 +25,8 @@ fn service(audit: Option<Audit>) -> AppKind {
         warnings: Vec::new(),
         frames: None,
         requests: Vec::new(),
+        calls: Default::default(),
+        database: Default::default(),
         tests: None,
         audit,
         preset: None,

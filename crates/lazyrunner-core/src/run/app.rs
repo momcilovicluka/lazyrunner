@@ -12,6 +12,8 @@ use regex::Regex;
 
 use super::access_lines::AccessLines;
 use super::child::Child;
+use super::client_lines::ClientLines;
+use super::sql_lines::SqlLines;
 use super::{browser, diff, requests};
 use crate::output::{ColumnView, Hue, LevelFilter, Output};
 use crate::profile::{App, Command, Ready};
@@ -122,6 +124,8 @@ pub struct AppState {
     in_flight: requests::InFlight,
     /// The calls it made that wait for their end, and the ones that ended (#51).
     pub outgoing: super::calls::Outgoing,
+    /// The database commands its own SQL log said (#94).
+    pub sql: super::sql_lines::Commands,
     log: Option<BufWriter<File>>,
     /// What the log file holds (so it starts over at `LOG_CAP`).
     log_bytes: u64,
@@ -147,11 +151,12 @@ pub struct AppState {
     patterns: Patterns,
 }
 
-/// What a command app's patterns are compiled from: its errors, warnings, frames, ready line and access lines.
-type PatternSources = (Vec<String>, Vec<String>, Option<String>, Option<String>, Vec<String>);
+/// What a command app's patterns are compiled from: its errors, warnings, frames, ready line, access lines, and its
+/// clients' and its SQL log's lines.
+type PatternSources = (Vec<String>, Vec<String>, Option<String>, Option<String>, Vec<String>, Vec<String>, Vec<String>);
 
 /// A command app's own patterns, compiled once (and again when its profile changes them): what an error and a
-/// warning line look like, a stack frame, the line that says it's up, and a request's.
+/// warning line look like, a stack frame, the line that says it's up, a request's, a call's and a database command's.
 #[derive(Default)]
 struct Patterns {
     from: Option<PatternSources>,
@@ -160,6 +165,8 @@ struct Patterns {
     frames: Option<Regex>,
     ready: Option<Regex>,
     requests: AccessLines,
+    calls: ClientLines,
+    sql: SqlLines,
 }
 
 impl Patterns {
@@ -168,12 +175,14 @@ impl Patterns {
             Ready::Line(line) | Ready::LineOrPort(line) => Some(line.as_str()),
             _ => None,
         };
-        let same = self.from.as_ref().is_some_and(|(errors, warnings, frames, line, requests)| {
+        let same = self.from.as_ref().is_some_and(|(errors, warnings, frames, line, requests, calls, sql)| {
             *errors == command.errors
                 && *warnings == command.warnings
                 && *frames == command.frames
                 && line.as_deref() == ready
                 && *requests == command.requests
+                && *calls == command.calls.lines
+                && *sql == command.database.sql.lines
         });
         if same {
             return;
@@ -184,12 +193,16 @@ impl Patterns {
         self.frames = command.frames.as_deref().and_then(|pattern| Regex::new(pattern).ok());
         self.ready = ready.and_then(|pattern| Regex::new(pattern).ok());
         self.requests = AccessLines::new(&command.requests);
+        self.calls = ClientLines::new(&command.calls.lines);
+        self.sql = SqlLines::new(&command.database.sql.lines);
         self.from = Some((
             command.errors.clone(),
             command.warnings.clone(),
             command.frames.clone(),
             ready.map(str::to_string),
             command.requests.clone(),
+            command.calls.lines.clone(),
+            command.database.sql.lines.clone(),
         ));
     }
 
@@ -232,6 +245,7 @@ impl AppState {
             scoped: std::collections::VecDeque::new(),
             in_flight: requests::InFlight::default(),
             outgoing: super::calls::Outgoing::default(),
+            sql: super::sql_lines::Commands::default(),
             log: None,
             log_bytes: 0,
             log_path: None,
@@ -380,8 +394,19 @@ impl AppState {
                 return None;
             }
         }
-        let served =
-            self.patterns.requests.read(&text).map(|request| requests::Finished { ended: Some(now), ..request });
+        // A call the app made is never one it served, whatever its access lines' patterns would say.
+        let called = self.patterns.calls.read(&text);
+        let served = match &called {
+            Some(_) => None,
+            None => self.patterns.requests.read(&text).map(|it| requests::Finished { ended: Some(now), ..it }),
+        };
+        if let Some(said) = called {
+            self.outgoing.client_line(&self.key, said, now);
+        } else if served.is_none()
+            && let Some(command) = self.patterns.sql.read(&text)
+        {
+            self.sql.add(command, now);
+        }
         // An access line that is an error or a warning too says more than its request: it stays in the column.
         if served.is_some() && !self.patterns.alarming(&text) {
             self.log_line(&text);
@@ -656,6 +681,8 @@ mod tests {
             warnings: vec!["^careful".into()],
             frames: Some(r"at (?P<file>\S+\.py):(?P<line>\d+)".into()),
             requests: Vec::new(),
+            calls: Default::default(),
+            database: Default::default(),
             audit: None,
             preset: None,
             path: Vec::new(),

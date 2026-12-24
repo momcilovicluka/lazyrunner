@@ -9,7 +9,7 @@ use crate::json::{field, list, text, truthy};
 
 pub const START_MARKER: &str = "<!-- reference: made from profile.schema.json (LAZYRUNNER_WRITE_REFERENCE=1 cargo test -p lazyrunner-core reference) - change the schema, not this -->";
 pub const END_MARKER: &str = "<!-- end of reference -->";
-const APP_PARTS: [&str; 14] = [
+const APP_PARTS: [&str; 16] = [
     "dotnetApp",
     "npmApp",
     "serveVariant",
@@ -19,6 +19,8 @@ const APP_PARTS: [&str; 14] = [
     "composeApp",
     "health",
     "auditTool",
+    "calls",
+    "databaseUse",
     "preset",
     "tests",
     "task",

@@ -75,7 +75,7 @@ fn an_options_tests_go_over_the_presets_and_under_the_apps() {
 }
 
 #[test]
-fn a_profile_that_says_nothing_of_its_tests_and_access_lines_keeps_the_hash_it_had() {
+fn a_profile_that_says_nothing_of_its_tests_access_lines_and_calls_keeps_the_hash_it_had() {
     let temp = TempDir::new("tested-hash");
     // Each hash is from the version before presets knew any tests or access lines.
     for (language, hash) in [
@@ -89,6 +89,10 @@ fn a_profile_that_says_nothing_of_its_tests_and_access_lines_keeps_the_hash_it_h
         assert_ne!(load(&temp, &profile(app(&own))).unwrap().hash, hash, "{language}: its own variable is a change");
         let own = json!({ "type": language, "requests": [] });
         assert_ne!(load(&temp, &profile(app(&own))).unwrap().hash, hash, "{language}: its own access lines are one");
+        for field in ["calls", "database"] {
+            let own = json!({ "type": language, field: false });
+            assert_ne!(load(&temp, &profile(app(&own))).unwrap().hash, hash, "{language}: and so is its own {field}");
+        }
     }
 }
 

@@ -12,6 +12,53 @@
     "\\bAccessLog\\b.*\\] \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\S+ (?P<ms>\\d+)$",
     "\\] \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"
   ],
+  "calls": {
+    "log": [
+      "(?P<id>(?:\\[[^\\]]*\\] ?)+?)(?:\\[[0-9a-f -]*\\] ?)?[^\\[\\]]*\\bRestTemplate\\b[^\\[\\]]*? HTTP (?P<method>[A-Z]+) (?P<url>https?://\\S+)$",
+      "(?P<id>(?:\\[[^\\]]*\\] ?)+?)(?:\\[[0-9a-f -]*\\] ?)?[^\\[\\]]*\\bRestTemplate\\b[^\\[\\]]*? Response (?P<status>\\d{3})\\b",
+      "[:-] (?P<id>\\[[0-9a-f]+\\]) HTTP (?P<method>[A-Z]+) (?P<url>https?://[^\\s,]+)",
+      "[:-] (?P<id>\\[[0-9a-f]+\\]) \\[.*\\] Response (?P<status>\\d{3})\\b",
+      "\\bREQUEST: (?P<url>https?://\\S+) (?P<method>[A-Z]+)\\b",
+      "\\bRESPONSE: \\((?P<method>[A-Z]+) (?P<url>https?://\\S+)\\) (?P<status>\\d{3})\\b",
+      "(?P<id>\\[[\\w$]+#\\w+\\]) ---> (?P<method>[A-Z]+) (?P<url>https?://\\S+)",
+      "(?P<id>\\[[\\w$]+#\\w+\\]) <--- \\S+ (?P<status>\\d{3})\\b.*\\((?P<ms>\\d+)ms\\)",
+      "(?P<id>\\[[\\w$]+#\\w+\\]) <--- ERROR (?P<error>\\S)",
+      "--> (?P<method>[A-Z]+) (?P<url>https?://\\S+)",
+      "<-- (?P<status>\\d{3})\\b.*? (?P<url>https?://\\S+) \\((?P<ms>\\d+)ms\\b",
+      "<-- HTTP FAILED: (?P<error>\\S)",
+      "\\bRequest: (?P<method>[A-Z]+) (?P<url>https?://\\S+) Headers\\[",
+      "\\b(?:Response|Redirect): (?P<method>[A-Z]+) (?P<url>https?://\\S+), Status\\[(?P<status>\\d{3})\\b"
+    ],
+    "turnOn": {
+      "RestTemplate": "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_CLIENT=DEBUG",
+      "WebClient": "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_REACTIVE_FUNCTION_CLIENT=DEBUG",
+      "java.net.http, RestClient": "JAVA_TOOL_OPTIONS=-Djdk.httpclient.HttpClient.log=requests",
+      "OkHttp": "an HttpLoggingInterceptor at Level.BASIC",
+      "Feign": "Logger.Level.BASIC, and DEBUG for the client's interface",
+      "Quarkus REST client": "QUARKUS_REST_CLIENT_LOGGING_SCOPE=request-response"
+    }
+  },
+  "database": {
+    "drivers": [
+      "postgresql", "pgjdbc-ng", "mysql-connector-j", "mysql-connector-java", "mariadb-java-client", "mssql-jdbc",
+      "ojdbc*", "r2dbc-*", "*-r2dbc", "spring-jdbc", "spring-r2dbc", "spring-data-jdbc", "spring-data-jpa",
+      "spring-data-r2dbc", "spring-boot-starter-jdbc", "spring-boot-starter-jooq", "spring-boot-starter-data-jdbc",
+      "spring-boot-starter-data-jpa", "spring-boot-starter-data-r2dbc", "hibernate-core", "hibernate-reactive-core",
+      "jooq", "quarkus-agroal", "quarkus-jdbc-*", "quarkus-hibernate-orm*", "quarkus-hibernate-reactive*",
+      "quarkus-reactive-*-client"
+    ],
+    "log": [
+      "^(?:Hibernate: |\\[Hibernate\\] ?)",
+      "\\borg\\.hibernate\\.SQL\\b",
+      "\\bExecuting (?:prepared )?SQL (?:statement|query|update|batch update) \\[",
+      "\\bLoggerListener\\b.*\\bExecuting (?:batch )?query\\b"
+    ],
+    "turnOn": {
+      "Hibernate, jOOQ, JdbcTemplate": "LOGGING_LEVEL_SQL=DEBUG (Spring Boot)",
+      "R2DBC": "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_R2DBC=DEBUG",
+      "Quarkus Hibernate": "QUARKUS_HIBERNATE_ORM_LOG_SQL=true"
+    }
+  },
   "frames": "\\bat [\\w$./<>@-]+\\((?P<file>[\\w$-]+\\.(?:java|kt|kts|scala|groovy)):(?P<line>\\d+)\\)",
   "options": [
     { "when": { "anyFile": ["mvnw", "mvnw.cmd"], "anyFileContains": { "pom.xml": "spring-boot-maven-plugin" } }, "run": "./mvnw spring-boot:run" },

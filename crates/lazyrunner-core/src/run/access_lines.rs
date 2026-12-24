@@ -24,7 +24,7 @@ const UNITS: [(&str, f64); 8] = [
     ("m", 60_000.0),
     ("h", 3_600_000.0),
 ];
-const STATUSES: std::ops::RangeInclusive<u16> = 100..=599;
+pub(super) const STATUSES: std::ops::RangeInclusive<u16> = 100..=599;
 
 /// One pattern and where its groups are.
 #[derive(Debug)]
@@ -88,7 +88,7 @@ impl AccessLines {
 }
 
 /// A time as a line writes it, in ms: `12.345ms`, `1.2s`, `350µs`, `0 ms`, Go's `1m2.5s`; a number alone is in `bare`s.
-fn millis(text: &str, bare: f64) -> Option<f64> {
+pub(super) fn millis(text: &str, bare: f64) -> Option<f64> {
     let mut rest = text.trim();
     if let Ok(number) = rest.parse::<f64>() {
         return Some(number * bare).filter(|ms| ms.is_finite() && *ms >= 0.0);
