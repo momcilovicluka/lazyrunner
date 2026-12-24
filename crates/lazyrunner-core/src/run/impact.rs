@@ -2,7 +2,8 @@
 //! keeps what it ran on - the commit, and the files changed on top of it with when each was last written - so what
 //! changed since is git's diff from that commit plus whatever differs in the working tree now. A .NET suite is
 //! affected by a source of its own project or of one it references, directly or not, and by a build file no project
-//! owns (Directory.Build.props, global.json); an npm or Nx suite by a source in its own folder.
+//! owns (Directory.Build.props, global.json); an npm or Nx suite by a source in its own folder; a command app's
+//! (Python, Go, Rust: #91) by any file in its folder that isn't build output or a package.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -83,7 +84,8 @@ fn dirty(root: &Path, prefix: &str) -> BTreeMap<String, u128> {
 /// A build's output or packages, never a source.
 fn built(path: &str) -> bool {
     let lower = format!("/{}", path.to_lowercase());
-    ["/bin/", "/obj/", "/node_modules/"].iter().any(|part| lower.contains(part))
+    ["/obj/", "/node_modules/"].iter().any(|part| lower.contains(part))
+        || (lower.contains("/bin/") && !watcher::is_rust(Path::new(path)))
 }
 
 /// What the code is now, for a whole run to keep; `None` outside git.
@@ -147,7 +149,12 @@ impl Found<'_> {
     fn impact(&self, runner: &Runner, owners: &mut HashMap<PathBuf, Option<PathBuf>>) -> Impact {
         let whys = match runner {
             Runner::Dotnet { project } => self.dotnet(project, owners),
-            Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => self.folder(dir),
+            Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => self.folder(dir, watcher::is_test_source),
+            Runner::Command(tests) => {
+                // Not only its code: a test can read any file there.
+                let every = watcher::Sources::new(&tests.folder(), &[]);
+                self.folder(&tests.folder(), |path| every.has(path))
+            }
         };
         if whys.is_empty() { Impact::Unchanged } else { Impact::Affected(whys) }
     }
@@ -173,14 +180,14 @@ impl Found<'_> {
         by_chain.into_iter().map(|(chain, files)| Why { chain, files }).collect()
     }
 
-    /// An npm or Nx suite: the changed sources in its folder.
-    fn folder(&self, dir: &Path) -> Vec<Why> {
+    /// An npm, Nx or command app's suite: the changed files in its folder that `counts` counts.
+    fn folder(&self, dir: &Path, counts: impl Fn(&Path) -> bool) -> Vec<Why> {
         let files: Vec<String> = self
             .changed
             .iter()
             .filter(|file| {
                 let path = self.root.join(file);
-                path.starts_with(dir) && watcher::is_test_source(&path)
+                path.starts_with(dir) && counts(&path)
             })
             .cloned()
             .collect();

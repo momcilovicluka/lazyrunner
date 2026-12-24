@@ -33,6 +33,32 @@ async fn output_then_the_exit_code() {
 }
 
 #[tokio::test]
+async fn output_and_errors_in_one_pipe_arrive_in_the_order_they_were_written() {
+    const ROUNDS: usize = 40;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let script = if cfg!(windows) {
+        format!("for /L %i in (1,1,{ROUNDS}) do @(echo out %i& echo err %i 1>&2)")
+    } else {
+        format!("i=1; while [ $i -le {ROUNDS} ]; do echo out $i; echo err $i >&2; i=$((i+1)); done")
+    };
+    let _child = Child::spawn_joined(&shell(&script), tag(), tx, None).unwrap();
+    let mut lines = Vec::new();
+    let exited = tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = rx.recv().await {
+            match event {
+                Event::Output { line, .. } => lines.push(line.trim().to_string()),
+                Event::Exited { code, .. } => return code,
+                _ => {}
+            }
+        }
+        None
+    });
+    assert_eq!(exited.await.expect("the pipe ends with it"), Some(0));
+    let expected: Vec<String> = (1..=ROUNDS).flat_map(|i| [format!("out {i}"), format!("err {i}")]).collect();
+    assert_eq!(lines, expected);
+}
+
+#[tokio::test]
 async fn kill_takes_the_grandchildren_too() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     // A shell that starts a long sleep and waits: killing the tree must end both.

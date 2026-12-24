@@ -238,6 +238,13 @@ A service in one of these languages: a command app (below) with its language's p
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
+| `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
+| `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
+| `tests.format` | string |  | What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. Example: `"junit"`. |
+| `tests.picked` | text or list |  | Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite. Example: `"-- {tests}"`. |
+| `tests.detect` | object |  | Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has. |
+| `tests.results` | path |  | Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read. Example: `"target/nextest/default/junit.xml"`. |
+| `tests.env` | object |  | Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch. Example: `{"APP_ENV":"test"}`. |
 | `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint, a .NET app with an .editorconfig, by dotnet format on its solution - unless every one of its .NET apps is false; a command app only with a run here. |
 | `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
 | `lint.env` | object |  | Optional. Variables its lint gets on top of lazyrunner's own, with a run or without. Example: `{"NODE_OPTIONS":"--max-old-space-size=8192"}`. |
@@ -289,6 +296,13 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
+| `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
+| `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
+| `tests.format` | string |  | What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. Example: `"junit"`. |
+| `tests.picked` | text or list |  | Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite. Example: `"-- {tests}"`. |
+| `tests.detect` | object |  | Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has. |
+| `tests.results` | path |  | Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read. Example: `"target/nextest/default/junit.xml"`. |
+| `tests.env` | object |  | Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch. Example: `{"APP_ENV":"test"}`. |
 | `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint, a .NET app with an .editorconfig, by dotnet format on its solution - unless every one of its .NET apps is false; a command app only with a run here. |
 | `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
 | `lint.env` | object |  | Optional. Variables its lint gets on top of lazyrunner's own, with a run or without. Example: `{"NODE_OPTIONS":"--max-old-space-size=8192"}`. |
@@ -371,7 +385,29 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line. |
 | `frames` | string |  | Optional. A regular expression of a stack frame, with file and line groups. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time. |
+| `tests` | object |  | Optional. How its tests run, as an app's tests. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
+| `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
+| `tests.format` | string |  | What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. Example: `"junit"`. |
+| `tests.picked` | text or list |  | Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite. Example: `"-- {tests}"`. |
+| `tests.detect` | object |  | Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has. |
+| `tests.results` | path |  | Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read. Example: `"target/nextest/default/junit.xml"`. |
+| `tests.env` | object |  | Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch. Example: `{"APP_ENV":"test"}`. |
 | `options` | array of objects |  | Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own. Example: `[{"when":{"anyFile":["uv.lock"]},"install":"uv sync"}]`. |
+
+#### How a command app's tests run ("tests")
+
+Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
+| `format` | string |  | What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. Example: `"junit"`. |
+| `picked` | text or list |  | Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite. Example: `"-- {tests}"`. |
+| `detect` | object |  | Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has. |
+| `detect.anyFile` | array of strings |  | Files, or globs of them, from its folder. Example: `["**/test_*.py"]`. |
+| `detect.anyFileContains` | object |  | Files, or globs of them, with a text one has, or several. Example: `{"pyproject.toml":"[tool.pytest"}`. |
+| `results` | path |  | Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read. Example: `"target/nextest/default/junit.xml"`. |
+| `env` | object |  | Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch. Example: `{"APP_ENV":"test"}`. |
 
 #### A task ("tasks")
 
@@ -476,6 +512,33 @@ there's a `main.go`), `"type": "rust"` (`cargo build`, `cargo run` where there's
 frames as links and its code watched. Give it a `run` when it isn't the folder's main (`["go", "run", "./cmd/api"]`,
 `"cargo run -p api"`).
 
+**The tests of a Python, Go, Rust or command app.** A python, go or rust app with tests in its folder has a suite in
+`T` by itself: `python -m pytest`, `go test ./...` or `cargo test --no-fail-fast`. `"tests"` changes that, field by
+field - this one runs a Rust app's with cargo-nextest, which writes its results where its own config says:
+
+```json
+{ "key": "stock", "name": "Stock", "type": "rust", "cwd": "services/stock",
+  "tests": { "run": "cargo nextest run", "format": "junit", "results": "target/nextest/default/junit.xml" } }
+```
+
+Any other tool works when it writes JUnit XML - to `{results}` in its `run`, or to a file or folder `results` names:
+
+```json
+"tests": { "run": "bundle exec rspec --format progress --format RspecJunitFormatter --out {results}", "format": "junit" }
+```
+
+- `"tests": false` leaves an app's tests out; `"detect": {}` says it has tests where its language's preset doesn't see
+  any (a Rust crate whose only tests are in a folder the preset doesn't look in, say).
+- A Python app's tests run with pytest, which runs `unittest` ones too but has to be installed in the app's
+  environment. Without it the suite says `No module named pytest`; a runner of your own that writes JUnit XML does as
+  well (`"run": "python run_tests.py {results}"`).
+- `picked` is what `run` gets after it for some of the tests only. Without it every run is of the whole suite.
+- The tests don't get the app's `env`, which can name a database they shouldn't touch; what they need goes in the
+  tests' own `env`.
+- Java has none by itself yet: Maven and Gradle ask for tests in their own ways (`-Dtest=Class#method`, `--tests`),
+  each module has its own results folder, and Gradle doesn't write results again when nothing changed. A `run` with
+  `"results": "target/surefire-reports"` works for a Maven app of one module, whole runs only.
+
 A language's type is short for a command app with that preset: `"type": "command", "preset": "python"` is the same
 app, and a `presets/python.json` of yours or a profile's own `"presets": { "python": … }` changes both. An older
 lazyrunner that doesn't know the type stops with `type must be 'dotnet', 'npm', 'command' or 'compose' (it is
@@ -517,7 +580,7 @@ changes apps without copying the whole profile.
 `enabled: false` leaves the app out (no column); `"frontend": false` does that for every npm app. `includeInAll:
 false` keeps it running on Stop all / Restart all; npm apps follow `stopFrontendOnStop` (`,` then `s`) unless set.
 
-**Not yet:** toggles, hooks before and after start, and migrations or tests for a Python, Go, Rust, Java or command app.
+**Not yet:** toggles, hooks before and after start, migrations for a Python, Go, Rust, Java or command app, and tests a Java app has without its own `"tests"`.
 
 ## Writing a profile for a repo
 

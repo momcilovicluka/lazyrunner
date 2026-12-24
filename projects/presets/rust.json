@@ -16,6 +16,16 @@
     "\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\d+ \"[^\"]*\" \"[^\"]*\" (?P<s>\\d+\\.\\d+)$"
   ],
   "frames": "(?P<file>(?:[A-Za-z]:)?[^\\s:]+\\.rs):(?P<line>\\d+)(?::(?P<col>\\d+))?",
+  "tests": {
+    "run": "cargo test --no-fail-fast",
+    "format": "libtest",
+    "picked": "-- {tests}",
+    "detect": {
+      "anyFile": ["tests/*.rs"],
+      "anyFileContains": { "**/*.rs": ["#[test]", "::test]", "::test(", "#[cfg(test)]"] }
+    },
+    "env": { "RUST_BACKTRACE": "1" }
+  },
   "options": [
     { "when": { "anyFile": ["src/main.rs"] }, "run": "cargo run" }
   ]

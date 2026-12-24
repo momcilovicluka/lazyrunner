@@ -483,7 +483,7 @@ pub fn run_started(controller: &Controller) -> Option<Instant> {
     })
 }
 
-/// A suite's side by its name and runner: e2e, else backend (.NET) or frontend.
+/// A suite's side by its name and runner: e2e, else backend (.NET, a command app's) or frontend.
 pub fn suite_arm(suite: &Suite) -> usize {
     let name = suite.name.to_lowercase();
     if ["e2e", "playwright", "cypress", "end-to-end"].iter().any(|word| name.contains(word)) {

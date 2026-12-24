@@ -35,6 +35,9 @@ const COMMAND_IGNORED_FOLDERS: [&str; 12] = [
     "build",
 ];
 
+/// A folder of build output - but for Rust, whose programs' sources can be in `src/bin`.
+const BIN: &str = "bin";
+
 /// Watches while it lives.
 pub struct CodeWatcher {
     _watcher: RecommendedWatcher,
@@ -52,22 +55,49 @@ pub fn watch_tests(dir: &Path, events: UnboundedSender<Event>) -> Option<CodeWat
 
 /// Starts watching a command app's folder for the files its `watch` globs name.
 pub fn watch_command(dir: &Path, globs: &[String], key: &str, events: UnboundedSender<Event>) -> Option<CodeWatcher> {
-    let patterns: Vec<Regex> = globs.iter().filter_map(|glob| glob_pattern(glob)).collect();
-    let folder = dir.to_path_buf();
-    let wanted = move |path: &Path| is_command_source(&folder, &patterns, path);
+    let (sources, any) = (Sources::new(dir, globs), !globs.is_empty());
+    let wanted = move |path: &Path| any && sources.has(path);
     let key = key.to_string();
     watch_with(dir, events, wanted, move |path| Event::CommandFileChanged { key: key.clone(), path })
 }
 
-/// A file of a command app's code: one its globs name, from its folder, outside the folders its code is never in.
-fn is_command_source(folder: &Path, patterns: &[Regex], path: &Path) -> bool {
-    let Ok(relative) = path.strip_prefix(folder) else { return false };
-    let ignored = relative.components().any(|part| match part {
-        Component::Normal(name) => COMMAND_IGNORED_FOLDERS.iter().any(|ignored| name.eq_ignore_ascii_case(ignored)),
-        _ => false,
-    });
-    let relative = relative.to_string_lossy().replace('\\', "/");
-    !ignored && patterns.iter().any(|pattern| pattern.is_match(&relative))
+/// Starts watching a command app's folder for what its tests run on.
+pub fn watch_command_tests(sources: Sources, events: UnboundedSender<Event>) -> Option<CodeWatcher> {
+    let folder = sources.folder.clone();
+    watch_with(&folder, events, move |path| sources.has(path), Event::TestFileChanged)
+}
+
+/// A command app's code: the files its `watch` globs name, from its folder, outside the folders its code is never in;
+/// every file there without globs.
+pub struct Sources {
+    folder: PathBuf,
+    patterns: Vec<Regex>,
+}
+
+impl Sources {
+    pub fn new(folder: &Path, globs: &[String]) -> Self {
+        let patterns = globs.iter().filter_map(|glob| glob_pattern(glob)).collect();
+        Self { folder: folder.to_path_buf(), patterns }
+    }
+
+    /// Whether `folder`, somewhere in it, can hold code.
+    pub fn enters(folder: &Path) -> bool {
+        let name = folder.file_name().unwrap_or_default();
+        let programs = name.eq_ignore_ascii_case(BIN) && folder.parent().is_some_and(|parent| parent.ends_with("src"));
+        programs || !COMMAND_IGNORED_FOLDERS.iter().any(|ignored| name.eq_ignore_ascii_case(ignored))
+    }
+
+    pub fn has(&self, path: &Path) -> bool {
+        let Ok(relative) = path.strip_prefix(&self.folder) else { return false };
+        let rust = is_rust(path);
+        let ignored = relative.components().any(|part| match part {
+            Component::Normal(name) if rust && name.eq_ignore_ascii_case(BIN) => false,
+            Component::Normal(name) => COMMAND_IGNORED_FOLDERS.iter().any(|ignored| name.eq_ignore_ascii_case(ignored)),
+            _ => false,
+        });
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        !ignored && (self.patterns.is_empty() || self.patterns.iter().any(|pattern| pattern.is_match(&relative)))
+    }
 }
 
 /// A glob (`**/*.py`, `src/*.go`) as a pattern for a path from its folder, `/` between folders: `**` any folders,
@@ -128,6 +158,11 @@ pub fn is_test_source(path: &Path) -> bool {
     sourced(path, &TEST_IGNORED_FOLDERS, &TEST_EXTENSIONS)
 }
 
+/// A Rust source: one in a `bin` folder is no build output.
+pub fn is_rust(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
+}
+
 /// A source file a rebuild depends on (not build output or packages).
 pub fn is_source(path: &Path) -> bool {
     sourced(path, &IGNORED_FOLDERS, &SOURCE_EXTENSIONS)
@@ -162,15 +197,20 @@ mod tests {
     #[test]
     fn a_command_apps_globs_name_its_code_outside_virtual_environments_and_build_output() {
         let any = glob_pattern("**/*.py").unwrap();
+        let python = ["**/*.py".to_string()];
         assert!(any.is_match("main.py") && any.is_match("app/api.py") && !any.is_match("main.pyc"));
         let one = glob_pattern("src/*.go").unwrap();
         assert!(one.is_match("src/a.go") && one.is_match("SRC/A.GO") && !one.is_match("src/x/a.go"));
         let folder = Path::new("repo").join("pricing");
-        let patterns = vec![any];
-        assert!(is_command_source(&folder, &patterns, &folder.join("app").join("api.py")));
-        assert!(!is_command_source(&folder, &patterns, &folder.join(".venv").join("Lib").join("x.py")));
-        assert!(!is_command_source(&folder, &patterns, &folder.join("__pycache__").join("x.py")));
-        assert!(!is_command_source(&folder, &patterns, Path::new("elsewhere").join("x.py").as_path()));
+        let code = Sources::new(&folder, &python);
+        assert!(code.has(&folder.join("app").join("api.py")));
+        assert!(!code.has(&folder.join(".venv").join("Lib").join("x.py")));
+        assert!(!code.has(&folder.join("__pycache__").join("x.py")));
+        assert!(!code.has(&Path::new("elsewhere").join("x.py")));
+        assert!(!code.has(&folder.join("prices.json")));
+        let every = Sources::new(&folder, &[]);
+        assert!(every.has(&folder.join("prices.json")) && !every.has(&folder.join("target").join("prices.json")));
+        assert!(every.has(&folder.join("src/bin/seed.rs")) && !every.has(&folder.join("bin/seed.dll")));
     }
 
     #[tokio::test]

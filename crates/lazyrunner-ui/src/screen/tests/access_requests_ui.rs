@@ -14,6 +14,7 @@ const WIDE: (u16, u16) = (160, 34);
 fn service(label: &str, requests: &[&str]) -> Screen {
     let mut screen = screen(label, json!({}));
     let command = Command {
+        tests: None,
         run: vec!["serve".into()],
         cwd: String::new(),
         port: Some(8000),
@@ -103,6 +104,9 @@ async fn an_endpoints_times_are_of_its_timed_requests_and_dashes_without_any() {
 async fn the_heatmap_marks_a_cell_whose_times_arent_known() {
     let mut screen = service("access-heatmap", &[PATTERN]);
     print(&mut screen, "\"GET /orders HTTP/1.1\" 200 OK");
+    // The newest column stays the request's own, however long this takes.
+    let served = screen.controller.requests.items.back().unwrap().at.timestamp();
+    screen.ui.heatmap.clock = Some((screen.ui.now, served));
     screen.press("H Tab Tab Tab");
     let frame = screen.render(WIDE.0, WIDE.1);
     assert!(frame.contains("? not logged"), "{frame}");

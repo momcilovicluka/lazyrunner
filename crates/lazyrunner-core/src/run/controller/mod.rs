@@ -36,6 +36,11 @@ mod memory;
 pub use memory::LowMemory;
 mod whose;
 pub use whose::{SuiteResults, TestRunResults};
+#[cfg(test)]
+mod command_suites_tests;
+mod held_program;
+#[cfg(test)]
+mod held_program_tests;
 mod hooks;
 mod impact;
 mod instances;

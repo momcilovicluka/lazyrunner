@@ -3,6 +3,17 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.182.0] - 2026-12-24
+
+### Added
+- Python, Go and Rust apps' tests are in the tests view (`T`): run them all, one or the failed ones, watch them, see a failure's likely cause, and compare them with another worktree. An agent's test tools have them too (#91).
+- Any command app can say how its tests run with `"tests"` in the profile, when they write JUnit XML or print what `go test -json` or `cargo test` does (#91).
+- A Rust app's tests also run while the app does: Windows won't let cargo replace a program that runs, so they build in a folder of their own until it stops (#91).
+
+### Fixed
+- A test run that broke off or didn't build is never shown as passed, not after a restart either, nor when its failed tests pass again (#91).
+- A .NET results file with elements nested without end closed lazyrunner.
+
 ## [1.181.0] - 2026-12-24
 
 ### Added

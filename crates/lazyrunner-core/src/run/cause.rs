@@ -76,6 +76,8 @@ struct Leads<'a> {
     root: &'a Path,
     source: PathBuf,
     runner: &'a Runner,
+    /// A command app's folder and its code there.
+    code: Option<(PathBuf, watcher::Sources)>,
     graph: HashMap<String, (PathBuf, Option<String>)>,
     owners: std::cell::RefCell<HashMap<PathBuf, Option<PathBuf>>>,
 }
@@ -84,15 +86,17 @@ impl<'a> Leads<'a> {
     fn new(root: &'a Path, source_dir: &str, runner: &'a Runner) -> Self {
         let graph = match runner {
             Runner::Dotnet { project } => impact::references(project),
-            Runner::Npm { .. } | Runner::Nx { .. } => HashMap::new(),
+            Runner::Npm { .. } | Runner::Nx { .. } | Runner::Command(_) => HashMap::new(),
         };
-        Self { root, source: root.join(source_dir), runner, graph, owners: Default::default() }
+        let code = runner.command().map(|tests| (tests.folder(), tests.sources()));
+        Self { root, source: root.join(source_dir), runner, code, graph, owners: Default::default() }
     }
 
     /// Its lead, or `None` for a file that isn't a source (a readme, a lock file).
     fn of(&self, file: &str, stack: &str) -> Option<Lead> {
         let path = self.root.join(file);
-        let source = watcher::is_source(&path) || watcher::is_test_source(&path);
+        let own = self.code.as_ref().is_some_and(|(_, code)| code.has(&path));
+        let source = own || watcher::is_source(&path) || watcher::is_test_source(&path);
         if !source {
             return None;
         }
@@ -102,14 +106,16 @@ impl<'a> Leads<'a> {
         Some(self.chain(&path).map_or(Lead::Changed, Lead::Chain))
     }
 
-    /// An npm or Nx stack names files from the app's folder.
+    /// An npm or Nx stack names files from the app's folder; so does a command app's, or - Go's - by their bare name.
     fn in_stack_from_its_folder(&self, stack: &str, path: &Path) -> bool {
-        let dir = match self.runner {
-            Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => dir,
-            Runner::Dotnet { .. } => return false,
+        let dir = match (self.runner, &self.code) {
+            (Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. }, _) | (_, Some((dir, _))) => dir,
+            _ => return false,
         };
         let Ok(inside) = path.strip_prefix(dir) else { return false };
-        in_stack(stack, &inside.to_string_lossy().replace('\\', "/").to_lowercase())
+        let inside = inside.to_string_lossy().replace('\\', "/").to_lowercase();
+        let bare = || inside.rsplit('/').next().is_some_and(|name| named_bare(stack, name));
+        in_stack(stack, &inside) || (self.code.is_some() && bare())
     }
 
     /// The projects from the test's to the file's, when the suite depends on it.
@@ -122,12 +128,26 @@ impl<'a> Leads<'a> {
                 let owner = impact::owner(path, self.root, &mut self.owners.borrow_mut())?;
                 impact::chain(&self.graph, &owner)
             }
-            Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => {
-                let name = dir.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
-                path.starts_with(dir).then(|| vec![name])
+            Runner::Npm { dir, .. } | Runner::Nx { workspace: dir, .. } => path.starts_with(dir).then(|| own_name(dir)),
+            Runner::Command(_) => {
+                let (dir, code) = self.code.as_ref()?;
+                code.has(path).then(|| own_name(dir))
             }
         }
     }
+}
+
+/// A folder's name, as the one project of its chain.
+fn own_name(dir: &Path) -> Vec<String> {
+    vec![dir.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned())]
+}
+
+/// Whether the stack names this file without its folder (`cart_test.go:22`).
+fn named_bare(stack: &str, name: &str) -> bool {
+    stack.match_indices(name).any(|(at, _)| {
+        let before = stack[..at].chars().next_back();
+        stack[at + name.len()..].starts_with(':') && before.is_none_or(|before| before.is_whitespace() || before == '(')
+    })
 }
 
 /// Whether the stack names this path (lowercase, with `/`) as a whole path, not the end of another file's name.
@@ -201,5 +221,23 @@ mod tests {
         assert!(in_stack("at (src/cart.ts:3:1)", "src/cart.ts"));
         assert!(in_stack("c:/work/src/cart.ts", "src/cart.ts"));
         assert!(!in_stack("c:/work/src/minicart.ts", "cart.ts"));
+    }
+
+    #[test]
+    fn a_command_apps_failure_names_its_files_from_its_folder_or_bare() {
+        let temp = TempDir::new("cause-command");
+        let root = temp.path();
+        let own = serde_json::json!({ "watch": ["**/*.go"], "tests": { "run": "x", "format": "go-json" } });
+        let runner = Runner::Command(Box::new(crate::run::command_suite::tests::tests(root, own)));
+        let leads = Leads::new(root, "", &runner);
+        let of = |file: &str| leads.of(file, "cart_test.go:22: got 3\n\t/work/lib/stock.go:4");
+        assert_eq!(of("services/cart/cart_test.go"), Some(Lead::Stack));
+        assert_eq!(
+            of("services/cart/db/stock.go"),
+            Some(Lead::Chain(vec!["cart".into()])),
+            "another folder's stock.go"
+        );
+        assert_eq!(of("services/mail/mail.go"), None, "not its code");
+        assert_eq!(of("services/cart/readme.md"), None);
     }
 }

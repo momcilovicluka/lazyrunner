@@ -16,6 +16,12 @@
     "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:path|uri|url)\":\"(?P<path>/[^\"]*)\"|\"status(?:_code)?\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"?(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+|\\d{5,}))"
   ],
   "frames": "(?P<file>(?:[A-Za-z]:)?[^\\s:]+\\.go):(?P<line>\\d+)(?::(?P<col>\\d+))?",
+  "tests": {
+    "run": "go test -json ./...",
+    "format": "go-json",
+    "picked": "-run {tests}",
+    "detect": { "anyFile": ["**/*_test.go"] }
+  },
   "options": [
     { "when": { "anyFile": ["main.go"] }, "run": "go run ." }
   ]

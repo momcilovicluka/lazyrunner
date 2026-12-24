@@ -8,6 +8,7 @@ use std::time::Instant;
 use super::compare::NONE_OPEN;
 use super::own_state::{TESTS, own_state_dir};
 use super::{Controller, RunState};
+use crate::run::command_suite::CommandTests;
 use crate::run::gate::Op;
 use crate::run::suite_there::{Ask, Doing};
 use crate::run::suites::{Runner, Status, Suite, TestResult};
@@ -158,6 +159,11 @@ fn moved(suite: &Suite, from: &Path, to: &Path) -> Suite {
         Runner::Nx { workspace, project } => {
             let folder = there(workspace);
             (rekeyed(&suite.key, workspace, &folder), Runner::Nx { workspace: folder, project: project.clone() })
+        }
+        // Its key is its folder from the root.
+        Runner::Command(tests) => {
+            let tests = CommandTests { root: there(&tests.root), own_target: None, ..(**tests).clone() };
+            (suite.key.clone(), Runner::Command(Box::new(tests)))
         }
     };
     Suite::new(key, suite.name.clone(), runner)

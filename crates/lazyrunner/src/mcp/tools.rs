@@ -252,7 +252,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "list_tests",
-            "The test suites (.NET, npm and Nx) with their last results, and whether what changed since their last \
+            "The test suites with their last results, and whether what changed since their last \
              whole run affects them (affected, affected_why).",
             json!({}),
             &[],
@@ -281,7 +281,7 @@ pub fn list(apps: &str) -> Vec<Value> {
                 "suite": { "type": "string", "description": "A suite's key or name (list_tests); all without it" },
                 "failed_only": { "type": "boolean" },
                 "test": { "type": "string", "description": "One test's full name; needs its suite" },
-                "class": { "type": "string", "description": "A class or namespace's full name; needs its suite" },
+                "class": { "type": "string", "description": "A class, module or namespace's full name; needs its suite" },
                 "affected": { "type": "boolean" },
             }),
             &[],

@@ -224,6 +224,11 @@ pub fn test(ui: &mut Ui, controller: &mut Controller, key: &str, name: &str) {
     let app = suite.app.as_deref().and_then(|owner| controller.apps.iter().position(|app| app.key == owner));
     let lines: Vec<String> = found.message.lines().chain(found.stack.lines()).map(str::to_string).collect();
     let mut found_places = places(controller, app, &lines);
+    if found_places.is_empty() && suite.runner.command().is_some() {
+        let text = format!("No place in code in the test {name}: only a .NET test's file is looked up by its name");
+        controller.add_log(text, Hue::DarkGray);
+        return;
+    }
     if found_places.is_empty() {
         found_places.extend(test_file(&controller.root, name));
     }

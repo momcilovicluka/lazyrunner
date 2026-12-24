@@ -1822,9 +1822,13 @@ profile's apps with their suites - the selected one on the right:
   run side by side without building again. An app's build pauses that test build, which runs again after it.
 - **npm**: an npm app whose `test` script runs jest or vitest; in an Nx workspace, each project with tests (`nx test`).
   `npm ci` pauses the suites that run from its folder.
+- **Python, Go and Rust**: an app of that type with tests in its folder, run with pytest, `go test` or `cargo test`.
+  Any other command app has its suite here too once its profile says how its tests run (`"tests"`, see
+  [projects/README.md](projects/README.md)). The row starts with the language's icon.
 
 A .NET test project belongs to the app whose project it references, an npm or Nx suite to the npm app whose folder
-it runs in; an app's `"tests"` in the profile (test project paths or names, Nx project names) says otherwise. Choose
+it runs in; an app's `"tests"` in the profile (test project paths or names, Nx project names) says otherwise. A
+Python, Go, Rust or command app's tests are its own. Choose
 Backend, Frontend or an app and `r` (or a double click on it - the pointer on one says so) runs all of its suites;
 `Enter` or `Space` on one, or a click, folds it (see "Foldable groups"); `1`-`9` jump to the apps' sections, numbered
 in the list. A box opened from the tests or requests view (`,` settings, `?`,
@@ -1891,6 +1895,29 @@ those its stack goes through first (`in its stack`), then those of its project a
 the test never passed in the runs kept, or a commit isn't in the checkout any more. `y` copies it with the failure, and
 the MCP's `get_test_results` gives each failure its `likely_cause`.
 
+**Python, Go and Rust suites** do what the others do - picked tests, failed ones again, test watch, likely cause,
+history, comparing with another worktree, an agent's tools - with these differences:
+
+- `cargo test` and `go test` print their results, so lazyrunner reads them from what they print, and the log (`o`) has
+  that as text. pytest writes a results file (`--junitxml`).
+- Some tests can't be asked for by name: a Rust doc test, a whole Rust program, a whole Go package. Then the whole
+  suite runs, and the log says why.
+- `c` runs a Rust test's module, a Python test's class or file, and for a Go test the whole suite.
+- `cargo test` doesn't say how long each test took, only each program, so its tests show no times.
+- On Windows cargo can't replace a program that runs, and a crate with tests in `tests/` needs its program built. When
+  the app runs with older code, its tests therefore run in a target folder of their own until it stops,
+  `target/lazyrunner-tests` (the log says so): the first time everything is built again, and it takes disk space until
+  `cargo clean`. The project's cargo settings and your own `"run"` stay as they are, but `CARGO_TARGET_DIR` is set for
+  it. Go builds its tests elsewhere, so they never need this.
+- A change counts when it's in the app's own folder: any file there but build output and packages for what's affected,
+  the app's `watch` files for test watch and the likely cause. A crate it uses from another folder isn't seen.
+- Code coverage isn't collected for them yet, and `O` on a passed test can't find its file.
+- Frames of a library (site-packages, Go's and Rust's own sources, the cargo registry) are dimmed in a failure's stack.
+
+**A run that broke off** is never green: a test that ends the whole program (`exit(0)`), a test host that crashed, an
+exit code no failed test explains. The suite says what happened, still does after a restart, and turns green again only
+once a whole run gets to its end. Results an earlier run left are never read as this run's.
+
 **Code coverage:** with `coverage` on (`,` then `C`), a suite's full run collects its code coverage - not a run of its
 failed tests or of one test, which would skew it. A .NET suite runs with `--collect "XPlat Code Coverage"` (coverlet's
 Cobertura file), a jest or Nx one with `--coverage`, a vitest one with `--coverage.enabled`, each into the suite's own
@@ -1909,11 +1936,11 @@ vitest suite a coverage provider (`@vitest/coverage-v8` or `@vitest/coverage-ist
 `coverage` on the startup doctor checks this and its `f` adds what's missing (see Startup checklist). The MCP's `get_test_results` gives each suite its `coverage`: the percent, its change and the
 most changed files.
 
-**Test watch:** `w` (or `a`) watches the selected suites (a side or an app: all of its), `W` all of them; again unwatches. A watched suite (`◉`) runs again when its code is saved, once saving has been quiet for 400 ms: a green one whole, a red one its failed tests, then, if they pass, whole. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project is theirs or one they reference (`<ProjectReference>`, directly or not), and the log says why (`Orders.Tests (references Orders.Core, which changed)`); a file no project owns, such as `Directory.Build.props`, runs them all. npm and Nx suites follow their own folder. A running suite is never cancelled - a save during its run runs it again after - and a suite runs at most every 1.5 s. The header and the panel show `◉ WATCH 2`, and while a save waits a capsule (`▰▰▰▱▱▱▱▱`) that drains over the 400 ms (`rerun in 0.3s` with reduced motion); a suite the watch queues gets one sweep across its row; `s` drops what a save was about to run but keeps the watch. For this session only: lazyrunner never runs tests by itself when it opens. For a new test, `l`, pick it, `w`: the suite watches only that test - a save runs just it - and its row says `pinned: <test>`; `w` on it again stops, `w` on the suite (or `W`) watches all of it again. A pinned test that's gone after a rename stops being watched, with a line in the log. A watched suite (or its pinned test) that turns red or green again gets a desktop notification - the change is what's worth one; a run that stays the same colour notifies nothing.
+**Test watch:** `w` (or `a`) watches the selected suites (a side or an app: all of its), `W` all of them; again unwatches. A watched suite (`◉`) runs again when its code is saved, once saving has been quiet for 400 ms: a green one whole, a red one its failed tests, then, if they pass, whole. .NET suites follow the profile's watch folder - only those a save affects: the saved file's project is theirs or one they reference (`<ProjectReference>`, directly or not), and the log says why (`Orders.Tests (references Orders.Core, which changed)`); a file no project owns, such as `Directory.Build.props`, runs them all. npm and Nx suites follow their own folder, and a Python, Go, Rust or command app's its `watch` files there. A running suite is never cancelled - a save during its run runs it again after - and a suite runs at most every 1.5 s. The header and the panel show `◉ WATCH 2`, and while a save waits a capsule (`▰▰▰▱▱▱▱▱`) that drains over the 400 ms (`rerun in 0.3s` with reduced motion); a suite the watch queues gets one sweep across its row; `s` drops what a save was about to run but keeps the watch. For this session only: lazyrunner never runs tests by itself when it opens. For a new test, `l`, pick it, `w`: the suite watches only that test - a save runs just it - and its row says `pinned: <test>`; `w` on it again stops, `w` on the suite (or `W`) watches all of it again. A pinned test that's gone after a rename stops being watched, with a line in the log. A watched suite (or its pinned test) that turns red or green again gets a desktop notification - the change is what's worth one; a run that stays the same colour notifies nothing.
 
 `l` opens the selected suite's tests (the failed first, then the skipped and the passed) to pick one: `j` `k` choose,
 the right side shows its message and stack, `r` runs just that test (its result joins the suite's), `c` every test in
-its class, in one run (`--filter FullyQualifiedName~Shop.Tests.CartTests.` for .NET, a name prefix for jest and vitest;
+its class (a Rust test's module), in one run (`--filter FullyQualifiedName~Shop.Tests.CartTests.` for .NET, a name prefix for jest and vitest;
 `run_tests` takes a `class`, or a namespace, the same way), `y` copies it,
 `h` goes back to the suites. A click picks a test, a double click runs it. The
 last results are kept, so they're still there after a restart, and each suite's time shows in `D`. The panel's

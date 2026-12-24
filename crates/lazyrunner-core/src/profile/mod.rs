@@ -16,6 +16,7 @@ pub mod load;
 pub mod pasted;
 pub mod preset;
 pub mod sources;
+pub mod tested;
 #[cfg(test)]
 mod tests;
 pub mod trust;
@@ -195,6 +196,8 @@ pub struct Command {
     pub tools: Vec<String>,
     /// A compose app's file and services: its run is `docker compose up`.
     pub compose: Option<Compose>,
+    /// How its tests run (`"tests"`, #91).
+    pub tests: Option<tested::Tests>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

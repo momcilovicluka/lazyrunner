@@ -109,14 +109,40 @@ impl Child {
         events: UnboundedSender<Event>,
         guard: Option<&Arc<Guard>>,
     ) -> io::Result<Self> {
+        Self::launch(spec, tag, events, guard, None)
+    }
+
+    /// As [`Self::spawn`], with its output and its errors in one pipe: their lines arrive in the order they were
+    /// written, which two pipes don't promise. For output that is read as a whole (`cargo test` names each test
+    /// program among the errors, and its tests in the output).
+    pub fn spawn_joined(
+        spec: &Spec,
+        tag: Tag,
+        events: UnboundedSender<Event>,
+        guard: Option<&Arc<Guard>>,
+    ) -> io::Result<Self> {
+        Self::launch(spec, tag, events, guard, Some(io::pipe()?))
+    }
+
+    fn launch(
+        spec: &Spec,
+        tag: Tag,
+        events: UnboundedSender<Event>,
+        guard: Option<&Arc<Guard>>,
+        joined: Option<(io::PipeReader, io::PipeWriter)>,
+    ) -> io::Result<Self> {
+        let (reader, stdout, stderr) = match joined {
+            Some((reader, writer)) => (Some(reader), Stdio::from(writer.try_clone()?), Stdio::from(writer)),
+            None => (None, Stdio::piped(), Stdio::piped()),
+        };
         let mut command = tokio::process::Command::new(&spec.program);
         command
             .args(&spec.args)
             .envs(spec.env.iter().map(|(name, value)| (name, value)))
             .current_dir(&spec.dir)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stdout(stdout)
+            .stderr(stderr);
         #[cfg(windows)]
         {
             // Its own hidden console: lazyrunner's keys and Ctrl+C never reach it.
@@ -126,6 +152,7 @@ impl Child {
         #[cfg(unix)]
         command.process_group(0);
         let mut child = command.spawn()?;
+        drop(command); // with its ends of a joined pipe: open here, they'd keep it from ending
         let pid = child.id().unwrap_or_default();
         let tree = match Tree::adopt(&child, guard) {
             Ok(tree) => tree,
@@ -136,10 +163,14 @@ impl Child {
         };
         #[cfg(windows)]
         {
-            windows::start(child, pid, tree, tag, events)
+            windows::start(child, reader.map(Into::into), pid, tree, tag, events)
         }
         #[cfg(unix)]
         {
+            if let Some(reader) = reader {
+                let reader = std::process::ChildStdout::from(std::os::fd::OwnedFd::from(reader));
+                child.stdout = Some(tokio::process::ChildStdout::from_std(reader)?);
+            }
             let stdout = child.stdout.take().map(|pipe| tokio::spawn(forward(pipe, tag.clone(), events.clone())));
             let stderr = child.stderr.take().map(|pipe| tokio::spawn(forward(pipe, tag.clone(), events.clone())));
             let task = tokio::spawn(async move {

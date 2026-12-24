@@ -69,9 +69,16 @@ pub struct State {
     pub read_at: Option<Instant>,
 }
 
-/// Whether a suite's run can collect coverage: .NET only with coverlet referenced.
+/// What a command app's suite says of its coverage.
+pub const NOT_COLLECTED: &str = "only .NET, jest and vitest collect it so far";
+
+/// Whether a suite's run can collect coverage: .NET only with coverlet referenced, a command app's (#91) not yet.
 pub fn collects(runner: &Runner, coverlet: bool) -> bool {
-    coverlet || !runner.backend()
+    match runner {
+        Runner::Dotnet { .. } => coverlet,
+        Runner::Npm { .. } | Runner::Nx { .. } => true,
+        Runner::Command(_) => false,
+    }
 }
 
 /// The folder a suite's run writes its coverage into (`file_name`: the suite's own, as its results are named).
@@ -127,11 +134,12 @@ pub fn collect(runner: &Runner, dir: &Path) -> Result<Coverage, String> {
         Runner::Dotnet { .. } => find(dir, COBERTURA, SEARCH_DEPTH)
             .ok_or_else(|| format!("no {COBERTURA} in {} - is coverlet.collector restored?", dir.display()))?,
         Runner::Npm { .. } | Runner::Nx { .. } => dir.join(SUMMARY),
+        Runner::Command(_) => return Err(NOT_COLLECTED.into()),
     };
     let text = std::fs::read_to_string(&file).map_err(|error| format!("can't read {} ({error})", file.display()))?;
     match runner {
         Runner::Dotnet { .. } => read_cobertura(&text),
-        Runner::Npm { .. } | Runner::Nx { .. } => read_summary(&text),
+        Runner::Npm { .. } | Runner::Nx { .. } | Runner::Command(_) => read_summary(&text),
     }
 }
 

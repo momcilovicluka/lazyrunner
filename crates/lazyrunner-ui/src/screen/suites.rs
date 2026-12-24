@@ -62,10 +62,6 @@ const SKIPPED_SHOWN: usize = 10;
 /// Ctrl+d / Ctrl+u and the wheel scroll the details this far.
 const PAGE: usize = 10;
 const WHEEL: usize = 3;
-/// Stack frames of the test framework and the runtime: shown only when a stack has nothing else.
-const FRAMEWORK: [&str; 7] =
-    ["at System.", "at Microsoft.", "at Xunit.", "at NUnit.", "at Castle.", "at Moq.", "node_modules"];
-
 /// T: opens the view and looks for the suites (again, to find new ones).
 pub fn open(ui: &mut Ui, controller: &mut Controller) {
     controller.find_suites();
@@ -332,20 +328,20 @@ const BAND: usize = 6;
 /// A watched suite's mark: armed, not running - it holds still.
 const WATCHED: &str = "◉";
 
-/// What a side or app row says: "Backend · dotnet test", "Orders", "Other".
+/// What a side or app row says: "Backend · dotnet test · pytest", "Orders", "Other".
 pub(super) fn title(controller: &Controller, row: &Row) -> String {
     let suites = controller.suites.as_deref().unwrap_or_default();
     match row {
-        Row::Side { backend: true } => "Backend · dotnet test".into(),
-        Row::Side { backend: false } => {
-            let mut runners: Vec<&str> = Vec::new();
-            for suite in suites.iter().filter(|suite| !suite.runner.backend()) {
-                let runner = suite.runner.group().rsplit(" · ").next().unwrap_or_default();
-                if !runners.contains(&runner) {
-                    runners.push(runner);
+        Row::Side { backend } => {
+            let mut runners: Vec<String> = Vec::new();
+            for suite in suites.iter().filter(|suite| suite.runner.backend() == *backend) {
+                let group = suite.runner.group();
+                let runner = group.rsplit(" · ").next().unwrap_or_default();
+                if !runners.iter().any(|known| known == runner) {
+                    runners.push(runner.to_string());
                 }
             }
-            format!("Frontend · {}", runners.join(" · "))
+            format!("{} · {}", if *backend { "Backend" } else { "Frontend" }, runners.join(" · "))
         }
         Row::App { app: Some(key), .. } => controller.app(key).map_or_else(|| key.clone(), |app| app.name.clone()),
         Row::App { app: None, .. } => "Other".into(),
@@ -494,7 +490,7 @@ fn pick_key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
                 ui.again = Some(super::repeat::Again::Test { suite: key.clone(), test: test.clone() });
             }
         }
-        "c" => match names.get(*at).and_then(|test| suites::class_of(test)) {
+        "c" => match names.get(*at).and_then(|test| suite.runner.class_of(test)) {
             Some(class) => {
                 let test = format!("{class}{}", suites::UNDER);
                 controller.run_test(&key, &test);
@@ -924,8 +920,8 @@ fn pick(ui: &mut Ui, controller: &Controller, suite: &Suite, at: usize, width: u
     for line in test.message.lines().filter(|line| !line.trim().is_empty()) {
         out.add(line.trim_end(), C::Gray, 2);
     }
-    for frame in own_frames(&test.stack).into_iter().take(PICKED_STACK_LINES) {
-        out.add(frame.trim(), C::DarkGray, 2);
+    for (frame, color) in super::suite_frames::shown(&suite.runner, &test.stack, PICKED_STACK_LINES) {
+        out.add(frame.trim(), color, 2);
     }
     out.blank();
     out.lines.extend(super::suite_cause::rows(out.ui, controller, &suite.key, &test.name, out.width));
@@ -964,6 +960,7 @@ fn list(ui: &Ui, controller: &Controller, rows: &[Row], hidden: &[bool], lit: us
         let line = match row {
             Row::Suite(at) => {
                 let Some(suite) = suites.get(*at) else { continue };
+                let label = label(ui, suite);
                 let summary = match controller.test_watch.pinned.get(&suite.key) {
                     Some(test) => format!("{} · {WATCHED} pinned: {test}", summary(controller, suite)),
                     None => summary(controller, suite),
@@ -974,7 +971,7 @@ fn list(ui: &Ui, controller: &Controller, rows: &[Row], hidden: &[bool], lit: us
                 let marked = ui.tests_only == Only::Affected;
                 let width = if marked { width.saturating_sub(super::suite_impact::MARK_CELLS) } else { width };
                 let fixed = summary.chars().count() + beside + 9;
-                let spare = width.saturating_sub(fixed + suite.name.chars().count().min(NAME_KEPT));
+                let spare = width.saturating_sub(fixed + label.chars().count().min(NAME_KEPT));
                 let cover = super::coverage::row(ui, controller, suite, on_bar, spare);
                 // Its time and a line of its last times, as long as the name keeps some room.
                 let roomy = width.saturating_sub(fixed + super::seg::width(&cover));
@@ -983,7 +980,7 @@ fn list(ui: &Ui, controller: &Controller, rows: &[Row], hidden: &[bool], lit: us
                     .filter(|(_, last)| roomy >= last.chars().count() + LIST_LINE_CELLS + 1 + 10);
                 let timing = timed.as_ref().map_or(0, |(_, last)| last.chars().count() + LIST_LINE_CELLS + 1);
                 let room = roomy.saturating_sub(timing).max(4);
-                let name = pad(&cut(&suite.name, room), room);
+                let name = pad(&cut(&label, room), room);
                 let icon = icon(ui, suite.status);
                 let watched = if controller.test_watch.suites.contains(&suite.key) { WATCHED } else { " " };
                 let (line, last) = timed.unwrap_or_default();
@@ -1070,6 +1067,13 @@ fn list(ui: &Ui, controller: &Controller, rows: &[Row], hidden: &[bool], lit: us
         out.push(aim(line, Target::Item(index)));
     }
     out
+}
+
+/// A suite's name in the list, after its language's icon for a Python, Go, Rust or Java app's.
+fn label(ui: &Ui, suite: &Suite) -> String {
+    let Some(language) = suite.runner.command().and_then(|tests| tests.language) else { return suite.name.clone() };
+    let mark = if ui.nerd { icons::icon(true, icons::language_icon(language)) } else { icons::language_chip(language) };
+    format!("{mark} {}", suite.name)
 }
 
 /// Cut to `cells`, with "…" when it was longer.
@@ -1336,8 +1340,8 @@ fn results(out: &mut Details, controller: &Controller, suite: &Suite, when: &str
         for line in test.message.lines().filter(|line| !line.trim().is_empty()).take(MESSAGE_LINES) {
             out.add(line.trim_end(), C::Gray, 4);
         }
-        for frame in own_frames(&test.stack).into_iter().take(STACK_LINES) {
-            out.add(frame.trim(), C::DarkGray, 4);
+        for (frame, color) in super::suite_frames::shown(&suite.runner, &test.stack, STACK_LINES) {
+            out.add(frame.trim(), color, 4);
         }
         out.lines.extend(super::suite_cause::rows(out.ui, controller, &suite.key, &test.name, out.width));
         out.blank();
@@ -1465,19 +1469,6 @@ fn run_color(mark: char) -> Option<C> {
     }
 }
 
-/// The test's own stack frames; the framework's and the runtime's only when there is nothing else.
-fn own_frames(stack: &str) -> Vec<&str> {
-    let frames: Vec<&str> = stack.lines().filter(|line| !line.trim().is_empty()).collect();
-    let own: Vec<&str> = frames
-        .iter()
-        .copied()
-        .filter(|frame| {
-            !FRAMEWORK.iter().any(|framework| frame.trim_start().starts_with(framework) || frame.contains(framework))
-        })
-        .collect();
-    if own.is_empty() { frames } else { own }
-}
-
 fn tail(lines: &VecDeque<String>) -> impl Iterator<Item = &String> {
     lines.iter().skip(lines.len().saturating_sub(TAIL))
 }
@@ -1593,16 +1584,4 @@ pub fn status(controller: &Controller) -> Option<String> {
     let queued = count(Status::Queued);
     let waiting = if queued > 0 { format!(" +{queued} queued") } else { String::new() };
     Some(format!("testing {}{waiting}", count(Status::Running)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stack_shows_the_tests_own_frames() {
-        let stack = "at Xunit.Assert.Equal()\nat Shop.Tests.CartTests.Totals() in C:\\src\\CartTests.cs:line 42\nat System.Runtime.Invoke()";
-        assert_eq!(own_frames(stack), ["at Shop.Tests.CartTests.Totals() in C:\\src\\CartTests.cs:line 42"]);
-        assert_eq!(own_frames("at System.A()\nat System.B()").len(), 2, "nothing else: all of them");
-    }
 }

@@ -102,9 +102,11 @@ impl Controller {
             .filter(|test| test.outcome == Outcome::Failed)
             .filter_map(|test| {
                 let turned = history.turned(&test.name)?;
+                // Go names a failed check's place in what the test logged, its message.
+                let told = if suite.runner.command().is_some() { test.message.as_str() } else { "" };
                 Some(Failure {
                     name: test.name.clone(),
-                    stack: test.stack.clone(),
+                    stack: if told.is_empty() { test.stack.clone() } else { format!("{told}\n{}", test.stack) },
                     passed: turned.passed.clone(),
                     passed_at: turned.passed_at.map(str::to_string),
                     failed: turned.failed.clone(),

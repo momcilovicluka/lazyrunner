@@ -242,6 +242,7 @@
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
+        "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
         "restart": { "enum": ["never", "onCrash"], "default": "never", "description": "Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down.", "examples": ["onCrash"] },
@@ -290,6 +291,7 @@
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
+        "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
         "restart": { "enum": ["never", "onCrash"], "default": "never", "description": "Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down.", "examples": ["onCrash"] },
@@ -350,6 +352,7 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line." },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame, with file and line groups." },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time." },
+        "tests": { "$ref": "#/$defs/tests", "description": "Optional. How its tests run, as an app's tests." },
         "options": {
           "type": "array",
           "description": "Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own.",
@@ -361,7 +364,7 @@
               "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }] }, "installFrom": { "type": "array", "items": { "type": "string" } },
               "ready": { "type": "object" }, "watch": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } },
               "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "path": { "type": "array", "items": { "type": "string" } },
-              "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }
+              "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }, "tests": { "$ref": "#/$defs/tests" }
             }
           },
           "examples": [[{ "when": { "anyFile": ["uv.lock"] }, "install": "uv sync" }]]
@@ -391,6 +394,28 @@
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables its lint gets on top of lazyrunner's own, with a run or without.", "examples": [{ "NODE_OPTIONS": "--max-old-space-size=8192" }] }
       },
       "examples": [false]
+    },
+    "tests": {
+      "title": "How a command app's tests run (\"tests\")",
+      "description": "Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out.",
+      "oneOf": [{ "const": false }, { "type": "object", "minProperties": 1 }],
+      "additionalProperties": false,
+      "properties": {
+        "run": { "$ref": "#/$defs/command", "description": "What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's.", "examples": ["python -m pytest --junitxml={results}"] },
+        "format": { "type": "string", "enum": ["junit", "go-json", "libtest"], "description": "What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints.", "examples": ["junit"] },
+        "picked": { "$ref": "#/$defs/command", "description": "Optional. What run gets after it for some of the tests (one, a class, the failed ones); {tests} is those tests as the format names them: pytest's file.py::test for junit, the pattern of -run for go-json, --exact and their names for libtest. Without it every run is of the whole suite.", "examples": ["-- {tests}"] },
+        "detect": {
+          "type": "object", "additionalProperties": false,
+          "description": "Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has.",
+          "properties": {
+            "anyFile": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Files, or globs of them, from its folder.", "examples": [["**/test_*.py"]] },
+            "anyFileContains": { "type": "object", "additionalProperties": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "array", "items": { "type": "string", "minLength": 1 } }] }, "description": "Files, or globs of them, with a text one has, or several.", "examples": [{ "pyproject.toml": "[tool.pytest" }] }
+          }
+        },
+        "results": { "allOf": [{ "$ref": "#/$defs/relativePath" }], "description": "Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read.", "examples": ["target/nextest/default/junit.xml"] },
+        "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch.", "examples": [{ "APP_ENV": "test" }] }
+      },
+      "examples": [{ "run": "python -m pytest --junitxml={results}", "format": "junit", "picked": "{tests}" }, false]
     },
     "lintFolder": {
       "title": "A lint folder (\"lint\")",

@@ -660,6 +660,7 @@ mod tests {
             path: Vec::new(),
             tools: Vec::new(),
             compose: None,
+            tests: None,
             setup: Vec::new(),
             install_from: Vec::new(),
         };

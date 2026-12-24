@@ -40,8 +40,8 @@
 <text x="156.8" y="169.7" fill="#89b4fa" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">██</text>
 <text x="182.0" y="169.7" fill="#89b4fa" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">██</text>
 <text x="207.2" y="169.7" fill="#6c7086" textLength="319.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> a cell per port, in the table's order</text>
-<text x="14.0" y="187.7" fill="#6c7086" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 16:35:17  </text>
-<text x="106.4" y="187.7" fill="#f38ba8" textLength="638.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ 47202 conflict since 16:25:17 · node.exe holds Billing's port - ! stops it</text>
+<text x="14.0" y="187.7" fill="#6c7086" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 16:33:19  </text>
+<text x="106.4" y="187.7" fill="#f38ba8" textLength="638.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▲ 47202 conflict since 16:23:19 · node.exe holds Billing's port - ! stops it</text>
 <text x="14.0" y="223.7" fill="#6c7086" textLength="1428.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   port  app                 holder                                                 state                for               the last minute →  action                      </text>
 <rect x="22.4" y="228.0" width="697.2" height="18" fill="#cba6f7"/>
 <rect x="719.6" y="228.0" width="126.0" height="18" fill="#cba6f7"/>
@@ -53,7 +53,7 @@
 <text x="719.6" y="241.7" fill="#f38ba8" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">× held by other</text>
 <text x="845.6" y="241.7" fill="#1e1e2e" textLength="336.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       9m                               </text>
 <text x="1181.6" y="241.7" fill="#f38ba8" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">▆</text>
-<text x="1190.0" y="241.7" fill="#1e1e2e" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ! stop it · since 16:25:17  </text>
+<text x="1190.0" y="241.7" fill="#1e1e2e" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ! stop it · since 16:23:19  </text>
 <text x="30.8" y="259.7" fill="#ffffff" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">47201</text>
 <text x="72.8" y="259.7" fill="#cdd6f4" textLength="184.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ◆ Orders            </text>
 <text x="257.6" y="259.7" fill="#ffffff" textLength="176.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Orders.exe (PID 8100)</text>

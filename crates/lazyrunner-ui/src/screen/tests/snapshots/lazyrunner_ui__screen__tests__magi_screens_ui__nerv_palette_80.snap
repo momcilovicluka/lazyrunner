@@ -20,7 +20,7 @@ expression: narrow
   ║  ◆  Share Orders through a tunnel (again: stop)  devtunnel or …  Alt+s   ║
   ║  ◆  The focused app's crashes this session  when, exit codes, …  Alt+x   ║
   ║  ≡  Settings (on/off toggles, r checklist)  auto-restart, auto-sta…  ,   ║
-  ║  ✱  Tests: run the project's test suites  dotnet test, jest, vites…  T   ║
+  ║  ✱  Tests: run the project's test suites  dotnet, jest, vitest, py…  T   ║
   ║                                                                          ║
   ║ type to search · ↑↓ or Alt+j k choose · Enter run · Esc close            ║
   ╚══════════════════════════════════════════════════════════════════════════╝

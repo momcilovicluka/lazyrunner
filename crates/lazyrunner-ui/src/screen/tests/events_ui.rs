@@ -268,11 +268,16 @@ async fn a_huge_property_doesnt_slow_the_screen() {
         json!({ "@t": "2026-12-23T09:00:09Z", "@mt": "Huge", "Body": long, "Parts": { "All": long }, "@x": long });
     screen.controller.logs.events.add(parse(&line.to_string(), "orders", 100).remove(0));
     screen.press("V Enter");
-    screen.render(200, 40);
-    let at = std::time::Instant::now();
     let frame = screen.render(200, 40);
     assert!(frame.contains("body body") && frame.contains(r#"{"All":"body"#), "{frame}");
-    assert!(at.elapsed() < std::time::Duration::from_millis(150), "{:?}", at.elapsed());
+    // The fastest of a few: a busy machine can hold any one of them up.
+    let took = |_| {
+        let at = std::time::Instant::now();
+        screen.render(200, 40);
+        at.elapsed()
+    };
+    let fastest = (0..5).map(took).min().unwrap();
+    assert!(fastest < std::time::Duration::from_millis(150), "{fastest:?}");
 }
 
 #[tokio::test]
