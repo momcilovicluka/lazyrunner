@@ -267,7 +267,8 @@ fn marks(controller: &Controller, key: &str, detail: usize) -> Option<Vec<Seg>> 
     let worst = controller.audits().get(key).and_then(|scan| scan.worst()).filter(|worst| *worst >= Severity::Moderate);
     if let Some(worst) = worst {
         let color = if worst >= Severity::High { C::Red } else { C::Yellow };
-        marks.push(seg(format!("{} (A)", worst.name()), color));
+        let what = if worst == Severity::Unknown { "vulnerable" } else { worst.name() };
+        marks.push(seg(format!("{what} (A)"), color));
     }
     let failed = controller.served_last_minute(key).failed;
     if failed > 0 && detail == 0 {

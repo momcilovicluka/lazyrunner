@@ -23,7 +23,7 @@ const BUNDLED: [&str; 4] = [
     include_str!("../../../../projects/presets/java.json"),
 ];
 /// The fields a preset, and each of its options, fills in.
-pub const FILLED: [&str; 16] = [
+pub const FILLED: [&str; 17] = [
     "run",
     "build",
     "install",
@@ -35,6 +35,7 @@ pub const FILLED: [&str; 16] = [
     "warnings",
     "frames",
     "requests",
+    "audit",
     "path",
     "tools",
     "env",
@@ -205,11 +206,11 @@ pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Valu
     (data, problems)
 }
 
-/// What lazyrunner's own presets learned after languages were app types (#91).
-const LEARNED: [&str; 2] = [TESTS, "requests"];
+/// What lazyrunner's own presets learned after languages were app types (#91, #93).
+const LEARNED: [&str; 3] = [TESTS, "requests", "audit"];
 
-/// The profile without the tests and access lines its apps got from lazyrunner's own presets: an app that says nothing
-/// of them has the hash it had before presets knew any (#91), so nothing about it reads as changed.
+/// The profile without the tests, access lines and audit its apps got from lazyrunner's own presets: an app that says
+/// nothing of them has the hash it had before presets knew any, so nothing about it reads as changed.
 pub fn without_what_presets_learned(mut data: Value) -> Value {
     for app in data.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
         let id = text(field(app, "preset"));

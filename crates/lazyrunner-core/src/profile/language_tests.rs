@@ -137,6 +137,106 @@ fn a_request_pattern_that_cant_say_a_request_is_told_what_it_needs() {
     assert!(said(json!("GET")).contains("requests must be a list of regular expressions"));
 }
 
+fn audit_of(temp: &TempDir, repo: &Path, app: Value) -> Option<Audit> {
+    load(temp, repo, &[app]).unwrap().apps[0].command().unwrap().audit.clone()
+}
+
+/// What an audit's halves run, and what they print.
+fn tools(audit: &Audit) -> [(String, &'static str); 2] {
+    [&audit.vulnerable, &audit.outdated].map(|tool| {
+        let tool = tool.as_ref().unwrap();
+        (tool.run.join(" "), tool.format.name())
+    })
+}
+
+#[test]
+fn python_go_and_rust_have_an_audit_and_java_none_yet() {
+    let temp = TempDir::new("language-audit");
+    let repo = shop(&temp);
+    let audits = LANGUAGES.map(|language| (language, audit_of(&temp, &repo, typed(language))));
+    for (language, audit) in audits {
+        let Some(audit) = audit else {
+            assert_eq!(language, apptypes::JAVA);
+            continue;
+        };
+        let formats = tools(&audit).map(|(_, format)| format);
+        let expected = match language {
+            apptypes::PYTHON => ["pip-audit", "pip-list"],
+            apptypes::GO => ["govulncheck", "go-list"],
+            _ => ["cargo-audit", "cargo-outdated"],
+        };
+        assert_eq!(formats, expected, "{language}");
+        assert!(audit.fix[0].iter().any(|word| word.contains(AUDIT_PACKAGE)), "{language}: {:?}", audit.fix);
+        let get = audit.vulnerable.unwrap().get;
+        assert!(get.is_some_and(|get| get.contains("install")), "{language}: how to get it");
+    }
+}
+
+#[test]
+fn a_python_app_with_a_uv_lock_is_audited_by_uv_which_keeps_its_lock() {
+    let temp = TempDir::new("language-audit-uv");
+    let repo = shop(&temp);
+    write(repo.join("python/uv.lock"), "");
+    let audit = audit_of(&temp, &repo, typed(apptypes::PYTHON)).unwrap();
+    let ran = tools(&audit);
+    assert_eq!(ran[0], ("uv audit --frozen --output-format json".into(), "uv-audit"));
+    assert_eq!(ran[1], ("uv pip list --outdated --format json".into(), "pip-list"));
+    assert_eq!(audit.fix[1], ["uv", "sync"]);
+}
+
+#[test]
+fn an_apps_own_audit_wins_over_its_presets_and_false_is_none() {
+    let temp = TempDir::new("language-audit-own");
+    let repo = shop(&temp);
+    let own = json!({ "outdated": { "run": ["make", "outdated"], "format": "go-list" } });
+    for language in LANGUAGES {
+        let audit = audit_of(&temp, &repo, with(typed(language), &json!({ "audit": own }))).unwrap();
+        assert_eq!((audit.vulnerable, audit.fix), (None, Vec::<Vec<String>>::new()), "whole, not merged");
+        assert_eq!(audit.outdated.unwrap().run, ["make", "outdated"]);
+        assert_eq!(audit_of(&temp, &repo, with(typed(language), &json!({ "audit": false }))), None);
+        let app = with(typed(language), &json!({ "audit": own }));
+        assert_eq!(schema_errors(&profile(&[app])), Vec::<String>::new());
+    }
+    assert_eq!(schema_errors(&profile(&[with(typed(apptypes::GO), &json!({ "audit": false }))])), Vec::<String>::new());
+}
+
+#[test]
+fn an_audit_that_cant_work_is_told_what_it_needs() {
+    let temp = TempDir::new("language-audit-wrong");
+    let repo = shop(&temp);
+    let app = |audit: &Value| with(typed(apptypes::GO), &json!({ "audit": audit }));
+    let tool = json!({ "run": "govulncheck -json ./...", "format": "govulncheck" });
+    for (audit, expected) in [
+        (json!(true), "audit must be an object"),
+        (json!({}), "audit needs vulnerable or outdated"),
+        (json!({ "vulnerable": "govulncheck" }), "audit.vulnerable must be an object"),
+        (json!({ "vulnerable": { "run": "", "format": "govulncheck" } }), "audit.vulnerable.run must be a command"),
+        (
+            json!({ "vulnerable": { "run": "x", "format": "go-list" } }),
+            "audit.vulnerable.format must be 'pip-audit', 'uv-audit', 'govulncheck' or 'cargo-audit'",
+        ),
+        (
+            json!({ "outdated": { "run": "x" } }),
+            "audit.outdated.format must be 'pip-list', 'go-list' or 'cargo-outdated'",
+        ),
+        (json!({ "vulnerable": tool, "fix": "go get" }), "audit.fix must be a list of commands"),
+        (json!({ "vulnerable": tool, "fix": ["go mod tidy"] }), "audit.fix must say {package}"),
+        (json!({ "vulnerable": tool, "fixes": [] }), "fixes is not a profile field - did you mean fix?"),
+    ] {
+        let said = error(&temp, &repo, app(&audit));
+        assert!(said.contains(expected), "{audit}: {said}");
+    }
+}
+
+#[test]
+fn the_trust_question_says_what_an_audit_runs() {
+    let temp = TempDir::new("language-audit-trust");
+    let repo = shop(&temp);
+    let said = trust::summary(&load(&temp, &repo, &[typed(apptypes::GO)]).unwrap()).join("\n");
+    let expected = "audited with govulncheck -json ./... and go list -mod=readonly -m -u -json all";
+    assert!(said.contains(expected), "{said}");
+}
+
 #[test]
 fn a_profiles_own_preset_of_a_languages_name_is_what_its_type_uses() {
     let temp = TempDir::new("language-own-preset");

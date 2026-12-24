@@ -7,6 +7,8 @@
 //! Beside the apps, **the rest of the solution**: the projects of the repo's solution files that no app builds (a CI
 //! pipeline restores them all, and fails on their vulnerable packages too) - scanned as one, its vulnerable packages
 //! only, each with the projects it's in.
+//!
+//! A command app's are listed by the tools its `"audit"` names ([`super::audit_tools`], #93).
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -34,19 +36,21 @@ const SOLUTION_DEPTH: usize = 3;
 const NOT_SEARCHED: [&str; 7] = [".git", "node_modules", "bin", "obj", ".vs", "packages", "TestResults"];
 const SOLUTION_KINDS: [&str; 2] = ["sln", "slnx"];
 
-/// How bad an advisory is, the least first.
+/// How bad an advisory is, the least first. One whose tool doesn't say (#93) is unknown: it could be anything, so it
+/// goes above a moderate one and below those known to be high.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Severity {
     Info,
     Low,
     Moderate,
+    Unknown,
     High,
     Critical,
 }
 
 impl Severity {
     /// The worst first.
-    pub const ALL: [Self; 5] = [Self::Critical, Self::High, Self::Moderate, Self::Low, Self::Info];
+    pub const ALL: [Self; 6] = [Self::Critical, Self::High, Self::Unknown, Self::Moderate, Self::Low, Self::Info];
 
     /// As npm and NuGet say it ("high", "High", "medium").
     fn parse(text: &str) -> Self {
@@ -64,9 +68,15 @@ impl Severity {
             Self::Info => "info",
             Self::Low => "low",
             Self::Moderate => "moderate",
+            Self::Unknown => "unknown",
             Self::High => "high",
             Self::Critical => "critical",
         }
+    }
+
+    /// `count` packages this bad, in a summary.
+    fn counted(self, count: usize) -> String {
+        if self == Self::Unknown { format!("{count} of unknown severity") } else { format!("{count} {}", self.name()) }
     }
 }
 
@@ -93,8 +103,30 @@ pub struct Fix {
     pub major: bool,
 }
 
+/// How far a vulnerability gets into the app, the least first (govulncheck says): its module is only required, its
+/// package is imported, or the app's code calls the vulnerable function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Reach {
+    Required,
+    Imported,
+    Called,
+}
+
+/// What only some tools say of a package (#93).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Told {
+    pub reach: Option<Reach>,
+    /// The vulnerable functions the app's code calls, each with where from.
+    pub calls: Vec<String>,
+    /// The tool doesn't say whether the app references the package itself.
+    pub unplaced: bool,
+    /// Something to know before fixing it, or why it can't be fixed.
+    pub note: Option<String>,
+}
+
 /// A package that needs a look: vulnerable, outdated, or both.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Package {
     pub name: String,
     pub current: String,
@@ -112,9 +144,62 @@ pub struct Package {
     /// The projects it's in, from the repo (the rest of the solution's scan says them).
     #[serde(default)]
     pub projects: Vec<String>,
+    #[serde(default)]
+    pub told: Told,
+}
+
+/// What a scan found, the worst first; `error` when only the outdated ones could be listed, `gaps` what else wasn't
+/// looked at.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    pub packages: Vec<Package>,
+    pub error: Option<Failure>,
+    pub gaps: Vec<String>,
+}
+
+impl From<Vec<Package>> for Found {
+    fn from(packages: Vec<Package>) -> Self {
+        Self { packages, ..Self::default() }
+    }
+}
+
+/// Why an app couldn't be scanned; `missing` when something it needs isn't there, so trying again won't help.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Failure {
+    pub why: String,
+    pub missing: bool,
+}
+
+impl Failure {
+    pub fn missing(why: impl Into<String>) -> Self {
+        Self { why: why.into(), missing: true }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Self { why, missing: false }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(why: &str) -> Self {
+        why.to_string().into()
+    }
+}
+
+impl From<anyhow::Error> for Failure {
+    fn from(error: anyhow::Error) -> Self {
+        error.to_string().into()
+    }
 }
 
 impl Package {
+    /// Whether the app is known not to call what's vulnerable in it.
+    pub fn not_called(&self) -> bool {
+        self.told.reach.is_some_and(|reach| reach < Reach::Called)
+    }
+
     pub fn outdated(&self) -> bool {
         self.latest.as_ref().is_some_and(|latest| *latest != self.current)
     }
@@ -139,8 +224,11 @@ pub struct AppAudit {
     /// When (Unix seconds).
     pub at: i64,
     pub packages: Vec<Package>,
-    /// Why it couldn't be scanned (the packages are then the scan before).
+    /// Why it couldn't be scanned (the vulnerable packages are then the scan before's).
     pub error: Option<String>,
+    /// What the scan didn't look at: a dependency its tool skipped, the outdated ones without a tool for them.
+    #[serde(default)]
+    pub gaps: Vec<String>,
     /// What the scan before found vulnerable that this one doesn't.
     #[serde(default)]
     pub fixed: Vec<Fixed>,
@@ -153,6 +241,17 @@ pub struct AppAudit {
 }
 
 impl AppAudit {
+    /// What it found ([`summary`]) - never `up to date` for one that couldn't be scanned, or not all of it.
+    pub fn summary(&self) -> String {
+        let found = counted(&self.packages);
+        match (&self.error, found.is_empty()) {
+            (Some(_), true) => NOT_SCANNED.into(),
+            (Some(_), false) => format!("{NOT_SCANNED} · known: {}", found.join(" · ")),
+            (None, true) if !self.gaps.is_empty() => "nothing found, but not everything was looked at".into(),
+            (None, _) => summary(&self.packages),
+        }
+    }
+
     /// Its worst advisory.
     pub fn worst(&self) -> Option<Severity> {
         self.packages.iter().filter_map(|package| package.severity).max()
@@ -171,9 +270,11 @@ pub type Audits = BTreeMap<String, AppAudit>;
 /// and the new advisories.
 pub fn compare(before: &[Package], scan: &mut AppAudit) {
     let now = |name: &str| scan.packages.iter().find(|package| package.name == name);
+    // A crate can be there in two versions: it's fixed once neither is vulnerable.
+    let still = |name: &str| scan.packages.iter().any(|package| package.name == name && package.severity.is_some());
     let fixed: Vec<Fixed> = before
         .iter()
-        .filter(|old| old.severity.is_some() && now(&old.name).is_none_or(|package| package.severity.is_none()))
+        .filter(|old| old.severity.is_some() && !still(&old.name))
         .map(|old| {
             let to = now(&old.name).map(|package| package.current.clone()).filter(|to| *to != old.current);
             Fixed { name: old.name.clone(), from: old.current.clone(), to }
@@ -223,22 +324,37 @@ pub fn save(state_dir: &Path, audits: &Audits) -> Result<()> {
 
 /// What a scan found, the worst first: `1 critical · 2 high · 5 outdated`, or `up to date`.
 pub fn summary(packages: &[Package]) -> String {
+    let parts = counted(packages);
+    if parts.is_empty() { "up to date".into() } else { parts.join(" · ") }
+}
+
+const NOT_SCANNED: &str = "couldn't be scanned";
+
+/// How many packages are this bad, each worst first, then how many are only outdated.
+fn counted(packages: &[Package]) -> Vec<String> {
     let mut parts = Vec::new();
     for severity in Severity::ALL {
         let count = packages.iter().filter(|package| package.severity == Some(severity)).count();
         if count > 0 {
-            parts.push(format!("{count} {}", severity.name()));
+            parts.push(severity.counted(count));
         }
     }
     let outdated = packages.iter().filter(|package| package.severity.is_none() && package.outdated()).count();
     if outdated > 0 {
         parts.push(format!("{outdated} outdated"));
     }
-    if parts.is_empty() { "up to date".into() } else { parts.join(" · ") }
+    parts
 }
 
 /// Scans `app`: runs what lists its packages, and merges what they say.
-pub fn scan(root: &Path, app: &App) -> Result<Vec<Package>> {
+pub fn scan(root: &Path, app: &App) -> Result<Found, Failure> {
+    match &app.kind {
+        AppKind::Command(_) => super::audit_tools::scan(root, app),
+        AppKind::Dotnet { .. } | AppKind::Npm { .. } => Ok(scan_feeds(root, app)?.into()),
+    }
+}
+
+fn scan_feeds(root: &Path, app: &App) -> Result<Vec<Package>> {
     match &app.kind {
         AppKind::Dotnet { project, .. } => {
             let path = root.join(project);
@@ -268,6 +384,11 @@ pub fn scan(root: &Path, app: &App) -> Result<Vec<Package>> {
         }
         AppKind::Command(_) => Ok(Vec::new()),
     }
+}
+
+/// Whether the audit lists `app`: a command app only with an `"audit"`, its own or its preset's (#93).
+pub fn audited(app: &App) -> bool {
+    app.command().is_none_or(|command| command.audit.is_some())
 }
 
 /// The repo's solution files (`.sln`, `.slnx`), the shallowest first, at most [`SOLUTION_DEPTH`] folders down - not in
@@ -434,7 +555,7 @@ fn holders(report: &Value, root: &Path) -> HashMap<String, Vec<String>> {
 /// `command`, to run in the background without weighing on the machine: below normal priority on Windows (what it
 /// starts inherits it - MSBuild's workers, one per core), so the apps and lazyrunner stay responsive; and without
 /// MSBuild keeping its workers alive after it, which would hold gigabytes for minutes.
-fn gently(mut command: Command) -> Command {
+pub(super) fn gently(mut command: Command) -> Command {
     command.env("MSBUILDDISABLENODEREUSE", "1");
     #[cfg(windows)]
     {
@@ -446,14 +567,11 @@ fn gently(mut command: Command) -> Command {
 }
 
 /// Runs `first` and `second` side by side (they wait on the package feeds), and waits for both.
-fn both(
-    first: impl FnOnce() -> Result<String> + Send,
-    second: impl FnOnce() -> Result<String>,
-) -> (Result<String>, Result<String>) {
+pub(super) fn both<T: Send>(first: impl FnOnce() -> T + Send, second: impl FnOnce() -> T) -> (T, T) {
     std::thread::scope(|scope| {
         let first = scope.spawn(first);
         let second = second();
-        (first.join().unwrap_or_else(|_| Err(anyhow::anyhow!("it stopped unexpectedly"))), second)
+        (first.join().unwrap_or_else(|panicked| std::panic::resume_unwind(panicked)), second)
     })
 }
 
@@ -602,7 +720,7 @@ pub fn npm(audit: &str, outdated: &str, installed: impl Fn(&str) -> Option<Strin
             advisories,
             fix,
             via,
-            projects: Vec::new(),
+            ..blank()
         });
     }
     for (name, item) in outdated.as_object().into_iter().flatten() {
@@ -625,15 +743,27 @@ fn installed(folder: &Path, name: &str) -> Option<String> {
 /// What fixes `package` in `app`, run in [`folder`]: its fix, else an upgrade to its latest version (for the rest of
 /// the solution, in each project it's in).
 pub fn command(app: &App, package: &Package) -> Option<String> {
-    let each: Vec<String> = fix_args(app, package).iter().map(|(dotnet, args)| shown(*dotnet, args)).collect();
+    let each: Vec<String> = fix_args(app, package).iter().map(|(runs, args)| shown(*runs, args)).collect();
     (!each.is_empty()).then(|| each.join(" && "))
 }
 
+/// What a fix runs with: `dotnet`, `npm`, or as the app's own commands do, the program first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Runs {
+    Dotnet,
+    Npm,
+    Own,
+}
+
 /// A command as it's run: the program, then its arguments (quoted when they hold a space).
-fn shown(dotnet: bool, args: &[String]) -> String {
+fn shown(runs: Runs, args: &[String]) -> String {
     let args: Vec<String> =
         args.iter().map(|arg| if arg.contains(' ') { format!("\"{arg}\"") } else { arg.clone() }).collect();
-    format!("{} {}", if dotnet { "dotnet" } else { "npm" }, args.join(" "))
+    match runs {
+        Runs::Dotnet => format!("dotnet {}", args.join(" ")),
+        Runs::Npm => format!("npm {}", args.join(" ")),
+        Runs::Own => args.join(" "),
+    }
 }
 
 /// The package and version that fix `package`: its fix's, else its latest when it's outdated.
@@ -647,8 +777,11 @@ fn target(package: &Package) -> Option<(&str, &str)> {
 
 /// The fixes of `packages` as they run, one after another: an npm app's in one `npm install` (and one `npm audit
 /// fix` for those with no fixed version known), a .NET app's a `dotnet add package` each - each package once, the
-/// first (the worst) one's version.
-pub fn fixes(app: &App, packages: &[Package]) -> Vec<(bool, Vec<String>)> {
+/// first (the worst) one's version; a command app's as its audit's `"fix"` says.
+pub fn fixes(app: &App, packages: &[Package]) -> Vec<(Runs, Vec<String>)> {
+    if let AppKind::Command(command) = &app.kind {
+        return own_fixes(command, packages);
+    }
     let mut seen: Vec<&str> = Vec::new();
     let mut each = Vec::new();
     for package in packages {
@@ -667,24 +800,33 @@ pub fn fixes(app: &App, packages: &[Package]) -> Vec<(bool, Vec<String>)> {
     if !install.is_empty() {
         let mut args = vec!["install".to_string()];
         args.extend(install.into_iter().filter_map(|(_, args)| args.into_iter().nth(1)));
-        out.push((false, args));
+        out.push((Runs::Npm, args));
     }
     if !fix.is_empty() {
-        out.push((false, vec!["audit".into(), "fix".into()]));
+        out.push((Runs::Npm, vec!["audit".into(), "fix".into()]));
     }
     out
 }
 
 /// The commands [`fixes`] runs, as they read.
 pub fn commands(app: &App, packages: &[Package]) -> Vec<String> {
-    fixes(app, packages).iter().map(|(dotnet, args)| shown(*dotnet, args)).collect()
+    fixes(app, packages).iter().map(|(runs, args)| shown(*runs, args)).collect()
 }
 
-/// What runs `package`'s fix: dotnet (true) or npm, with these arguments - for the rest of the solution, a `dotnet
-/// add` in each project it's in.
-fn fix_args(app: &App, package: &Package) -> Vec<(bool, Vec<String>)> {
+fn own_fixes(command: &crate::profile::Command, packages: &[Package]) -> Vec<(Runs, Vec<String>)> {
+    let commands = command.audit.iter().flat_map(|audit| super::audit_fix::commands(audit, packages));
+    commands.map(|words| (Runs::Own, words)).collect()
+}
+
+/// What runs `package`'s fix, with these arguments - for the rest of the solution, a `dotnet add` in each project
+/// it's in.
+fn fix_args(app: &App, package: &Package) -> Vec<(Runs, Vec<String>)> {
+    if let AppKind::Command(command) = &app.kind {
+        return own_fixes(command, std::slice::from_ref(package));
+    }
     let Some((name, version)) = target(package) else { return Vec::new() };
-    let add = |file: &str| (true, ["add", file, "package", name, "--version", version].map(String::from).to_vec());
+    let add =
+        |file: &str| (Runs::Dotnet, ["add", file, "package", name, "--version", version].map(String::from).to_vec());
     match &app.kind {
         AppKind::Dotnet { .. } if app.key == REST => package.projects.iter().map(|project| add(project)).collect(),
         AppKind::Dotnet { project, .. } => {
@@ -692,8 +834,8 @@ fn fix_args(app: &App, package: &Package) -> Vec<(bool, Vec<String>)> {
                 Path::new(project).file_name().map_or_else(String::new, |file| file.to_string_lossy().into_owned());
             vec![add(&file)]
         }
-        AppKind::Npm { .. } if version.is_empty() => vec![(false, vec!["audit".into(), "fix".into()])],
-        AppKind::Npm { .. } => vec![(false, vec!["install".into(), format!("{name}@{version}")])],
+        AppKind::Npm { .. } if version.is_empty() => vec![(Runs::Npm, vec!["audit".into(), "fix".into()])],
+        AppKind::Npm { .. } => vec![(Runs::Npm, vec!["install".into(), format!("{name}@{version}")])],
         AppKind::Command(_) => Vec::new(),
     }
 }
@@ -705,10 +847,14 @@ pub fn install(root: &Path, app: &App, packages: &[Package]) -> Result<()> {
     if each.is_empty() {
         bail!("there's nothing to install");
     }
-    let failed: Vec<String> = each
-        .iter()
-        .filter_map(|(dotnet, args)| run(root, app, *dotnet, args).err().map(|error| error.to_string()))
-        .collect();
+    let mut failed: Vec<String> = Vec::new();
+    for (at, (runs, args)) in each.iter().enumerate() {
+        // What rounds a command app's fixes off (`go mod tidy`) has nothing to do when none of them worked.
+        if *runs == Runs::Own && at > 0 && failed.len() == at && is_last(app, args) {
+            break;
+        }
+        failed.extend(run(root, app, *runs, args).err().map(|error| error.to_string()));
+    }
     match failed.first() {
         None => Ok(()),
         Some(error) if each.len() == 1 => bail!("{error}"),
@@ -716,17 +862,33 @@ pub fn install(root: &Path, app: &App, packages: &[Package]) -> Result<()> {
     }
 }
 
+fn is_last(app: &App, words: &[String]) -> bool {
+    let audit = app.command().and_then(|command| command.audit.as_ref());
+    audit.is_some_and(|audit| audit.fix.iter().any(|fix| fix == words && super::audit_fix::is_last(fix)))
+}
+
 /// Runs one fix in its app's folder, and waits; what it said went wrong when it didn't work.
-fn run(root: &Path, app: &App, dotnet: bool, args: &[String]) -> Result<()> {
-    let mut command = if dotnet {
-        Command::new(tools::dotnet())
-    } else {
-        let (program, launcher) = tools::npm_launcher()?;
-        let mut command = Command::new(program);
-        command.args(launcher);
-        command
+fn run(root: &Path, app: &App, runs: Runs, args: &[String]) -> Result<()> {
+    let mut command = match runs {
+        Runs::Dotnet => {
+            let mut command = Command::new(tools::dotnet());
+            command.args(args);
+            command
+        }
+        Runs::Npm => {
+            let (program, launcher) = tools::npm_launcher()?;
+            let mut command = Command::new(program);
+            command.args(launcher).args(args);
+            command
+        }
+        Runs::Own => {
+            let spec = tools::command_spec(root, app, args)?;
+            let mut command = Command::new(spec.program);
+            command.args(spec.args).envs(spec.env);
+            command
+        }
     };
-    command.args(args).current_dir(folder(root, app)).stdin(Stdio::null());
+    command.current_dir(folder(root, app)).stdin(Stdio::null());
     let done = gently(command).output()?;
     if done.status.success() {
         return Ok(());
@@ -750,11 +912,13 @@ pub fn folder(root: &Path, app: &App) -> PathBuf {
     }
 }
 
-/// The vulnerable first (the worst first), then the outdated (a new major first), by name within.
-fn sorted(mut found: Vec<Package>) -> Vec<Package> {
+/// The vulnerable first (the worst first, those the app calls before those it doesn't), then the outdated (a new major
+/// first), by name within.
+pub(super) fn sorted(mut found: Vec<Package>) -> Vec<Package> {
     found.sort_by_cached_key(|package| {
         (
             Reverse(package.severity),
+            Reverse(package.told.reach),
             Reverse(package.outdated()),
             Reverse(package.major_behind()),
             package.name.to_lowercase(),
@@ -764,21 +928,10 @@ fn sorted(mut found: Vec<Package>) -> Vec<Package> {
 }
 
 fn blank() -> Package {
-    Package {
-        name: String::new(),
-        current: String::new(),
-        wanted: None,
-        latest: None,
-        direct: false,
-        severity: None,
-        advisories: Vec::new(),
-        fix: None,
-        via: Vec::new(),
-        projects: Vec::new(),
-    }
+    Package::default()
 }
 
-fn major(version: &str) -> &str {
+pub(super) fn major(version: &str) -> &str {
     version.split(['.', '-', '+']).next().unwrap_or(version)
 }
 

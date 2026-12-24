@@ -10,6 +10,7 @@
 
 pub mod change;
 pub mod check;
+mod check_audit;
 #[cfg(test)]
 mod language_tests;
 pub mod load;
@@ -25,6 +26,8 @@ use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use anyhow::{Result, bail};
 use serde_json::Value;
+
+use crate::run::audit_formats::Format;
 
 pub use load::{Found, Known, find_project_profile, import, known_profiles, merge, read_profile_data, resolve};
 
@@ -162,6 +165,33 @@ impl Compose {
     }
 }
 
+/// The halves of an app's `"audit"`, and what its fix commands have in place of a package's name, the version that
+/// fixes it and the one it has.
+pub const AUDIT_VULNERABLE: &str = "vulnerable";
+pub const AUDIT_OUTDATED: &str = "outdated";
+pub const AUDIT_PACKAGE: &str = "{package}";
+pub const AUDIT_VERSION: &str = "{version}";
+pub const AUDIT_CURRENT: &str = "{current}";
+
+/// How a command app's packages are audited (`"audit"`, #93): what lists the vulnerable ones and the outdated ones, and
+/// the commands that install a fix, one after another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Audit {
+    pub vulnerable: Option<AuditTool>,
+    pub outdated: Option<AuditTool>,
+    pub fix: Vec<Vec<String>>,
+}
+
+/// One of an audit's tools: its command, what it prints, the program that has to be there when that isn't the
+/// command's own (`cargo-audit` for `cargo audit`), and how to get it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditTool {
+    pub run: Vec<String>,
+    pub format: Format,
+    pub program: Option<String>,
+    pub get: Option<String>,
+}
+
 /// A command app (#56): what it runs and where, its port, what builds and installs it, when it's up, what counts as
 /// its code, and what its errors, warnings and stack frames look like. Its commands are lists of arguments (a
 /// profile's text is split into them); `{port}` in them and in its env is its port.
@@ -188,6 +218,8 @@ pub struct Command {
     pub frames: Option<String>,
     /// Patterns of an access line, with `method`, `path` and `status` groups and perhaps a time's (#91).
     pub requests: Vec<String>,
+    /// What lists its vulnerable and outdated packages (#93); without one the audit view leaves it out.
+    pub audit: Option<Audit>,
     /// The preset it was filled in from (#61).
     pub preset: Option<String>,
     /// Folders from its `cwd` put first on PATH when they exist, and where its programs are looked for first.

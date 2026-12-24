@@ -9,7 +9,7 @@ use super::{Controller, parallel};
 use crate::output::Hue;
 use crate::profile::App;
 use crate::run::Event;
-use crate::run::audit::{self, AppAudit, Audits, Package, Severity};
+use crate::run::audit::{self, AppAudit, Audits, Failure, Found, Package, Severity};
 
 /// The fixes being installed from the audit view: their app, the commands, whether the app was running (it starts
 /// again after), and the packages they fix.
@@ -28,12 +28,18 @@ impl Controller {
 
     /// What the audit lists: the apps, then the rest of the solution when there is one.
     pub fn audit_apps(&self) -> Vec<App> {
-        self.apps.iter().chain(self.audit_rest()).cloned().collect()
+        self.apps.iter().filter(|app| audit::audited(app)).chain(self.audit_rest()).cloned().collect()
+    }
+
+    /// The command apps the audit leaves out: nothing says how their packages are listed. A compose app has none.
+    pub fn audit_left_out(&self) -> Vec<&App> {
+        let has_packages = |app: &&App| app.command().is_some_and(|command| command.compose.is_none());
+        self.apps.iter().filter(has_packages).filter(|app| !audit::audited(app)).collect()
     }
 
     /// An app the audit lists, by key - the rest of the solution too.
     pub fn audit_app(&self, key: &str) -> Option<&App> {
-        self.app(key).or_else(|| self.audit_rest().filter(|rest| rest.key == key))
+        self.app(key).filter(|app| audit::audited(app)).or_else(|| self.audit_rest().filter(|rest| rest.key == key))
     }
 
     /// The apps' last scans, by key.
@@ -152,8 +158,7 @@ impl Controller {
     pub fn audit(&mut self, keys: Option<&[String]>) {
         let every = || self.audit_apps().into_iter().map(|app| app.key).collect();
         let keys = keys.map_or_else(every, <[String]>::to_vec);
-        let keys: Vec<String> =
-            keys.into_iter().filter(|key| self.audit_app(key).is_some_and(|app| app.command().is_none())).collect();
+        let keys: Vec<String> = keys.into_iter().filter(|key| self.audit_app(key).is_some()).collect();
         let before = self.audits_left();
         if before == 0 {
             self.audit_retry.reset();
@@ -213,56 +218,46 @@ impl Controller {
         self.audit_retry.together(self.auditing.iter().map(String::as_str));
         tokio::task::spawn_blocking(move || {
             let result = match apps {
-                Some(apps) => audit::scan_rest(&root, &audit::reached(&root, &apps)),
-                None => audit::scan(&root, &app),
+                Some(apps) => audit::scan_rest(&root, &audit::reached(&root, &apps)).map(Into::into),
+                None => return drop(events.send(Event::Audit { key, result: audit::scan(&root, &app) })),
             };
-            let _ = events.send(Event::Audit { key, result: result.map_err(|error| error.to_string()) });
+            let _ = events.send(Event::Audit { key, result: result.map_err(Into::into) });
         });
     }
 
-    /// An app's scan landed: kept (a failed one keeps the scan before, and its time, and says why), said in the log;
-    /// the next goes. One that failed beside other scans goes again on its own first, once they're done.
-    pub(super) fn audit_done(&mut self, key: String, result: Result<Vec<Package>, String>) {
+    /// An app's scan landed: kept (a failed one keeps the vulnerable packages of the scan before, and its time, and
+    /// says why), said in the log; the next goes. One that failed beside other scans goes again on its own first, once
+    /// they're done - unless what it needs isn't there.
+    pub(super) fn audit_done(&mut self, key: String, result: Result<Found, Failure>) {
         self.auditing.retain(|scanning| *scanning != key);
         let name = self.audit_app(&key).map_or_else(|| key.clone(), |app| app.name.clone());
-        if let Err(error) = &result
+        let failure = result.as_ref().map_or_else(Some, |found| found.error.as_ref());
+        if let Some(Failure { why, missing: false }) = failure
             && self.audit_retry.again(&key)
         {
             let text =
-                format!("! Audit: {name} couldn't be scanned beside the others ({error}) - scanning it again alone");
+                format!("! Audit: {name} couldn't be scanned beside the others ({why}) - scanning it again alone");
             self.add_log(text, Hue::Yellow);
             self.next_audit();
             return;
         }
         self.audit_retry.done(&key);
-        let at = jiff::Timestamp::now().as_second();
+        let before = self.audits.get(&key);
         let scan = match result {
-            Ok(packages) => {
-                let worst = packages.iter().filter_map(|package| package.severity).max();
-                let hue = match worst {
-                    Some(severity) if severity >= Severity::High => Hue::Red,
-                    Some(_) => Hue::Yellow,
-                    None => Hue::Green,
-                };
-                let mut scan = AppAudit { at, packages, ..AppAudit::default() };
-                if let Some(before) = self.audits.get(&key) {
-                    audit::compare(&before.packages, &mut scan);
-                }
+            Ok(Found { packages, error: None, gaps }) => scanned(before, packages, gaps),
+            Ok(Found { packages, error: Some(failure), gaps }) => not_scanned(before, failure, Some(packages), gaps),
+            Err(failure) => not_scanned(before, failure, None, Vec::new()),
+        };
+        match &scan.error {
+            Some(error) => self.add_log(format!("✗ Audit: {name} couldn't be scanned - {error}"), Hue::Red),
+            None => {
                 let fixed = match scan.fixed.len() {
                     0 => String::new(),
                     count => format!(" · {count} fixed since the last scan"),
                 };
-                self.add_log(format!("Audit: {name} - {}{fixed}", audit::summary(&scan.packages)), hue);
-                scan
+                self.add_log(format!("Audit: {name} - {}{fixed}", scan.summary()), hue(&scan.packages));
             }
-            Err(error) => {
-                self.add_log(format!("✗ Audit: {name} couldn't be scanned - {error}"), Hue::Red);
-                let before = self.audits.get(&key);
-                let packages = before.map(|before| before.packages.clone()).unwrap_or_default();
-                let at = before.map_or(at, |before| before.at);
-                AppAudit { at, packages, error: Some(error), ..AppAudit::default() }
-            }
-        };
+        }
         self.audit_landed.insert(key.clone(), (self.now)());
         self.audits.insert(key, scan);
         if let Err(error) = audit::save(&self.own_dir, &self.audits) {
@@ -283,16 +278,57 @@ impl Controller {
         }
         let took = (self.now)().saturating_duration_since(started).as_secs_f64();
         let all: Vec<Package> = self.audits.values().flat_map(|scan| scan.packages.iter().cloned()).collect();
-        let worst = all.iter().filter_map(|package| package.severity).max();
-        let hue = match worst {
-            Some(severity) if severity >= Severity::High => Hue::Red,
-            Some(_) => Hue::Yellow,
-            None => Hue::Green,
-        };
+        let failed = self.audits.values().filter(|scan| scan.error.is_some()).count();
         let plural = if all.len() == 1 { "" } else { "s" };
-        let found = audit::summary(&all);
-        self.add_log(format!("▸ Audit finished in {took:.1}s · {} package{plural} · {found}", all.len()), hue);
+        let text = format!("▸ Audit finished in {took:.1}s · {} package{plural}", all.len());
+        let (text, hue) = match failed {
+            0 => (format!("{text} · {}", audit::summary(&all)), hue(&all)),
+            _ if all.is_empty() => (format!("{text} · {failed} couldn't be scanned"), Hue::Red),
+            _ => (format!("{text} · {} · {failed} couldn't be scanned", audit::summary(&all)), Hue::Red),
+        };
+        self.add_log(text, hue);
     }
+}
+
+/// What the log says a scan in: red for a high or critical finding, green for none.
+fn hue(packages: &[Package]) -> Hue {
+    match packages.iter().filter_map(|package| package.severity).max() {
+        Some(severity) if severity >= Severity::High => Hue::Red,
+        Some(_) => Hue::Yellow,
+        None => Hue::Green,
+    }
+}
+
+/// A scan that worked, against the one before.
+fn scanned(before: Option<&AppAudit>, packages: Vec<Package>, gaps: Vec<String>) -> AppAudit {
+    let at = jiff::Timestamp::now().as_second();
+    let mut scan = AppAudit { at, packages, gaps, ..AppAudit::default() };
+    if let Some(before) = before {
+        audit::compare(&before.packages, &mut scan);
+    }
+    scan
+}
+
+/// A scan that couldn't look for vulnerable packages: those of the scan before, from then, with what it could list -
+/// the outdated ones.
+fn not_scanned(
+    before: Option<&AppAudit>,
+    failure: Failure,
+    outdated: Option<Vec<Package>>,
+    gaps: Vec<String>,
+) -> AppAudit {
+    let known = before.map(|before| before.packages.clone()).unwrap_or_default();
+    let at = before.map_or_else(|| jiff::Timestamp::now().as_second(), |before| before.at);
+    let packages = match outdated {
+        None => known,
+        Some(outdated) => {
+            let mut packages: Vec<Package> = known.into_iter().filter(|package| package.severity.is_some()).collect();
+            let listed: Vec<String> = packages.iter().map(|package| package.name.to_lowercase()).collect();
+            packages.extend(outdated.into_iter().filter(|package| !listed.contains(&package.name.to_lowercase())));
+            packages
+        }
+    };
+    AppAudit { at, packages, error: Some(failure.why), gaps, ..AppAudit::default() }
 }
 
 #[cfg(test)]
@@ -304,7 +340,7 @@ mod tests {
     use crate::paths::Paths;
     use crate::profile::{ProfileDirs, import};
     use crate::run::Event;
-    use crate::run::audit::{self, Package, Severity};
+    use crate::run::audit::{self, Failure, Found, Package, Severity};
     use crate::testing::{TempDir, sample_profile, sample_repo};
 
     fn controller(temp: &TempDir) -> Controller {
@@ -360,17 +396,16 @@ mod tests {
             severity: Some(Severity::High),
             advisories: Vec::new(),
             fix: None,
-            via: Vec::new(),
-            projects: Vec::new(),
+            ..Package::default()
         };
-        controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![package.clone()]) });
+        controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![package.clone()].into()) });
         let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
         assert!(said.ends_with("- 1 high"), "{said}");
         assert_eq!(audit::load(&controller.state_dir)[&key].packages, std::slice::from_ref(&package), "kept");
         controller.handle(Event::Audit { key: key.clone(), result: Err("No assets file was found".into()) });
         let scan = &controller.audits()[&key];
         assert_eq!((scan.packages.len(), scan.error.as_deref()), (1, Some("No assets file was found")));
-        controller.handle(Event::Audit { key: key.clone(), result: Ok(Vec::new()) });
+        controller.handle(Event::Audit { key: key.clone(), result: Ok(Vec::new().into()) });
         let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
         assert!(said.ends_with("up to date · 1 fixed since the last scan"), "{said}");
         assert!(controller.audit_landed(&key).is_some());
@@ -378,9 +413,85 @@ mod tests {
         controller.audit_batch = Some(((controller.now)(), 2));
         controller.auditing = vec![key.clone()];
         assert_eq!(controller.audit_batch(), Some((1, 2)), "one of two left");
-        controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![package.clone()]) });
+        controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![package.clone()].into()) });
         let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
         assert!(said.starts_with("▸ Audit finished in") && said.ends_with("· 1 package · 1 high"), "{said}");
         assert_eq!(controller.audit_batch(), None);
+    }
+
+    fn vulnerable(name: &str) -> Package {
+        Package { name: name.into(), current: "1.0".into(), severity: Some(Severity::Unknown), ..Package::default() }
+    }
+
+    fn outdated(name: &str) -> Package {
+        Package { name: name.into(), current: "1.0".into(), latest: Some("1.1".into()), ..Package::default() }
+    }
+
+    #[tokio::test]
+    async fn a_scan_that_only_listed_whats_outdated_keeps_the_vulnerabilities_known_before() {
+        let temp = TempDir::new("audit-half-done");
+        let mut controller = controller(&temp);
+        let key = controller.apps[0].key.clone();
+        controller
+            .handle(Event::Audit { key: key.clone(), result: Ok(vec![vulnerable("flask"), outdated("click")].into()) });
+        let half = Found {
+            packages: vec![outdated("Flask"), outdated("idna")],
+            error: Some(Failure::missing("pip-audit isn't installed")),
+            gaps: Vec::new(),
+        };
+        controller.handle(Event::Audit { key: key.clone(), result: Ok(half) });
+        let scan = &controller.audits()[&key];
+        let names: Vec<&str> = scan.packages.iter().map(|package| package.name.as_str()).collect();
+        assert_eq!(names, ["flask", "idna"], "the vulnerable one as it was known, and what's outdated now");
+        assert_eq!(scan.summary(), "couldn't be scanned · known: 1 of unknown severity · 1 outdated");
+        let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
+        assert!(said.ends_with("couldn't be scanned - pip-audit isn't installed"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_missing_tool_isnt_looked_for_twice_and_a_batch_says_what_couldnt_be_scanned() {
+        let temp = TempDir::new("audit-missing-batch");
+        let mut controller = controller(&temp);
+        let (first, second) = (controller.apps[0].key.clone(), controller.apps[1].key.clone());
+        controller.audit_batch = Some(((controller.now)(), 2));
+        controller.auditing = vec![first.clone(), second.clone()];
+        controller.audit_retry.together([first.as_str(), second.as_str()]);
+        controller.handle(Event::Audit { key: first, result: Err(Failure::missing("govulncheck isn't installed")) });
+        assert_eq!(controller.audit_batch(), Some((1, 2)), "it's done: it won't be there a moment later");
+        controller.handle(Event::Audit { key: second, result: Ok(Vec::new().into()) });
+        let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
+        assert!(said.ends_with("· 0 packages · 1 couldn't be scanned"), "not up to date: {said}");
+    }
+
+    #[tokio::test]
+    async fn a_scan_with_gaps_isnt_up_to_date() {
+        let temp = TempDir::new("audit-gaps");
+        let mut controller = controller(&temp);
+        let key = controller.apps[0].key.clone();
+        let gaps = vec!["its audit doesn't look for vulnerable packages".to_string()];
+        controller.handle(Event::Audit { key: key.clone(), result: Ok(Found { gaps, ..Found::default() }) });
+        let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
+        assert!(said.ends_with("nothing found, but not everything was looked at"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_command_app_is_audited_when_it_says_how_and_named_when_it_doesnt() {
+        let temp = TempDir::new("audit-command-apps");
+        let mut controller = controller(&temp);
+        let app = |key: &str, kind: &str| json!({ "key": key, "name": key, "type": kind, "run": "serve" });
+        let profile = json!({ "schemaVersion": 1, "id": "shop", "name": "Shop", "watch": ["."],
+                              "detect": { "anyFile": ["."] },
+                              "apps": [app("go", "go"), app("java", "java"), app("script", "command"),
+                                       { "key": "db", "name": "db", "type": "compose" }] });
+        let file = temp.join("languages.json");
+        crate::testing::write(&file, &profile.to_string());
+        let dirs = ProfileDirs { user: temp.join("profiles"), bundled: temp.join("bundled"), only: None };
+        controller.apps = import(&file, &dirs).unwrap().apps;
+        let listed: Vec<String> = controller.audit_apps().into_iter().map(|app| app.key).collect();
+        assert_eq!(listed, ["go"]);
+        let left: Vec<&str> = controller.audit_left_out().iter().map(|app| app.key.as_str()).collect();
+        assert_eq!(left, ["java", "script"], "a compose app has no packages to audit");
+        controller.audit(Some(&["java".to_string()]));
+        assert_eq!((controller.auditing().len(), controller.audit_queue().len()), (0, 0));
     }
 }

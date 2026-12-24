@@ -1280,6 +1280,33 @@ app's two run one after the other (an npm app's side by side). `+` and `-` chang
 its own once the rest are done; only then does it count. Each scan is kept in the state folder (`audit.json`), so `A`
 opens on the last one and says how old it is; a scan that fails keeps the one before, and its time, and says why.
 
+**Python, Go and Rust apps** are scanned by their own tools, in the app's folder with its `.venv` first on PATH:
+
+| | Vulnerable | Outdated | `i` installs with |
+|---|---|---|---|
+| Python | `pip-audit` | `pip list --outdated` | `python -m pip install -U pkg==fixed` |
+| Python with uv | `uv audit` (a uv that has it) | `uv pip list --outdated` | `uv lock --upgrade-package pkg==fixed`, then `uv sync` |
+| Go | `govulncheck` | `go list -m -u all` | `go get module@fixed`, then `go mod tidy` |
+| Rust | `cargo audit` | `cargo outdated` | `cargo update -p crate@now --precise fixed` |
+
+You install these tools yourself (`pip install pip-audit`, `go install golang.org/x/vuln/cmd/govulncheck@latest`, `cargo
+install cargo-audit cargo-outdated`). One that's missing, or that fails, is said over the packages - `✗ couldn't scan:
+govulncheck isn't installed - to get it: …` - and the app never counts as one without vulnerabilities; what's outdated
+still lists, and what the scan before found stays. The startup checklist names the missing ones and the apps that wait
+for them. A yellow `!` line says what a scan left out.
+
+A severity is only what the tool says. pip-audit, uv and govulncheck give none, and a Rust advisory not always: those
+are `UNKNOWN`, sorted under high and over moderate. They count as findings - in the header (`3 unknown severity`), the
+`A` chip (`3 new findings · 3 of unknown severity`), and `Alt+m`'s `m` and `a` - in yellow, never as high or critical. In
+a Go app what your code calls comes first: the last column says `called` or `not called`, the details name the
+functions and where they're called from, and the checklist warns only of the called ones. An unmaintained or yanked
+crate is `INFO`.
+
+A Python or Rust app's fix changes its `.venv` or its lock file, not what you wrote (Go's changes `go.mod`): a `requirements.txt` that pins the old version
+still does, and a crate whose `Cargo.toml` doesn't allow the new version has nothing to install - its details say so.
+Another tool, or an app of type `command`, goes in the profile's `"audit"` ([its guide](projects/README.md)). An app
+without one - a Java app, for now - isn't in the view, and is named under the apps.
+
 **The rest of the solution** comes after the apps, when the repo has a solution file (`.sln` or `.slnx`, up to three
 folders down): its projects that no app builds - a service the profile doesn't run, a tool, a library only another
 solution uses. A CI pipeline restores them all and fails on their vulnerable packages too, so `R` scans them with the
@@ -1304,12 +1331,13 @@ apps off (`2 of 5 done` and a bar), and when it's done the log says it in one li
 · 3 high · 1 critical`. The header's last scan is green today, amber after a week and red after a month (`R rescans`).
 A fix being installed spins in its own row, and one that failed pulses the row red; `y` lights the command it copied.
 
-The startup checklist's Vulnerabilities row says when an app's last scan found something high or critical, from the
+The startup checklist's Vulnerabilities row says when an app's last scan found something high or critical (or of unknown
+severity, unless a Go app doesn't call it), and which apps couldn't be scanned, from the
 kept scans - it never scans itself - with `f` opening `A`; the main screen leaves it to them. It
 moves (not with reduced motion): its rows come in one after another as it opens, the table dims while its app is
 scanned, the rows that changed light up as the scan lands, what it fixed flashes green, and a new high or critical
 finding pulses once; with reduced motion a changed row keeps an accent edge instead. The header ends with the whole
-stack at a glance: a severity bar (critical, high, moderate, low) and the outdated packages by major, minor and patch.
+stack at a glance: a severity bar (critical, high, unknown, moderate, low) and the outdated packages by major, minor and patch.
 
 ## Ports (`P`)
 

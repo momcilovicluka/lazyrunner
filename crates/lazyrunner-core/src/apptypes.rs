@@ -593,6 +593,7 @@ mod tests {
                 warnings: Vec::new(),
                 frames: None,
                 requests: Vec::new(),
+                audit: None,
                 preset: preset.map(str::to_string),
                 path: Vec::new(),
                 tools: Vec::new(),

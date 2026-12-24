@@ -205,13 +205,12 @@ pub fn audit(demo: &mut Demo) {
             severity,
             advisories: severity.map(advisory).into_iter().collect(),
             fix: severity.map(|_| Fix { package: name.into(), version: latest.into(), major }),
-            via: Vec::new(),
-            projects: Vec::new(),
+            ..Package::default()
         }
     };
     let logged = demo.controller.log.len();
     for (key, packages) in AUDITED {
-        let result = Ok(packages.iter().map(package).collect());
+        let result = Ok(packages.iter().map(package).collect::<Vec<Package>>().into());
         demo.controller.handle(Event::Audit { key: key.into(), result });
     }
     demo.controller.log.truncate(logged);

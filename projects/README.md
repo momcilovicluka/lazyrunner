@@ -237,6 +237,10 @@ A service in one of these languages: a command app (below) with its language's p
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
+| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
+| `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
+| `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
+| `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -295,6 +299,10 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
+| `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
+| `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
+| `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
+| `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go and rust presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -356,6 +364,17 @@ Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack 
 | `path` | string |  | Optional. The app's own health endpoint: the response-time probe asks for it instead of the Swagger page (or /). Example: `"/healthz"`. |
 | `expectedStatus` | integer |  | Optional. The status the probe expects; any other counts as not responding. Without it any answer counts. Example: `200`. |
 
+#### An audit's tool ("vulnerable" and "outdated" of "audit")
+
+A program the audit view runs in the app's folder, its path folders first on PATH, and what it prints. It runs only when you scan: these ask the package registries.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `run` | text or list | yes | The command. It has to print its JSON. Example: `"govulncheck -json ./..."`. |
+| `format` |  | yes | What its output is read as: pip-audit, uv-audit, govulncheck or cargo-audit for vulnerable; pip-list (uv pip list has it too), go-list or cargo-outdated for outdated. Example: `"govulncheck"`. |
+| `tool` | string |  | Optional. The program that has to be there, when it isn't the command's first word. Example: `"cargo-audit"`. |
+| `get` | string |  | Optional. How to get the program, for when it isn't there. Example: `"go install golang.org/x/vuln/cmd/govulncheck@latest"`. |
+
 #### A preset ("presets")
 
 What a language needs to run as a command app ("preset" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust, java), each an app type too; a presets folder beside your profiles and a profile's "presets" add to them or replace them.
@@ -392,6 +411,10 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `tests.detect` | object |  | Optional. What tells that the app has tests: one of these files is there, or one of those says one of its texts. Without it, or empty, it has. |
 | `tests.results` | path |  | Optional, for junit. Where the tool writes its results when it chooses the place itself, from the app's folder: the file, or the folder with a file for each part. Only what this run wrote is read. Example: `"target/nextest/default/junit.xml"`. |
 | `tests.env` | object |  | Optional. Variables for the tests on top of lazyrunner's own. The app's env isn't theirs: it can name a database they shouldn't touch. Example: `{"APP_ENV":"test"}`. |
+| `audit` | object |  | Optional. How the audit view finds an app's vulnerable and outdated packages and installs a fix. |
+| `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
+| `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
+| `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `options` | array of objects |  | Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own. Example: `[{"when":{"anyFile":["uv.lock"]},"install":"uv sync"}]`. |
 
 #### How a command app's tests run ("tests")
@@ -555,6 +578,24 @@ knows its usual servers' (the README's "Requests" says which, and what some need
 
 Those lines leave the app's column for `H` and its log file, unless they're errors or warnings too. An app's own
 `requests` replace its preset's, and `[]` turns them off.
+
+**Its packages in `A`.** The audit view runs what an app's `audit` names: a tool that lists its `vulnerable` packages, one
+that lists its `outdated` ones (either is enough), and the commands that install a `fix`. The python, go and rust
+presets have one; an app's own replaces it whole, and `false` leaves the app out of the view, as a command app without
+one is. A Python script whose dependencies `uv` looks after, only for its vulnerable packages:
+
+```json
+"audit": {
+  "vulnerable": { "run": "uv audit --frozen --output-format json", "format": "uv-audit" },
+  "fix": ["uv lock --upgrade-package {package}=={version}", "uv sync"]
+}
+```
+
+`format` is how the output reads, one lazyrunner knows: `pip-audit`, `uv-audit`, `govulncheck` or `cargo-audit` for
+`vulnerable`, `pip-list`, `go-list` or `cargo-outdated` for `outdated`. `get` says how to get the tool when it's
+missing, and `tool` names it when it isn't the command's first word (`cargo-audit` for `cargo audit`). The commands
+run in the app's folder without a shell, as its `run` does, and only when you scan or say yes to a fix; a package name
+or version that doesn't look like one is never put in a command.
 
 **Your own preset.** For a language lazyrunner has no type for, or your own way to run one it has. A preset is the fields it fills in, plus `options` for what depends on the folder (the first
 whose `when` holds - a file there, a program on PATH - wins). Put one in a `presets` folder beside your profiles

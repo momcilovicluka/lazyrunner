@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 use super::{App, AppKind, Migrations, ProfileDirs, Project, REPO_PROFILE_FILE, Ready, Source, Variant, check, native};
 use crate::json::{self, field, list, text, truthy};
+use crate::run::audit_formats::Format;
 use crate::run::compare_path::Pattern;
 
 /// The profile's field of the ignored files a new worktree gets a copy of (#36).
@@ -339,6 +340,22 @@ pub fn split(line: &str) -> Vec<String> {
     words
 }
 
+/// A command app's `"audit"` (#93); none for `false`, or one that isn't valid.
+fn to_audit(audit: &Value) -> Option<super::Audit> {
+    let tool = |name: &str| {
+        let tool = field(audit, name);
+        Some(super::AuditTool {
+            run: words(field(tool, "run")),
+            format: Format::parse(&text(field(tool, "format")))?,
+            program: truthy(field(tool, "tool")).then(|| text(field(tool, "tool"))),
+            get: truthy(field(tool, "get")).then(|| text(field(tool, "get"))),
+        })
+    };
+    let (vulnerable, outdated) = (tool(super::AUDIT_VULNERABLE), tool(super::AUDIT_OUTDATED));
+    let fix = list(field(audit, "fix")).into_iter().map(words).collect();
+    (vulnerable.is_some() || outdated.is_some()).then_some(super::Audit { vulnerable, outdated, fix })
+}
+
 fn to_command(app: &Value) -> super::Command {
     let port_of = |value: &Value| value.as_u64().and_then(|port| u16::try_from(port).ok());
     let port = port_of(field(app, "port"));
@@ -367,6 +384,7 @@ fn to_command(app: &Value) -> super::Command {
         warnings: texts("warnings"),
         frames: truthy(field(app, "frames")).then(|| text(field(app, "frames"))),
         requests: texts("requests"),
+        audit: to_audit(field(app, "audit")),
         preset: truthy(field(app, "preset")).then(|| text(field(app, "preset"))),
         path: texts("path"),
         tools: texts("tools"),
@@ -401,6 +419,7 @@ fn to_compose(app: &Value) -> super::Command {
         warnings: vec![COMPOSE_WARNINGS.into()],
         frames: None,
         requests: Vec::new(),
+        audit: None,
         preset: None,
         path: Vec::new(),
         tools: vec![super::DOCKER.into()],

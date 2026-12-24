@@ -1184,11 +1184,15 @@ fn audit(controller: &Controller) -> Value {
                                 json!({ "id": advisory.id, "title": advisory.title, "severity": severity, "url": advisory.url })
                             })
                             .collect();
+                        let told = &package.told;
                         json!({
                             "name": package.name,
                             "current": package.current,
                             "latest": package.latest,
-                            "direct": package.direct,
+                            "direct": (!told.unplaced).then_some(package.direct),
+                            "called": told.reach.map(|_| !package.not_called()),
+                            "calls": told.calls,
+                            "note": told.note,
                             "severity": package.severity.map(Severity::name),
                             "new": scan.new.contains(&package.name),
                             "advisories": advisories,
@@ -1204,14 +1208,21 @@ fn audit(controller: &Controller) -> Value {
                 "name": app.name,
                 "scanned": scan.map(|scan| audit::age(scan.at)),
                 "error": scan.and_then(|scan| scan.error.clone()),
-                "summary": scan.map(|scan| audit::summary(&scan.packages)),
+                "summary": scan.map(audit::AppAudit::summary),
+                "notLookedAt": scan.map(|scan| scan.gaps.clone()),
                 "fixed": scan.map(|scan| scan.fixed.iter().map(|fixed| fixed.name.clone()).collect::<Vec<_>>()),
                 "packages": packages,
             })
         })
         .collect();
     let installing = controller.audit_installing().map(|(_, command)| command);
-    let mut answer = json!({ "apps": apps, "scanning": controller.auditing(), "installing": installing });
+    let without: Vec<&str> = controller.audit_left_out().iter().map(|app| app.key.as_str()).collect();
+    let mut answer = json!({
+        "apps": apps,
+        "withoutAudit": without,
+        "scanning": controller.auditing(),
+        "installing": installing,
+    });
     if controller.audits().is_empty() {
         answer["hint"] = json!(
             "Nothing is scanned yet: the scans ask the package feeds, so they run when the user asks (A, then R)."
