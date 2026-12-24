@@ -656,6 +656,7 @@ mod tests {
             warnings: vec!["^careful".into()],
             frames: Some(r"at (?P<file>\S+\.py):(?P<line>\d+)".into()),
             requests: Vec::new(),
+            audit: None,
             preset: None,
             path: Vec::new(),
             tools: Vec::new(),

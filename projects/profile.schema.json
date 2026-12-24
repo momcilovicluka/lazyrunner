@@ -241,6 +241,7 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
+        "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
@@ -290,6 +291,7 @@
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
+        "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
@@ -317,6 +319,30 @@
         "services": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Optional. The services it runs; all of the file's without it.", "examples": [["db", "redis"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables docker compose gets on top of lazyrunner's own: the compose file's ${VARIABLES}.", "examples": [{ "DB_PORT": "5433" }] },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] }
+      }
+    },
+    "audit": {
+      "title": "An app's audit (\"audit\")",
+      "description": "How an app's vulnerable and outdated packages are found, and a fix installed.",
+      "type": ["object", "boolean"], "not": { "const": true }, "additionalProperties": false,
+      "anyOf": [{ "required": ["vulnerable"] }, { "required": ["outdated"] }],
+      "properties": {
+        "vulnerable": { "$ref": "#/$defs/auditTool", "description": "What lists its vulnerable packages.", "examples": [{ "run": "cargo audit --json", "format": "cargo-audit", "tool": "cargo-audit", "get": "cargo install cargo-audit" }] },
+        "outdated": { "$ref": "#/$defs/auditTool", "description": "What lists its outdated packages.", "examples": [{ "run": "go list -mod=readonly -m -u -json all", "format": "go-list" }] },
+        "fix": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/command" }, "description": "The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found.", "examples": [["go get {package}@{version}", "go mod tidy"]] }
+      }
+    },
+    "auditTool": {
+      "title": "An audit's tool (\"vulnerable\" and \"outdated\" of \"audit\")",
+      "description": "A program the audit view runs in the app's folder, its path folders first on PATH, and what it prints. It runs only when you scan: these ask the package registries.",
+      "type": "object",
+      "required": ["run", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "run": { "$ref": "#/$defs/command", "description": "The command. It has to print its JSON.", "examples": ["govulncheck -json ./..."] },
+        "format": { "enum": ["pip-audit", "uv-audit", "govulncheck", "cargo-audit", "pip-list", "go-list", "cargo-outdated"], "description": "What its output is read as: pip-audit, uv-audit, govulncheck or cargo-audit for vulnerable; pip-list (uv pip list has it too), go-list or cargo-outdated for outdated.", "examples": ["govulncheck"] },
+        "tool": { "type": "string", "minLength": 1, "description": "Optional. The program that has to be there, when it isn't the command's first word.", "examples": ["cargo-audit"] },
+        "get": { "type": "string", "minLength": 1, "description": "Optional. How to get the program, for when it isn't there.", "examples": ["go install golang.org/x/vuln/cmd/govulncheck@latest"] }
       }
     },
     "preset": {
@@ -353,6 +379,7 @@
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame, with file and line groups." },
         "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time." },
         "tests": { "$ref": "#/$defs/tests", "description": "Optional. How its tests run, as an app's tests." },
+        "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view finds an app's vulnerable and outdated packages and installs a fix." },
         "options": {
           "type": "array",
           "description": "Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own.",
@@ -363,7 +390,7 @@
               "run": { "$ref": "#/$defs/command" }, "build": { "$ref": "#/$defs/command" }, "install": { "$ref": "#/$defs/command" },
               "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }] }, "installFrom": { "type": "array", "items": { "type": "string" } },
               "ready": { "type": "object" }, "watch": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } },
-              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "path": { "type": "array", "items": { "type": "string" } },
+              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "audit": { "$ref": "#/$defs/audit" }, "path": { "type": "array", "items": { "type": "string" } },
               "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }, "tests": { "$ref": "#/$defs/tests" }
             }
           },

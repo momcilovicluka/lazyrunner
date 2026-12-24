@@ -125,6 +125,47 @@ pub fn write(path: impl AsRef<Path>, content: &str) {
     std::fs::write(path, content).expect("the file");
 }
 
+/// What a stand-in program does when its first argument is `first`: prints `out`, says `said` beside it, exits with
+/// `code`.
+pub struct Reply<'a> {
+    pub first: &'a str,
+    pub out: &'a str,
+    pub said: &'a str,
+    pub code: i32,
+}
+
+/// A program that isn't installed, made up in `folder`: it answers as `replies` say, and writes its arguments to
+/// `<program><first argument>.ran` and its environment to `.env` beside it.
+pub fn stand_in(folder: &Path, program: &str, replies: &[Reply]) {
+    for (at, reply) in replies.iter().enumerate() {
+        write(folder.join(format!("{program}{at}.out")), reply.out);
+        write(folder.join(format!("{program}{at}.err")), reply.said);
+    }
+    if cfg!(windows) {
+        let head = format!("@echo off\r\necho %*>>\"%~dp0{program}%~1.ran\"\r\nset>\"%~dp0{program}%~1.env\"\r\n");
+        let answer = |(at, Reply { first, code, .. }): (usize, &Reply)| {
+            let file = format!("\"%~dp0{program}{at}");
+            format!("if \"%~1\"==\"{first}\" (type {file}.out\" & type {file}.err\" 1>&2 & exit /b {code})\r\n")
+        };
+        let answers: String = replies.iter().enumerate().map(answer).collect();
+        write(folder.join(format!("{program}.cmd")), &format!("{head}{answers}"));
+        return;
+    }
+    let head =
+        format!("#!/bin/sh\nhere=$(dirname \"$0\")/{program}\necho \"$@\" >> \"$here$1.ran\"\nenv > \"$here$1.env\"\n");
+    let answer = |(at, Reply { first, code, .. }): (usize, &Reply)| {
+        format!("[ \"$1\" = \"{first}\" ] && {{ cat \"$here{at}.out\"; cat \"$here{at}.err\" >&2; exit {code}; }}\n")
+    };
+    let answers: String = replies.iter().enumerate().map(answer).collect();
+    let file = folder.join(program);
+    write(&file, &format!("{head}{answers}exit 0\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).expect("a program");
+    }
+}
+
 /// The sample repo that tests/fixtures/sample.json is the profile of (as the powershell branch's New-SampleRepo.ps1 made
 /// it): two tiny ASP.NET APIs (real dotnet build and run), and three npm apps without packages: a dev server, a
 /// watch build that an API serves, and one with two variants. A git repo with one commit.

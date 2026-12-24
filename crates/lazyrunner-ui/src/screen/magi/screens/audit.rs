@@ -1,5 +1,5 @@
 //! The audit (`A`) in NERV mode, as an Angel scan: each severity a pattern - 青 (blue, a confirmed Angel) for high and
-//! critical, 橙 (orange, unconfirmed) for moderate - and an outdated-only package 旧式 · OUTDATED; a vulnerable
+//! critical, 橙 (orange, unconfirmed) for moderate and unknown - and an outdated-only package 旧式 · OUTDATED; a vulnerable
 //! package's details open with a `BLOOD TYPE` card, a clean one reads パターン · NONE; a fixed one 目標沈黙 · TARGET
 //! SILENCED; while it scans, 解析中 · ANALYZING with a strand of bases running down the right edge; the apps are the
 //! SIGMA UNITS, the worst one a POLLUTED AREA.
@@ -31,14 +31,14 @@ const STRAND: &[u8] = b"GATTACACGTTAGCCATGCAATCGGTCA";
 const STRAND_ROWS: usize = 6;
 const BASES_A_SECOND: f64 = 8.0;
 
-/// A severity as a pattern, after a space: 青 for high and critical (critical bold), 橙 for moderate.
+/// A severity as a pattern, after a space: 青 for high and critical (critical bold), 橙 for moderate and unknown.
 pub fn severity(ui: &Ui, severity: Severity) -> Option<Seg> {
     let labels = labels(ui)?;
     let name = severity.name().to_uppercase();
     let (text, color, bold) = match severity {
         Severity::Critical => (pair(labels, (BLUE, &name)), hue::bad(), true),
         Severity::High => (pair(labels, (BLUE, &name)), hue::bad(), false),
-        Severity::Moderate => (pair(labels, (ORANGE, &name)), hue::busy(), false),
+        Severity::Unknown | Severity::Moderate => (pair(labels, (ORANGE, &name)), hue::busy(), false),
         Severity::Low => (name, hue::accent_dim(), false),
         Severity::Info => (name, hue::calm(), false),
     };

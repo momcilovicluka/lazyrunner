@@ -11,6 +11,11 @@
   "errors": ["^[A-Za-z_][\\w.]*(Error|Exception)(: |$)", "\\b(ERROR|CRITICAL)\\b"],
   "warnings": ["\\bWARNING\\b", "^\\S+Warning: "],
   "requests": ["(?:\\]| -) \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"],
+  "audit": {
+    "vulnerable": { "run": "pip-audit -f json --progress-spinner off", "format": "pip-audit", "get": "pip install pip-audit" },
+    "outdated": { "run": "python -m pip list --outdated --format json --disable-pip-version-check", "format": "pip-list" },
+    "fix": ["python -m pip install -U {package}=={version}"]
+  },
   "frames": "File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)",
   "tests": {
     "run": "python -m pytest -v --junitxml={results}",
@@ -23,8 +28,18 @@
     "env": { "VIRTUAL_ENV": "{cwd}/.venv", "PYTHONUNBUFFERED": "1" }
   },
   "options": [
-    { "when": { "anyFile": ["uv.lock"] }, "install": "uv sync", "setup": [], "installFrom": ["uv.lock", "pyproject.toml"], "tools": ["python", "uv"] },
-    { "when": { "anyFile": ["pyproject.toml"], "program": "uv" }, "install": "uv sync", "setup": [], "installFrom": ["pyproject.toml"], "tools": ["python", "uv"] },
+    { "when": { "anyFile": ["uv.lock"] }, "install": "uv sync", "setup": [], "installFrom": ["uv.lock", "pyproject.toml"], "tools": ["python", "uv"],
+      "audit": {
+        "vulnerable": { "run": "uv audit --frozen --output-format json", "format": "uv-audit" },
+        "outdated": { "run": "uv pip list --outdated --format json", "format": "pip-list" },
+        "fix": ["uv lock --upgrade-package {package}=={version}", "uv sync"]
+      } },
+    { "when": { "anyFile": ["pyproject.toml"], "program": "uv" }, "install": "uv sync", "setup": [], "installFrom": ["pyproject.toml"], "tools": ["python", "uv"],
+      "audit": {
+        "vulnerable": { "run": "uv audit --frozen --output-format json", "format": "uv-audit" },
+        "outdated": { "run": "uv pip list --outdated --format json", "format": "pip-list" },
+        "fix": ["uv lock --upgrade-package {package}=={version}", "uv sync"]
+      } },
     { "when": { "anyFile": ["requirements.txt"] }, "setup": "python -m venv .venv", "install": "python -m pip install -r requirements.txt", "installFrom": ["requirements.txt"] },
     { "when": { "anyFile": ["pyproject.toml"] }, "setup": "python -m venv .venv", "install": "python -m pip install -e .", "installFrom": ["pyproject.toml"] },
     { "when": { "anyFile": ["manage.py"] }, "run": "python manage.py runserver 127.0.0.1:{port}" },

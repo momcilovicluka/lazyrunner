@@ -7,6 +7,7 @@ pub mod actions;
 pub mod adopted;
 pub mod agent_chips;
 pub mod audit;
+mod audit_told;
 pub mod bookmarks;
 pub mod branch_changes;
 pub mod branches;

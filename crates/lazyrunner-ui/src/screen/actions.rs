@@ -370,7 +370,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Tools",
             "A",
             "Audit: outdated and vulnerable packages",
-            "npm audit, dotnet list package - per app, when asked",
+            "npm audit, dotnet list package, the tools of python, go and rust - when asked",
             Run::Audit,
         )
         .safe(),

@@ -10,7 +10,8 @@
 //! `r` scans the selected app, `R` every one: `dotnet list package` and `npm audit` / `npm outdated`, in the background,
 //! one app at a time (the header counts them off), kept in the state folder so the view opens on the last scan - its
 //! age green today, red after a month. They ask the package feeds, so nothing is scanned until asked. A scan marks
-//! what's `new` since the one before.
+//! what's `new` since the one before. A Python, Go or Rust app is scanned by the tools its `"audit"` names (#93); what
+//! those say besides, and what couldn't be scanned, is in [`super::audit_told`].
 //!
 //! It moves too (not with reduced motion): the rows come in one after another as it opens and the selection glides
 //! between them; the table dims while its app is scanned, the rows that changed light up as the scan lands (their `new`
@@ -24,8 +25,9 @@ use crossterm::event::{KeyEvent, KeyModifiers};
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::profile::App;
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::audit::{self, AppAudit, Package, Severity};
+use lazyrunner_core::run::audit::{self, AppAudit, Package, Reach, Severity};
 
+use super::audit_told;
 use super::columns::{chunk, fit, spinner};
 use super::icons;
 use super::motion::COPY_FLASH;
@@ -243,7 +245,10 @@ fn copy_fix(ui: &mut Ui, controller: &mut Controller) {
                 *copied = Some(now);
             }
         }
-        None => controller.add_log(format!("{}: no fixed version is known yet", package.name), Hue::DarkGray),
+        None => {
+            let why = audit_told::no_fix(&app, &package);
+            controller.add_log(format!("{}: {why}", package.name), Hue::DarkGray);
+        }
     }
 }
 
@@ -251,7 +256,11 @@ fn copy_fix(ui: &mut Ui, controller: &mut Controller) {
 fn open_advisory(ui: &mut Ui, controller: &mut Controller) {
     let Some((_, package)) = picked(ui, controller) else { return };
     match package.advisories.first() {
-        Some(advisory) => super::links::open_url(ui, controller, &advisory.url),
+        Some(advisory) if !advisory.url.is_empty() => super::links::open_url(ui, controller, &advisory.url),
+        Some(advisory) => controller.add_log(format!("{} has no page to open", advisory.id), Hue::DarkGray),
+        None if package.severity.is_some() => {
+            controller.add_log(format!("{} has no advisory of its own", package.name), Hue::DarkGray);
+        }
         None => controller.add_log(format!("{} has no advisory - it's outdated only", package.name), Hue::DarkGray),
     }
 }
@@ -319,7 +328,7 @@ fn pill(severity: Severity) -> Seg {
     match severity {
         Severity::Critical => on(format!(" {name} "), C::Black, C::Red),
         Severity::High => seg(format!("▕{name}▏"), C::Red),
-        Severity::Moderate => seg(format!("▕{name}▏"), C::Yellow),
+        Severity::Unknown | Severity::Moderate => seg(format!("▕{name}▏"), C::Yellow),
         Severity::Low => seg(format!("▕{name}▏"), C::DarkGray),
         Severity::Info => seg(format!("▕{name}▏"), C::Cyan),
     }
@@ -330,7 +339,7 @@ fn badge(severity: Severity, text: &str) -> Seg {
     match severity {
         Severity::Critical => on(format!(" {text} "), C::Black, C::Red),
         Severity::High => seg(text, C::Red),
-        Severity::Moderate => seg(text, C::Yellow),
+        Severity::Unknown | Severity::Moderate => seg(text, C::Yellow),
         Severity::Low => seg(text, C::DarkGray),
         Severity::Info => seg(text, C::Cyan),
     }
@@ -344,6 +353,12 @@ fn pulsed(mut shown: Seg, on: bool) -> Seg {
     shown
 }
 
+/// `3 high`, `2 unknown severity`.
+fn counted(count: usize, severity: Severity) -> String {
+    let more = if severity == Severity::Unknown { " severity" } else { "" };
+    format!("{count} {}{more}", severity.name())
+}
+
 fn spin(ui: &Ui) -> &str {
     if ui.reduced_motion { "●" } else { spinner(ui) }
 }
@@ -353,16 +368,20 @@ fn spin(ui: &Ui) -> &str {
 /// The severity bar's cells.
 const SEVERITY_BAR: usize = 12;
 
-/// The stack's vulnerable packages as one bar: a share each for critical, high, moderate and low.
-fn severity_bar(all: &[&Package]) -> Vec<Seg> {
+/// The stack's vulnerable packages as one bar: a share each for critical, high, unknown, moderate and low.
+fn severity_bar(all: &[&Package], complete: bool) -> Vec<Seg> {
     let shares = [
         (Severity::Critical, C::Red),
         (Severity::High, C::DarkRed),
+        (Severity::Unknown, C::Yellow),
         (Severity::Moderate, C::Yellow),
         (Severity::Low, C::DarkGray),
     ];
     let vulnerable =
         all.iter().filter(|package| package.severity.is_some_and(|severity| severity >= Severity::Low)).count();
+    if vulnerable == 0 && !complete {
+        return vec![seg("  nothing vulnerable found - not everything was looked at", C::Yellow)];
+    }
     if vulnerable == 0 {
         return vec![seg("  ✓ nothing vulnerable", C::Green)];
     }
@@ -413,7 +432,7 @@ fn header(ui: &Ui, controller: &Controller) -> Vec<Seg> {
         .filter(|app| landed(ui, controller, &app.key, PULSE).is_some())
         .filter_map(|app| scans.get(&app.key))
         .collect();
-    for severity in [Severity::Critical, Severity::High] {
+    for severity in [Severity::Critical, Severity::High, Severity::Unknown] {
         let count = all.iter().filter(|package| package.severity == Some(severity)).count();
         if count == 0 {
             continue;
@@ -421,7 +440,7 @@ fn header(ui: &Ui, controller: &Controller) -> Vec<Seg> {
         let added = fresh.iter().any(|scan| {
             scan.packages.iter().any(|package| package.severity == Some(severity) && scan.new.contains(&package.name))
         });
-        header.extend([seg("  ", C::Gray), pulsed(badge(severity, &format!("{count} {}", severity.name())), added)]);
+        header.extend([seg("  ", C::Gray), pulsed(badge(severity, &counted(count, severity)), added)]);
     }
     if !scans.is_empty() {
         let plural = if all.len() == 1 { "" } else { "s" };
@@ -455,7 +474,7 @@ fn header(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     }
     header.push(seg(format!(" · {} at once (+ -)", controller.audit_parallelism()), C::DarkGray));
     if !scans.is_empty() {
-        header.extend(severity_bar(&all));
+        header.extend(severity_bar(&all, audit_told::complete(controller)));
         header.extend(outdated(&all));
     }
     header
@@ -534,6 +553,7 @@ fn state(ui: &Ui, controller: &Controller, key: &str) -> Seg {
         return pulsed(badge(worst, &format!("{} {}", scan.count(worst), worst.name())), pulse);
     }
     match scan.packages.iter().filter(|package| package.outdated()).count() {
+        0 if !scan.gaps.is_empty() => seg("not all checked", C::Yellow),
         0 => seg("up to date", C::Green),
         outdated => seg(format!("↑ {outdated} outdated"), C::Gray),
     }
@@ -571,6 +591,7 @@ fn app_rows(ui: &Ui, controller: &Controller, selected: usize, list_width: usize
     rows.push(Vec::new());
     let note = super::overlays::words(FOOTNOTE, list_width.saturating_sub(2));
     rows.extend(note.into_iter().map(|piece| vec![seg(format!(" {piece}"), C::DarkGray)]));
+    rows.extend(audit_told::left_out(controller, list_width));
     rows
 }
 
@@ -580,7 +601,7 @@ fn edge(package: &Package, accent: bool) -> Seg {
     let color = match package.severity {
         _ if accent => C::Cyan,
         Some(Severity::Critical | Severity::High) => C::Red,
-        Some(Severity::Moderate) => C::Yellow,
+        Some(Severity::Unknown | Severity::Moderate) => C::Yellow,
         Some(Severity::Low | Severity::Info) => C::DarkGray,
         None => return seg(" ", C::Gray),
     };
@@ -724,7 +745,8 @@ fn table_rows(
             severity.push(if blink_off { seg(NEW, C::Yellow) } else { on(NEW, C::Black, C::Yellow) });
         }
         row.extend(fit(severity, SEVERITY_CELLS));
-        row.push(seg(pad(if package.direct { "direct" } else { "transitive" }, KIND_CELLS), C::DarkGray));
+        let called = package.told.reach == Some(Reach::Called);
+        row.push(seg(pad(audit_told::kind(package), KIND_CELLS), if called { C::Yellow } else { C::DarkGray }));
         let red = failed.is_some_and(|since| (since.as_millis() / (FAILED.as_millis() / 4)).is_multiple_of(2));
         for part in row.iter_mut().skip(1).filter(|part| part.bg.is_none()) {
             if red {
@@ -780,10 +802,15 @@ fn empty(controller: &Controller, app: &App, only: bool, filter: &str) -> Vec<Ve
     match controller.audits().get(&app.key) {
         None => vec![
             vec![seg("  not scanned yet - r scans it, R scans every app", C::Gray)],
-            vec![seg("  (dotnet list package / npm audit and npm outdated: they ask the package feeds)", C::DarkGray)],
+            vec![seg(format!("  ({})", audit_told::scanners(app)), C::DarkGray)],
         ],
         Some(_) if !filter.is_empty() => vec![vec![seg(format!("  no package named \"{filter}\""), C::Gray)]],
-        Some(scan) if scan.packages.is_empty() && scan.error.is_none() => {
+        // The notes over the table say why.
+        Some(scan) if scan.error.is_some() => Vec::new(),
+        Some(scan) if scan.packages.is_empty() && !scan.gaps.is_empty() => {
+            vec![vec![seg("  nothing found in what was looked at", C::Gray)]]
+        }
+        Some(scan) if scan.packages.is_empty() => {
             vec![vec![seg("  ✓ nothing vulnerable or outdated", C::Green)]]
         }
         Some(_) if only => vec![vec![seg("  ✓ nothing vulnerable - v shows the outdated too", C::Green)]],
@@ -814,7 +841,7 @@ fn details(
         }
         (true, _) => format!("direct dependency of {}", app.name),
         (false, Some(via)) => format!("transitive, via {via}"),
-        (false, None) => "transitive".into(),
+        (false, None) => audit_told::place(app, package).unwrap_or_else(|| "transitive".into()),
     };
     let (first, others) = match package.advisories.split_first() {
         Some((first, others)) => (Some(first), others),
@@ -834,6 +861,7 @@ fn details(
             (None, _) => vec![seg(" ↑ outdated only", C::Gray), seg(format!(" · {how}"), C::DarkGray)],
         });
     }
+    out.extend(audit_told::details(package, room));
     let title =
         |out: &mut Vec<Vec<Seg>>, text: &str| out.extend([Vec::new(), vec![seg(format!(" {text}"), C::DarkCyan)]]);
     let label = |out: &mut Vec<Vec<Seg>>, text: &str| out.push(vec![seg(format!(" {text}"), C::DarkGray)]);
@@ -861,8 +889,10 @@ fn details(
             let name = if fix.package == package.name { String::new() } else { format!("{} ", fix.package) };
             value(&mut out, &format!("{name}{}", fix.version), C::Green);
         }
-        label(&mut out, "link");
-        value(&mut out, &format!("{} (Enter opens)", advisory.url.trim_start_matches("https://")), C::Cyan);
+        if !advisory.url.is_empty() {
+            label(&mut out, "link");
+            value(&mut out, &format!("{} (Enter opens)", advisory.url.trim_start_matches("https://")), C::Cyan);
+        }
     }
     if !others.is_empty() {
         title(&mut out, &format!("ALSO ({})", others.len()));
@@ -901,7 +931,7 @@ fn details(
         }
         None if package.severity.is_some() => {
             title(&mut out, "FIX");
-            out.push(vec![seg(" no fixed version is known yet", C::Gray)]);
+            wrapped(&mut out, &audit_told::no_fix(app, package), C::Gray);
         }
         None => {}
     }
@@ -933,6 +963,9 @@ struct Layout {
 /// titles, then the apps beside the table and the picked package's details (beside the table when there's room,
 /// under it when not), the selection bar gliding to the picked row.
 pub fn rows(ui: &mut Ui, controller: &Controller, view_width: usize, rows: usize) -> Vec<Vec<Seg>> {
+    if controller.audit_apps().is_empty() {
+        return audit_told::nothing(controller, view_width);
+    }
     let target = layout(ui, controller, view_width, rows).and_then(|drawn| drawn.picked);
     let bar = target.map(|line| ui.motion.bar(line, ui.now));
     let Some(mut drawn) = layout(ui, controller, view_width, rows) else { return Vec::new() };
@@ -981,9 +1014,9 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
     };
     let mut table = table_rows(ui, &list, scan, filter, &look, table_width);
     table.truncate(arrived(ui, table.len()).max(1));
-    if let Some(error) = scan.and_then(|scan| scan.error.as_ref()) {
-        table.insert(0, vec![seg(format!("  ✗ the last scan failed: {error} - r tries again"), C::Red)]);
-    }
+    // What couldn't be scanned stays over the table as it scrolls, in at most half the room.
+    let mut notes = audit_told::notes(scan, table_width);
+    notes.truncate(height / 2);
     if list.is_empty() {
         table.extend(empty(controller, the_app, *only, filter));
     }
@@ -995,12 +1028,13 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
     } else {
         // The table takes the rows it needs (up to what leaves the details half), the details the rest.
         let most = height.saturating_sub(details.len().min(height / 2) + 2).max(3);
-        table.len().clamp(3, most)
+        (table.len() + notes.len()).clamp(3, most)
     };
     // The picked package's row, wherever the details lines put it.
     let mark = Some(Target::Package(index));
     let at = table.iter().position(|row| row.iter().any(|part| part.target == mark)).unwrap_or(index + 1);
-    let table = window(&table, at, room);
+    let mut table = window(&table, at, room.saturating_sub(notes.len()));
+    table.splice(0..0, notes);
     let mark = Some(Target::Package(index));
     let picked = if *packages { table.iter().position(|row| row.iter().any(|part| part.target == mark)) } else { None };
     let mut packages_title = vec![seg(format!(" PACKAGES · {}", the_app.name.to_uppercase()), C::DarkCyan)];

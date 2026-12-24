@@ -21,6 +21,8 @@ pub struct Fields {
     pub compose: &'static [&'static str],
     pub command_ready: &'static [&'static str],
     pub preset: &'static [&'static str],
+    pub audit: &'static [&'static str],
+    pub audit_tool: &'static [&'static str],
     pub task: &'static [&'static str],
     pub app_lint: &'static [&'static str],
     pub lint: &'static [&'static str],
@@ -112,6 +114,7 @@ pub const FIELDS: Fields = Fields {
         "warnings",
         "frames",
         "requests",
+        "audit",
         "preset",
         "path",
         "tools",
@@ -145,8 +148,11 @@ pub const FIELDS: Fields = Fields {
         "frames",
         "requests",
         "tests",
+        "audit",
         "options",
     ],
+    audit: &[super::AUDIT_VULNERABLE, super::AUDIT_OUTDATED, "fix"],
+    audit_tool: &["run", "format", "tool", "get"],
     task: &["key", "name", "run", "cwd", "env"],
     app_lint: &["run", "env"],
     lint: &["key", "dir", "run", "env"],
@@ -179,6 +185,8 @@ impl Fields {
             self.compose,
             self.command_ready,
             self.preset,
+            self.audit,
+            self.audit_tool,
             self.task,
             self.app_lint,
             self.lint,
@@ -562,7 +570,7 @@ fn is_port(value: &Value) -> bool {
 }
 
 /// A list of text, none of it empty.
-fn texts(value: &Value) -> bool {
+pub(super) fn texts(value: &Value) -> bool {
     value.as_array().is_some_and(|items| items.iter().all(|item| item.as_str().is_some_and(|item| !item.is_empty())))
 }
 
@@ -655,6 +663,7 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
         }
     }
     check_requests(field(app, "requests"), &format!("{at}.requests"), problems);
+    super::check_audit::check(field(app, "audit"), &format!("{at}.audit"), problems);
     let frames = field(app, "frames");
     if frames.is_null() {
         return;

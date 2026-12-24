@@ -3,6 +3,19 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.183.0] - 2026-12-24
+
+### Added
+- The audit (`A`) covers Python, Go and Rust apps too: their vulnerable and outdated packages, from pip-audit or uv, govulncheck and cargo audit, with the fix installed after a yes. Nothing is scanned until you ask (#93).
+- For a Go app, the vulnerabilities its code really calls come first, with where they're called from (#93).
+- A profile's `"audit"` says how any other command app's packages are listed and fixed (#93).
+
+### Changed
+- A severity the tool doesn't give is shown as unknown, never guessed (#93).
+
+### Fixed
+- An app that couldn't be scanned, or not all of it, no longer reads as "up to date" or "nothing high or critical" - .NET and npm apps too; a missing tool is named, with how to get it (#93).
+
 ## [1.182.0] - 2026-12-24
 
 ### Added

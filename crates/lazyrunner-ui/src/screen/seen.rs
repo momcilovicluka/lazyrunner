@@ -182,9 +182,13 @@ pub fn chips(ui: &Ui, controller: &Controller) -> Vec<Chip> {
     }
     let found = new_findings(ui, controller);
     if let Some((_, _, worst)) = found.first() {
-        let critical = found.iter().filter(|(.., severity)| *severity == Severity::Critical).count();
-        let critical = if critical > 0 { format!(" · {critical} critical") } else { String::new() };
-        let label = format!("{} new finding{}{critical}", found.len(), plural(found.len()));
+        let count = |wanted: Severity| found.iter().filter(|(.., severity)| *severity == wanted).count();
+        let more = match (count(Severity::Critical), count(Severity::Unknown)) {
+            (0, 0) => String::new(),
+            (0, unknown) => format!(" · {unknown} of unknown severity"),
+            (critical, _) => format!(" · {critical} critical"),
+        };
+        let label = format!("{} new finding{}{more}", found.len(), plural(found.len()));
         let color = if *worst >= Severity::High { C::Red } else { C::Yellow };
         chips.push(Chip { key: "A", label, color, view: View::Audit });
     }

@@ -93,6 +93,11 @@ pub fn summary(project: &Project) -> Vec<String> {
                         line.push_str(&format!(", {what} {}", words.join(" ")));
                     }
                 }
+                let audited = command.audit.iter().flat_map(|audit| [&audit.vulnerable, &audit.outdated]).flatten();
+                let audited: Vec<String> = audited.map(|tool| tool.run.join(" ")).collect();
+                if !audited.is_empty() {
+                    line.push_str(&format!(", audited with {}", audited.join(" and ")));
+                }
                 line
             }
         })

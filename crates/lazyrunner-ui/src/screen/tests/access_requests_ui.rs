@@ -26,6 +26,7 @@ fn service(label: &str, requests: &[&str]) -> Screen {
         warnings: Vec::new(),
         frames: None,
         requests: requests.iter().map(|pattern| pattern.to_string()).collect(),
+        audit: None,
         preset: None,
         path: Vec::new(),
         tools: Vec::new(),

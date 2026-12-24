@@ -15,6 +15,11 @@
     "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:uri|path)\":\"(?P<path>(?:https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?)?/[^\"]*)\"|\"status\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s))\")",
     "\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\d+ \"[^\"]*\" \"[^\"]*\" (?P<s>\\d+\\.\\d+)$"
   ],
+  "audit": {
+    "vulnerable": { "run": "cargo audit --json", "format": "cargo-audit", "tool": "cargo-audit", "get": "cargo install cargo-audit" },
+    "outdated": { "run": "cargo outdated --root-deps-only --format json", "format": "cargo-outdated", "tool": "cargo-outdated", "get": "cargo install cargo-outdated" },
+    "fix": ["cargo update -p {package}@{current} --precise {version}"]
+  },
   "frames": "(?P<file>(?:[A-Za-z]:)?[^\\s:]+\\.rs):(?P<line>\\d+)(?::(?P<col>\\d+))?",
   "tests": {
     "run": "cargo test --no-fail-fast",

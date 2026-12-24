@@ -22,8 +22,7 @@ fn package(name: &str, current: &str, latest: &str, severity: Option<Severity>) 
         severity,
         advisories: Vec::new(),
         fix: None,
-        via: Vec::new(),
-        projects: Vec::new(),
+        ..Package::default()
     }
 }
 
@@ -42,8 +41,8 @@ pub(super) fn audited() -> Screen {
     json_lib.fix = Some(Fix { package: "Example.Json".into(), version: "13.0.4".into(), major: true });
     let old = package("Example.Old", "1.0.0", "1.2.0", None);
     let (first, second) = (screen.controller.apps[0].key.clone(), screen.controller.apps[1].key.clone());
-    screen.controller.handle(Event::Audit { key: first, result: Ok(vec![old.clone()]) });
-    screen.controller.handle(Event::Audit { key: second, result: Ok(vec![json_lib, old]) });
+    screen.controller.handle(Event::Audit { key: first, result: Ok(vec![old.clone()].into()) });
+    screen.controller.handle(Event::Audit { key: second, result: Ok(vec![json_lib, old].into()) });
     screen.press("A l");
     screen
 }
@@ -76,7 +75,9 @@ async fn the_audit_is_an_angel_scan_only_in_nerv_mode() {
     insta::assert_snapshot!("nerv_audit_80", narrow);
 
     let key = screen.controller.apps[1].key.clone();
-    screen.controller.handle(Event::Audit { key, result: Ok(vec![package("Example.Old", "1.0.0", "1.2.0", None)]) });
+    screen
+        .controller
+        .handle(Event::Audit { key, result: Ok(vec![package("Example.Old", "1.0.0", "1.2.0", None)].into()) });
     let frame = screen.frame();
     assert!(frame.contains(&shown("目標沈黙 · TARGET SILENCED")) && frame.contains("Example.Json"), "{frame}");
     assert!(!frame.contains("POLLUTED AREA"), "nothing high left: {frame}");

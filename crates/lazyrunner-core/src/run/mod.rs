@@ -6,6 +6,9 @@
 pub mod access_lines;
 pub mod app;
 pub mod audit;
+mod audit_fix;
+pub mod audit_formats;
+pub mod audit_tools;
 pub mod bookmarks;
 pub mod branch_changes;
 pub mod branches;
@@ -21,6 +24,7 @@ pub mod cancel;
 pub mod catalog;
 pub mod cause;
 pub mod checks;
+mod checks_audit;
 pub mod child;
 pub mod code;
 mod code_ts;
@@ -38,6 +42,7 @@ pub mod coverage;
 pub mod coverage_needs;
 pub mod credentials;
 pub mod cron;
+mod cvss;
 pub mod database_files;
 pub mod db_links;
 pub mod db_sync;
@@ -98,6 +103,7 @@ pub mod test_history;
 pub mod test_results;
 pub mod tools;
 pub mod tunnel;
+mod version_order;
 pub mod watcher;
 pub mod waterfall;
 pub mod worktree_db;
@@ -205,7 +211,7 @@ pub enum Event {
     /// An app's packages scanned for the audit view (#79), or why they couldn't be.
     Audit {
         key: String,
-        result: Result<Vec<audit::Package>, String>,
+        result: Result<audit::Found, audit::Failure>,
     },
     /// A fix from the audit view installed, or why it couldn't be.
     AuditInstalled {

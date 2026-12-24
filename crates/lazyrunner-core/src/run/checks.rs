@@ -136,7 +136,7 @@ impl Group {
     }
 }
 
-fn check(kind: Kind, name: impl Into<String>, run: impl FnOnce() -> Outcome + Send + 'static) -> Check {
+pub(super) fn check(kind: Kind, name: impl Into<String>, run: impl FnOnce() -> Outcome + Send + 'static) -> Check {
     Check { name: name.into(), kind, language: None, run: Box::new(move |_: Report| run()), background: false }
 }
 
@@ -265,8 +265,8 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
     for app in controller.apps.iter().filter(|app| matches!(app.kind, AppKind::Npm { .. }) || installs(app)) {
         checks.push(packages_check(controller, &app.key));
     }
-    if controller.apps.iter().any(|app| app.command().is_none()) {
-        checks.push(audit_check(controller));
+    if controller.apps.iter().any(crate::run::audit::audited) {
+        checks.push(super::checks_audit::audit_check(controller));
     }
     if controller.setting(crate::config::Toggle::Coverage) {
         let (root, apps) = (controller.root.clone(), controller.apps.clone());
@@ -441,36 +441,6 @@ fn sqlpackage_check() -> Check {
             ),
         ),
     })
-}
-
-/// What the audit view's last scans found (no network: it scans only when asked): a warning while an app has a high
-/// or critical advisory.
-fn audit_check(controller: &Controller) -> Check {
-    let scans: Vec<(String, crate::run::audit::AppAudit)> = controller
-        .apps
-        .iter()
-        .filter_map(|app| Some((app.name.clone(), controller.audits().get(&app.key)?.clone())))
-        .collect();
-    check(Kind::Audit, "Vulnerabilities", move || audit_report(&scans))
-}
-
-fn audit_report(scans: &[(String, crate::run::audit::AppAudit)]) -> Outcome {
-    use crate::run::audit::{Severity, age};
-    let Some(oldest) = scans.iter().map(|(_, scan)| scan.at).min() else {
-        return (Status::Skip, "not scanned - A, then R scans every app's packages".into());
-    };
-    let bad: Vec<String> = scans
-        .iter()
-        .filter_map(|(name, scan)| {
-            let worst = scan.worst().filter(|worst| *worst >= Severity::High)?;
-            Some(format!("{name}: {} {}", scan.count(worst), worst.name()))
-        })
-        .collect();
-    if bad.is_empty() {
-        (Status::Ok, format!("nothing high or critical (scanned {})", age(oldest)))
-    } else {
-        (Status::Warn, format!("{} - O shows them", bad.join(" · ")))
-    }
 }
 
 /// A command app's programs - its tools (with their versions), what it runs, builds and installs with - each found in

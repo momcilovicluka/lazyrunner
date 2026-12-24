@@ -4750,8 +4750,7 @@ async fn the_audit_view_opens_on_the_worst_app_lists_its_packages_and_copies_the
         severity,
         advisories: Vec::new(),
         fix: None,
-        via: Vec::new(),
-        projects: Vec::new(),
+        ..Package::default()
     };
     let mut json_lib = package("Example.Json", "12.0.1", "13.0.4", Some(Severity::High));
     json_lib.advisories = vec![Advisory {
@@ -4764,8 +4763,8 @@ async fn the_audit_view_opens_on_the_worst_app_lists_its_packages_and_copies_the
     json_lib.fix = Some(Fix { package: "Example.Json".into(), version: "13.0.4".into(), major: true });
     let old = package("Example.Old", "1.0.0", "1.2.0", None);
     let (first, second) = (screen.controller.apps[0].key.clone(), screen.controller.apps[1].key.clone());
-    screen.controller.handle(Event::Audit { key: first, result: Ok(vec![old.clone()]) });
-    screen.controller.handle(Event::Audit { key: second, result: Ok(vec![json_lib, old]) });
+    screen.controller.handle(Event::Audit { key: first, result: Ok(vec![old.clone()].into()) });
+    screen.controller.handle(Event::Audit { key: second, result: Ok(vec![json_lib, old].into()) });
     assert!(!screen.frame().contains("! 1 high"), "no badge in its title: A says it: {}", screen.frame());
     screen.press("A");
     let Some(Overlay::Audit { app, .. }) = &screen.ui.overlay else { panic!("the audit view is open") };
@@ -4792,7 +4791,9 @@ async fn the_audit_view_opens_on_the_worst_app_lists_its_packages_and_copies_the
     screen.press("n");
     assert!(!screen.frame().contains("y installs"), "n doesn't install");
     let key = screen.controller.apps[1].key.clone();
-    screen.controller.handle(Event::Audit { key, result: Ok(vec![package("Example.Old", "1.0.0", "1.2.0", None)]) });
+    screen
+        .controller
+        .handle(Event::Audit { key, result: Ok(vec![package("Example.Old", "1.0.0", "1.2.0", None)].into()) });
     let frame = screen.frame();
     assert!(frame.contains("Example.Json") && frame.contains("resolved ✓"), "what it fixed stays as a row: {frame}");
     screen.press("/");
@@ -5319,15 +5320,14 @@ async fn the_audit_view_cuts_a_long_name_before_its_new_chip_and_asks_before_ins
         severity: Some(severity),
         advisories: Vec::new(),
         fix: Some(Fix { package: name.into(), version: "1.1.0".into(), major: false }),
-        via: Vec::new(),
-        projects: Vec::new(),
+        ..Package::default()
     };
     let key = screen.controller.apps[1].key.clone();
     let short = package("Short", Severity::High);
-    screen.controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![short.clone()]) });
+    screen.controller.handle(Event::Audit { key: key.clone(), result: Ok(vec![short.clone()].into()) });
     screen.frame();
     let long = package("Example.A.Very.Long.Package.Name.That.Will.Not.Fit", Severity::Moderate);
-    screen.controller.handle(Event::Audit { key, result: Ok(vec![short, long]) });
+    screen.controller.handle(Event::Audit { key, result: Ok(vec![short, long].into()) });
     let frame = screen.frame();
     assert!(frame.contains(" A ") && frame.contains("1 new finding"), "the panel says a scan found more: {frame}");
     screen.press("A");
@@ -5415,6 +5415,7 @@ fn composed(label: &str) -> Screen {
         warnings: Vec::new(),
         frames: None,
         requests: Vec::new(),
+        audit: None,
         preset: None,
         path: Vec::new(),
         tools: Vec::new(),
@@ -5512,6 +5513,7 @@ fn python_app(label: &str) -> Screen {
         warnings: Vec::new(),
         frames: None,
         requests: Vec::new(),
+        audit: None,
         preset: None,
         path: Vec::new(),
         tools: Vec::new(),
@@ -6245,8 +6247,9 @@ async fn the_audit_lists_the_rest_of_the_solution_after_the_apps_and_where_each_
             "services/Tracking/Tracking.csproj".into(),
             "services/Tracking.Domain/Tracking.Domain.csproj".into(),
         ],
+        ..Package::default()
     };
-    screen.controller.handle(Event::Audit { key: REST.into(), result: Ok(vec![package]) });
+    screen.controller.handle(Event::Audit { key: REST.into(), result: Ok(vec![package].into()) });
     super::audit::open(&mut screen.ui, &screen.controller);
     let Some(Overlay::Audit { app, .. }) = &screen.ui.overlay else { panic!("the audit view") };
     assert_eq!(*app, rest, "it opens on the worst finding");
@@ -6971,6 +6974,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
 mod access_requests_ui;
 mod adopt_ui;
 mod agents_ui;
+mod audit_languages_ui;
 mod branches_ui;
 mod burst_ui;
 mod compare_all_ui;
