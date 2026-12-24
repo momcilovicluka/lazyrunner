@@ -8,6 +8,10 @@
   "ready": { "line": "(Started \\S+ in [\\d.]+ seconds|Listening on: https?://|(Tomcat|Netty|Jetty|Undertow) started on port)", "orPort": true },
   "errors": ["\\b(ERROR|SEVERE|FATAL)\\b", "^Exception in thread ", "^([a-z][\\w$]*\\.)+[A-Z][\\w$]*(Exception|Error)(: |$)"],
   "warnings": ["\\bWARN(ING)?\\b"],
+  "requests": [
+    "\\bAccessLog\\b.*\\] \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\S+ (?P<ms>\\d+)$",
+    "\\] \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"
+  ],
   "frames": "\\bat [\\w$./<>@-]+\\((?P<file>[\\w$-]+\\.(?:java|kt|kts|scala|groovy)):(?P<line>\\d+)\\)",
   "options": [
     { "when": { "anyFile": ["mvnw", "mvnw.cmd"], "anyFileContains": { "pom.xml": "spring-boot-maven-plugin" } }, "run": "./mvnw spring-boot:run" },

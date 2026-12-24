@@ -10,6 +10,11 @@
   "watch": ["**/*.rs", "**/Cargo.toml"],
   "errors": ["^error(\\[E\\d+\\])?: ", "panicked at", "\\bERROR\\b"],
   "warnings": ["^warning: ", "\\bWARN\\b"],
+  "requests": [
+    "\\bmethod=\"?(?P<method>[A-Z]+)\\b|\\b(?:uri|path)=\"?(?P<path>(?:https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?)?/[^\"\\s}]*)|\\bstatus=(?P<status>\\d{3})\\b|\\b(?:latency|duration|elapsed|took)(?:_ms=(?P<ms>[\\d.]+)|=(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s)\\b))",
+    "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:uri|path)\":\"(?P<path>(?:https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?)?/[^\"]*)\"|\"status\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s))\")",
+    "\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\d+ \"[^\"]*\" \"[^\"]*\" (?P<s>\\d+\\.\\d+)$"
+  ],
   "frames": "(?P<file>(?:[A-Za-z]:)?[^\\s:]+\\.rs):(?P<line>\\d+)(?::(?P<col>\\d+))?",
   "options": [
     { "when": { "anyFile": ["src/main.rs"] }, "run": "cargo run" }

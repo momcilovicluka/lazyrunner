@@ -23,7 +23,7 @@ pub struct Traits {
     pub builds: bool,
     /// Reads the user secrets: restarts when the database is switched.
     pub uses_secrets: bool,
-    /// Its log has one line per request (the req/s sparkline).
+    /// Its log has one line per request (the req/s sparkline): a .NET app's, a command app's with `requests`.
     pub counts_requests: bool,
     /// Indented lines continue the previous log entry.
     pub indented_logs: bool,
@@ -67,7 +67,8 @@ const NPM: Traits = Traits {
     frontend: true,
     start_verb: "compiling",
 };
-/// A command app builds when it has a build and installs when it has an install.
+/// A command app builds when it has a build, installs when it has an install, and counts its requests when it says
+/// how it logs one.
 const COMMAND: Traits = Traits {
     name: TYPE_COMMAND,
     builds: false,
@@ -91,6 +92,7 @@ impl App {
                 name: if command.compose.is_some() { TYPE_COMPOSE } else { TYPE_COMMAND },
                 builds: !command.build.is_empty(),
                 installs: !command.install.is_empty(),
+                counts_requests: !command.requests.is_empty(),
                 ..COMMAND
             },
         }
@@ -590,6 +592,7 @@ mod tests {
                 errors: Vec::new(),
                 warnings: Vec::new(),
                 frames: None,
+                requests: Vec::new(),
                 preset: preset.map(str::to_string),
                 path: Vec::new(),
                 tools: Vec::new(),

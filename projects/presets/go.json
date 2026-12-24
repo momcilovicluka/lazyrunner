@@ -10,6 +10,11 @@
   "watch": ["**/*.go", "go.mod", "go.sum"],
   "errors": ["^panic: ", "^fatal error: ", "level=(error|fatal|ERROR|FATAL)\\b", "\"level\":\"(error|fatal)\"", "\\b(ERROR|FATAL)\\b"],
   "warnings": ["level=(warn|warning|WARN)\\b", "\"level\":\"warn", "\\bWARN(ING)?\\b"],
+  "requests": [
+    "\\[GIN\\] [^|]*\\| +(?P<status>\\d{3}) +\\| +(?P<ms>\\S+) +\\|[^|]*\\| *(?P<method>[A-Z]+) +\"(?P<path>[^\"]+)\"",
+    "\\bmethod=\"?(?P<method>[A-Z]+)\\b|\\b(?:path|uri|url)=\"?(?P<path>/[^\"\\s]*)|\\bstatus(?:_code)?=(?P<status>\\d{3})\\b|\\b(?:latency|duration|elapsed|took)(?:_ms=(?P<ms>[\\d.]+)|=(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+))",
+    "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:path|uri|url)\":\"(?P<path>/[^\"]*)\"|\"status(?:_code)?\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"?(?P<ns>(?:[\\d.]+(?:ns|[uµμm]?s|m|h))+|\\d{5,}))"
+  ],
   "frames": "(?P<file>(?:[A-Za-z]:)?[^\\s:]+\\.go):(?P<line>\\d+)(?::(?P<col>\\d+))?",
   "options": [
     { "when": { "anyFile": ["main.go"] }, "run": "go run ." }

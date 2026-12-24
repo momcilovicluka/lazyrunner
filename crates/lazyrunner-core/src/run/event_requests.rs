@@ -74,7 +74,7 @@ fn finished(event: &LogEvent) -> Option<Finished> {
             method: text(event, "RequestMethod")?.to_string(),
             path: requests::path_of(text(event, "RequestPath")?),
             status: number(event, "StatusCode")? as u16,
-            ms: number(event, "Elapsed")?,
+            ms: Some(number(event, "Elapsed")?),
             ..Finished::default()
         }
     } else if hosting(event, HOSTING_FINISHED) {
@@ -83,7 +83,7 @@ fn finished(event: &LogEvent) -> Option<Finished> {
             method: text(event, "Method")?.to_string(),
             path: requests::path_of(&url),
             status: number(event, "StatusCode")? as u16,
-            ms: number(event, "ElapsedMilliseconds")?,
+            ms: Some(number(event, "ElapsedMilliseconds")?),
             length: written(event, "ContentLength"),
             content: written(event, "ContentType"),
             proto: written(event, "Protocol"),
@@ -191,12 +191,13 @@ impl Pending {
         let (own, rest): (Vec<Logged>, Vec<Logged>) =
             kept.drain(..).partition(|logged| logged.of(request_id.as_deref(), trace));
         *kept = rest.into();
-        let from_start = |at: Timestamp| at.duration_since(event.at).as_secs_f64() * 1000.0 + request.ms;
+        let took = request.ms.unwrap_or_default(); // an event that says one finished always says its time
+        let from_start = |at: Timestamp| at.duration_since(event.at).as_secs_f64() * 1000.0 + took;
         let mut timed: Vec<(u64, f64)> = own
             .iter()
             .flat_map(|logged| logged.lines.iter().map(move |number| (*number, from_start(logged.at))))
             .collect();
-        timed.extend(lines.into_iter().map(|number| (number, request.ms)));
+        timed.extend(lines.into_iter().map(|number| (number, took)));
         let commands: Vec<(f64, String)> = own.iter().filter_map(|logged| logged.command.clone()).collect();
         request.db = requests::summarize(&commands);
         if let Some(started) = own.into_iter().find_map(|logged| logged.started) {
@@ -222,7 +223,7 @@ impl Requests {
         };
         let known = &mut self.items[index];
         let fresh = requests::made(known.seq, app, request, at);
-        if fresh.source == Source::Events && known.source == Source::Console {
+        if fresh.source == Source::Events && known.source != Source::Events {
             let older = std::mem::replace(known, fresh);
             fill(known, older);
         } else {
@@ -245,9 +246,9 @@ impl Requests {
 }
 
 /// Whether a request here and a new one are the same: by RequestId when both say one, else - one seen on the console
-/// and the other as an event - by method, path (its query aside) and status. Two seen on the console never are.
+/// and the other as an event - by method, path (its query aside) and status. Two its app printed never are.
 fn alike(known: &Request, new: &Finished) -> bool {
-    if known.source == Source::Console && new.source == Source::Console {
+    if known.source != Source::Events && new.source != Source::Events {
         return false;
     }
     match (&known.request_id, &new.request_id) {
@@ -289,6 +290,7 @@ fn fill(into: &mut Request, from: Request) {
     if into.logs.is_none() {
         (into.logs, into.mixed) = (from.logs, from.mixed);
     }
+    into.ms = into.ms.or(from.ms);
     into.db = into.db.take().or(from.db);
     into.ended = into.ended.or(from.ended);
     into.served = into.served.or(from.served);
@@ -342,7 +344,7 @@ mod tests {
         let serilog = &finished[0];
         assert_eq!(
             (serilog.method.as_str(), serilog.path.as_str(), serilog.status, serilog.ms),
-            ("POST", "/api/orders", 201, 1100.0)
+            ("POST", "/api/orders", 201, Some(1100.0))
         );
         assert_eq!((serilog.source, serilog.request_id.as_deref()), (Source::Events, Some("0HN1:00000001")));
         assert_eq!(serilog.exact, Some(vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14]), "not the other request's");
@@ -353,7 +355,7 @@ mod tests {
         let (sent, proto) = ((serilog.sent_content.as_str(), serilog.sent_length.as_str()), serilog.proto.as_str());
         assert_eq!((sent, proto), (("application/json", "52"), "HTTP/1.1"), "from its start");
         let aspnet = &finished[1];
-        assert_eq!((aspnet.path.as_str(), aspnet.ms, aspnet.status), ("/api/orders?shop=1", 1101.2, 201));
+        assert_eq!((aspnet.path.as_str(), aspnet.ms, aspnet.status), ("/api/orders?shop=1", Some(1101.2), 201));
         assert_eq!((aspnet.content.as_str(), aspnet.length.as_str()), ("application/json; charset=utf-8", ""));
         assert!(aspnet.served.is_some() && !aspnet.outside);
         assert_eq!(aspnet.exact, Some(vec![15, 16]), "its own lines only: Serilog's took the rest");
@@ -371,7 +373,7 @@ mod tests {
         let request = &requests.items[0];
         assert_eq!(
             (request.path.as_str(), request.ms),
-            ("/api/orders?shop=1", 1100.0),
+            ("/api/orders?shop=1", Some(1100.0)),
             "Serilog's time, ASP.NET's query"
         );
         assert_eq!(request.content, "application/json; charset=utf-8");
@@ -380,12 +382,25 @@ mod tests {
 
     fn console(path: &str, request_id: Option<&str>) -> Finished {
         let request_id = request_id.map(str::to_string);
-        Finished { method: "GET".into(), path: path.into(), status: 200, ms: 3.1, request_id, ..Finished::default() }
+        Finished {
+            method: "GET".into(),
+            path: path.into(),
+            status: 200,
+            ms: Some(3.1),
+            request_id,
+            ..Finished::default()
+        }
     }
 
     fn event(path: &str, request_id: Option<&str>) -> Finished {
         let exact = Some(vec![40]);
-        Finished { ms: 3.0473, source: Source::Events, exact, timed: Some(vec![1.0]), ..console(path, request_id) }
+        Finished {
+            ms: Some(3.0473),
+            source: Source::Events,
+            exact,
+            timed: Some(vec![1.0]),
+            ..console(path, request_id)
+        }
     }
 
     #[test]
@@ -398,13 +413,9 @@ mod tests {
         assert!(!requests.merge("web", event("/api/poll", Some("0HN1:00000007")), later.clone()));
         assert!(!requests.merge("web", event("/api/poll", Some("0HN1:00000008")), later.clone()));
         assert!(requests.merge("web", event("/api/poll", Some("0HN1:00000009")), later.clone()), "a third is new");
-        let sources: Vec<(u64, Source, f64)> =
+        let sources: Vec<(u64, Source, Option<f64>)> =
             requests.items.iter().map(|request| (request.seq, request.source, request.ms)).collect();
-        assert_eq!(
-            sources,
-            [(1, Source::Events, 3.0473), (2, Source::Events, 3.0473), (3, Source::Events, 3.0473)],
-            "each keeps its place and id"
-        );
+        assert_eq!(sources, [1, 2, 3].map(|seq| (seq, Source::Events, Some(3.0473))), "each keeps its place and id");
         assert_eq!(requests.items[0].request_id.as_deref(), Some("0HN1:00000007"));
         let far = at.checked_add(SignedDuration::from_secs(60)).unwrap();
         assert!(requests.merge("web", console("/api/other", None), at.clone()));

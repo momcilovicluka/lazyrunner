@@ -10,6 +10,7 @@
   "ready": { "line": "(?i)(running on|listening (on|at)|application startup complete|starting development server|serving on)", "orPort": true },
   "errors": ["^[A-Za-z_][\\w.]*(Error|Exception)(: |$)", "\\b(ERROR|CRITICAL)\\b"],
   "warnings": ["\\bWARNING\\b", "^\\S+Warning: "],
+  "requests": ["(?:\\]| -) \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"],
   "frames": "File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)",
   "options": [
     { "when": { "anyFile": ["uv.lock"] }, "install": "uv sync", "setup": [], "installFrom": ["uv.lock", "pyproject.toml"], "tools": ["python", "uv"] },

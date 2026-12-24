@@ -3,6 +3,7 @@
 //! owns all of it; everything that happens elsewhere (output, exits, probe results, port snapshots, file changes)
 //! comes back to it as an [`Event`].
 
+pub mod access_lines;
 pub mod app;
 pub mod audit;
 pub mod bookmarks;

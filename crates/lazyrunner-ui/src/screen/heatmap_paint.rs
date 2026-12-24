@@ -13,6 +13,8 @@ use super::{Ui, stack};
 /// The shades, the coolest first, and the one of a cell none of whose requests failed.
 pub const SHADES: [&str; 4] = ["░", "▒", "▓", "█"];
 pub const CLEAN: &str = "·";
+/// A cell of requests whose time isn't known.
+pub const UNKNOWN: &str = "?";
 /// From these values on a cell takes the next shade, and from the last on it's as hot as it gets: ms, and percent.
 const P95_STEPS: [f64; 4] = [50.0, 200.0, 1000.0, 3000.0];
 const ERROR_STEPS: [f64; 4] = [10.0, 25.0, 50.0, 100.0];
@@ -151,7 +153,7 @@ pub fn cell(ui: &Ui, spot: &Spot, metric: Metric, found: Option<&Cell>) -> Seg {
 /// theme that leaves its colours to the terminal.
 fn look(ui: &Ui, spot: &Spot, metric: Metric, cell: &Cell) -> (&'static str, Option<Rgb>, C) {
     let shown = |metric: Metric| {
-        let value = cell.value(metric);
+        let Some(value) = cell.value(metric) else { return (UNKNOWN, None, 0.0) };
         let heat = heat(metric, value, spot.busiest);
         (shade(metric, value, heat), ramp(ui, metric, heat), heat)
     };
@@ -164,7 +166,7 @@ fn look(ui: &Ui, spot: &Spot, metric: Metric, cell: &Cell) -> (&'static str, Opt
         }
         rgb = from.zip(rgb).map(|(from, to)| mix(from, to, share));
     }
-    if glyph == CLEAN {
+    if glyph == CLEAN || glyph == UNKNOWN {
         (rgb, plain) = (None, C::DarkGray);
     }
     let developed = developed(ui, spot.id, heat);

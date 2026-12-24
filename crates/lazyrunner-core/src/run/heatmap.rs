@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use super::requests::Request;
+use super::requests::{Request, slowest_first};
 use crate::time::CLOCK;
 
 /// The seconds a column can take (`+` and `-` step through them), the place of the usual one, and the columns shown
@@ -20,11 +20,12 @@ const MILLIS: i64 = 1000;
 /// From these statuses on a request failed, and its server did.
 const FAILED: u16 = 400;
 const SERVER_FAILED: u16 = 500;
-/// An empty cell in the copied table.
+/// An empty cell in the copied table, and one whose requests' times aren't known.
 const NOTHING: &str = "-";
+const UNKNOWN: &str = "?";
 
-/// The requests of each of a row's columns: how long each took (ms) and its status.
-type Columns = Vec<Vec<(f64, u16)>>;
+/// The requests of each of a row's columns: how long each took (ms, when it's known) and its status.
+type Columns = Vec<Vec<(Option<f64>, u16)>>;
 
 /// What the cells show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -145,47 +146,50 @@ pub struct Cell {
     /// The requests that failed (400 and over), and those the server failed (500 and over).
     pub errors: usize,
     pub server_errors: usize,
-    pub p50: f64,
-    pub p95: f64,
+    /// None when none of its requests' times is known.
+    pub p50: Option<f64>,
+    pub p95: Option<f64>,
 }
 
 impl Cell {
-    pub fn value(&self, metric: Metric) -> f64 {
+    /// What it shows; none for a time that isn't known.
+    pub fn value(&self, metric: Metric) -> Option<f64> {
         match metric {
             Metric::P95 => self.p95,
-            Metric::Errors => self.errors as f64 / self.count.max(1) as f64 * 100.0,
-            Metric::Count => self.count as f64,
+            Metric::Errors => Some(self.errors as f64 / self.count.max(1) as f64 * 100.0),
+            Metric::Count => Some(self.count as f64),
         }
     }
 
     /// Its value as the table writes it: an error rate too small to round to anything isn't none.
     fn written(&self, metric: Metric) -> String {
         match self.value(metric) {
-            value if metric == Metric::Errors && value > 0.0 && value < 1.0 => "<1".into(),
-            value => format!("{value:.0}"),
+            None => UNKNOWN.into(),
+            Some(value) if metric == Metric::Errors && value > 0.0 && value < 1.0 => "<1".into(),
+            Some(value) => format!("{value:.0}"),
         }
     }
 
     /// Its value as the matrix has it: whole, an error rate to a tenth and never 0 when a request failed.
-    fn rounded(&self, metric: Metric) -> f64 {
+    fn rounded(&self, metric: Metric) -> Option<f64> {
         const TENTHS: f64 = 10.0;
-        match (metric, self.value(metric)) {
-            (Metric::Errors, value) if value > 0.0 => (value * TENTHS).round().max(1.0) / TENTHS,
-            (_, value) => value.round(),
-        }
+        self.value(metric).map(|value| match metric {
+            Metric::Errors if value > 0.0 => (value * TENTHS).round().max(1.0) / TENTHS,
+            _ => value.round(),
+        })
     }
 
     /// Its requests' times summed up: percentiles as the endpoints tab takes them.
-    fn of(mut requests: Vec<(f64, u16)>) -> Option<Self> {
+    fn of(requests: &[(Option<f64>, u16)]) -> Option<Self> {
         if requests.is_empty() {
             return None;
         }
-        requests.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let count = requests.len();
-        let percentile = |share: f64| requests[((count as f64 * share).floor() as usize).min(count - 1)].0;
+        let mut times: Vec<f64> = requests.iter().filter_map(|(ms, _)| *ms).collect();
+        times.sort_by(f64::total_cmp);
+        let percentile = |share: f64| times.get((times.len() as f64 * share).floor() as usize).copied();
         let from = |least: u16| requests.iter().filter(|(_, status)| *status >= least).count();
         let (errors, server_errors) = (from(FAILED), from(SERVER_FAILED));
-        Some(Self { count, errors, server_errors, p50: percentile(0.5), p95: percentile(0.95) })
+        Some(Self { count: requests.len(), errors, server_errors, p50: percentile(0.5), p95: percentile(0.95) })
     }
 }
 
@@ -197,8 +201,8 @@ pub struct Row {
     pub endpoint: String,
     pub count: usize,
     pub errors: usize,
-    /// Its slowest column's p95.
-    pub worst_p95: f64,
+    /// Its slowest column's p95, when a time is known.
+    pub worst_p95: Option<f64>,
     pub cells: Vec<Option<Cell>>,
 }
 
@@ -209,8 +213,9 @@ pub struct Grid {
     pub rows: Vec<Row>,
     pub count: usize,
     pub errors: usize,
-    /// Every request's time together, for their average.
+    /// The requests' times together and how many are known, for their average.
     pub total_ms: f64,
+    pub timed: usize,
     /// The most requests in one cell.
     pub busiest: usize,
 }
@@ -220,7 +225,7 @@ impl Grid {
     pub fn new<'a>(requests: impl Iterator<Item = &'a Request>, span: Span, sort: Sort) -> Self {
         let mut places: HashMap<(&str, &str, &str), usize> = HashMap::new();
         let mut found: Vec<(&Request, Columns)> = Vec::new();
-        let mut total_ms = 0.0;
+        let (mut total_ms, mut timed) = (0.0, 0);
         for request in requests {
             let Some(column) = span.place(request.at.timestamp().as_millisecond()) else { continue };
             let key = (request.app.as_str(), request.method.as_str(), request.endpoint.as_str());
@@ -229,13 +234,14 @@ impl Grid {
                 found.len() - 1
             });
             found[row].1[column].push((request.ms, request.status));
-            total_ms += request.ms;
+            total_ms += request.ms.unwrap_or_default();
+            timed += usize::from(request.ms.is_some());
         }
         let mut rows: Vec<Row> = found.into_iter().map(|(request, columns)| row(request, columns)).collect();
         rows.sort_by(|a, b| {
             let first = match sort {
                 Sort::Busiest => b.count.cmp(&a.count),
-                Sort::WorstP95 => b.worst_p95.total_cmp(&a.worst_p95),
+                Sort::WorstP95 => slowest_first(a.worst_p95, b.worst_p95),
                 Sort::MostErrors => b.errors.cmp(&a.errors),
             };
             let name = |row: &Row| (row.endpoint.clone(), row.method.clone(), row.app.clone());
@@ -247,6 +253,7 @@ impl Grid {
             count: rows.iter().map(|row| row.count).sum(),
             errors: rows.iter().map(|row| row.errors).sum(),
             total_ms,
+            timed,
             busiest: busiest.unwrap_or_default(),
             rows,
         }
@@ -287,7 +294,8 @@ impl Grid {
         out.join("\n")
     }
 
-    /// The grid as a matrix for agents: the columns' times, and each row's values under them (null without a request).
+    /// The grid as a matrix for agents: the columns' times, and each row's values under them (null without a request, or
+    /// when their time isn't known).
     pub fn matrix(&self, metric: Metric) -> Value {
         let columns = self.served();
         let times: Vec<String> = columns.iter().map(|column| clock(self.span.bounds(*column).0)).collect();
@@ -296,7 +304,7 @@ impl Grid {
             .iter()
             .map(|row| {
                 let values: Vec<Option<f64>> =
-                    columns.iter().map(|column| row.cells[*column].map(|cell| cell.rounded(metric))).collect();
+                    columns.iter().map(|column| row.cells[*column].and_then(|cell| cell.rounded(metric))).collect();
                 json!({
                     "app": row.app, "endpoint": format!("{} {}", row.method, row.endpoint),
                     "count": row.count, "errors": row.errors, "values": values,
@@ -315,7 +323,7 @@ impl Grid {
 }
 
 fn row(first: &Request, columns: Columns) -> Row {
-    let cells: Vec<Option<Cell>> = columns.into_iter().map(Cell::of).collect();
+    let cells: Vec<Option<Cell>> = columns.iter().map(|column| Cell::of(column)).collect();
     let all = || cells.iter().flatten();
     Row {
         app: first.app.clone(),
@@ -323,7 +331,7 @@ fn row(first: &Request, columns: Columns) -> Row {
         endpoint: first.endpoint.clone(),
         count: all().map(|cell| cell.count).sum(),
         errors: all().map(|cell| cell.errors).sum(),
-        worst_p95: all().map(|cell| cell.p95).fold(0.0, f64::max),
+        worst_p95: all().filter_map(|cell| cell.p95).reduce(f64::max),
         cells,
     }
 }
@@ -356,7 +364,7 @@ mod tests {
                 method: "GET".into(),
                 path: (*path).into(),
                 status: *status,
-                ms: *ms,
+                ms: Some(*ms),
                 ..Finished::default()
             };
             requests.add(app, request, &start() + jiff::SignedDuration::from_secs(*after));
@@ -389,10 +397,10 @@ mod tests {
         let counts: Vec<usize> = orders.cells.iter().map(|cell| cell.map_or(0, |cell| cell.count)).collect();
         assert_eq!(counts, [0, 0, 0, 2, 1, 0]);
         let first = orders.cells[3].unwrap();
-        assert_eq!((first.p50, first.p95), (30.0, 30.0));
+        assert_eq!((first.p50, first.p95), (Some(30.0), Some(30.0)));
         let invoices = grid.rows[1].cells[4].unwrap();
         assert_eq!((invoices.errors, invoices.server_errors), (2, 1));
-        assert_eq!(invoices.value(Metric::Errors), 100.0);
+        assert_eq!(invoices.value(Metric::Errors), Some(100.0));
     }
 
     #[test]
@@ -446,10 +454,30 @@ mod tests {
     fn a_failure_among_many_requests_is_never_none() {
         let cell = |errors, count| Cell { count, errors, ..Cell::default() };
         let said = |cell: Cell| (cell.written(Metric::Errors), cell.rounded(Metric::Errors));
-        assert_eq!(said(cell(1, 300)), ("<1".into(), 0.3));
-        assert_eq!(said(cell(1, 5000)), ("<1".into(), 0.1));
-        assert_eq!(said(cell(1, 3)), ("33".into(), 33.3));
-        assert_eq!(said(cell(0, 300)), ("0".into(), 0.0));
+        assert_eq!(said(cell(1, 300)), ("<1".into(), Some(0.3)));
+        assert_eq!(said(cell(1, 5000)), ("<1".into(), Some(0.1)));
+        assert_eq!(said(cell(1, 3)), ("33".into(), Some(33.3)));
+        assert_eq!(said(cell(0, 300)), ("0".into(), Some(0.0)));
+    }
+
+    #[test]
+    fn requests_whose_time_isnt_known_count_but_never_as_fast_ones() {
+        let mut requests = requests(&[("shop", "/cart", 200, 40.0, 0)]);
+        for (path, after) in [("/cart", 1), ("/cart", 12), ("/orders", 1)] {
+            let request = Finished { method: "GET".into(), path: path.into(), status: 200, ..Finished::default() };
+            requests.add("shop", request, &start() + jiff::SignedDuration::from_secs(after));
+        }
+        let grid = grid(&requests, Sort::WorstP95);
+        assert_eq!((grid.count, grid.timed, grid.total_ms), (4, 1, 40.0));
+        let cart = &grid.rows[0];
+        assert_eq!((cart.endpoint.as_str(), cart.count, cart.worst_p95), ("/cart", 3, Some(40.0)));
+        let first = cart.cells[3].unwrap();
+        assert_eq!((first.count, first.p50, first.p95), (2, Some(40.0), Some(40.0)));
+        assert_eq!(grid.rows[1].worst_p95, None, "no time known: after the others");
+        let table = grid.table(Metric::P95, str::to_string);
+        assert!(table.lines().nth(2).unwrap().ends_with(" ?"), "{table}");
+        assert_eq!(grid.matrix(Metric::P95)["rows"][0]["values"], json!([40.0, null]));
+        assert_eq!(grid.matrix(Metric::Count)["rows"][0]["values"], json!([2.0, 1.0]));
     }
 
     #[test]

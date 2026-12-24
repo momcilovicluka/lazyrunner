@@ -345,7 +345,7 @@ at once while the palette wipes away.
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
 | `I` | **Lint**: what ESLint and `dotnet format` found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
 | `K` | **Stack**: which app calls which, and how those calls go; `Tab` the **code map**: what depends on what in the code; `Tab` again its **health**: each app against its targets, a .NET app's runtime, its alerts (below). `K` opens on the tab used last |
-| `H` | **Requests**: the HTTP requests the .NET apps served, per endpoint too, and as a heatmap over time (below) |
+| `H` | **Requests**: the HTTP requests the apps served, per endpoint too, and as a heatmap over time (below) |
 | `V` | **Events**: the structured logs the apps sent, by level, property and request - with `"logs": "lazyrunner"` in the profile (below) |
 | `T` | **Tests**: the project's test suites - run them in the background, see what failed, run one test (below) |
 | `L` | **lazygit** (or your `gitTool`) without leaving lazyrunner (below) |
@@ -1387,7 +1387,7 @@ it - through the nearest gap between the boxes it passes, so it stays close to i
 there's none nearer. Each box says as much as fits - the more room (fewer apps, a bigger terminal), the more, and with many apps just
 the name and state, so nothing overlaps:
 
-| Detail | .NET app | npm app | Database |
+| Detail | .NET app, or one whose requests are logged | npm app | Database |
 |---|---|---|---|
 | always | name, state (building `12/41`, waiting to build, up...), port | the same | its name |
 | 1 | how long it has run, CPU and memory, requests a minute with their p95 and 5xx | the same, with the calls its proxy made a minute (the Node hook) | commands a minute and their time |
@@ -1494,7 +1494,7 @@ healthy · △ 1 warning · ✗ 0 failing`, and the stack's last minute: `p95 42
 the stack's share of the machine: its memory and its CPU, a bar each with a segment per app in its colour and the rest
 free (`2.9 GB of 16 GB · 13 GB free`, `12% of the machine · 88% headroom`). Then a card per app, in the profile's order:
 its probe (`● up 12 ms`, not responding, starting, stopped), its CPU and memory, its p95 latency, 5xx rate and requests
-a second over the last minute (the .NET apps whose requests are logged) - each against its target, `△` near it and
+a second over the last minute (the apps whose requests are logged) - each against its target, `△` near it and
 `▲` over it - and a chart of its last minute, a filled braille area with the target dotted across and what's over it
 red; `v` switches what the cards chart (CPU, memory, p95, 5xx, requests a second, then a .NET app's time in GC, heap,
 thread pool queue and exceptions a second), the same on every card, so their spikes line up, drawing in from the left. A card's border says how it is: red failing, amber warning. Beside the cards (under them when it's
@@ -1607,6 +1607,43 @@ scopes gets the lines between its request's start and finish; when other request
 those may be theirs, and the panel says so. An endpoint's: count and errors, average,
 p50, p95 and slowest, a sparkline of its latest times, its statuses, its slowest and its latest failing requests.
 Serilog's request log has no start line, so its requests come without their log lines.
+
+**Python, Go, Rust, Java and command apps** (#91): their requests come from the access lines their servers print, by
+the patterns in `"requests"` - the language's preset has its usual servers', an app can have its own:
+
+```json
+{ "key": "pricing", "type": "python", "cwd": "pricing", "port": 8000,
+  "requests": ["^(?P<method>[A-Z]+) (?P<path>\\S+) -> (?P<status>\\d{3}) in (?P<ms>\\S+)$"] }
+```
+
+A pattern needs a `method`, a `path` and a `status` group. The time is optional: a group called `ms`, `s`, `us` or `ns`,
+which is the unit of a number alone; a unit in the line (`12.345ms`, `1.2s`, `350µs`, `1m2s`) wins over it. The groups
+can be alternatives (`a|b|c`), for a structured log whose fields come in any order. `"requests": []` turns the
+preset's off. The lines a pattern finds go to `H` and the app's log file, not to its column - but one that is an error
+or a warning too stays in the column as well. What the presets read, and what to switch on:
+
+| | read as they are | with a setting | time |
+|---|---|---|---|
+| Python | uvicorn, Django's `runserver`, Flask | gunicorn: `--access-logfile -` | not in their lines |
+| Go | gin; `slog` as text or JSON with `method`, `path` (or `uri`, `url`), `status` | | gin's; `slog`'s `latency`, `duration`, `elapsed` or `took` |
+| Rust | actix's `Logger`; `tracing` lines with `method`, `uri` or `path`, and `status` | tower-http's `TraceLayer`: `RUST_LOG=tower_http=debug` | actix's; `latency`, `duration`, `elapsed` or `took` |
+| Java | | WebFlux (Reactor Netty): `-Dreactor.netty.http.server.accessLogEnabled=true`; Quarkus: `quarkus.http.access-log.enabled=true` | Reactor Netty's |
+
+Spring MVC's Tomcat writes its access log (`server.tomcat.accesslog.enabled`) to a file, so its requests don't show. In
+Go's JSON a duration is a whole number of nanoseconds, read so from 10,000 on; a smaller one could be milliseconds and
+counts as not known - `latency_ms` says it plainly.
+
+For Go and Rust any line with all three fields is a request, whoever wrote it: a line about a call the app *made* counts
+too when it says `method`, `status` and a bare `path`, or for Rust a full address on this machine (gRPC and HTTP/2
+servers log theirs so). One to another host doesn't. Name those fields otherwise, or give the app `requests` of its own.
+
+A request whose line has no time shows `-` for it. It counts as a request and, when it failed, as an error, but never
+as a fast one: averages, percentiles, `slowest` and the health target leave it out, and the heatmap's p95 cell shows
+`?`. lazyrunner doesn't guess it. An access line says nothing of what was sent, logged or queried either, so a request's
+details say that instead of a timeline. Sending it again (`.`), copying it, bursts and comparing work as for a .NET
+app's when the app has a `port`. In the stack map (`K`) such an app has its requests a minute, its 5xx and, when known,
+its p95; which app called it is known only when the caller is a .NET or npm app. lazyrunner's own readiness check isn't
+listed, so neither is your own request to that same path (`/` without a `ready` path or a health path).
 
 **Where its time went** (#38): under its log summary, a request's details draw its timeline from those lines and when
 each arrived - no setup. The request is a bar as long as it took (the `✗` where it logged an exception); under it each
@@ -2056,7 +2093,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
 | `get_events` | The structured events the .NET apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |
-| `get_requests` | The requests the .NET apps served: newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
+| `get_requests` | The requests the apps served (`ms` is null when an access line has no time): newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |
 | `replay_request` | A request from `get_requests` sent again to its app on localhost - on the app's own port, over https when the app served it so - with the `headers` (an `Authorization` you give it) and `body` the app's log doesn't keep; answers with the new request's id, status and time, what differs from the first, and what was sent, secret headers masked. Anything but a GET, HEAD or OPTIONS repeats its writes: after `"confirm": true` |
 | `compare` | A request from `get_requests` answered by this worktree's app and by another worktree's (`with`, needed when several have a lazyrunner open): whether they answer the same, each one's status and time, and where they differ (40 at most), what differs every time only counted; `headers` and `body` as in `replay_request`. Anything but a GET, HEAD or OPTIONS writes in both: after `"confirm": true`. With `"endpoints": true` instead of an `id`: every GET endpoint requested in this run, those that differ listed the worst first (40 at most), each with the `id` to compare in full; the other methods' are named, not sent. With a `suite` from `list_tests` instead of an `id`: the suite run in both, and the tests that pass in one only, are in one only or got much slower (40 of each at most) |
@@ -2393,8 +2430,10 @@ An option holds by the files in the app's folder (`anyFile`), a program on PATH 
 `requirements.txt`, `manage.py`, `go.mod`, `Cargo.toml`, `pom.xml` or `build.gradle`), and `profile check` suggests the
 type for a command app there without a preset - as does its start sheet (`x`, `e`), dimmed, until it's set.
 
-Not for these or a command app yet, .NET and npm only: the stack map's calls, the code map, migrations, requests
-(`H`) and test suites (`T`).
+Their requests show in `H` from their servers' access lines - "Requests" above says which servers, and what to switch on.
+
+Not for these or a command app yet, .NET and npm only: the calls they make in the stack map, the code map, migrations
+and test suites (`T`).
 
 ## Compose apps
 

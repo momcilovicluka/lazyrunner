@@ -242,11 +242,11 @@ pub fn band(ui: &Ui, controller: &Controller, (width, rows): (usize, usize)) -> 
 }
 
 /// The plate at the end of a request's row: 危険 for a 5xx, 遅延 for a slow one.
-pub fn flag(labels: Option<Labels>, (status, ms): (u16, f64)) -> Option<Seg> {
+pub fn flag(labels: Option<Labels>, (status, ms): (u16, Option<f64>)) -> Option<Seg> {
     let labels = labels?;
     match () {
         _ if status >= 500 => Some(seg(format!(" {}", plate(labels, DANGER)), C::Red)),
-        _ if ms >= SLOW_MS => Some(seg(format!(" {}", plate(labels, DELAY)), C::Yellow)),
+        _ if ms.is_some_and(|ms| ms >= SLOW_MS) => Some(seg(format!(" {}", plate(labels, DELAY)), C::Yellow)),
         _ => None,
     }
 }
@@ -325,10 +325,10 @@ mod tests {
     #[test]
     fn plates_and_the_strip_say_it_in_english_alone_when_asked() {
         let english = Labels { english: true };
-        assert_eq!(flag(Some(english), (503, 10.0)).map(|flag| flag.text), Some(" DANGER".into()));
-        assert_eq!(flag(Some(Labels::default()), (503, 10.0)).map(|flag| flag.text), Some(" 危険 DANGER".into()));
-        assert_eq!(flag(Some(english), (200, 1500.0)).map(|flag| flag.text), Some(" DELAY".into()));
-        assert!(flag(None, (503, 10.0)).is_none() && flag(Some(english), (200, 10.0)).is_none());
+        assert_eq!(flag(Some(english), (503, Some(10.0))).map(|flag| flag.text), Some(" DANGER".into()));
+        assert_eq!(flag(Some(Labels::default()), (503, Some(10.0))).map(|flag| flag.text), Some(" 危険 DANGER".into()));
+        assert_eq!(flag(Some(english), (200, Some(1500.0))).map(|flag| flag.text), Some(" DELAY".into()));
+        assert!(flag(None, (503, Some(10.0))).is_none() && flag(Some(english), (200, Some(10.0))).is_none());
         let strip = detail(Some(english), "GET /x".into(), Some(503), 40);
         assert!(strip[0][0].text.contains("503 · ABNORMAL RESPONSE"), "{:?}", strip[0][0].text);
         assert_eq!(detail(None, "GET /x".into(), Some(503), 40).len(), 1);

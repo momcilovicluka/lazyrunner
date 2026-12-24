@@ -15,7 +15,7 @@ use lazyrunner_core::run::requests::MAX_REQUESTS;
 use unicode_width::UnicodeWidthStr;
 
 use super::heatmap_motion::{self as motion, Motion};
-use super::heatmap_paint::{self as paint, CLEAN, Spot};
+use super::heatmap_paint::{self as paint, CLEAN, Spot, UNKNOWN};
 use super::icons::{self, Icon};
 use super::mouse::Target;
 use super::requests::{self, Tab, Totals, View};
@@ -366,7 +366,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, height: usize) -
     ui.heatmap.columns = room.columns;
     let grid = grid(ui, controller);
     let Some(Overlay::Requests(view)) = &ui.overlay else { return Vec::new() };
-    let totals = Totals { count: grid.count, errors: grid.errors, ms: grid.total_ms };
+    let totals = Totals { count: grid.count, errors: grid.errors, timed: grid.timed, ms: grid.total_ms };
     let mut out = vec![requests::header(ui.nerd, view, controller, totals, width, ui.cursor())];
     out.extend(super::viewbar::keys(&hint(&ui.heatmap), width));
     out.push(legend(ui, &grid));
@@ -396,8 +396,7 @@ fn scrolled(top: usize, row: usize, height: usize, rows: usize) -> usize {
 /// Why the grid is empty.
 fn nothing(view: &View, controller: &Controller, span: &Span) -> Vec<Vec<Seg>> {
     if controller.requests.items.is_empty() {
-        let mut out =
-            vec![vec![seg("  No requests yet - they show up here as the .NET apps serve them.", C::DarkGray)]];
+        let mut out = vec![vec![seg("  No requests yet - they show up here as the apps serve them.", C::DarkGray)]];
         out.extend(requests::silent_apps(controller));
         return out;
     }
@@ -427,6 +426,9 @@ fn legend(ui: &Ui, grid: &Grid) -> Vec<Seg> {
     };
     if metric == Metric::Errors {
         out.push(seg(format!("{CLEAN} none  "), C::DarkGray));
+    }
+    if metric == Metric::P95 && grid.timed < grid.count {
+        out.push(seg(format!("{UNKNOWN} not logged  "), C::DarkGray));
     }
     for (level, says) in says.into_iter().enumerate() {
         out.push(paint::sample(ui, metric, level));
@@ -572,8 +574,12 @@ fn cell_line(controller: &Controller, grid: &Grid, (row, column): (usize, usize)
             let plural = if count == 1 { "" } else { "s" };
             rest.push(seg(format!("{count} request{plural}"), C::Gray));
             for (name, took) in [("p50", p50), ("p95", p95)] {
+                let Some(took) = took else { continue };
                 rest.push(seg(format!(" · {name} "), C::DarkGray));
                 rest.push(seg(requests::took(took), requests::ms_color(took)));
+            }
+            if p95.is_none() {
+                rest.push(seg(format!(" · {}", requests::lasted(None)), C::DarkGray));
             }
             rest.push(seg(" · ", C::DarkGray));
             rest.push(seg(format!("{server_errors} 5xx"), if server_errors > 0 { C::Red } else { C::DarkGray }));

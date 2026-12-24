@@ -182,11 +182,12 @@ impl Controller {
     /// them, and the slowest ("GET /api/orders/{id}" and its time).
     pub fn served_last_minute(&self, key: &str) -> Minute {
         let recent = self.served_recently(key);
-        let mut times: Vec<f64> = recent.iter().map(|(request, _)| request.ms).collect();
+        let mut times: Vec<f64> = recent.iter().filter_map(|(request, _)| request.ms).collect();
         let slowest = recent
             .iter()
-            .max_by(|a, b| a.0.ms.total_cmp(&b.0.ms))
-            .map(|(request, _)| (format!("{} {}", request.method, request.endpoint), request.ms));
+            .filter_map(|(request, _)| Some((request, request.ms?)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(request, ms)| (format!("{} {}", request.method, request.endpoint), ms));
         Minute {
             count: recent.len(),
             p95_ms: calls::p95(&mut times),
@@ -238,7 +239,7 @@ impl Controller {
             return;
         }
         let recent = self.served_recently(&edge.to);
-        let mut times: Vec<f64> = recent.iter().map(|(request, _)| request.ms).collect();
+        let mut times: Vec<f64> = recent.iter().filter_map(|(request, _)| request.ms).collect();
         let failed: Vec<std::time::Duration> =
             recent.iter().filter(|(request, _)| request.status >= 500).map(|(_, age)| *age).collect();
         let now = Instant::now();

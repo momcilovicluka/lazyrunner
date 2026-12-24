@@ -135,8 +135,8 @@ An ASP.NET (or any dotnet run) project. lazyrunner builds it with dotnet build, 
 | `migrations.project` | path |  | The project with the migrations, when it isn't the app's own. Example: `"src/Shop.Data/Shop.Data.csproj"`. |
 | `migrations.contexts` | array of strings |  | Its DbContexts. Without them, those of the model snapshots in project, else what dotnet ef dbcontext list finds. Example: `["ShopDbContext"]`. |
 | `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
-| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
-| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000. Example: `500`. |
+| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
 | `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
@@ -169,8 +169,8 @@ A folder with package.json, run with npm run <script>. It needs no build from la
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
 | `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
-| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
-| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000. Example: `500`. |
+| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
 | `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
@@ -236,6 +236,7 @@ A service in one of these languages: a command app (below) with its language's p
 | `errors` | array of strings |  | Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes). Example: `["^ERROR","Traceback"]`. |
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
+| `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint, a .NET app with an .editorconfig, by dotnet format on its solution - unless every one of its .NET apps is false; a command app only with a run here. |
 | `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
@@ -244,8 +245,8 @@ A service in one of these languages: a command app (below) with its language's p
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
 | `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
-| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
-| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000. Example: `500`. |
+| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
 | `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
@@ -286,6 +287,7 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `errors` | array of strings |  | Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes). Example: `["^ERROR","Traceback"]`. |
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
+| `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `lint` | object |  | Optional. How it lints (I, run_lint), when lazyrunner shouldn't work it out: false leaves it out. An npm app lints by itself when it's an Nx workspace or uses ESLint, a .NET app with an .editorconfig, by dotnet format on its solution - unless every one of its .NET apps is false; a command app only with a run here. |
 | `lint.run` | text or list |  | Optional. The command that lints it, in its folder, instead of what lazyrunner found. One that asks for ESLint's JSON (--format json) is told where to write it (--output-file) and gives findings; any other only whether it passed. Example: `"npm run lint -- --format json"`. |
@@ -294,8 +296,8 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `restart` |  |  | Optional. onCrash: when it crashes (exits by itself, not with 0) lazyrunner starts it again after a wait that doubles each time - 1 s, 2 s, 4 s, at most 30 s, starting over once it has stayed up a minute - and holds it after 3 crashes within 2 minutes (u starts it again). A stop you asked for, a restart or a branch change never counts. never (the default): it stays down. Default: `never`. Example: `"onCrash"`. |
 | `logFile` | path |  | Optional. The file its log goes to, from the repo root. When it runs outside lazyrunner (debugged in Visual Studio, started in a terminal) and a adopts it, its column tails this file - lazyrunner can't read the console of a process it didn't start. Example: `"src/Orders/logs/orders.log"`. |
 | `health` | object |  | Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack screen's Health tab (K) holds the app to, and what its response-time probe asks for. A reading over its target for a minute is an alert - the log says so, the app's title flashes and a notification goes out - until it recovers; a on the Health tab acknowledges it. Without it: p95 1000 ms, 5% 5xx, 2048 MB, 90% CPU; for a .NET app's runtime, read over its diagnostics channel: starvation above a 0 thread pool queue, 20% time in GC, 20% heap growth, 10 exceptions a second. |
-| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
-| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `health.p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000. Example: `500`. |
+| `health.errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05. Example: `0.02`. |
 | `health.memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `health.cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
 | `health.threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
@@ -329,8 +331,8 @@ Optional, on a .NET, npm, Python, Go, Rust, Java or command app. What the Stack 
 
 | Field | Type | Required | What it does |
 |---|---|---|---|
-| `p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000. Example: `500`. |
-| `errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05. Example: `0.02`. |
+| `p95Ms` | number |  | Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000. Example: `500`. |
+| `errorRate` | number |  | Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05. Example: `0.02`. |
 | `memoryMb` | number |  | Optional. Memory of the app's whole process tree, in MB. Default 2048. Example: `1500`. |
 | `cpuPercent` | number |  | Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90. Example: `80`. |
 | `threadPoolQueue` | number |  | Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0. Example: `10`. |
@@ -368,6 +370,7 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `errors` | array of strings |  | Optional. Regular expressions of an error line. |
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line. |
 | `frames` | string |  | Optional. A regular expression of a stack frame, with file and line groups. |
+| `requests` | array of strings |  | Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time. |
 | `options` | array of objects |  | Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own. Example: `[{"when":{"anyFile":["uv.lock"]},"install":"uv sync"}]`. |
 
 #### A task ("tasks")
@@ -477,6 +480,18 @@ A language's type is short for a command app with that preset: `"type": "command
 app, and a `presets/python.json` of yours or a profile's own `"presets": { "python": … }` changes both. An older
 lazyrunner that doesn't know the type stops with `type must be 'dotnet', 'npm', 'command' or 'compose' (it is
 'python')`; the longer form works there.
+
+**Its requests in `H`.** A command or language app's requests come from the access lines its server prints: each preset
+knows its usual servers' (the README's "Requests" says which, and what some need switched on). For another format,
+`requests` has a pattern with `method`, `path` and `status` groups, and one for the time when the line says it - `ms`,
+`s`, `us` or `ns`, the unit of a number alone. For the mail server above, printing `GET /inbox 200 12`:
+
+```json
+"requests": ["^(?P<method>[A-Z]+) (?P<path>/\\S*) (?P<status>\\d{3}) (?P<ms>\\d+)$"]
+```
+
+Those lines leave the app's column for `H` and its log file, unless they're errors or warnings too. An app's own
+`requests` replace its preset's, and `[]` turns them off.
 
 **Your own preset.** For a language lazyrunner has no type for, or your own way to run one it has. A preset is the fields it fills in, plus `options` for what depends on the folder (the first
 whose `when` holds - a file there, a program on PATH - wins). Put one in a `presets` folder beside your profiles

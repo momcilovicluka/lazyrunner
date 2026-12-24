@@ -189,7 +189,7 @@ impl Seen {
                     "method": request.method,
                     "path": request.path,
                     "status": request.status,
-                    "ms": request.ms.round() as u64,
+                    "ms": request.ms.map(|ms| ms.round() as u64),
                 })
             })
             .collect();

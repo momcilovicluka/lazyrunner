@@ -208,19 +208,26 @@ async fn a_browser_apps_calls_are_in_its_config_and_their_figures_what_the_api_s
         edges.iter().find(|edge| edge.from == "shop" && edge.to == "orders").expect("its proxy names orders' port");
     assert_eq!((shop.declared_in.as_deref(), shop.seen, shop.served), (Some("proxy.conf.json"), 0, false));
 
-    let finished = |status: u16, ms: f64| crate::run::requests::Finished {
+    let finished = |status: u16, ms: Option<f64>| crate::run::requests::Finished {
         method: "GET".into(),
         path: "/api/orders".into(),
         status,
         ms,
         ..Default::default()
     };
-    sample.requests.add("orders", finished(200, 20.0), jiff::ZonedDateTime::now());
-    sample.requests.add("orders", finished(500, 80.0), jiff::ZonedDateTime::now());
+    sample.requests.add("orders", finished(200, Some(20.0)), jiff::ZonedDateTime::now());
+    sample.requests.add("orders", finished(500, Some(80.0)), jiff::ZonedDateTime::now());
     let edges = sample.stack_edges();
     let shop = edges.iter().find(|edge| edge.from == "shop" && edge.to == "orders").expect("still there");
     assert!(shop.served, "a browser app can't log its calls: what orders served stands for them");
     assert_eq!((shop.calls, shop.failed, shop.p95_ms), (2, 1, Some(80.0)));
+    for _ in 0..40 {
+        sample.requests.add("orders", finished(200, None), jiff::ZonedDateTime::now());
+    }
+    let shop = sample.stack_edges().into_iter().find(|edge| edge.from == "shop" && edge.to == "orders").unwrap();
+    assert_eq!((shop.calls, shop.p95_ms), (42, Some(80.0)), "one whose time isn't known isn't a fast one");
+    let minute = sample.served_last_minute("orders");
+    assert_eq!((minute.p95_ms, minute.slowest), (Some(80.0), Some(("GET /api/orders".into(), 80.0))));
 }
 
 #[tokio::test]
@@ -725,6 +732,42 @@ async fn a_command_app_runs_in_its_folder_with_its_port_and_is_up_once_its_line_
     assert!(started.starts_with("port 47998 in") && started.trim_end().ends_with("svc"), "{said:?}");
     assert_eq!(state.errors, 1, "{said:?}");
     controller.stop(None, true);
+}
+
+/// An app's access lines are its requests - counted for its rate - but not the one its own readiness check makes.
+#[tokio::test]
+async fn a_command_apps_access_lines_are_its_requests_but_not_lazyrunners_own_check() {
+    use crate::run::{Event, Tag};
+    let temp = TempDir::new("command-requests");
+    let repo = temp.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let profile = json!({
+        "schemaVersion": 1, "id": "shop", "name": "Shop", "detect": { "anyFile": ["marker"] }, "watch": ["."],
+        "apps": [{ "key": "shop", "name": "Shop", "type": "python", "run": "serve", "cwd": ".", "port": 47997,
+                   "ready": { "http": "/health" } }]
+    });
+    let file = temp.join("profile.json");
+    crate::config::write(&file, &profile).unwrap();
+    let paths = Paths {
+        config_file: temp.join("config.json"),
+        state_dir: temp.join("state"),
+        profiles: ProfileDirs { user: temp.join("profiles"), bundled: temp.join("bundled"), only: Some(file.clone()) },
+    };
+    crate::config::write(&paths.config_file, &json!({})).unwrap();
+    let project = import(&file, &paths.profiles).unwrap();
+    let (events, _rx) = mpsc::unbounded_channel();
+    let mut controller = Controller::new(Setup { project, root: repo, paths, events, guard: None }).unwrap();
+    let generation = controller.states[0].generation;
+    for (path, status) in [("/health", 200), ("/orders", 200), ("/orders", 500)] {
+        let line = format!("INFO:     127.0.0.1:52144 - \"GET {path} HTTP/1.1\" {status} OK");
+        controller.handle(Event::Output { tag: Tag::App { key: "shop".into(), generation }, line });
+    }
+    let served: Vec<(&str, u16)> =
+        controller.requests.items.iter().map(|request| (request.path.as_str(), request.status)).collect();
+    assert_eq!(served, [("/orders", 200), ("/orders", 500)]);
+    assert_eq!(controller.states[0].requests, 2);
+    let minute = controller.served_last_minute("shop");
+    assert_eq!((minute.p95_ms, minute.slowest), (None, None), "their time isn't known, so they aren't fast");
 }
 
 /// Tasks run for real (by cmd or sh): their output under a rule in the panel's log, a good one's time, a failed one's

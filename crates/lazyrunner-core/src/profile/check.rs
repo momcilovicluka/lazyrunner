@@ -111,6 +111,7 @@ pub const FIELDS: Fields = Fields {
         "errors",
         "warnings",
         "frames",
+        "requests",
         "preset",
         "path",
         "tools",
@@ -141,6 +142,7 @@ pub const FIELDS: Fields = Fields {
         "errors",
         "warnings",
         "frames",
+        "requests",
         "options",
     ],
     task: &["key", "name", "run", "cwd", "env"],
@@ -647,6 +649,7 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
             }
         }
     }
+    check_requests(field(app, "requests"), &format!("{at}.requests"), problems);
     let frames = field(app, "frames");
     if frames.is_null() {
         return;
@@ -659,6 +662,38 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
         Some(Ok(_)) => problems.push(format!("{at}.frames needs a (?P<file>...) and a (?P<line>...) group")),
         Some(Err(error)) => problems.push(format!("{at}.frames must be a regular expression: {error}")),
         None => problems.push(format!("{at}.frames must be a regular expression with file and line groups")),
+    }
+}
+
+/// A command app's access lines (`"requests"`): patterns, each with the groups that make a line a request.
+fn check_requests(requests: &Value, at: &str, problems: &mut Vec<String>) {
+    use crate::run::access_lines::{NEEDED, TIMES};
+    if requests.is_null() {
+        return;
+    }
+    if !texts(requests) {
+        problems.push(format!("{at} must be a list of regular expressions, one for each way it logs a request"));
+        return;
+    }
+    for (index, pattern) in list(requests).into_iter().enumerate() {
+        let at = format!("{at}[{index}]");
+        let pattern = match Regex::new(&text(pattern)) {
+            Ok(pattern) => pattern,
+            Err(error) => {
+                problems.push(format!("{at} must be a regular expression: {error}"));
+                continue;
+            }
+        };
+        let has = |group: &str| pattern.capture_names().flatten().any(|name| name == group);
+        let missing: Vec<String> =
+            NEEDED.iter().filter(|group| !has(group)).map(|group| format!("(?P<{group}>...)")).collect();
+        if !missing.is_empty() {
+            let times = one_of(&TIMES.map(|(name, _)| name.to_string()));
+            problems.push(format!(
+                "{at} needs {} - a request's method, path and status; {times} is its time, when the line says it",
+                missing.join(" and ")
+            ));
+        }
     }
 }
 

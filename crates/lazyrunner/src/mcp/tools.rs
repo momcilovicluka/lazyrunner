@@ -126,8 +126,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "get_requests",
-            "The HTTP requests the .NET apps served, newest or slowest first: id, method, path, endpoint, status, ms. \
-             Narrow by `since` (the last answer's `next`), app, errors only (400+), `path`, `endpoint` (and \
+            "The HTTP requests the apps served, newest or slowest first: id, method, path, endpoint, status, ms (null: \
+             not logged). Narrow by `since` (the last answer's `next`), app, errors only (400+), `path`, `endpoint` (and \
              `method`); `limit` 50 (500 at most). `endpoints`: per endpoint instead (count, errors, p50, p95, max).",
             json!({
                 "app": app,

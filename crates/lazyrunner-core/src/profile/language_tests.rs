@@ -114,6 +114,30 @@ fn what_an_app_of_a_languages_type_sets_itself_wins_as_it_does_for_a_command_app
 }
 
 #[test]
+fn each_language_knows_its_servers_access_lines_and_an_app_can_say_its_own_or_none() {
+    let temp = TempDir::new("language-requests");
+    let repo = shop(&temp);
+    let requests = |app: Value| load(&temp, &repo, &[app]).unwrap().apps[0].command().unwrap().requests.clone();
+    let own = "(?P<method>[A-Z]+) (?P<path>/.*) (?P<status>[0-9]+)";
+    for language in LANGUAGES {
+        assert!(!requests(typed(language)).is_empty(), "{language}");
+        assert_eq!(requests(with(typed(language), &json!({ "requests": [own] }))), [own]);
+        assert!(requests(with(typed(language), &json!({ "requests": [] }))).is_empty());
+    }
+}
+
+#[test]
+fn a_request_pattern_that_cant_say_a_request_is_told_what_it_needs() {
+    let temp = TempDir::new("language-requests-wrong");
+    let repo = shop(&temp);
+    let said = |requests: Value| error(&temp, &repo, with(typed(apptypes::GO), &json!({ "requests": requests })));
+    assert!(said(json!(["(?P<path>x) ("])).contains("requests[0] must be a regular expression"));
+    let missing = said(json!(["(?P<method>x) (?P<path>x) (?P<status>x)", "(?P<path>x)"]));
+    assert!(missing.contains("requests[1] needs (?P<method>...) and (?P<status>...)"), "{missing}");
+    assert!(said(json!("GET")).contains("requests must be a list of regular expressions"));
+}
+
+#[test]
 fn a_profiles_own_preset_of_a_languages_name_is_what_its_type_uses() {
     let temp = TempDir::new("language-own-preset");
     let repo = shop(&temp);

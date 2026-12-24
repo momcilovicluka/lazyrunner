@@ -643,7 +643,7 @@ mod tests {
             path: "/orders".into(),
             endpoint: "/orders".into(),
             status: 200,
-            ms: 20.0,
+            ms: Some(20.0),
             length: String::new(),
             content: String::new(),
             proto: String::new(),

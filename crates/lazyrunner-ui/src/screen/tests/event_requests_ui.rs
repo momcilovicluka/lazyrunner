@@ -20,7 +20,7 @@ async fn a_request_from_events_says_so_and_get_request_has_its_lines_and_command
         method: "GET".into(),
         path: "/api/orders".into(),
         status: 200,
-        ms: 20.0,
+        ms: Some(20.0),
         exact: Some(vec![first, first + 1, first + 2]),
         timed: Some(vec![9.0, 9.0, 15.0]),
         db: summarize(&[(8.0, "SELECT [o].[Id] FROM [Orders] AS [o]".into())]),

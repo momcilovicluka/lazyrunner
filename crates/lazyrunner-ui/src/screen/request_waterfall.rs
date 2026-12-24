@@ -95,7 +95,7 @@ fn p95(controller: &Controller, request: &Request) -> Option<f64> {
     let same = controller.requests.items.iter().filter(|other| {
         other.app == request.app && other.method == request.method && other.endpoint == request.endpoint
     });
-    endpoints(same).pop().filter(|usual| usual.count >= USUAL).map(|usual| usual.p95)
+    endpoints(same).pop().filter(|usual| usual.count >= USUAL).and_then(|usual| usual.p95())
 }
 
 /// A bar's cells as segments - eighths in `color` (or `glyph` for each filled cell) - over the baseline's ghost and

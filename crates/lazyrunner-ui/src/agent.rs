@@ -14,7 +14,7 @@ use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::impact::Impact;
-use lazyrunner_core::run::requests::{Endpoint, Request, Source, endpoints};
+use lazyrunner_core::run::requests::{Endpoint, Request, Source, Times, endpoints, slowest_first};
 use lazyrunner_core::run::suites::{Outcome, Suite};
 use lazyrunner_core::run::{Command, Controller, Origin};
 use serde_json::{Value, json};
@@ -70,9 +70,15 @@ const REQUESTS: usize = 50;
 const MAX_REQUESTS: usize = 500;
 /// A request's log lines in get_request, at most (the newest).
 const REQUEST_LOG_LINES: usize = 300;
-const NO_REQUESTS: &str = "No requests yet: they come from ASP.NET's request log of the .NET apps lazyrunner started. \
+const NO_REQUESTS: &str = "No requests yet: they come from ASP.NET's request log of the .NET apps lazyrunner started, and \
+                           from the access lines of a command app with \"requests\" in its profile. \
                            An app that logs only somewhere else (Serilog to Seq, say) needs \"args\" in its profile to \
                            log to the console (README, \"Requests\").";
+/// Why a request read from an access line has no log lines, and why others don't.
+const ACCESS_LINE: &str =
+    "it's from its app's access line, which doesn't say what the app logged or queried while serving it";
+const NO_START: &str =
+    "its app logs no \"Request starting\" line for it (Serilog's request log says only when one finished)";
 /// The notes an answer carries when it needs them (#112): a request that looks like an N+1, an endpoint with such
 /// requests, lines that didn't fit, a request's log lines that may hold other requests' too.
 const N_PLUS_ONE: &str = "n_plus_one: the times one query ran in that request - an N+1; get_request has it in full";
@@ -598,7 +604,7 @@ fn request_row(controller: &Controller, request: &Request) -> Value {
         "path": request.path,
         "endpoint": request.endpoint,
         "status": request.status,
-        "ms": ms(request.ms),
+        "ms": request.ms.map(ms),
     });
     if let Some(repeated) = request.db.as_ref().and_then(|db| db.repeated.as_ref()) {
         row["n_plus_one"] = json!(repeated.count);
@@ -610,17 +616,18 @@ fn request_row(controller: &Controller, request: &Request) -> Value {
 }
 
 fn endpoint_row(endpoint: &Endpoint) -> Value {
+    let time = |of: fn(Times) -> f64| endpoint.times.map(of).map(ms);
     json!({
         "app": endpoint.app,
         "method": endpoint.method,
         "endpoint": endpoint.endpoint,
         "count": endpoint.count,
         "errors": endpoint.errors,
-        "avg_ms": ms(endpoint.avg),
-        "p50_ms": ms(endpoint.p50),
-        "p95_ms": ms(endpoint.p95),
-        "max_ms": ms(endpoint.max),
-        "total_ms": ms(endpoint.total),
+        "avg_ms": time(|times| times.avg),
+        "p50_ms": time(|times| times.p50),
+        "p95_ms": time(|times| times.p95),
+        "max_ms": time(|times| times.max),
+        "total_ms": time(|times| times.total),
         "n_plus_one_requests": endpoint.n_plus_one,
     })
 }
@@ -652,7 +659,7 @@ fn matching<'a>(controller: &'a Controller, args: &Value) -> Result<Vec<&'a Requ
         .collect())
 }
 
-/// The requests the .NET apps served (the requests view) that `matching` lets through: newest first, or slowest - or,
+/// The requests the apps served (the requests view) that `matching` lets through: newest first, or slowest - or,
 /// with `endpoints`, summed up per endpoint, the most time first. `next` is the id to pass as `since` for what comes
 /// after.
 fn requests(controller: &Controller, args: &Value) -> Answer {
@@ -672,7 +679,8 @@ fn requests(controller: &Controller, args: &Value) -> Answer {
     }
     if args["endpoints"].as_bool().unwrap_or(false) {
         let mut summed = endpoints(list.into_iter());
-        summed.sort_by(|a, b| b.total.total_cmp(&a.total));
+        let total = |endpoint: &Endpoint| endpoint.times.map(|times| times.total);
+        summed.sort_by(|a, b| slowest_first(total(a), total(b)).then(b.count.cmp(&a.count)));
         answer["matching"] = json!(summed.len());
         let shown: Vec<Value> = summed.iter().take(limit).map(endpoint_row).collect();
         if shown.iter().any(|row| row["n_plus_one_requests"].as_u64().is_some_and(|count| count > 0)) {
@@ -682,7 +690,7 @@ fn requests(controller: &Controller, args: &Value) -> Answer {
         return Ok(answer);
     }
     if slowest {
-        list.sort_by(|a, b| b.ms.total_cmp(&a.ms));
+        list.sort_by(|a, b| slowest_first(a.ms, b.ms));
     }
     answer["matching"] = json!(list.len());
     let shown: Vec<Value> = list.iter().take(limit).map(|request| request_row(controller, request)).collect();
@@ -703,15 +711,17 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
         return Err(("not_found", format!("no request {id}: lazyrunner keeps the newest ones while it runs")));
     };
     let mut answer = request_row(controller, request);
-    answer["protocol"] = json!(request.proto);
-    answer["sent"] = json!({ "content_type": request.sent_content, "length": request.sent_length });
-    answer["returned"] = json!({ "content_type": request.content, "length": request.length });
+    if request.source != Source::AccessLine {
+        answer["protocol"] = json!(request.proto);
+        answer["sent"] = json!({ "content_type": request.sent_content, "length": request.sent_length });
+        answer["returned"] = json!({ "content_type": request.content, "length": request.length });
+    }
     let same = controller.requests.items.iter().filter(|other| {
         other.app == request.app && other.method == request.method && other.endpoint == request.endpoint
     });
     if let Some(usual) = endpoints(same).pop() {
         let mut stats = endpoint_row(&usual);
-        stats["slower_than_p95"] = json!(request.ms > usual.p95);
+        stats["slower_than_p95"] = json!(request.ms.zip(usual.p95()).map(|(took, p95)| took > p95));
         answer["endpoint_stats"] = stats;
     }
     if let Some(fall) = controller.waterfall(request) {
@@ -727,7 +737,7 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
         let Some(log) = views::event_log(controller, request, REQUEST_LOG_LINES) else {
             answer["log"] = json!({
                 "known": false,
-                "why": "its app logs no \"Request starting\" line for it (Serilog's request log says only when one finished)",
+                "why": if request.source == Source::AccessLine { ACCESS_LINE } else { NO_START },
             });
             return Ok(answer);
         };
@@ -760,7 +770,7 @@ fn one_request(controller: &Controller, args: &Value) -> Answer {
 /// the query it ran over and over.
 fn database(request: &Request) -> Value {
     let db = request.db.clone().unwrap_or_default();
-    let share = if request.ms > 0.0 { (db.total_ms / request.ms * 100.0).round() / 100.0 } else { 0.0 };
+    let share = request.ms.filter(|took| *took > 0.0).map_or(0.0, |took| (db.total_ms / took * 100.0).round() / 100.0);
     let repeated = db.repeated.map(|repeated| {
         json!({
             "sql": repeated.sql,

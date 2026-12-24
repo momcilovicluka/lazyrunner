@@ -1,4 +1,4 @@
-//! H: the HTTP requests the .NET apps served, newest (or slowest) first, or summed up per endpoint: count, errors,
+//! H: the HTTP requests the apps served, newest (or slowest) first, or summed up per endpoint: count, errors,
 //! average, 95th percentile, slowest. Errors only, one app, a path filter; y copies a row, w opens a GET request.
 //! Enter (or Space) shows the selected row's details in a panel on the right: a request's log lines, database
 //! commands and how it compares with its endpoint; an endpoint's times, statuses, slowest and failing requests.
@@ -10,7 +10,7 @@ use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::event_filter::Followed;
 use lazyrunner_core::run::heatmap::clock;
-use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, Source, endpoints};
+use lazyrunner_core::run::requests::{self, Endpoint, REPLAYABLE, Request, Source, Times, endpoints, slowest_first};
 use unicode_width::UnicodeWidthStr;
 
 use super::columns::{contains_ignore_case, fit, line_color};
@@ -49,6 +49,11 @@ const SPARK_MAX: usize = 60;
 const N_PLUS_ONE_SQL: usize = 160;
 /// An endpoint with fewer requests isn't compared with.
 const USUAL_MIN: usize = 5;
+/// A time that isn't known, in a table.
+const UNKNOWN: &str = "-";
+/// What a request read from an access line has no more to say of.
+const ACCESS_LINE: &str = "From its app's access line, which says no more: not what it sent and returned, what it logged \
+                           or its database commands.";
 /// What a request's details say of one read from its app's structured events.
 const FROM_EVENTS: &str = " · from its events";
 const SPARKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -180,7 +185,7 @@ fn shown<'a>(view: &View, controller: &'a Controller) -> Vec<&'a Request> {
         })
         .collect();
     if SORTS[view.sort] == "slowest" {
-        list.sort_by(|a, b| b.ms.total_cmp(&a.ms));
+        list.sort_by(|a, b| slowest_first(a.ms, b.ms));
     }
     list
 }
@@ -199,14 +204,15 @@ pub(super) fn endpoint_index(view: &View, controller: &Controller, endpoint: &En
 /// The shown requests per endpoint, by the chosen sort (the most first).
 fn summed(view: &View, controller: &Controller) -> Vec<Endpoint> {
     let mut list = endpoints(shown(&View { sort: 0, ..view.clone() }, controller).into_iter());
+    let time = |endpoint: &Endpoint, of: fn(Times) -> f64| endpoint.times.map(of);
     let key = |endpoint: &Endpoint| match ENDPOINT_SORTS[view.endpoint_sort] {
-        "avg" => endpoint.avg,
-        "max" => endpoint.max,
-        "count" => endpoint.count as f64,
-        "errors" => endpoint.errors as f64,
-        _ => endpoint.total,
+        "avg" => time(endpoint, |times| times.avg),
+        "max" => time(endpoint, |times| times.max),
+        "count" => Some(endpoint.count as f64),
+        "errors" => Some(endpoint.errors as f64),
+        _ => time(endpoint, |times| times.total),
     };
-    list.sort_by(|a, b| key(b).total_cmp(&key(a)));
+    list.sort_by(|a, b| slowest_first(key(a), key(b)).then(b.count.cmp(&a.count)));
     list
 }
 
@@ -711,20 +717,16 @@ fn copy_row(ui: &Ui, controller: &mut Controller, view: &View) {
         Tab::Requests => shown(view, controller).get(view.index).map(|request| {
             let (name, url) = (app_name(controller, &request.app), url(controller, request));
             let at = request.at.strftime(lazyrunner_core::time::DAY_CLOCK);
-            format!("{} {url} -> {} in {} ms ({name}, {at})", request.method, request.status, ms(request.ms))
+            let took = request.ms.map_or(String::new(), |took| format!(" in {} ms", ms(took)));
+            format!("{} {url} -> {}{took} ({name}, {at})", request.method, request.status)
         }),
         Tab::Endpoints => summed(view, controller).get(view.index).map(|endpoint| {
             let name = app_name(controller, &endpoint.app);
-            format!(
-                "{} {} ({name}): {} requests, {} errors, avg {} ms, p95 {} ms, max {} ms",
-                endpoint.method,
-                endpoint.endpoint,
-                endpoint.count,
-                endpoint.errors,
-                ms(endpoint.avg),
-                ms(endpoint.p95),
-                ms(endpoint.max)
-            )
+            let times = endpoint.times.map_or(String::new(), |Times { avg, p95, max, .. }| {
+                format!(", avg {} ms, p95 {} ms, max {} ms", ms(avg), ms(p95), ms(max))
+            });
+            let Endpoint { method, endpoint, count, errors, .. } = endpoint;
+            format!("{method} {endpoint} ({name}): {count} requests, {errors} errors{times}")
         }),
         Tab::Spec | Tab::Heatmap => None,
     };
@@ -771,6 +773,21 @@ fn open_log(ui: &Ui, controller: &mut Controller, view: &View) {
 
 pub(super) fn ms(ms: f64) -> String {
     if ms >= 10_000.0 { format!("{:.1}s", ms / 1000.0) } else { format!("{ms:.0}") }
+}
+
+/// A time in a table's cell: `-` when it isn't known.
+fn cell(time: Option<f64>) -> String {
+    time.map_or(UNKNOWN.into(), ms)
+}
+
+/// How long a request took in a sentence.
+pub(super) fn lasted(time: Option<f64>) -> String {
+    time.map_or("time not logged".into(), |time| format!("{} ms", ms(time)))
+}
+
+/// The colour of a time, grey when it isn't known.
+fn cell_color(time: Option<f64>) -> C {
+    time.map_or(C::DarkGray, ms_color)
 }
 
 /// How long a request took, with its unit.
@@ -925,7 +942,7 @@ fn detail(controller: &Controller, request: Option<&Request>) -> String {
     let content = if request.content.is_empty() { String::new() } else { format!(" · {}", request.content) };
     let (name, at) = (app_name(controller, &request.app), request.at.strftime(lazyrunner_core::time::CLOCK));
     let (method, path, status) = (&request.method, &request.path, request.status);
-    format!(" {method} {path}   {status} · {} ms{length}{content} · {name} · {at}", ms(request.ms))
+    format!(" {method} {path}   {status} · {}{length}{content} · {name} · {at}", lasted(request.ms))
 }
 
 /// The list on the left, the details on the right.
@@ -1031,23 +1048,24 @@ fn request_details(
             format!("{} {}", request.status, reason(request.status)).trim_end().to_string(),
             status_color(request.status),
         ),
-        seg(format!(" · {} ms", ms(request.ms)), ms_color(request.ms)),
+        seg(format!(" · {}", lasted(request.ms)), cell_color(request.ms)),
     ]);
     let source = if request.source == Source::Events { FROM_EVENTS } else { "" };
     lines.push(vec![seg(format!("{name} · {at}{proto}{source}"), C::DarkGray)]);
     let same = controller.requests.items.iter().filter(|other| {
         other.app == request.app && other.method == request.method && other.endpoint == request.endpoint
     });
-    if let Some(usual) = endpoints(same).pop().filter(|usual| usual.count >= USUAL_MIN) {
-        let (verdict, color) = if request.ms > usual.p95 {
+    let usual = endpoints(same).pop().filter(|usual| usual.count >= USUAL_MIN);
+    if let Some((usual, times, took)) = usual.and_then(|usual| Some((usual.count, usual.times?, request.ms?))) {
+        let (verdict, color) = if took > times.p95 {
             ("slower than 95% of them", C::Yellow)
-        } else if request.ms <= usual.p50 {
+        } else if took <= times.p50 {
             ("faster than half of them", C::Green)
         } else {
             ("as usual", C::DarkGray)
         };
         lines.push(vec![
-            seg(format!("{} requests · p50 {} · p95 {} ms · ", usual.count, ms(usual.p50), ms(usual.p95)), C::DarkGray),
+            seg(format!("{usual} requests · p50 {} · p95 {} ms · ", ms(times.p50), ms(times.p95)), C::DarkGray),
             seg(verdict, color),
         ]);
     }
@@ -1055,6 +1073,10 @@ fn request_details(
         lines.extend(super::request_waterfall::compare(request, baseline, width));
     }
     lines.push(Vec::new());
+    if request.source == Source::AccessLine {
+        lines.extend(words(ACCESS_LINE, width).into_iter().map(|line| vec![seg(line, C::DarkGray)]));
+        return lines;
+    }
     lines.push(vec![seg("sent      ", C::DarkGray), seg(body(&request.sent_content, &request.sent_length), C::Gray)]);
     lines.push(vec![seg("returned  ", C::DarkGray), seg(body(&request.content, &request.length), C::Gray)]);
     lines.push(Vec::new());
@@ -1085,11 +1107,8 @@ fn request_details(
         seg(if request.exact.is_some() { " · its own, by RequestId" } else { "" }, C::DarkGray),
     ]);
     if let Some(db) = &request.db {
-        let share = if request.ms > 0.0 {
-            format!(" · {:.0}% of its time", db.total_ms / request.ms * 100.0)
-        } else {
-            String::new()
-        };
+        let share = request.ms.filter(|took| *took > 0.0);
+        let share = share.map_or(String::new(), |took| format!(" · {:.0}% of its time", db.total_ms / took * 100.0));
         let (commands, total, slowest) = (db.commands, ms(db.total_ms), ms(db.slowest_ms));
         let text = format!("DB {commands} commands · {total} ms{share} · slowest {slowest} ms");
         lines.extend(words(&text, width).into_iter().map(|line| vec![seg(line, C::Cyan)]));
@@ -1145,6 +1164,23 @@ fn request_details(
     lines
 }
 
+/// An endpoint's times and a sparkline of the latest; or that its app logs none.
+fn endpoint_times(endpoint: &Endpoint, requests: &[&Request], width: usize) -> Vec<Vec<Seg>> {
+    let Some(Times { avg, p50, p95, max, .. }) = endpoint.times else {
+        return vec![vec![seg("times not known: its app's access lines have none", C::DarkGray)]];
+    };
+    let mut times = vec![seg("avg", C::DarkGray)];
+    for (label, value) in [("", avg), (" · p50", p50), (" · p95", p95), (" · max", max)] {
+        times.push(seg(format!("{label} "), C::DarkGray));
+        times.push(seg(ms(value), ms_color(value)));
+    }
+    times.push(seg(" ms", C::DarkGray));
+    let latest: Vec<f64> = requests.iter().filter_map(|request| request.ms).take(width.min(SPARK_MAX)).collect();
+    let top = latest.iter().copied().fold(1.0, f64::max);
+    let spark: String = latest.iter().rev().map(|ms| SPARKS[((ms / top * 7.999).floor() as usize).min(7)]).collect();
+    vec![times, vec![seg(spark, C::Cyan), seg("  latest", C::DarkGray)]]
+}
+
 /// The selected endpoint: its times, a sparkline of the latest, its statuses, its slowest and latest failing requests.
 fn endpoint_details(
     view: &View,
@@ -1170,19 +1206,7 @@ fn endpoint_details(
         seg(format!("{} · {} requests · ", app_name(controller, &endpoint.app), endpoint.count), C::DarkGray),
         seg(format!("{} errors ({share}%)", endpoint.errors), if endpoint.errors > 0 { C::Red } else { C::DarkGray }),
     ]);
-    let mut times = vec![seg("avg", C::DarkGray)];
-    for (label, value) in
-        [("", endpoint.avg), (" · p50", endpoint.p50), (" · p95", endpoint.p95), (" · max", endpoint.max)]
-    {
-        times.push(seg(format!("{label} "), C::DarkGray));
-        times.push(seg(ms(value), ms_color(value)));
-    }
-    times.push(seg(" ms", C::DarkGray));
-    lines.push(times);
-    let latest: Vec<f64> = requests.iter().take(width.min(SPARK_MAX)).rev().map(|request| request.ms).collect();
-    let top = latest.iter().copied().fold(1.0, f64::max);
-    let spark: String = latest.iter().map(|ms| SPARKS[((ms / top * 7.999).floor() as usize).min(7)]).collect();
-    lines.push(vec![seg(spark, C::Cyan), seg("  latest", C::DarkGray)]);
+    lines.extend(endpoint_times(endpoint, &requests, width));
     let mut statuses: Vec<(u16, usize)> = Vec::new();
     for request in &requests {
         match statuses.iter_mut().find(|(status, _)| *status == request.status) {
@@ -1206,12 +1230,15 @@ fn endpoint_details(
         let path = cut(&request.path, width.saturating_sub(20));
         vec![seg("  ", C::Gray), first, seg(format!("  {at}  "), C::DarkGray), seg(path, C::Gray)]
     };
-    let mut slowest = requests.clone();
-    slowest.sort_by(|a, b| b.ms.total_cmp(&a.ms));
-    lines.push(Vec::new());
-    lines.push(vec![seg("Slowest", C::White)]);
-    for request in slowest.iter().take(LISTED) {
-        lines.push(listed(request, seg(format!("{:>7} ms", ms(request.ms)), ms_color(request.ms))));
+    let mut slowest: Vec<(&Request, f64)> =
+        requests.iter().filter_map(|request| Some((*request, request.ms?))).collect();
+    slowest.sort_by(|a, b| b.1.total_cmp(&a.1));
+    if !slowest.is_empty() {
+        lines.push(Vec::new());
+        lines.push(vec![seg("Slowest", C::White)]);
+    }
+    for (request, took) in slowest.into_iter().take(LISTED) {
+        lines.push(listed(request, seg(format!("{:>7} ms", ms(took)), ms_color(took))));
     }
     let failing: Vec<&&Request> = requests.iter().filter(|request| request.status >= 400).take(LISTED).collect();
     if !failing.is_empty() {
@@ -1225,18 +1252,21 @@ fn endpoint_details(
     lines
 }
 
-/// What the header says of the requests shown: how many, how many failed, and their time together.
+/// What the header says of the requests shown: how many, how many failed, and the time together of the `timed` ones,
+/// whose time is known.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Totals {
     pub count: usize,
     pub errors: usize,
+    pub timed: usize,
     pub ms: f64,
 }
 
 impl Totals {
     fn of(list: &[&Request]) -> Self {
         let errors = list.iter().filter(|request| request.status >= 400).count();
-        Self { count: list.len(), errors, ms: list.iter().map(|request| request.ms).sum() }
+        let times: Vec<f64> = list.iter().filter_map(|request| request.ms).collect();
+        Self { count: list.len(), errors, timed: times.len(), ms: times.iter().sum() }
     }
 }
 
@@ -1244,11 +1274,16 @@ pub(super) fn header(
     nerd: bool,
     view: &View,
     controller: &Controller,
-    Totals { count, errors, ms: total }: Totals,
+    Totals { count, errors, timed, ms: total }: Totals,
     width: usize,
     cursor: &str,
 ) -> Vec<Seg> {
-    let avg = if count == 0 { 0.0 } else { total / count as f64 };
+    let avg = match timed {
+        0 if count > 0 => "times not logged".to_string(),
+        0 => "avg 0 ms".to_string(),
+        _ if timed < count => format!("avg {} ms of the {timed} with a time", ms(total / timed as f64)),
+        _ => format!("avg {} ms", ms(total / timed as f64)),
+    };
     let mut filters = Vec::new();
     if view.errors_only && view.tab != Tab::Heatmap {
         filters.push("errors only".to_string());
@@ -1277,7 +1312,7 @@ pub(super) fn header(
     segs.push(seg(format!("   {count} shown · "), C::DarkGray));
     let plural = if errors == 1 { "" } else { "s" };
     segs.push(seg(format!("{errors} error{plural}"), if errors > 0 { C::Red } else { C::DarkGray }));
-    segs.push(seg(format!(" · avg {} ms", ms(avg)), C::DarkGray));
+    segs.push(seg(format!(" · {avg}"), C::DarkGray));
     if !filters.is_empty() {
         segs.push(seg(format!("   [{}]", filters.join(" · ")), C::Yellow));
     }
@@ -1286,7 +1321,8 @@ pub(super) fn header(
 
 fn hint(view: &View, controller: &Controller) -> String {
     if !controller.apps.iter().any(|app| app.traits().counts_requests) {
-        return " No .NET app here: the requests come from ASP.NET's log.".into();
+        return " No app here logs its requests: a .NET app does, and a command app with \"requests\" in its profile."
+            .into();
     }
     let sort = match view.tab {
         Tab::Requests => SORTS[view.sort],
@@ -1326,7 +1362,7 @@ fn request_rows(
     let mut out = vec![vec![seg(title, C::DarkCyan)]];
     if list.is_empty() {
         let why = if controller.requests.items.is_empty() {
-            "No requests yet - they show up here as the .NET apps serve them."
+            "No requests yet - they show up here as the apps serve them."
         } else {
             "No request matches the filters."
         };
@@ -1344,14 +1380,14 @@ fn request_rows(
         let flag = nerv::flag(labels, (request.status, request.ms));
         let flagged = flag.as_ref().map_or(0, |flag| flag.text.width());
         let path = cut(&request.path, path_cells.saturating_sub(tag.len() + flagged));
-        let (method, status, took) = (&request.method, request.status, ms(request.ms));
+        let (method, status, took) = (&request.method, request.status, cell(request.ms));
         let mark = if view.baseline == Some(request.seq) { "★" } else { " " };
         let text = format!("{mark}{time:<8}  {app}  {method:<6} {status:>6} {took:>7}  {path}{tag}");
         let row = vec![
             seg(mark, C::Yellow),
             seg(format!("{time:<8}  {app}  {method:<6}"), C::DarkGray),
             seg(format!(" {status:>6}"), status_color(status)),
-            seg(format!(" {took:>7}"), ms_color(request.ms)),
+            seg(format!(" {took:>7}"), cell_color(request.ms)),
             seg(format!("  {path}"), C::Gray),
             seg(tag, C::Yellow),
         ];
@@ -1426,13 +1462,13 @@ fn endpoint_rows(
         let app = pad(&cut(&app_name(controller, &endpoint.app), APP_CELLS), APP_CELLS);
         let name = cut(&endpoint.endpoint, name_cells);
         let (count, errors) = (format!(" {:>6}", endpoint.count), format!(" {:>6}", endpoint.errors));
-        let times = [endpoint.avg, endpoint.p95, endpoint.max];
+        let times = endpoint.times.map_or([None; 3], |times| [times.avg, times.p95, times.max].map(Some));
         let mut row = vec![
             seg(format!(" {app}  {:<6}", endpoint.method), C::DarkGray),
             seg(count, C::Gray),
             seg(errors, if endpoint.errors > 0 { C::Red } else { C::DarkGray }),
         ];
-        row.extend(times.iter().map(|time| seg(format!(" {:>7}", ms(*time)), ms_color(*time))));
+        row.extend(times.iter().map(|time| seg(format!(" {:>7}", cell(*time)), cell_color(*time))));
         row.push(seg(format!("  {name}"), C::Gray));
         let row = if index == view.index { focus_row(row, width) } else { row };
         out.push(aim(row, Target::Item(index)));

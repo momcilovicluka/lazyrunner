@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use lazyrunner_core::profile::AppKind;
 use lazyrunner_core::run::app::{AppState, Status};
 use lazyrunner_core::run::audit::Severity;
 use lazyrunner_core::run::calls;
@@ -194,8 +193,8 @@ fn last_build(controller: &Controller, key: &str) -> Option<Vec<Seg>> {
 }
 
 /// An app's box, saying as much as `detail` lets it: 0 its name and state; 1 how long it has run, its CPU and
-/// memory, and its minute's work (what a .NET app served, what an npm app called through its proxy); 2 the errors
-/// and warnings it printed; 3 a .NET app's slowest endpoint and last build, an npm app's script.
+/// memory, and its minute's work (what an app that logs its requests served, what an npm app called through its
+/// proxy); 2 the errors and warnings it printed; 3 such an app's slowest endpoint and last build, an npm app's script.
 fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail: usize) -> graph::Node {
     let app = &controller.apps[index];
     let state = &controller.states[index];
@@ -223,9 +222,9 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
         (Some(cpu), Some(memory)) if running => format!("cpu {cpu:.0}% · {memory:.0} MB"),
         _ => "not running".to_string(),
     };
-    let dotnet = matches!(app.kind, AppKind::Dotnet { .. });
+    let serves = app.traits().counts_requests;
     let served = controller.served_last_minute(&app.key);
-    let work = if dotnet {
+    let work = if serves {
         minute(&served, "req", "no requests (1 min)", "5xx")
     } else {
         minute(&controller.calls_last_minute(&app.key), "calls", "no calls (1 min)", "failed")
@@ -235,7 +234,7 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
     if detail >= 2 {
         lines.push(printed(state));
     }
-    if detail >= 3 && dotnet {
+    if detail >= 3 && serves {
         if let Some((endpoint, took)) = served.slowest {
             lines.push(line(ui, format!("slowest {endpoint} {}", ms(took)), C::DarkGray));
         }

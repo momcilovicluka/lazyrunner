@@ -62,13 +62,13 @@ impl Band {
 }
 
 /// A request's rule in NERV mode: its method and path, its status in its colour, how long, then the double line.
-pub fn rule(ui: &Ui, (method, path): (&str, &str), status: Seg, ms: f64, cells: usize) -> Option<Vec<Seg>> {
+pub fn rule(ui: &Ui, (method, path): (&str, &str), status: Seg, took: &str, cells: usize) -> Option<Vec<Seg>> {
     let line = nerv::style(ui, hue::accent_dim(), false);
     labels(ui)?;
     Some(vec![
         styled(format!("{}{method} {path} · ", RULE.0), line),
         status,
-        styled(format!(" · {ms:.0} ms "), line),
+        styled(format!(" · {took} "), line),
         styled(RULE.1.repeat(cells), line),
     ])
 }

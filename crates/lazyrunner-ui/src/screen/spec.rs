@@ -100,7 +100,7 @@ struct Field {
 enum Item<'a> {
     App { key: &'a str, said: String },
     Tag { app: &'a str, tag: &'a str },
-    Op { app: &'a str, port: u16, operation: &'a Operation, called: Option<(usize, f64)> },
+    Op { app: &'a str, port: u16, operation: &'a Operation, called: Option<(usize, Option<f64>)> },
     Logged(Endpoint),
 }
 
@@ -188,7 +188,7 @@ fn items<'a>(specs: &'a Specs, controller: &'a Controller, filter: &str) -> Vec<
                 .find(|each| {
                     each.app == app.key && same(&each.method, &each.endpoint, &operation.method, &operation.path)
                 })
-                .map(|each| (each.count, each.p95));
+                .map(|each| (each.count, each.p95()));
             items.push(Item::Op { app: &app.key, port, operation, called });
         }
         let documented = |each: &Endpoint| {
@@ -362,7 +362,8 @@ pub fn rows(
             Item::Tag { tag, .. } => header("   ", tag, C::DarkCyan, format!(" · {}", endpoints_under(&items, at))),
             Item::Op { app, operation, called, .. } => {
                 let called_said = match called {
-                    Some((count, p95)) => format!("{count}× · p95 {} ms", p95.round()),
+                    Some((count, Some(p95))) => format!("{count}× · p95 {} ms", p95.round()),
+                    Some((count, None)) => format!("{count}×"),
                     None => "not called".to_string(),
                 };
                 let remembered = memory.values.contains_key(&memory_key(app, operation));

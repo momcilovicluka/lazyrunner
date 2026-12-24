@@ -35,7 +35,7 @@ fn endpoints(label: &str, settings: Value) -> Screen {
     let at = screen.controller.requests.items[0].at.clone();
     for (method, path, content) in MORE {
         let (method, path, content) = (method.to_string(), path.to_string(), content.to_string());
-        let request = Finished { method, path, content, status: 200, ms: 10.0, ..Finished::default() };
+        let request = Finished { method, path, content, status: 200, ms: Some(10.0), ..Finished::default() };
         screen.controller.requests.add("orders", request, at.clone());
     }
     screen.press("Tab");

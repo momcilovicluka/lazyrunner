@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use super::calls::{END, START};
-use super::requests::{N_PLUS_ONE, Request, db_command_ms};
+use super::requests::{N_PLUS_ONE, Request, Source, db_command_ms};
 use crate::output::{Level, Output, OutputLine};
 
 /// The longest SQL kept as a span's label.
@@ -88,19 +88,20 @@ fn repeats(span: &Span) -> Vec<(f64, f64)> {
 
 /// The waterfall of `request` from the lines its app's `output` still keeps; none when they're unknown or gone.
 pub fn of(request: &Request, output: &Output) -> Option<Waterfall> {
+    let ms = request.ms?;
     let numbers: Vec<u64> = match (&request.exact, request.logs) {
         (Some(exact), _) => exact.clone(),
         (None, Some((first, last))) if last >= first => (first..=last).collect(),
         _ => return None,
     };
     if let Some(timed) = request.timed.as_ref().filter(|timed| timed.len() == numbers.len()) {
-        return Some(of_timed(request.ms, &numbers, timed, output));
+        return Some(of_timed(ms, &numbers, timed, output));
     }
     let lines: Vec<(u64, &OutputLine)> =
         numbers.iter().filter_map(|&number| Some((number, output.numbered(number, number).next()?))).collect();
     let end = request.ended.or_else(|| lines.last().map(|(_, line)| line.born))?;
-    let start = end.checked_sub(Duration::from_secs_f64(request.ms.max(0.0) / 1000.0)).unwrap_or(end);
-    Some(from_lines(request.ms, start, &lines))
+    let start = end.checked_sub(Duration::from_secs_f64(ms.max(0.0) / 1000.0)).unwrap_or(end);
+    Some(from_lines(ms, start, &lines))
 }
 
 /// The waterfall of a request of `total` ms whose lines `numbers` were logged `timed` ms from its start (its events
@@ -257,16 +258,21 @@ fn logged(request: &Request) -> String {
     match (&request.exact, request.logs) {
         (Some(exact), _) => format!("{} lines", exact.len()),
         (None, Some((first, last))) => format!("{} lines", (last + 1).saturating_sub(first)),
-        _ => "not known".into(),
+        _ => NOT_KNOWN.into(),
     }
 }
+
+/// What a request's line doesn't say.
+const NOT_KNOWN: &str = "not known";
+/// All an access line says of a request.
+const IN_AN_ACCESS_LINE: [&str; 2] = ["status", "time"];
 
 /// `request` and `baseline` row against row: status, time, protocol, what each sent and returned, its database
 /// commands, its log lines.
 pub fn compare(request: &Request, baseline: &Request) -> Vec<Row> {
     let say: [(&'static str, Say); 7] = [
         ("status", |request| request.status.to_string()),
-        ("time", |request| format!("{:.0} ms", request.ms)),
+        ("time", |request| request.ms.map_or(NOT_KNOWN.into(), |ms| format!("{ms:.0} ms"))),
         ("protocol", |request| request.proto.clone()),
         ("sent", |request| format!("{} {}", request.sent_content, request.sent_length).trim().to_string()),
         ("returned", |request| format!("{} {}", request.content, request.length).trim().to_string()),
@@ -278,20 +284,29 @@ pub fn compare(request: &Request, baseline: &Request) -> Vec<Row> {
         }),
         ("log", logged),
     ];
-    say.iter().map(|(what, say)| Row { what, this: say(request), baseline: say(baseline) }).collect()
+    let said = |what: &str, say: &Say, request: &Request| match request.source {
+        Source::AccessLine if !IN_AN_ACCESS_LINE.contains(&what) => NOT_KNOWN.into(),
+        _ => say(request),
+    };
+    let row = |(what, say): &(&'static str, Say)| Row {
+        what,
+        this: said(what, say, request),
+        baseline: said(what, say, baseline),
+    };
+    say.iter().map(row).collect()
 }
 
-/// The comparison in a line: how many rows differ, the time it gained or lost, its database commands before and now.
+/// The comparison in a line: how many rows differ, the time it gained or lost, its database commands before and now -
+/// as far as both are known.
 pub fn digest(request: &Request, baseline: &Request) -> String {
     let differ = compare(request, baseline).iter().filter(|row| row.differs()).count();
+    let gained = request.ms.zip(baseline.ms).map_or(String::new(), |(this, that)| format!(" · {:+.0} ms", this - that));
     let commands = |request: &Request| request.db.as_ref().map_or(0, |db| db.commands);
-    format!(
-        "{differ} row{} differ · {:+.0} ms · DB commands {} → {}",
-        if differ == 1 { "" } else { "s" },
-        request.ms - baseline.ms,
-        commands(baseline),
-        commands(request)
-    )
+    let database = match [request, baseline].iter().any(|request| request.source == Source::AccessLine) {
+        true => String::new(),
+        false => format!(" · DB commands {} → {}", commands(baseline), commands(request)),
+    };
+    format!("{differ} row{} differ{gained}{database}", if differ == 1 { "" } else { "s" })
 }
 
 #[cfg(test)]
@@ -328,6 +343,22 @@ mod tests {
     }
 
     #[test]
+    fn two_requests_from_access_lines_compare_by_what_the_lines_say() {
+        use crate::run::requests::{Finished, Requests};
+        let mut requests = Requests::default();
+        for (status, ms) in [(200, Some(20.0)), (500, Some(50.0)), (500, None)] {
+            let request = Finished { status, ms, source: Source::AccessLine, ..Finished::default() };
+            requests.add("shop", request, jiff::ZonedDateTime::now());
+        }
+        let [first, second, third] = [0, 1, 2].map(|at| &requests.items[at]);
+        assert_eq!(digest(second, first), "2 rows differ · +30 ms", "no word of a database it can't know");
+        assert_eq!(digest(third, second), "1 row differ");
+        let rows = compare(third, second);
+        let database = rows.iter().find(|row| row.what == "database").unwrap();
+        assert_eq!((database.this.as_str(), database.differs()), (NOT_KNOWN, false));
+    }
+
+    #[test]
     fn a_query_run_over_and_over_is_one_comb() {
         let start = Instant::now();
         let mut output = Output::new(100);
@@ -359,7 +390,7 @@ mod tests {
             path: "/api/orders".into(),
             endpoint: "/api/orders".into(),
             status: 200,
-            ms: 1000.0,
+            ms: Some(1000.0),
             length: String::new(),
             content: String::new(),
             proto: String::new(),

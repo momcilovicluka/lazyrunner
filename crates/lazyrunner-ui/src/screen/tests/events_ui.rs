@@ -29,7 +29,7 @@ fn with_events(screen: &mut Screen) {
         method: "POST".into(),
         path: "/api/orders".into(),
         status: 500,
-        ms: 260.0,
+        ms: Some(260.0),
         request_id: Some("R1".into()),
         source: Source::Events,
         ..Finished::default()
