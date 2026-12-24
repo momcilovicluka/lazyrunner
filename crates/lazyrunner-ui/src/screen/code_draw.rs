@@ -66,10 +66,15 @@ impl Look {
 
 pub(super) fn icon(nerd: bool, part: &Part) -> &'static str {
     match (part.kind, part.stack) {
-        (Kind::Namespace | Kind::Folder, _) => icons::icon(nerd, Icon::Folder),
+        (Kind::Namespace | Kind::Folder | Kind::SourceModule | Kind::Package, _) => icons::icon(nerd, Icon::Folder),
         (Kind::Module, _) => icons::icon(nerd, Icon::Package),
         (_, Stack::Dotnet) => icons::icon(nerd, Icon::Dotnet),
         (_, Stack::Node) => icons::icon(nerd, Icon::Angular),
+        (_, stack) => match (stack.language(), nerd) {
+            (Some(language), true) => icons::icon(nerd, icons::language_icon(language)),
+            (Some(language), false) => icons::language_chip(language),
+            (None, _) => "",
+        },
     }
 }
 
@@ -288,7 +293,9 @@ fn node(ui: &Ui, map: &CodeMap, at: usize, marks: Marks, look: Look, layer: Opti
         Kind::App => C::DarkGreen,
         Kind::Module => C::DarkMagenta,
         Kind::Library => C::Gray,
-        Kind::Tests | Kind::Namespace | Kind::Folder | Kind::Component => C::DarkGray,
+        Kind::Tests | Kind::Namespace | Kind::Folder | Kind::Component | Kind::SourceModule | Kind::Package => {
+            C::DarkGray
+        }
     };
     let mut lines = vec![vec![seg(text, color)]];
     if look.detail >= 1 {
@@ -296,8 +303,8 @@ fn node(ui: &Ui, map: &CodeMap, at: usize, marks: Marks, look: Look, layer: Opti
             _ if marks.outside => format!(" · {}", place(map, at)),
             (Some(framework), _) => format!(" · {framework}"),
             _ if part.inside.as_deref() != Some(STACK) => String::new(),
-            (None, Stack::Dotnet) => " · .NET".into(),
             (None, Stack::Node) => " · npm".into(),
+            (None, stack) => format!(" · {}", stack.name()),
         };
         lines.push(vec![seg(format!("{}{what}", part.kind.name()), C::DarkGray)]);
     }

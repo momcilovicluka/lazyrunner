@@ -1505,9 +1505,22 @@ read again only when it changed: what was read is kept in the state folder, so t
   another project; a dynamic `import()` (a lazy route) is dashed. Each says its files and its NgModules and components.
   In an Nx workspace, `nx graph` is asked too (after the map shows, in the background): the dependencies only Nx
   knows of - `implicitDependencies`, a plugin's - join the map dashed in blue.
+- **Python**, once an app is written in it (so for the languages below): each folder with a `pyproject.toml` that names
+  a project; in an app's folder without one, each package (`__init__.py`) and the rest of its files together. Linked by
+  their imports, relative ones too, of a module that's there.
+- **Go:** each module (`go.mod`), a `go.work`'s too, linked by the packages of the others they import.
+- **Rust:** the crates of the workspace an app is in, and those they name by a `path`, linked by those paths.
+- **Java and Kotlin:** each Maven or Gradle module with sources, linked by the dependencies they have on each other
+  (Gradle's `project(":orders")` and `projects.orders`) and by imports of a package only one of them has.
+
+In these four, an import in a comment, a docstring or a string is none, and one that can't be told - two projects have
+a package of that name, a module nobody has - is left out, not guessed. What only a project's tests use is no link.
+Installed packages and virtualenvs, `vendor`, what a build writes, another checkout inside the folder and anything
+outside the repo aren't read. Two programs run from one crate or module are two apps that share it.
 
 `Enter` goes inside a project - a .NET project's namespaces linked by their `using`s, a TypeScript project's source
-folders linked by their imports - and inside a folder, to its NgModules and components, linked by their
+folders linked by their imports, a Python project's or a Rust crate's modules (a folder's files are one, but for those
+right in its top one), a Go or Java module's packages - and inside a folder, to its NgModules and components, linked by their
 `imports: [...]`; what a level uses from elsewhere is dashed and dim, with where it is (`in @focus/components`).
 `Backspace` goes back out. A cycle is red, its boxes too; `c` steps through them. A link a rule doesn't allow is yellow,
 with a `✗` on it, and the header counts them: the profile's `layers`
@@ -1517,7 +1530,7 @@ tags).
 
 **Finding your way in a big map:**
 
-- **`/` searches** every level - apps, projects, namespaces, folders, modules, components - and the source files, by
+- **`/` searches** every level - apps, projects, namespaces, packages, folders, modules, components - and the source files, by
   name (the name itself first, then one it starts, then one it holds); `↑` `↓` choose, and `Enter` goes to it and
   shows **its graph**: it, all it depends on and all that depends on it, nothing else (a file's is its namespace's, or
   the module or component declared in it; a module's goes through the modules that import it in any folder or
@@ -1537,7 +1550,8 @@ picked app's projects. Under the map, the picked box: what it depends on and wha
 name, what a change to it affects - how many projects and test projects - its tags, the rules it breaks and what only
 Nx links it to. Like the Map, the boxes say as much as fits. With motion on, a level zooms in (its boxes growing) or
 out (shrinking), its edges draw in outwards from the picked box a step at a time, and focus dims what it's about to
-hide before it goes. `using`s are matched to projects by their namespaces, not by a compiler.
+hide before it goes. `using`s are matched to projects by their namespaces, not by a compiler. A box starts with its
+language's icon with Nerd Font icons on, else `py`, `go`, `rs` or `jv` for these four.
 
 **The build map** (`b` on the Code tab, `Alt+b` from anywhere, `Enter` on a build in the durations `D`): a .NET app's
 build over its projects - the running build, else its last. Each project the build compiles says how it's doing:
@@ -2231,7 +2245,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |
 | `get_health` | The Health tab: each app's p95, 5xx rate, memory, CPU and memory growth - and a .NET app's thread pool, time in GC, heap growth and exceptions - against its targets, its breaches and how long each has lasted, and the alerts; `get_status` lists the alerts too |
 | `get_build` | A .NET app's build as a map: each project's state, its own time against its usual, and the critical path - the running build, else the last |
-| `get_dependencies` | The code map: the apps and their projects, every project with how many it depends on and how many use it, the cycles and the links a rule doesn't allow; or for one app, project, namespace, folder, module, component or source file, what it depends on and what uses it, each with its depth and the way to it, its own parts, the rules it breaks and what only Nx links it to |
+| `get_dependencies` | The code map: the apps and their projects, every project with its language, how many it depends on and how many use it, the cycles and the links a rule doesn't allow; or for one app, project, namespace, package, folder, module, component or source file, what it depends on and what uses it, each with its depth and the way to it, its own parts, the rules it breaks and what only Nx links it to |
 | `get_timeline` | The timeline: every app's output in the order it came, each line with how long ago and its app; one app, `grep`, errors only |
 | `get_start_sheet` | An app's start sheet: its command line (or launch profile, or profile fields) and its environment, each variable with where it comes from - secrets masked |
 | `get_marks` | The lines you marked (`m`), each with its app and line number - what you want the agent to look at - and your bookmarks, each with its name, note, line and its line number when it found it this run |
@@ -2556,7 +2570,10 @@ Their requests show in `H` from their servers' access lines - "Requests" above s
 Their calls to the other apps and the database they use are in the stack map (`K`) - "Stack" above says which HTTP
 clients and packages, and what turns a silent client's log on.
 
-Not for these or a command app yet, .NET and npm only: the code map and migrations.
+What depends on what in their code is in the code map (`K`, then `Tab`) - "Code map" above says what a project is in
+each language, and what makes a link.
+
+Not for these or a command app yet, .NET and npm only: migrations.
 
 ## Compose apps
 

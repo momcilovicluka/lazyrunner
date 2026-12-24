@@ -76,7 +76,7 @@ pub(crate) fn node(root: &Path, apps: &[App], map: &mut CodeMap, cache: &mut Fil
 }
 
 /// A path with `.` and `..` resolved, without touching the disk.
-fn normalize(path: &Path) -> PathBuf {
+pub(super) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {

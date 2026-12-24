@@ -115,6 +115,21 @@ fn the_apps_are_on_top_with_their_projects_and_a_rule_breaks_a_link() {
 }
 
 #[test]
+fn a_dotnet_project_in_what_cargo_built_or_a_virtualenv_isnt_the_repos_own() {
+    let temp = TempDir::new("code-dotnet-built");
+    let root = temp.join("repo");
+    write(root.join("mail/Cargo.toml"), "");
+    write(root.join("env/pyvenv.cfg"), "");
+    for name in ["mail/target/debug/Built", "env/Lib/Installed", "target/Shelf", "src/Orders"] {
+        project(&root.join(format!("{name}.csproj")), &[], "");
+    }
+    let map = scan(&root, &[], &[], &mut FileCache::default());
+    let mut names: Vec<&str> = map.parts.iter().map(|part| part.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Orders", "Shelf"]);
+}
+
+#[test]
 fn a_file_is_read_again_only_when_it_changed() {
     let temp = TempDir::new("code-cache");
     let root = temp.join("repo");

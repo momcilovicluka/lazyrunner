@@ -1,7 +1,7 @@
 //! The code map (#89): the stack view's Code tab. It opens on the apps, linked when one's code uses another's and
-//! dashed with how many projects two share; `Enter` goes into one - its projects, .NET and TypeScript, in columns by
-//! what depends on what - then into a project (a .NET project's namespaces, a TypeScript project's folders, with what
-//! they use outside it, dashed) and into a folder (its NgModules and components); `Backspace` back out, `a` all the
+//! dashed with how many projects two share; `Enter` goes into one - its projects, in columns by what
+//! depends on what - then into a project (a .NET project's namespaces, a TypeScript project's folders, a Python or Rust
+//! one's modules, a Go or Java one's packages, with what they use outside it, dashed) and into a folder (its NgModules and components); `Backspace` back out, `a` all the
 //! projects. A cycle is red, a link a rule doesn't allow yellow (the profile's `layers`, Nx's module boundaries), one
 //! only Nx knows of blue; a link another way already implies is hidden (`r` shows them).
 //!
@@ -736,6 +736,15 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     moving(ui) && (controller.reading_code() || since(ui, view) < PULSE || building)
 }
 
+/// How many of the parts are of each language that has any: `2 .NET · 1 Python`. .NET and TypeScript when no other has.
+fn counts(map: &CodeMap, parts: &[usize]) -> String {
+    let count = |stack| parts.iter().filter(|&&part| map.parts[part].stack == stack).count();
+    let all = Stack::ALL.map(|stack| (stack, count(stack)));
+    let has_others = all.iter().any(|(stack, count)| stack.language().is_some() && *count > 0);
+    let shown = all.iter().filter(|(stack, count)| if has_others { *count > 0 } else { stack.language().is_none() });
+    shown.map(|(stack, count)| format!("{count} {}", stack.name())).collect::<Vec<_>>().join(" · ")
+}
+
 /// What the level is, for the header: the apps, an app's projects, all of them, or the parts of one.
 fn summary(map: &CodeMap, view: &View, parts: &[usize]) -> String {
     let plural = |count: usize, what: &str| format!("{count} {what}{}", if count == 1 { "" } else { "s" });
@@ -748,12 +757,13 @@ fn summary(map: &CodeMap, view: &View, parts: &[usize]) -> String {
                 (Kind::Folder, _) => "modules and components",
                 (_, Stack::Dotnet) => "namespaces",
                 (_, Stack::Node) => "folders",
+                (_, Stack::Python | Stack::Rust) => "modules",
+                (_, Stack::Go | Stack::Java) => "packages",
             };
             format!("{} · {inner} {what}", map.parts[at].name)
         }
         None => {
-            let count = |stack| parts.iter().filter(|&&part| map.parts[part].stack == stack).count();
-            let projects = format!("{} .NET · {} TypeScript projects", count(Stack::Dotnet), count(Stack::Node));
+            let projects = format!("{} projects", counts(map, parts));
             let Some(app) = view.app.as_deref() else { return projects };
             let named = map.find(&format!("app:{app}")).map_or(app, |at| map.parts[at].name.as_str());
             format!("{named}: {projects}")

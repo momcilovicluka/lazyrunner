@@ -477,7 +477,7 @@ fn codemap(demo: &mut Demo) {
     links.push(Link { from: 6, to: 9, lazy: true, implicit: false });
     let why = "layers: Billing.Core must not reference Orders.Core".to_string();
     let breaks = vec![Break { from: 3, to: 1, why }];
-    demo.controller.set_code_map(CodeMap { parts: code_parts(), links, breaks, files: Vec::new() });
+    demo.controller.set_code_map(CodeMap { parts: code_parts(), links, breaks, ..CodeMap::default() });
     for code in [KeyCode::Char('K'), KeyCode::Tab, KeyCode::Char('a')] {
         demo.press(code);
     }

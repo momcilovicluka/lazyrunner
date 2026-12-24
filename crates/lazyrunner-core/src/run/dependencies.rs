@@ -9,9 +9,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-mod gradle;
+pub(super) mod gradle;
 mod maven;
-mod toml;
+pub(super) mod toml;
 
 /// The biggest dependency file read, and how many files one app's can be (its requirements include others).
 const MOST_BYTES: u64 = 2 * 1024 * 1024;
@@ -26,7 +26,7 @@ pub fn normal(name: &str) -> String {
     name.trim().to_lowercase().replace('_', "-")
 }
 
-fn read(path: &Path) -> Option<String> {
+pub(super) fn read(path: &Path) -> Option<String> {
     let small = std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() <= MOST_BYTES);
     small.then(|| std::fs::read(path).ok()).flatten().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }

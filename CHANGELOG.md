@@ -3,6 +3,18 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.187.0] - 2026-12-24
+
+### Added
+- The code map (`K`, `Tab`) has Python, Go, Rust, Java and Kotlin too: projects, crates and modules, the modules or packages inside them, and what uses what, with the same cycles, `layers` rules, search and focus (#95).
+- `get_dependencies` answers for them too, and says each project's language (#95).
+
+### Changed
+- The code map is read faster in a repo with many files, and stays out of virtualenvs and of what Cargo or Maven built (#95).
+
+### Fixed
+- A Java app with its own `gradlew` or `mvnw` is no longer told at startup that Gradle or Maven isn't installed (#108).
+
 ## [1.186.0] - 2026-12-24
 
 ### Added

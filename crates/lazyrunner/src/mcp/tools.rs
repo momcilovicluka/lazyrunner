@@ -581,11 +581,11 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "get_dependencies",
-            "The code map: what depends on what - .NET projects and namespaces, TypeScript and Nx projects and \
-             folders, Angular modules and components. Without part: the apps, every project, the cycles and the \
-             links a rule forbids. With part: what it depends on and what uses it, with depth and way.",
+            "The code map: what depends on what - each language's projects and their namespaces, packages, modules, \
+             folders and components. Without part: the apps, every project, the cycles and the links a rule \
+             forbids. With part: what it depends on and what uses it, with depth and way.",
             json!({
-                "part": { "type": "string", "description": "A project, namespace, folder, module, component or app by name, or a source file" },
+                "part": { "type": "string", "description": "A project, app, namespace, package, module, folder or component by name, or a source file" },
                 "direction": { "type": "string", "enum": ["depends_on", "used_by", "both"] },
                 "depth": { "type": "integer", "minimum": 1, "description": "How far; all without it" },
             }),
