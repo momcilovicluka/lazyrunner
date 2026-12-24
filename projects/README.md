@@ -237,6 +237,13 @@ A service in one of these languages: a command app (below) with its language's p
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
+| `calls` | object |  | Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out. |
+| `calls.log` | array of strings |  | Optional. Regular expressions, the first that finds a call in a line wins. Groups: where it went, (?P<url>...) - or (?P<host>...) and (?P<port>...) - with (?P<path>...) when the line says it apart; (?P<method>...); how it ended, (?P<status>...) or, with no answer, (?P<error>...); its time, (?P<ms>...), or s, us or ns, as requests has it. A client that logs a call as two lines has a pattern without status and error for its start and one without url for its end; (?P<id>...) in both - the thread, the client's own id - says which belong together. The groups can be in alternatives (a\|b\|c), for a structured log. Example: `["HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})"]`. |
+| `calls.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"httpx":"logging.basicConfig(level=logging.INFO)"}`. |
+| `database` | object |  | Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out. |
+| `database.drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
+| `database.log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
+| `database.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
 | `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
 | `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
@@ -299,6 +306,13 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line: shown yellow and counted as a warning. Example: `["^WARNING"]`. |
 | `frames` | string |  | Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line. Example: `"File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"`. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a\|b\|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's. Example: `["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]`. |
+| `calls` | object |  | Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out. |
+| `calls.log` | array of strings |  | Optional. Regular expressions, the first that finds a call in a line wins. Groups: where it went, (?P<url>...) - or (?P<host>...) and (?P<port>...) - with (?P<path>...) when the line says it apart; (?P<method>...); how it ended, (?P<status>...) or, with no answer, (?P<error>...); its time, (?P<ms>...), or s, us or ns, as requests has it. A client that logs a call as two lines has a pattern without status and error for its start and one without url for its end; (?P<id>...) in both - the thread, the client's own id - says which belong together. The groups can be in alternatives (a\|b\|c), for a structured log. Example: `["HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})"]`. |
+| `calls.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"httpx":"logging.basicConfig(level=logging.INFO)"}`. |
+| `database` | object |  | Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out. |
+| `database.drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
+| `database.log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
+| `database.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
 | `audit` | object |  | Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go and rust have one); false leaves it out of the view, as an app without one is. |
 | `audit.vulnerable` | object |  | What lists its vulnerable packages. Example: `{"run":"cargo audit --json","format":"cargo-audit","tool":"cargo-audit","get":"cargo install cargo-audit"}`. |
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
@@ -375,6 +389,25 @@ A program the audit view runs in the app's folder, its path folders first on PAT
 | `tool` | string |  | Optional. The program that has to be there, when it isn't the command's first word. Example: `"cargo-audit"`. |
 | `get` | string |  | Optional. How to get the program, for when it isn't there. Example: `"go install golang.org/x/vuln/cmd/govulncheck@latest"`. |
 
+#### The calls an app makes ("calls")
+
+The lines its HTTP clients log for the calls it makes. One to another app's port is an edge of the stack map (K) with its rate, failures and - when the line says it - p95. Such a line is never a request the app served.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `log` | array of strings |  | Optional. Regular expressions, the first that finds a call in a line wins. Groups: where it went, (?P<url>...) - or (?P<host>...) and (?P<port>...) - with (?P<path>...) when the line says it apart; (?P<method>...); how it ended, (?P<status>...) or, with no answer, (?P<error>...); its time, (?P<ms>...), or s, us or ns, as requests has it. A client that logs a call as two lines has a pattern without status and error for its start and one without url for its end; (?P<id>...) in both - the thread, the client's own id - says which belong together. The groups can be in alternatives (a\|b\|c), for a structured log. Example: `["HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})"]`. |
+| `turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"httpx":"logging.basicConfig(level=logging.INFO)"}`. |
+
+#### An app's database use ("database")
+
+What says an app uses a database: the stack map (K) draws its line to the database - a compose app's database service when there is one - dashed until a command is seen in its log.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
+| `log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
+| `turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
+
 #### A preset ("presets")
 
 What a language needs to run as a command app ("preset" names it): each field the app leaves out comes from the first of the preset's options that holds in the app's folder and has it, else from the preset (env merged, the app's own on top). lazyrunner's own are in projects/presets (python, go, rust, java), each an app type too; a presets folder beside your profiles and a profile's "presets" add to them or replace them.
@@ -404,6 +437,13 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `warnings` | array of strings |  | Optional. Regular expressions of a warning line. |
 | `frames` | string |  | Optional. A regular expression of a stack frame, with file and line groups. |
 | `requests` | array of strings |  | Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time. |
+| `calls` | object |  | Optional. How the language's HTTP clients log a call, as an app's calls. |
+| `calls.log` | array of strings |  | Optional. Regular expressions, the first that finds a call in a line wins. Groups: where it went, (?P<url>...) - or (?P<host>...) and (?P<port>...) - with (?P<path>...) when the line says it apart; (?P<method>...); how it ended, (?P<status>...) or, with no answer, (?P<error>...); its time, (?P<ms>...), or s, us or ns, as requests has it. A client that logs a call as two lines has a pattern without status and error for its start and one without url for its end; (?P<id>...) in both - the thread, the client's own id - says which belong together. The groups can be in alternatives (a\|b\|c), for a structured log. Example: `["HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})"]`. |
+| `calls.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"httpx":"logging.basicConfig(level=logging.INFO)"}`. |
+| `database` | object |  | Optional. The language's database packages and SQL logs, as an app's database. |
+| `database.drivers` | array of objects |  | Optional. The packages that say so, by name (globs work: ojdbc*), as pyproject.toml, requirements.txt, go.mod, Cargo.toml, pom.xml, build.gradle, build.gradle.kts or gradle/libs.versions.toml in the app's folder names them. One with anyFileContains counts only when one of those files (globs, from the app's folder) has one of its texts. Example: `["psycopg",{"name":"django","anyFileContains":{"**/settings**.py":"django.db.backends.postgresql"}}]`. |
+| `database.log` | array of strings |  | Optional. Regular expressions of its SQL log's lines: each line one finds is a command, with its time from a (?P<ms>...), s, us or ns group when there is one. The map then says its commands a minute. Example: `["^Hibernate: "]`. |
+| `database.turnOn` | object |  | Optional. For a library that logs nothing by default, what turns its log on: the start sheet (x, e) shows it until the app's log has a line of these. lazyrunner never sets it itself. Example: `{"sqlalchemy":"create_engine(..., echo=True)"}`. |
 | `tests` | object |  | Optional. How its tests run, as an app's tests. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
 | `tests.format` | string |  | What the results are written in; required unless its preset has it. junit: a JUnit XML file, or a folder of them. go-json: go test -json, read from what it prints. libtest: cargo test, read from what it prints. Example: `"junit"`. |
@@ -578,6 +618,20 @@ knows its usual servers' (the README's "Requests" says which, and what some need
 
 Those lines leave the app's column for `H` and its log file, unless they're errors or warnings too. An app's own
 `requests` replace its preset's, and `[]` turns them off.
+
+**Its calls and its database in `K`.** The stack map reads a command or language app's calls to the others from its HTTP
+client's own log lines, and its use of the database from its dependency files; each preset knows its language's usual
+clients, drivers and SQL logs (the README's "Stack" says which). An app's own `calls` and `database` change them field by
+field. For the mail server above, whose client prints `-> GET http://localhost:5001/contacts 200 in 12ms`:
+
+```json
+"calls": { "log": ["^-> (?P<method>[A-Z]+) (?P<url>\\S+) (?P<status>\\d{3}) in (?P<ms>\\S+)$"] },
+"database": { "drivers": ["maildb"], "log": ["^SQL .* took (?P<ms>\\S+)$"] }
+```
+
+A call's line needs where it went and how it ended; a client that logs those as two lines has a pattern for each, with
+an `id` group for what the two share. `turnOn` names what makes a client that logs nothing do so, for the start sheet to
+say; nothing sets it. `false` turns either off.
 
 **Its packages in `A`.** The audit view runs what an app's `audit` names: a tool that lists its `vulnerable` packages, one
 that lists its `outdated` ones (either is enough), and the commands that install a `fix`. The python, go and rust

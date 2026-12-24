@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
+use super::outgoing::{CALLS, DATABASE};
 use super::tested::{self, TESTS};
 use super::{ProfileDirs, TYPE_COMMAND, native};
 use crate::json::{field, list, text};
@@ -23,7 +24,7 @@ const BUNDLED: [&str; 4] = [
     include_str!("../../../../projects/presets/java.json"),
 ];
 /// The fields a preset, and each of its options, fills in.
-pub const FILLED: [&str; 17] = [
+pub const FILLED: [&str; 19] = [
     "run",
     "build",
     "install",
@@ -35,6 +36,8 @@ pub const FILLED: [&str; 17] = [
     "warnings",
     "frames",
     "requests",
+    CALLS,
+    DATABASE,
     "audit",
     "path",
     "tools",
@@ -42,6 +45,8 @@ pub const FILLED: [&str; 17] = [
     "nerdIcon",
     TESTS,
 ];
+/// The fields whose own fields an app and a preset's options each fill in, so one can have a part of its own.
+const MERGED: [&str; 3] = [TESTS, CALLS, DATABASE];
 /// What an option says besides those: when it holds - a file in the app's folder (any of them), a program on PATH, a
 /// file that says something (`{ "pom.xml": "spring-boot-maven-plugin" }`, any of them).
 pub const WHEN: [&str; 3] = ["anyFile", "program", "anyFileContains"];
@@ -136,20 +141,20 @@ fn holds(when: &Value, folder: Option<&Path>) -> bool {
 
 /// A command app with its preset filled in: each field it leaves out comes from the first of the preset's options
 /// that holds in its folder and has it, else from the preset; its env is the preset's with its own on top, and so is
-/// each part of how its tests run.
+/// each part of how its tests run, how it logs its calls and how its database is known.
 pub fn apply(app: &Value, preset: &Value, folder: Option<&Path>) -> Value {
     let mut filled: Map<String, Value> = app.as_object().cloned().unwrap_or_default();
     let options: Vec<&Value> =
         list(field(preset, "options")).into_iter().filter(|option| holds(field(option, "when"), folder)).collect();
     for name in FILLED {
         let given = filled.get(name).filter(|value| !value.is_null()).cloned();
-        if name == TESTS {
-            let layers = options.iter().rev().map(|option| field(option, name)).filter(|tests| !tests.is_null());
+        if MERGED.contains(&name) {
+            let layers = options.iter().rev().map(|option| field(option, name)).filter(|value| !value.is_null());
             let preset =
                 layers.fold(field(preset, name).clone(), |under, over| tested::merged(Some(over.clone()), under));
-            let tests = tested::merged(given, preset);
-            if !tests.is_null() {
-                filled.insert(name.into(), tests);
+            let value = tested::merged(given, preset);
+            if !value.is_null() {
+                filled.insert(name.into(), value);
             }
             continue;
         }
@@ -206,10 +211,10 @@ pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Valu
     (data, problems)
 }
 
-/// What lazyrunner's own presets learned after languages were app types (#91, #93).
-const LEARNED: [&str; 3] = [TESTS, "requests", "audit"];
+/// What lazyrunner's own presets learned after languages were app types (#91, #93, #94).
+const LEARNED: [&str; 5] = [TESTS, "requests", "audit", CALLS, DATABASE];
 
-/// The profile without the tests, access lines and audit its apps got from lazyrunner's own presets: an app that says
+/// The profile without the tests, access lines, audit, calls and database its apps got from lazyrunner's own presets: an app that says
 /// nothing of them has the hash it had before presets knew any, so nothing about it reads as changed.
 pub fn without_what_presets_learned(mut data: Value) -> Value {
     for app in data.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {

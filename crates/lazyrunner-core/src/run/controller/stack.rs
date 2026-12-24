@@ -1,7 +1,7 @@
 //! The stack map's data (K, #51): the edges between the apps - the calls they made by the port they went to (a .NET
-//! app's HttpClient log, an npm app's Node hook), what the profile's `dependsOn` and an npm app's own config declare,
-//! and for a caller whose calls aren't seen what the called app served - and the apps that use the database, with how
-//! many commands they ran on it.
+//! app's HttpClient log, an npm app's Node hook, a command app's own client's log), what the profile's `dependsOn` and
+//! an npm app's own config declare, and for a caller whose calls aren't seen what the called app served - and the apps
+//! that use the database, with how many commands they ran on it.
 
 use std::ffi::OsString;
 use std::time::Instant;
@@ -9,8 +9,12 @@ use std::time::Instant;
 use super::Controller;
 use crate::profile::AppKind;
 use crate::run::calls::{self, Edge, WINDOW};
+use crate::run::command_suite::has_any;
+use crate::run::dependencies;
 use crate::run::requests::Request;
+use crate::run::sql_lines::Sum;
 use crate::run::tools::ServerCommand;
+use crate::run::watcher::glob_pattern;
 
 const NODE_OPTIONS: &str = "NODE_OPTIONS";
 /// Packages that say a .NET app talks to a database.
@@ -40,12 +44,12 @@ pub struct Minute {
     pub slowest: Option<(String, f64)>,
 }
 
-/// The database's last minute: its commands, their time together, the slowest, and the requests that look like an
-/// N+1.
+/// The database's last minute: its commands, their time together and the slowest - not known when an app's SQL log
+/// says no times - and the requests that look like an N+1.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Database {
     pub commands: usize,
-    pub total_ms: f64,
+    pub total_ms: Option<f64>,
     pub slowest_ms: Option<f64>,
     pub repeated: usize,
 }
@@ -109,15 +113,16 @@ impl Controller {
         self.traces.waterfall(request).or_else(|| crate::run::waterfall::of(request, &self.state(&request.app)?.output))
     }
 
-    /// Reads each npm app's config for the other apps' ports it names, and each .NET app's projects for a database's
-    /// packages (as the stack map opens, as the agent asks).
+    /// Reads each npm app's config for the other apps' ports it names, and each .NET app's projects and command app's
+    /// dependency files for a database's packages (as the stack map opens, as the agent asks).
     pub fn find_configured_calls(&mut self) {
         self.database_apps = self
             .apps
             .iter()
             .filter(|app| match &app.kind {
                 AppKind::Dotnet { project, .. } => uses_database(&self.root.join(project)),
-                AppKind::Npm { .. } | AppKind::Command(_) => false,
+                AppKind::Command(command) => self.has_driver(command),
+                AppKind::Npm { .. } => false,
             })
             .map(|app| app.key.clone())
             .collect();
@@ -136,6 +141,21 @@ impl Controller {
             }
         }
         self.configured_calls = found;
+    }
+
+    /// Whether a command app's dependency files name one of its drivers; one that takes more than its name (Django)
+    /// counts when a file of the app says so too.
+    fn has_driver(&self, command: &crate::profile::Command) -> bool {
+        if command.database.drivers.is_empty() {
+            return false;
+        }
+        let folder = self.root.join(&command.cwd);
+        let packages = dependencies::of(&folder, &self.root);
+        command.database.drivers.iter().any(|driver| {
+            let Some(name) = glob_pattern(&dependencies::normal(&driver.name)) else { return false };
+            packages.iter().any(|package| name.is_match(package))
+                && (driver.any_file_contains.is_empty() || has_any(&folder, &[], &driver.any_file_contains))
+        })
     }
 
     /// Who calls whom: declared first (`dependsOn`, then the apps' config), then as the calls came.
@@ -161,9 +181,10 @@ impl Controller {
         edges
     }
 
-    /// Whether an app's calls are in its log: a .NET app's are.
+    /// Whether an app's calls are in its log: a .NET app's are, a command app's once its client logged one.
     fn logs_calls(&self, key: &str) -> bool {
         self.app(key).is_some_and(|app| matches!(app.kind, AppKind::Dotnet { .. }))
+            || self.state(key).is_some_and(|state| state.outgoing.logged)
     }
 
     /// The requests an app served over the last minute, each with how long ago.
@@ -224,10 +245,18 @@ impl Controller {
             .flat_map(|key| self.served_recently(key))
             .filter_map(|(request, _)| request.db.as_ref())
             .collect();
+        let now = (self.now)();
+        let logged: Vec<Sum> =
+            self.states.iter().map(|state| state.sql.last_minute(now)).filter(|sum| sum.commands > 0).collect();
+        let times: Option<Vec<(f64, f64)>> = logged.iter().map(Sum::times).collect();
+        let times = times.map(|logged| {
+            let of_requests = summaries.iter().map(|db| (db.total_ms, db.slowest_ms));
+            of_requests.chain(logged).collect::<Vec<_>>()
+        });
         Database {
-            commands: summaries.iter().map(|db| db.commands).sum(),
-            total_ms: summaries.iter().map(|db| db.total_ms).sum(),
-            slowest_ms: summaries.iter().map(|db| db.slowest_ms).max_by(f64::total_cmp),
+            commands: summaries.iter().map(|db| db.commands).chain(logged.iter().map(|sum| sum.commands)).sum(),
+            total_ms: times.as_ref().map(|times| times.iter().map(|(total, _)| total).sum()),
+            slowest_ms: times.and_then(|times| times.into_iter().map(|(_, slowest)| slowest).max_by(f64::total_cmp)),
             repeated: summaries.iter().filter(|db| db.repeated.is_some()).count(),
         }
     }
@@ -252,8 +281,8 @@ impl Controller {
         edge.last_failed = failed.iter().min().and_then(|age| now.checked_sub(*age));
     }
 
-    /// The apps that use the database: their projects reference its packages, they have migrations, or their
-    /// requests ran database commands.
+    /// The apps that use the database: their projects or dependency files name its packages, they have migrations, or
+    /// they ran database commands.
     pub fn database_users(&self) -> Vec<String> {
         self.apps
             .iter()
@@ -264,14 +293,17 @@ impl Controller {
             .collect()
     }
 
-    /// Whether an app's requests ran database commands, in the requests kept.
+    /// Whether an app was seen running database commands: its requests, of those kept, or its SQL log.
     pub fn database_seen(&self, key: &str) -> bool {
-        self.requests.items.iter().any(|request| request.app == key && request.db.is_some())
+        self.state(key).is_some_and(|state| state.sql.seen)
+            || self.requests.items.iter().any(|request| request.app == key && request.db.is_some())
     }
 
-    /// The database commands an app's requests ran over the last minute.
+    /// The database commands an app ran over the last minute: its requests', or those in its SQL log.
     pub fn database_commands(&self, key: &str) -> usize {
-        self.served_recently(key).iter().filter_map(|(request, _)| request.db.as_ref()).map(|db| db.commands).sum()
+        let logged = self.state(key).map_or(0, |state| state.sql.last_minute((self.now)()).commands);
+        let served = self.served_recently(key);
+        logged + served.iter().filter_map(|(request, _)| request.db.as_ref()).map(|db| db.commands).sum::<usize>()
     }
 
     /// The calls that waited too long for an answer had none.
@@ -286,3 +318,7 @@ impl Controller {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "stack_tests.rs"]
+mod tests;

@@ -1,6 +1,6 @@
 //! The stack map (K, #51): the apps as boxes in columns by who calls whom - a caller left of what it calls, else
 //! the profile's order - and the database after the apps that use it. Each edge is the calls one app made to
-//! another (HttpClient's log, by the port they went to) or the profile's `dependsOn` (dashed until a call is seen),
+//! another (its HTTP client's log, by the port they went to) or the profile's `dependsOn` (dashed until a call is seen),
 //! coloured by its last minute: cyan with calls, red with a failure, with its calls a second on it. Under the map,
 //! every edge's figures. `h` `j` `k` `l` choose an app, `Enter` goes to its column.
 
@@ -298,8 +298,8 @@ fn services_line(ui: &Ui, controller: &Controller, key: &str) -> Option<Vec<Seg>
     Some(services.iter().enumerate().map(|(at, service)| dot(at, service)).collect())
 }
 
-/// The database's box: its name, and the compose service that runs it; 1 its minute's commands and their time; 2
-/// the slowest, and the requests that look like an N+1.
+/// The database's box: its name, and the compose service that runs it; 1 its minute's commands and, when they say it,
+/// their time; 2 the slowest, and the requests that look like an N+1.
 fn database_node(ui: &Ui, controller: &Controller, picked: bool, detail: usize, index: usize) -> graph::Node {
     let label = controller.db_label.clone().unwrap_or_else(|| "database".into());
     let mut lines = vec![vec![seg(format!("{} {label}", icons::icon(ui.nerd, Icon::Database)), C::Gray)]];
@@ -311,7 +311,10 @@ fn database_node(ui: &Ui, controller: &Controller, picked: bool, detail: usize, 
     if detail >= 1 {
         lines.push(match minute.commands {
             0 => vec![seg("no commands (1 min)", C::DarkGray)],
-            commands => vec![seg(format!("{commands} commands/min · {}", ms(minute.total_ms)), C::Gray)],
+            commands => {
+                let time = minute.total_ms.map(|total| format!(" · {}", ms(total))).unwrap_or_default();
+                vec![seg(format!("{commands} commands/min{time}"), C::Gray)]
+            }
         });
     }
     if detail >= 2 && minute.commands > 0 {
@@ -634,6 +637,14 @@ fn figures(controller: &Controller, figures: &[calls::Edge], picked: Option<&str
     }
     for (key, pair) in users.iter().zip(used) {
         let mine = picked == Some(key.as_str());
+        let packages = controller.app(key).is_some_and(|app| app.command().is_some());
+        if packages && !controller.database_seen(key) {
+            lines.push(vec![
+                seg(format!("   {}", pad(&pair, room)), if mine { C::White } else { C::Gray }),
+                seg("   its packages · no command seen yet", C::DarkGray),
+            ]);
+            continue;
+        }
         let commands = match controller.database_commands(key) {
             0 => "no commands".to_string(),
             count => format!("{count}/min"),
@@ -646,7 +657,8 @@ fn figures(controller: &Controller, figures: &[calls::Edge], picked: Option<&str
     }
     if figures.is_empty() {
         lines.push(vec![seg(
-            "   No calls between the apps yet: a .NET app's calls show once it makes one (HttpClient's log); a \
+            "   No calls between the apps yet: a .NET app's calls show once it makes one (HttpClient's log), a \
+             Python, Go, Rust or Java app's once its HTTP client logs one (its start sheet says how); a \
              config naming another app's port (a dev server's proxy, an environment file) or the profile's \
              dependsOn draws the others.",
             C::DarkGray,

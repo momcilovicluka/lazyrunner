@@ -1,7 +1,8 @@
 //! Calls between the apps (#51): HttpClient logs every call a .NET app makes ("Start processing HTTP request GET
 //! http://localhost:47202/api/invoices", then "End processing HTTP request after 12.9ms - 200"), lazyrunner turns that
 //! log on for the apps it starts, and the url's port says which app was called. The npm apps it starts load a Node
-//! hook that writes the same for their calls (a dev server's proxy to an API). Until an app's calls are seen, the
+//! hook that writes the same for their calls (a dev server's proxy to an API). A command app's are read from its HTTP
+//! client's own log lines (#94, `client_lines`). Until an app's calls are seen, the
 //! profile's `dependsOn` and an npm app's own config (its proxy, an environment file naming another app's port)
 //! declare them. That's the stack map's edges.
 
@@ -11,6 +12,8 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use regex::Regex;
+
+use super::client_lines::{Kind, Said};
 
 /// What `dotnet run` passes an app so HttpClient logs each call it makes.
 pub const LOG_CALLS: &str = "--Logging:LogLevel:System.Net.Http.HttpClient=Information";
@@ -67,13 +70,25 @@ impl Call {
     }
 }
 
+/// A call on its way: what its start line said, and when it came.
+#[derive(Debug)]
+struct Pending {
+    /// What its client's lines about it share, when they do.
+    id: Option<String>,
+    method: String,
+    url: String,
+    at: Instant,
+}
+
 /// An app's calls on their way: started, waiting for their end line.
 #[derive(Debug, Default)]
 pub struct Outgoing {
-    pending: VecDeque<(String, String, Instant)>,
+    pending: VecDeque<Pending>,
     /// The call the next end line belongs to, as its scope line said.
     scope: Option<String>,
     done: Vec<Call>,
+    /// Its HTTP client's log had a call since lazyrunner opened: one it doesn't say isn't made.
+    pub logged: bool,
 }
 
 impl Outgoing {
@@ -86,24 +101,68 @@ impl Outgoing {
     pub fn line(&mut self, from: &str, text: &str, now: Instant) {
         if let Some(found) = START.captures(text) {
             self.scope = None;
-            self.pending.push_back((found["method"].to_string(), found["url"].to_string(), now));
-            if self.pending.len() > PENDING {
-                self.pending.pop_front();
-            }
+            self.start(Pending {
+                id: None,
+                method: found["method"].to_string(),
+                url: found["url"].to_string(),
+                at: now,
+            });
             return;
         }
         let Some(found) = END.captures(text) else { return };
         let scope = self.scope.take();
-        let at = scope.and_then(|url| self.pending.iter().position(|(_, pending, _)| *pending == url)).unwrap_or(0);
-        let Some((method, url, started)) = self.pending.remove(at) else { return };
+        let at = scope.and_then(|url| self.pending.iter().position(|pending| pending.url == url)).unwrap_or(0);
+        let Some(Pending { method, url, at, .. }) = self.pending.remove(at) else { return };
         self.done.push(Call {
             from: from.to_string(),
             method,
             url,
-            at: started,
+            at,
             ms: found["ms"].replace(',', ".").parse().ok(),
             status: status(&found["status"]),
         });
+    }
+
+    fn start(&mut self, call: Pending) {
+        self.pending.push_back(call);
+        if self.pending.len() > PENDING {
+            self.pending.pop_front();
+        }
+    }
+
+    /// What a command app's HTTP client logged: a call that starts, one that ended, or both in one line.
+    pub fn client_line(&mut self, from: &str, said: Said, now: Instant) {
+        if said.kind == Kind::Start {
+            if let Some(url) = said.url {
+                self.logged = true;
+                self.start(Pending { id: said.id, method: said.method.unwrap_or_default(), url, at: now });
+            }
+            return;
+        }
+        let started = self.started(&said).and_then(|at| self.pending.remove(at));
+        let ran = said.ms.and_then(|ms| Duration::try_from_secs_f64(ms / 1000.0).ok()).unwrap_or_default();
+        let (method, url, at) = match started {
+            Some(call) => (said.method.unwrap_or(call.method), said.url.unwrap_or(call.url), call.at),
+            None => {
+                let Some(url) = said.url else { return };
+                (said.method.unwrap_or_default(), url, now.checked_sub(ran).unwrap_or(now))
+            }
+        };
+        self.logged = true;
+        self.done.push(Call { from: from.to_string(), method, url, at, ms: said.ms, status: said.status });
+    }
+
+    /// Which of the calls on their way a line ends: the newest one it can be, as an older one still there is more
+    /// likely one that had no answer than one overtaken. A line without a method (OkHttp's) may name where its call
+    /// was redirected to.
+    fn started(&self, said: &Said) -> Option<usize> {
+        let same = |pending: &Pending| said.url.as_ref().is_some_and(|url| *url == pending.url);
+        let exact = |pending: &Pending| same(pending) && said.method.as_ref().is_none_or(|it| *it == pending.method);
+        if let Some(at) = self.pending.iter().rposition(exact) {
+            return Some(at);
+        }
+        let named = said.url.is_some() && said.method.is_some();
+        if named { None } else { self.pending.iter().rposition(|pending| pending.id == said.id) }
     }
 
     /// A line of the Node hook's, a call that ended: true when it was one (it stays out of the column).
@@ -127,18 +186,9 @@ impl Outgoing {
 
     /// The calls that waited too long: they had no answer.
     pub fn expire(&mut self, from: &str, now: Instant) {
-        while let Some((method, url, at)) = self.pending.front().filter(|(.., at)| now.duration_since(*at) >= NO_ANSWER)
-        {
-            let call = Call {
-                from: from.to_string(),
-                method: method.clone(),
-                url: url.clone(),
-                at: *at,
-                ms: None,
-                status: None,
-            };
-            self.done.push(call);
-            self.pending.pop_front();
+        while self.pending.front().is_some_and(|call| now.saturating_duration_since(call.at) >= NO_ANSWER) {
+            let Some(Pending { method, url, at, .. }) = self.pending.pop_front() else { return };
+            self.done.push(Call { from: from.to_string(), method, url, at, ms: None, status: None });
         }
     }
 

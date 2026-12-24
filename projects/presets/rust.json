@@ -15,6 +15,34 @@
     "\"method\":\"(?P<method>[A-Z]+)\"|\"(?:uri|path)\":\"(?P<path>(?:https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?)?/[^\"]*)\"|\"status\":(?P<status>\\d{3})\\b|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s))\")",
     "\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) \\d+ \"[^\"]*\" \"[^\"]*\" (?P<s>\\d+\\.\\d+)$"
   ],
+  "calls": {
+    "log": [
+      "\\bhttp\\.request\\.method=(?P<method>[A-Z]+) .*?\\bserver\\.address=(?P<host>\\S+) server\\.port=(?P<port>\\d+) .*?\\botel\\.kind=\"?client\\b.*?\\b(?:http\\.response\\.status_code=(?P<status>\\d{3})|error\\.message=\"?(?P<error>[^\"\\s]))",
+      "\"http\\.request\\.method\":\"(?P<method>[A-Z]+)\"|\"server\\.address\":\"(?P<host>[^\"]+)\"|\"server\\.port\":\"?(?P<port>\\d+)|\"http\\.response\\.status_code\":(?P<status>\\d{3})\\b|\"error\\.message\":\"(?P<error>[^\"])",
+      "\\bmethod=\"?(?P<method>[A-Z]+)\\b|\\burl=\"?(?P<url>https?://[^\"\\s}]+)|\\bstatus=\"?(?P<status>\\d{3})\\b|\\b(?:err|error)=\"?(?P<error>[A-Za-z])|\\b(?:latency|duration|elapsed|took)(?:_ms=(?P<ms>[\\d.]+)|=(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s)\\b))",
+      "\"method\":\"(?P<method>[A-Z]+)\"|\"url\":\"(?P<url>https?://[^\"]+)\"|\"status\":\"?(?P<status>\\d{3})\\b|\"(?:err|error)\":\"(?P<error>[^\"])|\"(?:latency|duration|elapsed|took)(?:_ms\":(?P<ms>[\\d.]+)|\":\"(?P<ns>[\\d.]+ ?(?:ns|[uµμm]?s))\")",
+      "\\bureq::run\\]?:? (?P<method>[A-Z]+) (?P<url>https?://\\S+)",
+      "\\bureq::run\\]?:? Response \\{ status: (?P<status>\\d{3})\\b"
+    ],
+    "turnOn": {
+      "reqwest": "reqwest-tracing's middleware, and FmtSpan::CLOSE in the subscriber",
+      "ureq": "RUST_LOG=ureq=debug"
+    }
+  },
+  "database": {
+    "drivers": [
+      "sqlx", "diesel", "diesel-async", "tokio-postgres", "postgres", "sea-orm", "mysql", "mysql-async", "tiberius"
+    ],
+    "log": [
+      "\\bDEBUG\\b.*\\bsqlx::query\\b.*\\belapsed(?:=|: )(?P<ms>[\\d.]+(?:ns|[uµμm]?s))",
+      "\"level\":\"DEBUG\".*\"elapsed\":\"(?P<ms>[\\d.]+(?:ns|[uµμm]?s))\".*\"target\":\"sqlx::query\"",
+      "\\btokio_postgres::(?:query|simple_query)\\]?:? executing\\b"
+    ],
+    "turnOn": {
+      "sqlx, sea-orm": "RUST_LOG=sqlx=debug",
+      "tokio-postgres": "RUST_LOG=tokio_postgres=debug"
+    }
+  },
   "audit": {
     "vulnerable": { "run": "cargo audit --json", "format": "cargo-audit", "tool": "cargo-audit", "get": "cargo install cargo-audit" },
     "outdated": { "run": "cargo outdated --root-deps-only --format json", "format": "cargo-outdated", "tool": "cargo-outdated", "get": "cargo install cargo-outdated" },

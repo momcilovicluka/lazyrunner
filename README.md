@@ -1393,8 +1393,9 @@ in as it's adopted and the chip flashes once.
 
 `K` maps which app calls which. The apps are boxes - each with its state and port - in columns by who calls whom: a
 caller left of what it calls, level with it so the line runs straight, the apps with no edge last. The database (the
-one `d` picked) comes after the apps that use it - a project they build references EF Core or a SQL client, they
-have migrations, or their requests ran database commands - with their commands a minute on its edge, dashed until
+one `d` picked) comes after the apps that use it - a project they build references EF Core or a SQL client, a Python,
+Go, Rust or Java app's dependency file names a database package, they have migrations, or they ran database
+commands - with their commands a minute on its edge, dashed until
 the first one.
 
 The edges come from what really happens: lazyrunner turns on HttpClient's log for the .NET apps it starts
@@ -1407,6 +1408,50 @@ an npm app's calls are seen, its own config links it: a proxy file (`proxy.conf.
 `environment*.ts` or a `.env` that names another app's port (`localhost:5000`), read as `K` opens; with no call seen
 at all, its edge's figures are what the called app served, marked `~`. The profile's `dependsOn` declares the rest:
 `"dependsOn": ["orders"]`. A declared edge is dashed until it carries anything.
+
+**Python, Go, Rust and Java apps** (#94): their calls are read from their HTTP client's own log lines, by the patterns
+in the language's preset (`"calls"`); the lines stay in the column, and none counts as a request the app served. Many
+clients log nothing until they're told to. While none of an app's calls was seen, its start sheet (`x`, `e`) says what
+turns each client's log on - lazyrunner never sets it for you - and its edges show what the called app served (`~`):
+
+| | calls read | what turns the log on | time |
+|---|---|---|---|
+| Python | httpx | `logging.basicConfig(level=logging.INFO)` | - |
+| | requests, urllib3 | the same at `DEBUG` | - |
+| Go | `slog` or zap lines with `method`, `url` (or `uri`) and `status` or `err` | `net/http` logs nothing: write one for each call | `latency`, `duration`, `elapsed` or `took` |
+| | resty | `client.SetDebug(true)` | - |
+| Rust | `tracing` lines with `method`, `url` and `status` or `error` | reqwest logs no call itself: write one for each | as Go's |
+| | reqwest-tracing's spans, as they close | its middleware, and `FmtSpan::CLOSE` in the subscriber | - |
+| | ureq 3 | `RUST_LOG=ureq=debug` | - |
+| Java | Spring's `RestTemplate` | `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_CLIENT=DEBUG` | - |
+| | Spring's `WebClient` | `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_REACTIVE_FUNCTION_CLIENT=DEBUG` | - |
+| | `java.net.http`, and Spring's `RestClient` over it | `JAVA_TOOL_OPTIONS=-Djdk.httpclient.HttpClient.log=requests` | - |
+| | OkHttp | an `HttpLoggingInterceptor` at `BASIC` | yes |
+| | Feign | `Logger.Level.BASIC`, and `DEBUG` for the client's interface | yes |
+| | Quarkus' REST client | `QUARKUS_REST_CLIENT_LOGGING_SCOPE=request-response` | - |
+
+An edge has a p95 only from calls whose lines say how long they took: lazyrunner doesn't time the others itself. A
+client that writes a line as a call starts and another as it ends has them matched by its thread or the client's own id;
+one that says neither, by the newest call still open. A call without an end for 30 s had no answer. httpx and urllib3 log
+only answers, so a call that got none isn't seen; a client that logs only its failed calls shows only those, and two
+logs on for one call count it twice. An app's own client, or another format, has a pattern of its own:
+
+```json
+{ "key": "pricing", "type": "python", "cwd": "pricing", "port": 8000,
+  "calls": { "log": ["^-> (?P<method>[A-Z]+) (?P<url>\\S+) (?P<status>\\d{3}) in (?P<ms>\\S+)$"] },
+  "database": { "drivers": ["shopdb"], "log": ["^SQL .* took (?P<ms>\\S+)$"] } }
+```
+
+**Their database** is known from their dependency files, read as `K` opens: `pyproject.toml` and `requirements.txt`
+(and those it includes), `go.mod`, `Cargo.toml`, `pom.xml`, and `build.gradle` or `build.gradle.kts` with Gradle's
+version catalog (`gradle/libs.versions.toml`). The preset lists the packages that say so - psycopg, asyncpg or
+SQLAlchemy; pgx, `lib/pq` or gorm; sqlx, diesel or tokio-postgres; a JDBC or R2DBC driver, Spring Data, Hibernate, jOOQ
+or Quarkus' extensions - and Django counts once its settings name a database server. What only the tests need doesn't
+count, and neither does a parent pom, another module or a workspace's other members. The line is dashed, without a rate,
+until the app's own SQL log shows a command: SQLAlchemy's `echo=True`, Django's `django.db.backends`, gorm's and pgx's
+tracers, `RUST_LOG=sqlx=debug`, Spring Boot's `LOGGING_LEVEL_SQL=DEBUG` and the others the start sheet names. Then it has
+its commands a minute, and their time when each line says it (Django, sqlx, pgx through `slog`). `"calls": false` and
+`"database": false` turn a preset's off.
 
 Each edge is coloured by its last minute - cyan with calls, red with a failure (a 5xx, or no answer in 30 s), grey
 once seen - with its calls on it (`3/min`, `12/s`). An edge to the next column runs between the boxes, each edge of a
@@ -1662,15 +1707,15 @@ Go's JSON a duration is a whole number of nanoseconds, read so from 10,000 on; a
 counts as not known - `latency_ms` says it plainly.
 
 For Go and Rust any line with all three fields is a request, whoever wrote it: a line about a call the app *made* counts
-too when it says `method`, `status` and a bare `path`, or for Rust a full address on this machine (gRPC and HTTP/2
-servers log theirs so). One to another host doesn't. Name those fields otherwise, or give the app `requests` of its own.
+too when it says `method`, `status` and a bare `path`, or for Rust a `uri` with a full address on this machine (gRPC and
+HTTP/2 servers log theirs so). One with a full address in `url` is a call, and goes to the stack map instead. Name those fields otherwise, or give the app `requests` of its own.
 
 A request whose line has no time shows `-` for it. It counts as a request and, when it failed, as an error, but never
 as a fast one: averages, percentiles, `slowest` and the health target leave it out, and the heatmap's p95 cell shows
 `?`. lazyrunner doesn't guess it. An access line says nothing of what was sent, logged or queried either, so a request's
 details say that instead of a timeline. Sending it again (`.`), copying it, bursts and comparing work as for a .NET
 app's when the app has a `port`. In the stack map (`K`) such an app has its requests a minute, its 5xx and, when known,
-its p95; which app called it is known only when the caller is a .NET or npm app. lazyrunner's own readiness check isn't
+its p95; which app called it is known when the caller's own log says so ("Stack" below). lazyrunner's own readiness check isn't
 listed, so neither is your own request to that same path (`/` without a `ready` path or a health path).
 
 **Where its time went** (#38): under its log summary, a request's details draw its timeline from those lines and when
@@ -2487,8 +2532,10 @@ type for a command app there without a preset - as does its start sheet (`x`, `e
 
 Their requests show in `H` from their servers' access lines - "Requests" above says which servers, and what to switch on.
 
-Not for these or a command app yet, .NET and npm only: the calls they make in the stack map, the code map, migrations
-and test suites (`T`).
+Their calls to the other apps and the database they use are in the stack map (`K`) - "Stack" above says which HTTP
+clients and packages, and what turns a silent client's log on.
+
+Not for these or a command app yet, .NET and npm only: the code map and migrations.
 
 ## Compose apps
 

@@ -103,21 +103,7 @@ impl CommandTests {
     /// Whether the app has tests: what its `detect` looks for is there, or it looks for nothing.
     fn found(&self) -> bool {
         let Tests { any_file, any_file_contains, .. } = &self.tests;
-        if any_file.is_empty() && any_file_contains.is_empty() {
-            return true;
-        }
-        let folder = self.folder();
-        let files: Vec<Regex> = any_file.iter().filter_map(|glob| glob_pattern(glob)).collect();
-        let says: Vec<(Regex, &Vec<String>)> =
-            any_file_contains.iter().filter_map(|(glob, texts)| Some((glob_pattern(glob)?, texts))).collect();
-        let mut found = false;
-        walk_until(&folder, Sources::enters, |path| {
-            let relative = path.strip_prefix(&folder).unwrap_or(path).to_string_lossy().replace('\\', "/");
-            found = files.iter().any(|pattern| pattern.is_match(&relative))
-                || says.iter().any(|(pattern, texts)| pattern.is_match(&relative) && says_one(path, texts));
-            found
-        });
-        found
+        (any_file.is_empty() && any_file_contains.is_empty()) || has_any(&self.folder(), any_file, any_file_contains)
     }
 
     /// What a save has to be of to be of its code.
@@ -204,6 +190,21 @@ impl CommandTests {
         }
         read_junit_files(texts.iter().map(|(name, text)| (name.as_str(), text.as_str()))).map(Some)
     }
+}
+
+/// Whether a folder has one of `files` (globs), or a file whose glob is in `says` with one of its texts in it.
+pub(super) fn has_any(folder: &Path, files: &[String], says: &[(String, Vec<String>)]) -> bool {
+    let files: Vec<Regex> = files.iter().filter_map(|glob| glob_pattern(glob)).collect();
+    let says: Vec<(Regex, &Vec<String>)> =
+        says.iter().filter_map(|(glob, texts)| Some((glob_pattern(glob)?, texts))).collect();
+    let mut found = false;
+    walk_until(folder, Sources::enters, |path| {
+        let relative = path.strip_prefix(folder).unwrap_or(path).to_string_lossy().replace('\\', "/");
+        found = files.iter().any(|pattern| pattern.is_match(&relative))
+            || says.iter().any(|(pattern, texts)| pattern.is_match(&relative) && says_one(path, texts));
+        found
+    });
+    found
 }
 
 /// Whether the file has one of these texts.

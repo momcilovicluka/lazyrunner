@@ -11,6 +11,31 @@
   "errors": ["^[A-Za-z_][\\w.]*(Error|Exception)(: |$)", "\\b(ERROR|CRITICAL)\\b"],
   "warnings": ["\\bWARNING\\b", "^\\S+Warning: "],
   "requests": ["(?:\\]| -) \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"],
+  "calls": {
+    "log": [
+      "HTTP Request: (?P<method>[A-Z]+) (?P<url>\\S+) \"HTTP/[\\d.]+ (?P<status>\\d{3})\\b",
+      "(?P<url>https?://[^\\s\"]+) \"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3})\\b"
+    ],
+    "turnOn": {
+      "httpx": "logging.basicConfig(level=logging.INFO)",
+      "requests, urllib3": "logging.basicConfig(level=logging.DEBUG)"
+    }
+  },
+  "database": {
+    "drivers": [
+      "psycopg", "psycopg2", "psycopg2-binary", "asyncpg", "pg8000", "sqlalchemy", "sqlmodel", "mysqlclient",
+      "pymysql", "aiomysql", "asyncmy", "mysql-connector-python", "pymssql", "pyodbc", "aioodbc", "oracledb",
+      { "name": "django", "anyFileContains": { "**/settings**.py": ["django.db.backends.postgresql", "django.db.backends.mysql", "django.db.backends.oracle", "django.contrib.gis.db.backends.postgis", "dj_database_url", "env.db("] } }
+    ],
+    "log": [
+      "\\bsqlalchemy\\.engine\\.\\S+ (?:\\[[^\\]]*\\] )?\\[(?:generated in|cached since|no key|raw sql|caching disabled|dialect \\S+ does not support caching)\\b",
+      "\\((?P<s>\\d+\\.\\d{3})\\) .*; args=.*; alias="
+    ],
+    "turnOn": {
+      "sqlalchemy": "create_engine(..., echo=True)",
+      "django": "DEBUG = True, and django.db.backends at DEBUG in LOGGING"
+    }
+  },
   "audit": {
     "vulnerable": { "run": "pip-audit -f json --progress-spinner off", "format": "pip-audit", "get": "pip install pip-audit" },
     "outdated": { "run": "python -m pip list --outdated --format json --disable-pip-version-check", "format": "pip-list" },

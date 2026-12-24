@@ -14,6 +14,7 @@ mod check_audit;
 #[cfg(test)]
 mod language_tests;
 pub mod load;
+pub mod outgoing;
 pub mod pasted;
 pub mod preset;
 pub mod sources;
@@ -218,6 +219,10 @@ pub struct Command {
     pub frames: Option<String>,
     /// Patterns of an access line, with `method`, `path` and `status` groups and perhaps a time's (#91).
     pub requests: Vec<String>,
+    /// How its HTTP clients log a call it makes, and what turns that on (#94).
+    pub calls: outgoing::Log,
+    /// What says it uses a database, and how its commands are logged (#94).
+    pub database: outgoing::Database,
     /// What lists its vulnerable and outdated packages (#93); without one the audit view leaves it out.
     pub audit: Option<Audit>,
     /// The preset it was filled in from (#61).

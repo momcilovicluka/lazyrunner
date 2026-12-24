@@ -176,6 +176,8 @@ fn languages(demo: &mut Demo) {
         warnings: Vec::new(),
         frames: frames.map(str::to_string),
         requests: Vec::new(),
+        calls: Default::default(),
+        database: Default::default(),
         audit: None,
         preset: None,
         path: Vec::new(),

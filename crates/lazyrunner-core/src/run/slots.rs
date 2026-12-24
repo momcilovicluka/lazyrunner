@@ -385,6 +385,8 @@ mod tests {
             warnings: Vec::new(),
             frames: None,
             requests: Vec::new(),
+            calls: Default::default(),
+            database: Default::default(),
             audit: None,
             preset: None,
             path: Vec::new(),

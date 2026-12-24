@@ -114,6 +114,8 @@ pub const FIELDS: Fields = Fields {
         "warnings",
         "frames",
         "requests",
+        "calls",
+        "database",
         "audit",
         "preset",
         "path",
@@ -147,6 +149,8 @@ pub const FIELDS: Fields = Fields {
         "warnings",
         "frames",
         "requests",
+        "calls",
+        "database",
         "tests",
         "audit",
         "options",
@@ -198,6 +202,9 @@ impl Fields {
             super::sources::FIELDS,
             &super::tested::FIELDS,
             &super::tested::DETECT,
+            &super::outgoing::CALLS_FIELDS,
+            &super::outgoing::DATABASE_FIELDS,
+            &super::outgoing::DRIVER_FIELDS,
         ]
         .concat();
         all.sort_unstable();
@@ -663,6 +670,7 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
         }
     }
     check_requests(field(app, "requests"), &format!("{at}.requests"), problems);
+    super::outgoing::check(app, at, problems);
     super::check_audit::check(field(app, "audit"), &format!("{at}.audit"), problems);
     let frames = field(app, "frames");
     if frames.is_null() {

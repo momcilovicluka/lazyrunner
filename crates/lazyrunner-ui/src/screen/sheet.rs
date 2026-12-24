@@ -37,6 +37,8 @@ use super::seg::{Seg, focus_seg, on, pad, seg};
 use super::theme::C;
 use super::{Overlay, Ui, keys};
 
+mod logs;
+
 const INNER: usize = 100;
 const KEY_CELLS: usize = 28;
 /// How long `Space` shows a secret's value, and how long the value takes to wipe in, and out again.
@@ -144,8 +146,9 @@ impl Typing {
 }
 
 /// x then e: the focused app's sheet.
-pub fn open(ui: &mut Ui, controller: &Controller) {
+pub fn open(ui: &mut Ui, controller: &mut Controller) {
     ui.sheet_built.forget();
+    controller.know_database_apps();
     if ui.focus < controller.apps.len() {
         let app = ui.focus;
         ui.overlay = Some(Overlay::Sheet { app, index: 0, shown: None, typing: None, only: false, saved: None });
@@ -327,6 +330,7 @@ fn build(controller: &Controller, index: usize, only: bool) -> Vec<Row> {
         return rows;
     }
     rows.extend(started_with(controller, app, state, &launch, &changed));
+    rows.extend(logs::rows(controller, app, state));
     rows.push(heading("Environment", env_changed));
     if vars.is_empty() {
         rows.push(Row::Text("none".into()));
