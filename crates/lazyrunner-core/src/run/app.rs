@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use regex::Regex;
 
+use super::access_lines::AccessLines;
 use super::child::Child;
 use super::{browser, diff, requests};
 use crate::output::{ColumnView, Hue, LevelFilter, Output};
@@ -146,11 +147,11 @@ pub struct AppState {
     patterns: Patterns,
 }
 
-/// What a command app's patterns are compiled from: its errors, warnings, frames and ready line.
-type PatternSources = (Vec<String>, Vec<String>, Option<String>, Option<String>);
+/// What a command app's patterns are compiled from: its errors, warnings, frames, ready line and access lines.
+type PatternSources = (Vec<String>, Vec<String>, Option<String>, Option<String>, Vec<String>);
 
 /// A command app's own patterns, compiled once (and again when its profile changes them): what an error and a
-/// warning line look like, a stack frame, and the line that says it's up.
+/// warning line look like, a stack frame, the line that says it's up, and a request's.
 #[derive(Default)]
 struct Patterns {
     from: Option<PatternSources>,
@@ -158,6 +159,7 @@ struct Patterns {
     warnings: Vec<Regex>,
     frames: Option<Regex>,
     ready: Option<Regex>,
+    requests: AccessLines,
 }
 
 impl Patterns {
@@ -166,11 +168,12 @@ impl Patterns {
             Ready::Line(line) | Ready::LineOrPort(line) => Some(line.as_str()),
             _ => None,
         };
-        let same = self.from.as_ref().is_some_and(|(errors, warnings, frames, line)| {
+        let same = self.from.as_ref().is_some_and(|(errors, warnings, frames, line, requests)| {
             *errors == command.errors
                 && *warnings == command.warnings
                 && *frames == command.frames
                 && line.as_deref() == ready
+                && *requests == command.requests
         });
         if same {
             return;
@@ -180,9 +183,19 @@ impl Patterns {
         self.warnings = compile(&command.warnings);
         self.frames = command.frames.as_deref().and_then(|pattern| Regex::new(pattern).ok());
         self.ready = ready.and_then(|pattern| Regex::new(pattern).ok());
-        let from =
-            (command.errors.clone(), command.warnings.clone(), command.frames.clone(), ready.map(str::to_string));
-        self.from = Some(from);
+        self.requests = AccessLines::new(&command.requests);
+        self.from = Some((
+            command.errors.clone(),
+            command.warnings.clone(),
+            command.frames.clone(),
+            ready.map(str::to_string),
+            command.requests.clone(),
+        ));
+    }
+
+    /// Whether a line is one the app wants seen: an error or a warning.
+    fn alarming(&self, line: &str) -> bool {
+        self.errors.iter().chain(&self.warnings).any(|pattern| pattern.is_match(line))
     }
 }
 
@@ -367,7 +380,14 @@ impl AppState {
                 return None;
             }
         }
-        if app.traits().counts_requests
+        let served =
+            self.patterns.requests.read(&text).map(|request| requests::Finished { ended: Some(now), ..request });
+        // An access line that is an error or a warning too says more than its request: it stays in the column.
+        if served.is_some() && !self.patterns.alarming(&text) {
+            self.log_line(&text);
+            return served;
+        }
+        if app.is_dotnet()
             && let Some(id) = requests::scope(&text)
         {
             // A request entry's header is hidden: only another entry's header is in the column to belong to it.
@@ -379,7 +399,7 @@ impl AppState {
             self.log_line(&text);
             return None;
         }
-        if app.traits().counts_requests {
+        if app.is_dotnet() {
             match requests::classify(&text, &mut self.request_header) {
                 requests::Line::Other => {}
                 requests::Line::Hidden => {
@@ -410,7 +430,7 @@ impl AppState {
                 }
             }
         }
-        if app.traits().counts_requests {
+        if app.is_dotnet() {
             self.outgoing.line(&self.key, &text, now);
         }
         let hue = self.hue_of(app, &text);
@@ -431,7 +451,7 @@ impl AppState {
         if let Some(id) = self.scope.clone().filter(|_| !entry) {
             self.tag(id, self.output.total());
         }
-        None
+        served
     }
 
     /// A page's error the dev server passed on (#112): its lines in the error colour, counted and flashing the title
@@ -635,6 +655,7 @@ mod tests {
             errors: vec!["^BOOM".into()],
             warnings: vec!["^careful".into()],
             frames: Some(r"at (?P<file>\S+\.py):(?P<line>\d+)".into()),
+            requests: Vec::new(),
             preset: None,
             path: Vec::new(),
             tools: Vec::new(),

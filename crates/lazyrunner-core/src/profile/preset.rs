@@ -22,7 +22,7 @@ const BUNDLED: [&str; 4] = [
     include_str!("../../../../projects/presets/java.json"),
 ];
 /// The fields a preset, and each of its options, fills in.
-pub const FILLED: [&str; 14] = [
+pub const FILLED: [&str; 15] = [
     "run",
     "build",
     "install",
@@ -33,6 +33,7 @@ pub const FILLED: [&str; 14] = [
     "errors",
     "warnings",
     "frames",
+    "requests",
     "path",
     "tools",
     "env",

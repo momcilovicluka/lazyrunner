@@ -316,7 +316,7 @@ mod tests {
             [(1, "GET", "/api/orders/42", Source::Events), (2, "POST", "/api/orders", Source::Events)],
             "the first once, its events' version"
         );
-        assert_eq!(on.requests.items[0].ms, 12.345612);
+        assert_eq!(on.requests.items[0].ms, Some(12.345612));
         assert_eq!(on.states[1].requests, 2, "each counted once");
         let shown: Vec<String> = on.states[1].output.newest_first(0).map(|line| line.text.clone()).collect();
         assert!(!shown.iter().any(|text| text.contains("responded")), "requests stay out of the column: {shown:?}");

@@ -185,6 +185,8 @@ pub struct Command {
     pub warnings: Vec<String>,
     /// A pattern of a stack frame, with `file` and `line` (and `col`) groups.
     pub frames: Option<String>,
+    /// Patterns of an access line, with `method`, `path` and `status` groups and perhaps a time's (#91).
+    pub requests: Vec<String>,
     /// The preset it was filled in from (#61).
     pub preset: Option<String>,
     /// Folders from its `cwd` put first on PATH when they exist, and where its programs are looked for first.

@@ -13,7 +13,7 @@ use std::time::Duration;
 use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::links;
 use lazyrunner_core::output::Hue;
-use lazyrunner_core::run::requests::endpoints;
+use lazyrunner_core::run::requests::{endpoints, slowest_first};
 use lazyrunner_core::run::secrets::mask_text;
 use lazyrunner_core::run::suites::Outcome;
 use lazyrunner_core::run::{Controller, tools};
@@ -57,11 +57,11 @@ pub fn data(ui: &Ui, controller: &Controller) -> Value {
                 controller.requests.items.iter().filter(|request| request.app == app.key && request.at >= since).collect();
             let failed = |from: u16, to: u16| mine.iter().filter(|request| (from..to).contains(&request.status)).count();
             let mut slow = endpoints(mine.iter().copied());
-            slow.sort_by(|a, b| b.p95.total_cmp(&a.p95));
+            slow.sort_by(|a, b| slowest_first(a.p95(), b.p95()));
             let slowest: Vec<Value> = slow
                 .iter()
                 .take(SLOWEST)
-                .map(|found| json!({ "method": found.method, "endpoint": found.endpoint, "count": found.count, "p95Ms": found.p95.round() }))
+                .map(|found| json!({ "method": found.method, "endpoint": found.endpoint, "count": found.count, "p95Ms": found.p95().map(f64::round) }))
                 .collect();
             let requests = json!({ "count": mine.len(), "4xx": failed(400, 500), "5xx": failed(500, 600), "slowest": slowest });
             json!({ "key": app.key, "name": app.name, "lastError": error, "requests": requests })

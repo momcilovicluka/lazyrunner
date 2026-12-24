@@ -353,7 +353,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
         action(
             "Tools",
             "H",
-            "Requests: what the .NET apps served",
+            "Requests: what the apps served",
             "newest or slowest, per endpoint; filter, copy, open",
             Run::Requests,
         )

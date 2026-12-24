@@ -276,7 +276,7 @@ pub struct Controller {
     migration_queue: VecDeque<Work>,
     /// Whether the contexts `dotnet ef dbcontext list` finds are checked once found.
     migrations_check: bool,
-    /// The HTTP requests the .NET apps served (H).
+    /// The HTTP requests the apps served (H).
     pub requests: super::requests::Requests,
     /// The starts, builds, switches and alerts, for the requests heatmap's time axis (#122).
     pub moments: super::moments::Moments,

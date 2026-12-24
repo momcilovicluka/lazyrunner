@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.181.0] - 2026-12-24
+
+### Added
+- `H` lists the requests of Python, Go, Rust, Java and command apps too, read from the lines their servers print: uvicorn, gunicorn, Django, Flask, gin, slog, tower-http, actix and Reactor Netty are known, and `"requests"` in the profile teaches it another format. They count in the endpoints, the heat map, the Health tab, the stack map and an agent's `get_requests`. The README says which servers need their access log switched on (#91).
+- A request whose line doesn't say how long it took (uvicorn's, Django's) shows `-` and stays out of the averages and percentiles, instead of counting as 0 ms (#91).
+
 ## [1.180.0] - 2026-12-23
 
 ### Added

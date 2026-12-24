@@ -13,7 +13,7 @@ expression: narrow
   ║  ≡  [ ] Restart the APIs when code changes                       ,   e   ║
   ║  ▸  Repeat the last action  the last start, stop, build, test run,…  .   ║
   ║  ▸  Repeat one of the last few actions  3. repeats a test run …  Alt+.   ║
-  ║  ✱  Requests: what the .NET apps served  newest or slowest, per en…  H   ║
+  ║  ✱  Requests: what the apps served  newest or slowest, per endpoin…  H   ║
   ║  ≡  [ ] Request timelines from the .NET apps' OpenTelemetry spa  ,   t   ║
   ║  ≡  [x] Keep the session: reopen with the apps and the screen i  ,   k   ║
   ║  ≡  Run the startup checklist now (and check for an update)      ,   r   ║

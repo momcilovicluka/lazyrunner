@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::app::Status;
+use lazyrunner_core::run::calls::p95;
 use lazyrunner_core::run::health::Metric;
 use lazyrunner_core::run::profile::short;
-use lazyrunner_core::run::requests::endpoints;
+use lazyrunner_core::run::requests::{Request, endpoints, slowest_first};
 use lazyrunner_core::run::runtime::Counters;
 
 use super::health::Rolled;
@@ -258,18 +259,16 @@ pub fn capacity(controller: &Controller, rolled: &Rolled, machine_memory: f32, c
 /// The stack's last minute: its p95, its requests a second and their share of 5xx, as the header says them.
 pub fn stack_minute(controller: &Controller) -> Option<String> {
     let since = jiff::ZonedDateTime::now() - RECENT;
-    let mut times: Vec<f64> =
-        controller.requests.items.iter().filter(|request| request.at >= since).map(|request| request.ms).collect();
-    if times.is_empty() {
+    let recent: Vec<&Request> = controller.requests.items.iter().filter(|request| request.at >= since).collect();
+    if recent.is_empty() {
         return None;
     }
-    let failed =
-        controller.requests.items.iter().filter(|request| request.at >= since && request.status >= 500).count();
-    let count = times.len();
-    times.sort_by(f64::total_cmp);
-    let p95 = times[((count as f64 * 0.95).ceil() as usize).clamp(1, count) - 1];
+    let count = recent.len();
+    let failed = recent.iter().filter(|request| request.status >= 500).count();
+    let mut times: Vec<f64> = recent.iter().filter_map(|request| request.ms).collect();
+    let p95 = p95(&mut times).map_or("-".into(), |p95| format!("{p95:.0} ms"));
     let rate = count as f64 / RECENT.as_secs_f64();
-    Some(format!("p95 {p95:.0} ms · {rate:.1} req/s · {:.1}% 5xx", failed as f64 / count as f64 * 100.0))
+    Some(format!("p95 {p95} · {rate:.1} req/s · {:.1}% 5xx", failed as f64 / count as f64 * 100.0))
 }
 
 /// The side panel for app `index`: its targets against its readings, its alerts, its slowest endpoints, its last
@@ -382,13 +381,14 @@ fn slowest_lines(nerd: bool, controller: &Controller, app: &str, width: usize) -
     let since = jiff::ZonedDateTime::now() - ENDPOINTS;
     let mine = controller.requests.items.iter().filter(|request| request.app == app && request.at >= since);
     let mut slow = endpoints(mine);
-    slow.sort_by(|a, b| b.p95.total_cmp(&a.p95));
+    slow.sort_by(|a, b| slowest_first(a.p95(), b.p95()));
     if slow.is_empty() {
         lines.push(vec![seg(" none in the last 5 minutes", C::DarkGray)]);
     }
     for endpoint in slow.iter().take(PANEL_ENDPOINTS) {
         let path = format!("{} {}", endpoint.method, endpoint.endpoint);
-        let tail = format!("{:>7.0} ms {:>4} err", endpoint.p95, endpoint.errors);
+        let took = endpoint.p95().map_or("-   ".into(), |p95| format!("{p95:.0} ms"));
+        let tail = format!("{took:>10} {:>4} err", endpoint.errors);
         let room = width.saturating_sub(tail.chars().count() + 2);
         let path: String = path.chars().take(room).collect();
         let errors = if endpoint.errors > 0 { C::Red } else { C::Gray };

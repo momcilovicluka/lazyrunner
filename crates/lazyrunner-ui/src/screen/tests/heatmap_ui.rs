@@ -26,7 +26,7 @@ fn at((hour, minute, second): (i8, i8, i8)) -> Timestamp {
 }
 
 fn serve(screen: &mut Screen, app: &str, path: &str, (status, ms): (u16, f64), when: Timestamp) {
-    let request = Finished { method: "GET".into(), path: path.into(), status, ms, ..Finished::default() };
+    let request = Finished { method: "GET".into(), path: path.into(), status, ms: Some(ms), ..Finished::default() };
     screen.controller.requests.add(app, request, when.to_zoned_datetime(jiff::tz::TimeZone::system()));
 }
 

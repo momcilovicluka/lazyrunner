@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::format_age;
 use lazyrunner_core::run::health::{Breach, Metric};
-use lazyrunner_core::run::requests::{Endpoint, endpoints};
+use lazyrunner_core::run::requests::{Endpoint, endpoints, slowest_first};
 
 use super::health_draw::{self, Chart, Condition, NEAR};
 use super::icons::{self, Icon};
@@ -150,7 +150,7 @@ fn slowest(controller: &Controller) -> Vec<Endpoint> {
     let since = jiff::ZonedDateTime::now() - ENDPOINTS_WINDOW;
     let recent = controller.requests.items.iter().filter(|request| request.at >= since);
     let mut list = endpoints(recent);
-    list.sort_by(|a, b| b.p95.total_cmp(&a.p95));
+    list.sort_by(|a, b| slowest_first(a.p95(), b.p95()));
     list.truncate(MOST_ENDPOINTS);
     list
 }
@@ -163,7 +163,7 @@ fn open_endpoint(ui: &mut Ui, controller: &mut Controller, picked: usize) {
             let since = jiff::ZonedDateTime::now() - ENDPOINTS_WINDOW;
             let mine = controller.requests.items.iter().filter(|request| request.app == app.key && request.at >= since);
             let mut list = endpoints(mine);
-            list.sort_by(|a, b| b.p95.total_cmp(&a.p95));
+            list.sort_by(|a, b| slowest_first(a.p95(), b.p95()));
             list.into_iter().next()
         }
         None => slowest(controller).into_iter().nth(picked - apps),
@@ -372,7 +372,11 @@ fn readings(controller: &Controller, index: usize, rolled: &Rolled) -> [Vec<Seg>
     first.push(seg("   ", C::Gray));
     first.extend(reading(controller, index, Metric::Memory, "mem", rolled));
     if !controller.apps[index].traits().counts_requests {
-        return [first, vec![seg("no requests logged (not a .NET API)", C::DarkGray)]];
+        let why = match controller.apps[index].command() {
+            Some(_) => "no requests (none in its profile)",
+            None => "no requests logged (not a .NET API)",
+        };
+        return [first, vec![seg(why, C::DarkGray)]];
     }
     let mut second = reading(controller, index, Metric::P95, "p95", rolled);
     second.push(seg("  ", C::Gray));
@@ -577,7 +581,8 @@ fn endpoint_rows(
     cells: usize,
 ) -> Vec<Vec<Seg>> {
     let target = |app: &str| controller.app(app).map_or(1000.0, |app| f64::from(app.health.p95_ms));
-    let scale = list.iter().map(|endpoint| endpoint.p95.max(target(&endpoint.app))).fold(1.0, f64::max);
+    let scale =
+        list.iter().map(|endpoint| endpoint.p95().unwrap_or_default().max(target(&endpoint.app))).fold(1.0, f64::max);
     let name = |app: &str| controller.app(app).map_or_else(|| app.to_string(), |app| app.name.clone());
     list.iter()
         .enumerate()
@@ -590,8 +595,11 @@ fn endpoint_rows(
             row.extend(super::columns::fit(vec![text], room));
             row.push(seg("  ", C::Gray));
             let goal = target(&endpoint.app);
-            row.extend(bar(endpoint.p95, goal, scale));
-            row.push(seg(format!(" {:>7.0} ms", endpoint.p95), tone(endpoint.p95, goal)));
+            row.extend(bar(endpoint.p95().unwrap_or_default(), goal, scale));
+            row.push(endpoint.p95().map_or_else(
+                || seg(format!(" {:>7}   ", "-"), C::DarkGray),
+                |p95| seg(format!(" {p95:>7.0} ms"), tone(p95, goal)),
+            ));
             aim(row, Target::Item(first + at))
         })
         .collect()

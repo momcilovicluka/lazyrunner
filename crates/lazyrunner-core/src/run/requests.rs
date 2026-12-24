@@ -1,6 +1,6 @@
-//! Requests (H): the HTTP requests the .NET apps served, from their own request log lines - ASP.NET's
-//! "Request finished" (lazyrunner turns it on for the apps it starts) or Serilog's "HTTP GET /x responded 200 in
-//! 12.3 ms" - kept out of the columns and summed up per endpoint.
+//! Requests (H): the HTTP requests the apps served, from their own request log lines - ASP.NET's "Request finished"
+//! (lazyrunner turns it on for the .NET apps it starts), Serilog's "HTTP GET /x responded 200 in 12.3 ms", or a
+//! command app's access lines ([`super::access_lines`]) - kept out of the columns and summed up per endpoint.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
@@ -72,7 +72,8 @@ pub struct Finished {
     pub method: String,
     pub path: String,
     pub status: u16,
-    pub ms: f64,
+    /// How long it took; `None` when its line doesn't say (uvicorn's), which is never counted as no time.
+    pub ms: Option<f64>,
     /// The response's length and content type, when the line says them.
     pub length: String,
     pub content: String,
@@ -114,6 +115,8 @@ pub enum Source {
     Console,
     /// Its app's structured events (`"logs": "lazyrunner"`): exact.
     Events,
+    /// Its command app's access line: what was asked, its status and perhaps its time, nothing else.
+    AccessLine,
 }
 
 impl Source {
@@ -122,6 +125,7 @@ impl Source {
         match self {
             Self::Console => "console",
             Self::Events => "events",
+            Self::AccessLine => "access_line",
         }
     }
 }
@@ -276,7 +280,7 @@ fn finished(text: &str) -> Option<Finished> {
         method: found["method"].to_string(),
         path: path_of(&found["url"]),
         status: found["status"].parse().ok()?,
-        ms: found["ms"].replace(',', ".").parse().ok()?,
+        ms: Some(found["ms"].replace(',', ".").parse().ok()?),
         length: length.trim_matches('-').to_string(),
         content: content.trim_matches('-').trim().to_string(),
         proto: found.name("proto").map_or_else(String::new, |proto| proto.as_str().to_string()),
@@ -405,7 +409,8 @@ pub struct Request {
     pub path: String,
     pub endpoint: String,
     pub status: u16,
-    pub ms: f64,
+    /// See [`Finished::ms`].
+    pub ms: Option<f64>,
     pub length: String,
     pub content: String,
     pub proto: String,
@@ -510,13 +515,44 @@ pub struct Endpoint {
     pub endpoint: String,
     pub count: usize,
     pub errors: usize,
+    /// How long its requests took; `None` when none of their lines said.
+    pub times: Option<Times>,
+    /// Its requests that look like an N+1 (`DbSummary::repeated`).
+    pub n_plus_one: usize,
+}
+
+impl Endpoint {
+    /// The time 95% of its requests took at most, when a time is known.
+    pub fn p95(&self) -> Option<f64> {
+        self.times.map(|times| times.p95)
+    }
+}
+
+/// How long an endpoint's requests took, in ms - those whose time is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Times {
     pub avg: f64,
     pub p50: f64,
     pub p95: f64,
     pub max: f64,
     pub total: f64,
-    /// Its requests that look like an N+1 (`DbSummary::repeated`).
-    pub n_plus_one: usize,
+}
+
+impl Times {
+    fn of(mut times: Vec<f64>) -> Option<Self> {
+        times.sort_by(f64::total_cmp);
+        let max = *times.last()?;
+        let total: f64 = times.iter().sum();
+        let count = times.len();
+        let percentile = |at: f64| times[((count as f64 * at).floor() as usize).min(count - 1)];
+        Some(Self { avg: total / count as f64, p50: percentile(0.5), p95: percentile(0.95), max, total })
+    }
+}
+
+/// The slowest first, for a sort; one whose time isn't known comes after all the others.
+pub fn slowest_first(a: Option<f64>, b: Option<f64>) -> std::cmp::Ordering {
+    let known = |ms: Option<f64>| ms.unwrap_or(f64::NEG_INFINITY);
+    known(b).total_cmp(&known(a))
 }
 
 /// One endpoint's requests while they're summed up.
@@ -524,6 +560,7 @@ struct Group<'a> {
     app: &'a str,
     method: &'a str,
     endpoint: &'a str,
+    count: usize,
     times: Vec<f64>,
     errors: usize,
     n_plus_one: usize,
@@ -537,34 +574,25 @@ pub fn endpoints<'a>(requests: impl Iterator<Item = &'a Request>) -> Vec<Endpoin
         let key = (request.app.as_str(), request.method.as_str(), request.endpoint.as_str());
         let at = *index.entry(key).or_insert_with(|| {
             let (app, method, endpoint) = key;
-            groups.push(Group { app, method, endpoint, times: Vec::new(), errors: 0, n_plus_one: 0 });
+            groups.push(Group { app, method, endpoint, count: 0, times: Vec::new(), errors: 0, n_plus_one: 0 });
             groups.len() - 1
         });
         let group = &mut groups[at];
-        group.times.push(request.ms);
+        group.count += 1;
+        group.times.extend(request.ms);
         group.errors += usize::from(request.status >= 400);
         group.n_plus_one += usize::from(request.db.as_ref().is_some_and(|db| db.repeated.is_some()));
     }
     groups
         .into_iter()
-        .map(|Group { app, method, endpoint, mut times, errors, n_plus_one }| {
-            times.sort_by(f64::total_cmp);
-            let total: f64 = times.iter().sum();
-            let count = times.len();
-            let percentile = |at: f64| times[((count as f64 * at).floor() as usize).min(count - 1)];
-            Endpoint {
-                app: app.into(),
-                method: method.into(),
-                endpoint: endpoint.into(),
-                count,
-                errors,
-                avg: total / count as f64,
-                p50: percentile(0.5),
-                p95: percentile(0.95),
-                max: times[count - 1],
-                total,
-                n_plus_one,
-            }
+        .map(|Group { app, method, endpoint, count, times, errors, n_plus_one }| Endpoint {
+            app: app.into(),
+            method: method.into(),
+            endpoint: endpoint.into(),
+            count,
+            errors,
+            times: Times::of(times),
+            n_plus_one,
         })
         .collect()
 }
@@ -752,14 +780,14 @@ mod tests {
         assert_eq!(lines[2], Line::Hidden);
         let Line::Finished(get) = &lines[3] else { panic!("{:?}", lines[3]) };
         assert_eq!((get.method.as_str(), get.path.as_str(), get.status), ("GET", "/api/orders/42?full=1", 200));
-        assert_eq!(get.ms, 12.3456);
+        assert_eq!(get.ms, Some(12.3456));
         assert_eq!((get.length.as_str(), get.content.as_str()), ("512", "application/json;+charset=utf-8"));
         assert_eq!(get.proto, "HTTP/1.1");
         assert_eq!(lines[4], Line::Other);
         let Line::Finished(post) = &lines[5] else { panic!("{:?}", lines[5]) };
         assert_eq!(
             (post.method.as_str(), post.path.as_str(), post.status, post.ms),
-            ("POST", "/api/orders", 500, 1532.1)
+            ("POST", "/api/orders", 500, Some(1532.1))
         );
         let Line::Finished(old) = &lines[6] else { panic!("{:?}", lines[6]) };
         assert_eq!((old.path.as_str(), old.status), ("/", 404), "the older format");
@@ -779,15 +807,32 @@ mod tests {
         {
             requests.add(
                 "orders",
-                Finished { method: "GET".into(), path: path.into(), status, ms, ..Finished::default() },
+                Finished { method: "GET".into(), path: path.into(), status, ms: Some(ms), ..Finished::default() },
                 now.clone(),
             );
         }
         let summed = endpoints(requests.items.iter());
         assert_eq!(summed.len(), 2);
         assert_eq!((summed[0].endpoint.as_str(), summed[0].count, summed[0].errors), ("/api/orders/{id}", 2, 1));
-        assert_eq!((summed[0].avg, summed[0].p50, summed[0].p95, summed[0].max), (20.0, 30.0, 30.0, 30.0));
+        let times = Times { avg: 20.0, p50: 30.0, p95: 30.0, max: 30.0, total: 40.0 };
+        assert_eq!(summed[0].times, Some(times));
         assert_eq!(requests.items.back().map(|request| request.seq), Some(3));
+    }
+
+    #[test]
+    fn an_endpoints_times_are_of_the_requests_whose_time_is_known() {
+        let mut requests = Requests::default();
+        for (path, ms) in [("/cart", Some(40.0)), ("/cart", None), ("/cart", Some(20.0)), ("/orders", None)] {
+            let request = Finished { method: "GET".into(), path: path.into(), status: 200, ms, ..Finished::default() };
+            requests.add("shop", request, jiff::ZonedDateTime::now());
+        }
+        let summed = endpoints(requests.items.iter());
+        assert_eq!((summed[0].endpoint.as_str(), summed[0].count), ("/cart", 3));
+        assert_eq!(summed[0].times, Some(Times { avg: 30.0, p50: 40.0, p95: 40.0, max: 40.0, total: 60.0 }));
+        assert_eq!((summed[1].count, summed[1].times), (1, None), "not 0 ms");
+        let mut times = [Some(5.0), None, Some(0.0), Some(9.0)];
+        times.sort_by(|a, b| slowest_first(*a, *b));
+        assert_eq!(times, [Some(9.0), Some(5.0), Some(0.0), None]);
     }
 
     #[test]

@@ -91,7 +91,7 @@ pub fn replayed(controller: &Controller, args: &Value) -> Answer {
         "id": again.seq,
         "by": super::whose::said(controller.replayed_by(original.seq)),
         "status": again.status,
-        "ms": ms(again.ms),
+        "ms": again.ms.map(ms),
         "compare": { "baseline": original.seq, "digest": compare["digest"], "differs": differs },
     }))
 }

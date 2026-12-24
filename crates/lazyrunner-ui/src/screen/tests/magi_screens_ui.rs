@@ -466,8 +466,14 @@ fn timeline() -> Screen {
     screen.controller.states[1].add_line("invoice 7 saved", Hue::Gray, at + Duration::from_millis(20));
     screen.controller.states[1].add_line("fail: billing lost a row", Hue::Red, at + Duration::from_millis(30));
     let (method, path) = ("POST".to_string(), "/api/invoices".to_string());
-    let request =
-        Finished { method, path, status: 201, ms: 34.0, exact: Some(vec![first, first + 1]), ..Finished::default() };
+    let request = Finished {
+        method,
+        path,
+        status: 201,
+        ms: Some(34.0),
+        exact: Some(vec![first, first + 1]),
+        ..Finished::default()
+    };
     screen.controller.requests.add("billing", request, jiff::ZonedDateTime::now());
     screen.press("~");
     screen

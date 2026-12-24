@@ -465,7 +465,7 @@ Content-Length: {}
             path: "/api/orders?full=1".into(),
             endpoint: "/api/orders".into(),
             status: 200,
-            ms: 100.0,
+            ms: Some(100.0),
             length: String::new(),
             content: String::new(),
             proto: String::new(),

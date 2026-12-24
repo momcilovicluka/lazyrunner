@@ -400,7 +400,7 @@ pub enum Overlay {
     Install {
         index: usize,
     },
-    /// `H`: the HTTP requests the .NET apps served.
+    /// `H`: the HTTP requests the apps served.
     Requests(Box<requests::View>),
     /// `V`: the structured events the apps sent.
     Events(Box<events::View>),

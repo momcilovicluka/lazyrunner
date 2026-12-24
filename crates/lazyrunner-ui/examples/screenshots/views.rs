@@ -68,7 +68,8 @@ pub fn heatmap(demo: &mut Demo) {
             let slower = if app == "orders" && seconds < HEATMAP_REBUILT { 6.0 } else { 1.0 };
             let failing = app == "billing" && (60..160).contains(&seconds) && at % 2 == 0;
             let (status, ms) = if failing { (500, 1_400.0 * wave) } else { (200, usual * wave * slower) };
-            let request = Finished { method: method.into(), path: path.into(), status, ms, ..Finished::default() };
+            let request =
+                Finished { method: method.into(), path: path.into(), status, ms: Some(ms), ..Finished::default() };
             served.push((seconds, app, request));
         }
     }

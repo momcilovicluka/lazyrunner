@@ -516,8 +516,14 @@ async fn the_timeline_brackets_a_requests_lines_with_its_method_path_and_status(
     screen.controller.states[1].add_line("invoice 7 saved", Hue::Gray, at + Duration::from_millis(20));
     screen.controller.states[1].add_line("billing idle", Hue::Gray, at + Duration::from_millis(30));
     let (method, path) = ("POST".to_string(), "/api/invoices".to_string());
-    let request =
-        Finished { method, path, status: 201, ms: 34.0, exact: Some(vec![first, first + 1]), ..Finished::default() };
+    let request = Finished {
+        method,
+        path,
+        status: 201,
+        ms: Some(34.0),
+        exact: Some(vec![first, first + 1]),
+        ..Finished::default()
+    };
     screen.controller.requests.add("billing", request, jiff::ZonedDateTime::now());
     screen.press("~");
     let frame = screen.frame();
@@ -1702,7 +1708,7 @@ fn with_requests(screen: &mut Screen) {
     ] {
         let (method, path) = (method.to_string(), path.to_string());
         let (length, content) = ("512".into(), "application/json".into());
-        let request = Finished { method, path, status, ms, length, content, ..Finished::default() };
+        let request = Finished { method, path, status, ms: Some(ms), length, content, ..Finished::default() };
         screen.controller.requests.add(app, request, at.clone());
     }
 }
@@ -1729,7 +1735,7 @@ fn with_logged_request(screen: &mut Screen) {
         method: "POST".into(),
         path: "/api/invoices/7/send".into(),
         status: 500,
-        ms: 1530.0,
+        ms: Some(1530.0),
         proto: "HTTP/2".into(),
         sent_content: "application/json".into(),
         sent_length: "86".into(),
@@ -1760,7 +1766,7 @@ async fn a_request_that_runs_one_query_over_and_over_is_marked_n_plus_one() {
         method: "GET".into(),
         path: "/api/orders/7/lines".into(),
         status: 200,
-        ms: 90.0,
+        ms: Some(90.0),
         logs: Some((from, app.output.total())),
         db,
         ..Finished::default()
@@ -3810,8 +3816,13 @@ async fn an_agent_sends_a_request_again_to_its_running_app_asking_first_when_it_
     screen.press("F");
     let waiting = agent(&mut screen, "replayed", json!({ "id": 1, "since": 4 }), None);
     assert_eq!(waiting["result"]["id"], Value::Null, "not logged yet: {waiting}");
-    let again =
-        Finished { method: "GET".into(), path: "/api/orders/42".into(), status: 404, ms: 3.0, ..Finished::default() };
+    let again = Finished {
+        method: "GET".into(),
+        path: "/api/orders/42".into(),
+        status: 404,
+        ms: Some(3.0),
+        ..Finished::default()
+    };
     screen.controller.requests.add("orders", again, jiff::ZonedDateTime::now());
     let logged = agent(&mut screen, "replayed", json!({ "id": 1, "since": 4 }), None);
     let found = &logged["result"];
@@ -3850,7 +3861,8 @@ async fn an_agent_waits_for_the_next_request_its_filters_let_through_and_only_on
         ("orders", "GET", "/api/orders/44", 404),
         ("orders", "GET", "/api/orders/45", 200),
     ] {
-        let request = Finished { method: method.into(), path: path.into(), status, ms: 5.0, ..Finished::default() };
+        let request =
+            Finished { method: method.into(), path: path.into(), status, ms: Some(5.0), ..Finished::default() };
         screen.controller.requests.add(app, request, jiff::ZonedDateTime::now());
     }
     let came = agent(&mut screen, "next_request", since.clone(), None);
@@ -5402,6 +5414,7 @@ fn composed(label: &str) -> Screen {
         errors: Vec::new(),
         warnings: Vec::new(),
         frames: None,
+        requests: Vec::new(),
         preset: None,
         path: Vec::new(),
         tools: Vec::new(),
@@ -5497,6 +5510,7 @@ fn python_app(label: &str) -> Screen {
         errors: Vec::new(),
         warnings: Vec::new(),
         frames: None,
+        requests: Vec::new(),
         preset: None,
         path: Vec::new(),
         tools: Vec::new(),
@@ -5852,7 +5866,7 @@ async fn the_health_tab_holds_each_app_to_its_targets_and_says_its_alerts() {
             method: "GET".into(),
             path: path.to_string(),
             status: 200,
-            ms: 40.0 + at as f64 * 35.0,
+            ms: Some(40.0 + at as f64 * 35.0),
             ..Finished::default()
         };
         screen.controller.requests.add("orders", request, jiff::ZonedDateTime::now());
@@ -6952,6 +6966,7 @@ impl lazyrunner_core::run::sqlpackage::Package for ReadyPackage {
     }
 }
 
+mod access_requests_ui;
 mod adopt_ui;
 mod agents_ui;
 mod branches_ui;

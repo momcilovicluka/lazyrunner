@@ -284,13 +284,14 @@ fn header(ui: &Ui, controller: &Controller, view: &View, shown: usize, cells: us
 fn rule(ui: &Ui, request: &Request, cells: usize) -> Vec<Seg> {
     let status = seg(request.status.to_string(), super::requests::status_color(request.status));
     let path = (request.method.as_str(), request.path.as_str());
-    if let Some(segs) = super::magi::screens::timeline::rule(ui, path, status, request.ms, cells) {
+    let took = request.ms.map_or_else(|| super::requests::lasted(None), |ms| format!("{ms:.0} ms"));
+    if let Some(segs) = super::magi::screens::timeline::rule(ui, path, status, &took, cells) {
         return fit(segs, cells);
     }
     let segs = vec![
         seg(format!("╭─ {} {} · ", request.method, request.path), C::DarkGray),
         seg(request.status.to_string(), super::requests::status_color(request.status)),
-        seg(format!(" · {:.0} ms ", request.ms), C::DarkGray),
+        seg(format!(" · {took} "), C::DarkGray),
         seg("─".repeat(cells), C::DarkGray),
     ];
     fit(segs, cells)

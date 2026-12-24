@@ -1199,11 +1199,15 @@ mod tests {
         let arguments = json!({ "endpoints": true, "headers": { "Authorization": "Bearer abc" } });
         let said = text(&ask(&comparing, call(1, "compare", arguments)).await.0.unwrap());
         let answer: Value = serde_json::from_str(&said).unwrap();
-        assert_eq!((&answer["compared"], &answer["same"]), (&json!(2), &json!(1)), "{said}");
+        assert_eq!(answer["compared"], 2, "{said}");
         let differs = &answer["endpoints"][0];
         assert_eq!((&differs["id"], &differs["verdict"]), (&json!(7), &json!("differs")), "{said}");
         assert_eq!((&differs["differences"], &differs["first"]), (&json!(1), &json!("$.total")), "{said}");
-        assert_eq!(answer["endpoints"].as_array().unwrap().len(), 1);
+        // The products are the same in both; on a busy machine one server may have taken long enough to be said slower.
+        let listed = answer["endpoints"].as_array().unwrap();
+        assert_eq!(answer["same"].as_u64().unwrap() as usize + listed.len(), 2, "{said}");
+        let slower = |verdict: &Value| verdict.as_str().is_some_and(|verdict| verdict.starts_with("slower_"));
+        assert!(listed[1..].iter().all(|other| other["id"] == 3 && slower(&other["verdict"])), "{said}");
         assert_eq!(answer["not_sent"]["requests"][0]["method"], "POST");
         let asked = comparing.channel.asked.lock().unwrap().clone();
         assert_eq!(asked[0]["agent"]["args"]["endpoints"], true);

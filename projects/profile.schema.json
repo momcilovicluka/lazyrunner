@@ -124,8 +124,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "p95Ms": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. The p95 latency over the last minute, in milliseconds (a .NET app whose requests are logged). Default 1000.", "examples": [500] },
-        "errorRate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app whose requests are logged). Default 0.05.", "examples": [0.02] },
+        "p95Ms": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. The p95 latency over the last minute, in milliseconds (a .NET app, or one with requests). Default 1000.", "examples": [500] },
+        "errorRate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Optional. The share of 5xx answers over the last minute, judged from 10 requests on (a .NET app, or one with requests). Default 0.05.", "examples": [0.02] },
         "memoryMb": { "type": "number", "exclusiveMinimum": 0, "description": "Optional. Memory of the app's whole process tree, in MB. Default 2048.", "examples": [1500] },
         "cpuPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Optional. CPU of the app's whole process tree, as a percent of the machine. Default 90.", "examples": [80] },
         "threadPoolQueue": { "type": "number", "minimum": 0, "description": "Optional. A .NET app's thread pool starves when its queue stays above this and rises for 5 s while its thread count climbs about one a second. Default 0.", "examples": [10] },
@@ -240,6 +240,7 @@
         "errors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes).", "examples": [["^ERROR", "Traceback"]] },
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
+        "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
@@ -287,6 +288,7 @@
         "errors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of an error line: shown red and counted as an error (the title flashes).", "examples": [["^ERROR", "Traceback"]] },
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line: shown yellow and counted as a warning.", "examples": [["^WARNING"]] },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame with (?P<file>...) and (?P<line>...) groups, and (?P<col>...) when it says: the file becomes a link that opens the editor at its line.", "examples": ["File \"(?P<file>[^\"]+)\", line (?P<line>\\d+)"] },
+        "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line it logs for each request it served: with (?P<method>...), (?P<path>...) and (?P<status>...) groups, and one for how long it took when the line says it - (?P<ms>...), or s, us or ns, named for the unit of a number alone; a unit the line writes (12.3ms, 1.2s) wins. The groups can be in alternatives (a|b|c), for fields that come in any order. Those lines go to the requests view (H) and the app's log file instead of its column, unless they're errors or warnings too. [] for none, over its preset's.", "examples": [["\"(?P<method>[A-Z]+) (?P<path>\\S+) HTTP/[\\d.]+\" (?P<status>\\d{3}) .* (?P<ms>\\d+)$"]] },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "lint": { "$ref": "#/$defs/appLint" },
         "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/appKey" }, "uniqueItems": true, "description": "Optional. The apps it calls, by key: the stack map (K) draws these edges dashed.", "examples": [["orders"]] },
@@ -347,6 +349,7 @@
         "errors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of an error line." },
         "warnings": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of a warning line." },
         "frames": { "type": "string", "minLength": 1, "description": "Optional. A regular expression of a stack frame, with file and line groups." },
+        "requests": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Optional. Regular expressions of the line that says a request was served, with method, path and status groups, and ms, s, us or ns for its time." },
         "options": {
           "type": "array",
           "description": "Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own.",
@@ -357,7 +360,7 @@
               "run": { "$ref": "#/$defs/command" }, "build": { "$ref": "#/$defs/command" }, "install": { "$ref": "#/$defs/command" },
               "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }] }, "installFrom": { "type": "array", "items": { "type": "string" } },
               "ready": { "type": "object" }, "watch": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } },
-              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "path": { "type": "array", "items": { "type": "string" } },
+              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "path": { "type": "array", "items": { "type": "string" } },
               "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }
             }
           },

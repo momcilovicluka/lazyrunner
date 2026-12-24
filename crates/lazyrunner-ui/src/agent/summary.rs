@@ -58,14 +58,15 @@ fn build(controller: &Controller) -> Value {
 fn requests(controller: &Controller) -> Value {
     let since = jiff::Timestamp::now() - RECENT;
     let recent: Vec<_> = controller.requests.items.iter().filter(|request| request.at.timestamp() >= since).collect();
-    let mut times: Vec<f64> = recent.iter().map(|request| request.ms).collect();
-    let slowest = endpoints(recent.iter().copied()).into_iter().max_by(|a, b| a.p95.total_cmp(&b.p95));
+    let mut times: Vec<f64> = recent.iter().filter_map(|request| request.ms).collect();
+    let timed = endpoints(recent.iter().copied()).into_iter().filter_map(|endpoint| Some((endpoint.p95()?, endpoint)));
+    let slowest = timed.max_by(|a, b| a.0.total_cmp(&b.0));
     json!({
         "count_5m": recent.len(),
         "errors_5m": recent.iter().filter(|request| request.status >= SERVER_ERROR).count(),
         "p95_ms": p95(&mut times).map(|ms| ms.round() as u64),
-        "slowest": slowest.map(|endpoint| {
-            json!({ "endpoint": format!("{} {}", endpoint.method, endpoint.endpoint), "ms": endpoint.p95.round() as u64 })
+        "slowest": slowest.map(|(p95, endpoint)| {
+            json!({ "endpoint": format!("{} {}", endpoint.method, endpoint.endpoint), "ms": p95.round() as u64 })
         }),
     })
 }
