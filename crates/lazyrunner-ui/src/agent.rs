@@ -65,6 +65,7 @@ const FAILURE_LINES: usize = 15;
 const CLIENT_CHARS: usize = 40;
 const TEST_NAME_CHARS: usize = 300;
 const NO_MIGRATIONS: &str = "no EF Core migrations found in the .NET apps' projects";
+const NO_TOOLS_EITHER: &str = ", nor Alembic's or Django's in the command apps' folders";
 /// Requests (or endpoints) in an answer, by default and at most.
 const REQUESTS: usize = 50;
 const MAX_REQUESTS: usize = 500;
@@ -1233,9 +1234,15 @@ fn audit(controller: &Controller) -> Value {
     answer
 }
 
+/// That there are none, and where they were looked for.
+fn no_migrations(controller: &Controller) -> String {
+    let others = controller.apps.iter().any(|app| app.command().is_some());
+    format!("{NO_MIGRATIONS}{}", if others { NO_TOOLS_EITHER } else { "" })
+}
+
 fn migrations(controller: &mut Controller) -> Value {
     if !controller.find_migrations() {
-        return json!({ "contexts": [], "hint": NO_MIGRATIONS });
+        return json!({ "contexts": [], "hint": no_migrations(controller) });
     }
     let contexts: Vec<Value> = controller
         .contexts
@@ -1434,12 +1441,12 @@ fn run_tests(controller: &mut Controller, args: &Value) -> Result<String, Refusa
 fn check_migrations(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
     let Some(wanted) = args["context"].as_str() else {
         if !controller.reload_migrations() {
-            return Err(("not_found", NO_MIGRATIONS.into()));
+            return Err(("not_found", no_migrations(controller)));
         }
         return Ok("check every migration context".into());
     };
     if !controller.find_migrations() {
-        return Err(("not_found", NO_MIGRATIONS.into()));
+        return Err(("not_found", no_migrations(controller)));
     }
     let key = controller
         .contexts

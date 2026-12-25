@@ -23,6 +23,7 @@ pub struct Fields {
     pub preset: &'static [&'static str],
     pub audit: &'static [&'static str],
     pub audit_tool: &'static [&'static str],
+    pub tool_migrations: &'static [&'static str],
     pub task: &'static [&'static str],
     pub app_lint: &'static [&'static str],
     pub lint: &'static [&'static str],
@@ -117,6 +118,7 @@ pub const FIELDS: Fields = Fields {
         "calls",
         "database",
         "audit",
+        "migrations",
         "preset",
         "path",
         "tools",
@@ -153,10 +155,12 @@ pub const FIELDS: Fields = Fields {
         "database",
         "tests",
         "audit",
+        "migrations",
         "options",
     ],
     audit: &[super::AUDIT_VULNERABLE, super::AUDIT_OUTDATED, "fix", "change"],
     audit_tool: &["run", "format", "tool", "get"],
+    tool_migrations: &super::migrated::FIELDS,
     task: &["key", "name", "run", "cwd", "env"],
     app_lint: &["run", "env"],
     lint: &["key", "dir", "run", "env"],
@@ -191,6 +195,7 @@ impl Fields {
             self.preset,
             self.audit,
             self.audit_tool,
+            self.tool_migrations,
             self.task,
             self.app_lint,
             self.lint,
@@ -672,6 +677,7 @@ fn check_command_fields(app: &Value, at: &str, is_app: bool, problems: &mut Vec<
     check_requests(field(app, "requests"), &format!("{at}.requests"), problems);
     super::outgoing::check(app, at, problems);
     super::check_audit::check(field(app, "audit"), &format!("{at}.audit"), problems);
+    super::migrated::check(field(app, "migrations"), &format!("{at}.migrations"), problems);
     let frames = field(app, "frames");
     if frames.is_null() {
         return;

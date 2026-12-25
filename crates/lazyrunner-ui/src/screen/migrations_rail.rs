@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use jiff::civil::Date;
 use lazyrunner_core::run::Controller;
+use lazyrunner_core::run::migration_tools;
 use lazyrunner_core::run::migrations::{Context, Migration, Run, Status};
 
 use super::columns::fit;
@@ -63,19 +64,30 @@ pub struct Look {
 
 /// Whether reverting it likely loses data: its Down() drops the table or column it added or created (a guess from
 /// its name).
-pub fn risky(migration: &Migration) -> bool {
+fn risky(migration: &Migration) -> bool {
     DROPS_WHEN_REVERTED.iter().any(|start| {
         migration.name.strip_prefix(start).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()))
     })
 }
 
-/// The migrations pending on the database, across the contexts checked on it (for the status bar); `None`: none.
+/// Whether reverting a context's migration likely loses data: Alembic's and Django's by what its file says it adds.
+pub fn loses_when_reverted(context: &Context, migration: &Migration) -> bool {
+    if context.tool.is_none() {
+        return risky(migration);
+    }
+    migration_tools::makes_data(&context.steps(&migration.id))
+}
+
+/// The migrations pending on the database, across the contexts checked on it (for the status bar); `None`: none. A
+/// command app's own database is counted where none is picked to say it beside.
 pub fn pending(controller: &Controller) -> Option<usize> {
+    let picked = controller.db_label.is_some();
     let pending: usize = controller
         .contexts
         .iter()
         .flatten()
         .filter(|context| context.status == Status::Ok && context.known())
+        .filter(|context| !picked || context.tool.is_none())
         .map(|context| context.pending().len())
         .sum();
     (pending > 0).then_some(pending)
@@ -235,10 +247,15 @@ struct Ghost {
     to: usize,
     forward: bool,
     label: String,
+    /// The ones a tool's move takes, which needn't lie side by side; none: the whole stretch.
+    only: Option<Vec<usize>>,
 }
 
 impl Ghost {
     fn holds(&self, at: usize) -> bool {
+        if let Some(only) = &self.only {
+            return only.contains(&at);
+        }
         if self.forward { at as f64 > self.from && at <= self.to } else { at > self.to && at as f64 <= self.from }
     }
 
@@ -249,6 +266,13 @@ impl Ghost {
 
 fn ghost(context: &Context, to: usize) -> Option<Ghost> {
     let current = context.current();
+    if context.tool.is_some() {
+        let (back, moved) = context.moves(to)?;
+        let count = moved.len();
+        let label = if back { format!("◂ reverts {count} - may lose data") } else { format!("◂ applies {count}") };
+        let from = current.map_or(-1.0, |at| at as f64);
+        return Some(Ghost { from, to, forward: !back, label, only: Some(moved) });
+    }
     if Some(to) == current || to >= context.items.len() {
         return None;
     }
@@ -259,7 +283,7 @@ fn ghost(context: &Context, to: usize) -> Option<Ghost> {
     } else {
         format!("◂ reverts {} - may lose data", current.unwrap_or(to) - to)
     };
-    Some(Ghost { from: current.map_or(-1.0, |at| at as f64), to, forward, label })
+    Some(Ghost { from: current.map_or(-1.0, |at| at as f64), to, forward, label, only: None })
 }
 
 /// What the rail shows besides the migrations as checked.
@@ -308,6 +332,19 @@ fn scene(context: &Context, picking: Option<usize>, look: &Look) -> Scene {
     scene
 }
 
+/// Whether a tool's move failed and its context was listed after it: that list says how far it came, which the lines
+/// of a tool that died between two migrations don't.
+fn listed_since_it_failed(context: &Context, run: &Run) -> bool {
+    context.tool.is_some() && run.failure().is_some() && context.status == Status::Ok && context.checked_at.is_some()
+}
+
+/// The first migration a failed move left as it was; its last one when it left none.
+fn left_undone(context: &Context, run: &Run) -> Option<usize> {
+    let at = |id: &String| context.items.iter().position(|item| item.id == *id);
+    let undone = |at: &usize| context.items[*at].applied == Some(run.back);
+    run.planned.iter().filter_map(at).find(undone).or_else(|| run.planned.last().and_then(at))
+}
+
 /// A run on the rail: the bead along its hops, the nodes it reached, how it ended.
 fn moving(scene: &mut Scene, context: &Context, run: &Run, look: &Look) {
     let index = |id: &str| context.items.iter().position(|item| item.id == id);
@@ -316,8 +353,12 @@ fn moving(scene: &mut Scene, context: &Context, run: &Run, look: &Look) {
     let stops: Vec<f64> = std::iter::once(from)
         .chain(run.planned.iter().map(|id| index(id).map_or(from, |at| at as f64 - f64::from(u8::from(run.back)))))
         .collect();
+    let relisted = listed_since_it_failed(context, run);
     if let Some(failure) = run.failure() {
-        let failed = run.planned.get(done.len()).and_then(|id| index(id));
+        let failed = match relisted {
+            true => left_undone(context, run),
+            false => run.planned.get(done.len()).and_then(|id| index(id)),
+        };
         let why = failure.lines().next().unwrap_or_default().to_string();
         scene.failed = failed.map(|at| (at, why));
         let since = run.ended.as_ref().map_or(Duration::ZERO, |(at, _)| look.now.saturating_duration_since(*at));
@@ -328,7 +369,7 @@ fn moving(scene: &mut Scene, context: &Context, run: &Run, look: &Look) {
             scene.crack = (!pulsing).then_some((at as f64, *target));
         }
     }
-    if settled(run).is_some_and(|settled| look.now >= settled) {
+    if relisted || settled(run).is_some_and(|settled| look.now >= settled) {
         return;
     }
     let hops = hops(&done);
@@ -363,7 +404,10 @@ fn moving(scene: &mut Scene, context: &Context, run: &Run, look: &Look) {
         let under = run.began.len().checked_sub(1).and_then(|at| run.planned.get(at)).and_then(|id| index(id));
         scene.label = match under {
             Some(at) => format!("◂ {doing} {}…", context.items[at].name),
-            None => "◂ dotnet ef is starting…".into(),
+            None => {
+                let tool = context.tool.as_ref().map_or("dotnet ef", |tool| migration_tools::program(tool.tool));
+                format!("◂ {tool} is starting…")
+            }
         };
         scene.label_color = C::Yellow;
     } else if run.failure().is_none() && !look.still {
@@ -450,7 +494,11 @@ pub fn rail(context: &Context, picking: Option<usize>, look: &Look, width: usize
                         parts.inside.push(shaft.door(applied));
                     }
                     parts.inside.push(seg(glyph, node_color));
-                    let warn = if in_ghost.is_some_and(|ghost| !ghost.forward) && risky(item) { "⚠ " } else { "" };
+                    let warn = if in_ghost.is_some_and(|ghost| !ghost.forward) && loses_when_reverted(context, item) {
+                        "⚠ "
+                    } else {
+                        ""
+                    };
                     let day = date(&item.id).map_or(String::new(), |date| date.day().to_string());
                     let text = format!(" {day:>2}  {warn}{}", item.name);
                     parts.inside.push(if picking == Some(at) {

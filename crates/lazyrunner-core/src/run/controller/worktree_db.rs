@@ -188,7 +188,10 @@ impl Controller {
     /// The migrations this checkout has as files, in the projects that have them.
     fn migration_ids(&self) -> Vec<String> {
         let projects: Vec<PathBuf> = match &self.contexts {
-            Some(contexts) => contexts.iter().map(|context| context.project.clone()).collect(),
+            Some(contexts) => {
+                let of_ef_core = contexts.iter().filter(|context| context.tool.is_none());
+                of_ef_core.map(|context| context.project.clone()).collect()
+            }
             None => self
                 .apps
                 .iter()

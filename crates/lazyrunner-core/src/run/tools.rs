@@ -187,6 +187,11 @@ pub trait Commands: Send + Sync {
         Spec { program: dotnet(), args, dir: root.to_path_buf(), env: Vec::new() }
     }
 
+    /// A command app's migration tool, its command and the words that ask it something (#95).
+    fn migrations(&self, root: &Path, app: &App, words: &[String]) -> Result<Spec> {
+        command_spec(root, app, words)
+    }
+
     /// `npm install`: packages added and updated to match package.json (the lock file may change).
     fn npm_install(&self, dir: &Path) -> Result<Spec> {
         npm_install_command(dir)
@@ -644,6 +649,7 @@ mod home_tests {
             path: vec!["~/.".into(), ".venv/Scripts".into()],
             tools: Vec::new(),
             compose: None,
+            migrations: None,
             tests: None,
         };
         let (_, folders) = command_folders(temp.path(), &command);
@@ -720,6 +726,7 @@ mod tests {
             path: vec![".venv/Scripts".into()],
             tools: Vec::new(),
             compose: None,
+            migrations: None,
             tests: None,
             setup: Vec::new(),
             install_from: Vec::new(),

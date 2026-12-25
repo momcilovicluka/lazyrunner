@@ -631,6 +631,8 @@ pub struct Ui {
     pub problems: problems::Cache,
     /// What `.` does again: the last action that changed something (#103).
     pub again: Option<repeat::Again>,
+    /// What the open box asks to move with a command app's own tool, by context: back or on, and the migrations (#95).
+    pub asked_to_move: Vec<(String, (bool, Vec<String>))>,
     /// The branch changes whose fix ran (`Alt+g`), and the branch whose changes the status chip slid in for, when.
     pub branch_fixes: std::collections::HashSet<String>,
     pub branch_chip: Option<(String, Instant)>,
@@ -835,6 +837,7 @@ impl Ui {
             seen: seen::Seen::default(),
             problems: problems::Cache::default(),
             again: None,
+            asked_to_move: Vec::new(),
             branch_fixes: std::collections::HashSet::new(),
             branch_chip: None,
             slot_chip: None,

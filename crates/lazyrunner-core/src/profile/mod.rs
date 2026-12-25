@@ -14,6 +14,7 @@ mod check_audit;
 #[cfg(test)]
 mod language_tests;
 pub mod load;
+pub mod migrated;
 pub mod outgoing;
 pub mod pasted;
 pub mod preset;
@@ -245,6 +246,8 @@ pub struct Command {
     pub compose: Option<Compose>,
     /// How its tests run (`"tests"`, #91).
     pub tests: Option<tested::Tests>,
+    /// What its database migrations are made with (#95); without one the migrations view leaves it out.
+    pub migrations: Option<migrated::Migrated>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -478,8 +478,8 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         destructive(tool(
             "apply_migrations",
-            "Applies a DbContext's pending migrations, or moves it to the migration `to` (id or name): back reverts \
-             the newer ones and needs confirm: true, as shared_database (another worktree uses it) does. \
+            "Applies a context's pending migrations, or moves it to the migration `to` (id or name). Back reverts \
+             the newer ones: that, shared_database and any move by Alembic or Django need confirm: true. \
              check_migrations first. Then wait for migrations_checked.",
             json!({
                 "context": { "type": "string", "description": "A context's key or name (get_migrations)" },
@@ -540,7 +540,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "get_migrations",
-            "The EF Core DbContexts and their migrations as last checked against the database: when, applied, \
+            "The contexts (EF Core, Alembic, Django) and their migrations as last checked: when, applied, \
              pending. check_migrations checks them.",
             json!({}),
             &[],
@@ -649,7 +649,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "check_migrations",
-            "Checks one DbContext (`context`) against the database, or finds and checks them all. Then wait for \
+            "Checks one context (`context`) against the database, or finds and checks them all. Then wait for \
              migrations_checked.",
             json!({ "context": { "type": "string", "description": "A context's key or name (get_migrations)" } }),
             &[],

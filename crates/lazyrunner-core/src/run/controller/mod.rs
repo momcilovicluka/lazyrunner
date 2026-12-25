@@ -82,6 +82,9 @@ mod tasks;
 mod test_watch;
 #[cfg(test)]
 mod tests;
+mod tool_migrations;
+#[cfg(test)]
+mod tool_migrations_tests;
 mod under_way;
 mod update;
 mod watch;

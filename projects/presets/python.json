@@ -53,6 +53,8 @@
     "env": { "VIRTUAL_ENV": "{cwd}/.venv", "PYTHONUNBUFFERED": "1" }
   },
   "options": [
+    { "when": { "anyFile": ["alembic.ini"] }, "migrations": { "tool": "alembic", "command": "alembic" } },
+    { "when": { "anyFileContains": { "manage.py": "django.core.management" } }, "migrations": { "tool": "django", "command": "python manage.py" } },
     { "when": { "anyFile": ["uv.lock"] }, "install": "uv sync", "setup": [], "installFrom": ["uv.lock", "pyproject.toml"], "tools": ["python", "uv"],
       "audit": {
         "vulnerable": { "run": "uv audit --frozen --output-format json", "format": "uv-audit" },

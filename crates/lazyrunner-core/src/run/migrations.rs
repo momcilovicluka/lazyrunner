@@ -13,6 +13,8 @@ use std::time::Instant;
 use regex::Regex;
 use serde_json::Value;
 
+use super::migration_tools;
+
 /// Lines of a job's output a context keeps to show.
 pub const MAX_OUTPUT: usize = 200;
 /// What `dotnet` says when the dotnet-ef tool isn't installed.
@@ -160,6 +162,8 @@ pub struct Context {
     pub db: String,
     /// Its last `database update`, while this database is picked.
     pub run: Option<Run>,
+    /// What makes them when it isn't EF Core: a command app's Alembic or Django (#95), in the folder `project`.
+    pub tool: Option<migration_tools::Set>,
 }
 
 impl Context {
@@ -176,7 +180,13 @@ impl Context {
             checked_at: None,
             db: String::new(),
             run: None,
+            tool: None,
         }
+    }
+
+    /// A command app's: its tool's, asked in the app's folder.
+    pub fn of_tool(app: &str, name: &str, folder: PathBuf, tool: migration_tools::Set) -> Self {
+        Self { tool: Some(tool), ..Self::new(app, name, folder.clone(), folder) }
     }
 
     /// How a context is told from another: its app and its name.
@@ -209,6 +219,34 @@ impl Context {
         matches!(self.status, Status::Queued | Status::Loading | Status::Migrating)
     }
 
+    /// Where a move to the item `target` goes from where the database is: whether back, and the items in the order
+    /// they move; none when it's there already.
+    pub fn moves(&self, target: usize) -> Option<(bool, Vec<usize>)> {
+        if let Some(tool) = &self.tool {
+            return tool.moves(&self.items, target);
+        }
+        match self.current() {
+            Some(current) if current == target => None,
+            Some(current) if target < current => Some((true, (target + 1..=current).rev().collect())),
+            current => Some((false, (current.map_or(0, |current| current + 1)..=target).collect())),
+        }
+    }
+
+    /// What migration `id` does, a step each, read from its file.
+    pub fn steps(&self, id: &str) -> Vec<Step> {
+        let Some(tool) = &self.tool else { return steps(&self.project, id) };
+        let file = tool.links.get(id).and_then(|link| link.file.as_ref());
+        file.map(|file| migration_tools::steps(tool.tool, &self.project.join(file))).unwrap_or_default()
+    }
+
+    /// Whether a tool's move to `target` goes back, and the migrations it moves, by id: what a yes is given for.
+    pub fn planned(&self, target: Option<&str>) -> (bool, Vec<String>) {
+        let Some(id) = target else { return (false, self.pending().into_iter().map(|item| item.id.clone()).collect()) };
+        let at = self.items.iter().position(|item| item.id == id);
+        let (back, moved) = at.and_then(|at| self.moves(at)).unwrap_or_default();
+        (back, moved.into_iter().map(|at| self.items[at].id.clone()).collect())
+    }
+
     /// Plans a `database update` to `target` (a migration's id; `None`: what's pending) from where it is now.
     pub fn plan(&mut self, target: Option<&str>) {
         let current = self.current();
@@ -223,6 +261,7 @@ impl Context {
             }
             (None, _) => (false, self.pending().into_iter().map(id).collect()),
         };
+        let (back, planned) = if self.tool.is_some() { self.planned(target) } else { (back, planned) };
         let from = current.map(|at| self.items[at].id.clone());
         self.run = Some(Run { from, back, planned, began: Vec::new(), ended: None });
     }
@@ -230,7 +269,11 @@ impl Context {
     /// A line of a `database update`: EF beginning a migration moves its run on.
     pub(crate) fn hop(&mut self, line: &str, now: Instant) {
         let Some(run) = self.run.as_mut().filter(|run| run.ended.is_none()) else { return };
-        if line.contains("Applying migration '") || line.contains("Reverting migration '") {
+        let moves_on = match &self.tool {
+            Some(tool) => migration_tools::moves_on(tool.tool, line),
+            None => line.contains("Applying migration '") || line.contains("Reverting migration '"),
+        };
+        if moves_on {
             run.began.push(now);
         }
     }
