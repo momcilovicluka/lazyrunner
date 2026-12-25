@@ -3,234 +3,238 @@
 <rect width="100%" height="34" rx="10" fill="#000000" fill-opacity="0.28"/>
 <circle cx="22" cy="17" r="6" fill="#ff5f57"/><circle cx="42" cy="17" r="6" fill="#febc2e"/><circle cx="62" cy="17" r="6" fill="#28c840"/>
 <text x="669" y="22" fill="#cdd6f4" fill-opacity="0.6" font-size="13" text-anchor="middle">lazyrunner — shop</text>
-<text x="47.6" y="79.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌─</text>
-<text x="64.4" y="79.7" fill="#ffffff" textLength="235.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Keys · lazyrunner v1.139.0 </text>
-<text x="299.6" y="79.7" fill="#94e2d5" textLength="982.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="47.6" y="61.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌─</text>
+<text x="64.4" y="61.7" fill="#ffffff" textLength="235.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Keys · lazyrunner v1.191.0 </text>
+<text x="299.6" y="61.7" fill="#94e2d5" textLength="982.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="47.6" y="79.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="64.4" y="79.7" fill="#ffffff" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">You use most</text>
+<text x="736.4" y="79.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  T           </text>
+<text x="854.0" y="79.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tests: run the project's test suites             </text>
+<text x="1265.6" y="79.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="97.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="97.7" fill="#ffffff" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">You use most</text>
-<text x="736.4" y="97.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  T           </text>
-<text x="854.0" y="97.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Tests: run the project's test suites             </text>
+<text x="64.4" y="97.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ?           </text>
+<text x="182.0" y="97.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Key reference ×1                                                  </text>
+<text x="736.4" y="97.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  L           </text>
+<text x="854.0" y="97.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">lazygit: git without leaving lazyrunner          </text>
 <text x="1265.6" y="97.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
-<text x="47.6" y="115.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="115.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ?           </text>
-<text x="182.0" y="115.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Key reference ×1                                                  </text>
-<text x="736.4" y="115.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  L           </text>
-<text x="854.0" y="115.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">lazygit: git without leaving lazyrunner          </text>
+<text x="47.6" y="115.7" fill="#94e2d5" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ Run</text>
+<text x="736.4" y="115.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  x           </text>
+<text x="854.0" y="115.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Menu for the focused app                         </text>
 <text x="1265.6" y="115.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
-<text x="47.6" y="133.7" fill="#94e2d5" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ Run</text>
-<text x="736.4" y="133.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  x           </text>
-<text x="854.0" y="133.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Menu for the focused app                         </text>
+<text x="47.6" y="133.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="64.4" y="133.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Space       </text>
+<text x="182.0" y="133.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start / stop the focused app                                      </text>
+<text x="736.4" y="133.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  F           </text>
+<text x="854.0" y="133.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Follow the agent                                 </text>
 <text x="1265.6" y="133.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="151.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="151.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Space       </text>
-<text x="182.0" y="151.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start / stop the focused app                                      </text>
-<text x="736.4" y="151.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  F           </text>
-<text x="854.0" y="151.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Follow the agent                                 </text>
+<text x="64.4" y="151.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  u U         </text>
+<text x="182.0" y="151.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start · focused / all                                             </text>
+<text x="736.4" y="151.7" fill="#94e2d5" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">View</text>
 <text x="1265.6" y="151.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="169.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="169.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  u U         </text>
-<text x="182.0" y="169.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start · focused / all                                             </text>
-<text x="736.4" y="169.7" fill="#94e2d5" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">View</text>
+<text x="64.4" y="169.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  s S         </text>
+<text x="182.0" y="169.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Stop · focused / all                                              </text>
+<text x="736.4" y="169.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  /           </text>
+<text x="854.0" y="169.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Search the focused app's output                  </text>
 <text x="1265.6" y="169.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="187.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="187.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  s S         </text>
-<text x="182.0" y="187.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Stop · focused / all                                              </text>
-<text x="736.4" y="187.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  /           </text>
-<text x="854.0" y="187.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Search the focused app's output                  </text>
+<text x="64.4" y="187.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  r R         </text>
+<text x="182.0" y="187.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Restart · focused / all                                           </text>
+<text x="736.4" y="187.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  z           </text>
+<text x="854.0" y="187.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Zoom the focused column                          </text>
 <text x="1265.6" y="187.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="205.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="205.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  r R         </text>
-<text x="182.0" y="205.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Restart · focused / all                                           </text>
-<text x="736.4" y="205.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  z           </text>
-<text x="854.0" y="205.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Zoom the focused column                          </text>
+<text x="64.4" y="205.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  b B         </text>
+<text x="182.0" y="205.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Build · focused / all                                             </text>
+<text x="736.4" y="205.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+O      </text>
+<text x="854.0" y="205.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Jump back                                        </text>
 <text x="1265.6" y="205.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="223.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="223.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  b B         </text>
-<text x="182.0" y="223.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Build · focused / all                                             </text>
-<text x="736.4" y="223.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+O      </text>
-<text x="854.0" y="223.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Jump back                                        </text>
+<text x="64.4" y="223.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  .           </text>
+<text x="182.0" y="223.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Repeat the last action                                            </text>
+<text x="736.4" y="223.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+→       </text>
+<text x="854.0" y="223.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Jump forward                                     </text>
 <text x="1265.6" y="223.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="241.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="241.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  .           </text>
-<text x="182.0" y="241.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Repeat the last action                                            </text>
-<text x="736.4" y="241.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+→       </text>
-<text x="854.0" y="241.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Jump forward                                     </text>
+<text x="64.4" y="241.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+.       </text>
+<text x="182.0" y="241.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Repeat one of the last few actions                                </text>
+<text x="736.4" y="241.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  f           </text>
+<text x="854.0" y="241.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Filter the focused column by level               </text>
 <text x="1265.6" y="241.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="259.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="259.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+.       </text>
-<text x="182.0" y="259.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Repeat one of the last few actions                                </text>
-<text x="736.4" y="259.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  f           </text>
-<text x="854.0" y="259.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Filter the focused column by level               </text>
+<text x="64.4" y="259.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  q           </text>
+<text x="182.0" y="259.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quit                                                              </text>
+<text x="736.4" y="259.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  v           </text>
+<text x="854.0" y="259.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Raw / parsed view of the focused column          </text>
 <text x="1265.6" y="259.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="277.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="277.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  q           </text>
-<text x="182.0" y="277.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Quit                                                              </text>
-<text x="736.4" y="277.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  v           </text>
-<text x="854.0" y="277.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Raw / parsed view of the focused column          </text>
+<text x="64.4" y="277.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+x       </text>
+<text x="182.0" y="277.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">The focused app's crashes this session                            </text>
+<text x="736.4" y="277.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  m           </text>
+<text x="854.0" y="277.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Mark a line                                      </text>
 <text x="1265.6" y="277.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
-<text x="47.6" y="295.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="295.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+x       </text>
-<text x="182.0" y="295.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">The focused app's crashes this session                            </text>
-<text x="736.4" y="295.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  m           </text>
-<text x="854.0" y="295.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Mark a line                                      </text>
+<text x="47.6" y="295.7" fill="#94e2d5" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ Tools</text>
+<text x="736.4" y="295.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  [           </text>
+<text x="854.0" y="295.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Older mark                                       </text>
 <text x="1265.6" y="295.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
-<text x="47.6" y="313.7" fill="#94e2d5" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ Tools</text>
-<text x="736.4" y="313.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  [           </text>
-<text x="854.0" y="313.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Older mark                                       </text>
+<text x="47.6" y="313.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="64.4" y="313.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  d           </text>
+<text x="182.0" y="313.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Switch database                                                   </text>
+<text x="736.4" y="313.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ]           </text>
+<text x="854.0" y="313.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Newer mark                                       </text>
 <text x="1265.6" y="313.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="331.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="331.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  d           </text>
-<text x="182.0" y="331.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Switch database                                                   </text>
-<text x="736.4" y="331.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ]           </text>
-<text x="854.0" y="331.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Newer mark                                       </text>
+<text x="64.4" y="331.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i           </text>
+<text x="182.0" y="331.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Install packages: npm ci or npm install                           </text>
+<text x="736.4" y="331.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  '           </text>
+<text x="854.0" y="331.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Marks and bookmarks, to jump to                  </text>
 <text x="1265.6" y="331.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="349.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="349.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i           </text>
-<text x="182.0" y="349.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Install packages: npm ci or npm install                           </text>
-<text x="736.4" y="349.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  '           </text>
-<text x="854.0" y="349.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Marks and bookmarks, to jump to                  </text>
+<text x="64.4" y="349.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i c         </text>
+<text x="182.0" y="349.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">npm ci                                                            </text>
+<text x="736.4" y="349.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ~           </text>
+<text x="854.0" y="349.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Timeline: every app's output in the order it came</text>
 <text x="1265.6" y="349.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="367.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="367.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i c         </text>
-<text x="182.0" y="367.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">npm ci                                                            </text>
-<text x="736.4" y="367.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ~           </text>
-<text x="854.0" y="367.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Timeline: every app's output in the order it came</text>
+<text x="64.4" y="367.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i n         </text>
+<text x="182.0" y="367.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">npm install                                                       </text>
+<text x="736.4" y="367.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+d       </text>
+<text x="854.0" y="367.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">What's new since the last run                    </text>
 <text x="1265.6" y="367.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="385.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="385.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  i n         </text>
-<text x="182.0" y="385.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">npm install                                                       </text>
-<text x="736.4" y="385.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+d       </text>
-<text x="854.0" y="385.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">What's new since the last run                    </text>
+<text x="64.4" y="385.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  w W         </text>
+<text x="182.0" y="385.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open in the browser · focused / all                               </text>
+<text x="736.4" y="385.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+p       </text>
+<text x="854.0" y="385.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Profile the focused app's CPU                    </text>
 <text x="1265.6" y="385.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="403.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="403.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  w W         </text>
-<text x="182.0" y="403.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open in the browser · focused / all                               </text>
-<text x="736.4" y="403.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+p       </text>
-<text x="854.0" y="403.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Profile the focused app's CPU                    </text>
+<text x="64.4" y="403.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  o           </text>
+<text x="182.0" y="403.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open the focused app's log file                                   </text>
+<text x="736.4" y="403.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+b       </text>
+<text x="854.0" y="403.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">The build as a map                               </text>
 <text x="1265.6" y="403.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="421.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="421.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  o           </text>
-<text x="182.0" y="421.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open the focused app's log file                                   </text>
-<text x="736.4" y="421.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+b       </text>
-<text x="854.0" y="421.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">The build as a map                               </text>
+<text x="64.4" y="421.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  O           </text>
+<text x="182.0" y="421.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open the focused app's last error in your editor                  </text>
+<text x="736.4" y="421.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  + -         </text>
+<text x="854.0" y="421.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Widen / narrow the focused column                </text>
 <text x="1265.6" y="421.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="439.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="439.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  O           </text>
-<text x="182.0" y="439.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Open the focused app's last error in your editor                  </text>
-<text x="736.4" y="439.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  + -         </text>
-<text x="854.0" y="439.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Widen / narrow the focused column                </text>
+<text x="64.4" y="439.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  e           </text>
+<text x="182.0" y="439.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start sheet: what the focused app is started with                 </text>
+<text x="736.4" y="439.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  =           </text>
+<text x="854.0" y="439.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Equal column widths                              </text>
 <text x="1265.6" y="439.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="457.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="457.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  e           </text>
-<text x="182.0" y="457.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Start sheet: what the focused app is started with                 </text>
-<text x="736.4" y="457.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  =           </text>
-<text x="854.0" y="457.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Equal column widths                              </text>
+<text x="64.4" y="457.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  p           </text>
+<text x="182.0" y="457.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Run the focused app on another launch profile or npm variant      </text>
+<text x="736.4" y="457.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  |           </text>
+<text x="854.0" y="457.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Layout: auto → next                              </text>
 <text x="1265.6" y="457.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="475.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="475.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  p           </text>
-<text x="182.0" y="475.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Run the focused app on another launch profile or npm variant      </text>
-<text x="736.4" y="475.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  |           </text>
-<text x="854.0" y="475.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Layout: auto → next                              </text>
+<text x="64.4" y="475.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+l       </text>
+<text x="182.0" y="475.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Log levels of the focused app                                     </text>
+<text x="736.4" y="475.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+L      </text>
+<text x="854.0" y="475.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Clear output                                     </text>
 <text x="1265.6" y="475.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="493.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="493.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+l       </text>
-<text x="182.0" y="493.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Log levels of the focused app                                     </text>
-<text x="736.4" y="493.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+L      </text>
-<text x="854.0" y="493.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Clear output                                     </text>
+<text x="64.4" y="493.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+g       </text>
+<text x="182.0" y="493.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">What changed for running on the last branch switch                </text>
+<text x="736.4" y="493.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+R      </text>
+<text x="854.0" y="493.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Reload window                                    </text>
 <text x="1265.6" y="493.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="511.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="511.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+g       </text>
-<text x="182.0" y="511.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">What changed for running on the last branch switch                </text>
-<text x="736.4" y="511.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Ctrl+R      </text>
-<text x="854.0" y="511.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Reload window                                    </text>
+<text x="64.4" y="511.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+w       </text>
+<text x="182.0" y="511.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Worktrees: the repo's checkouts, and switching to another         </text>
+<text x="736.4" y="511.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  t           </text>
+<text x="854.0" y="511.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Theme picker (Catppuccin Mocha)                  </text>
 <text x="1265.6" y="511.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="529.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="529.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+w       </text>
-<text x="182.0" y="529.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Worktrees: the repo's checkouts, and switching to another         </text>
-<text x="736.4" y="529.7" fill="#f5c2e7" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  t           </text>
-<text x="854.0" y="529.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Theme picker (Catppuccin Mocha)                  </text>
+<text x="64.4" y="529.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+j       </text>
+<text x="182.0" y="529.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Background jobs: Hangfire's recurring, running and failed jobs    </text>
+<text x="736.4" y="529.7" fill="#94e2d5" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Help</text>
 <text x="1265.6" y="529.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="547.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="547.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+j       </text>
-<text x="182.0" y="547.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Background jobs: Hangfire's recurring, running and failed jobs    </text>
-<text x="736.4" y="547.7" fill="#94e2d5" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Help</text>
+<text x="64.4" y="547.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+s       </text>
+<text x="182.0" y="547.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Share the focused app through a tunnel (again: stop)              </text>
+<text x="736.4" y="547.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ,           </text>
+<text x="854.0" y="547.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Settings (on/off toggles, r checklist)           </text>
 <text x="1265.6" y="547.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="565.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="565.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+s       </text>
-<text x="182.0" y="565.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Share the focused app through a tunnel (again: stop)              </text>
-<text x="736.4" y="565.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ,           </text>
-<text x="854.0" y="565.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Settings (on/off toggles, r checklist)           </text>
+<text x="64.4" y="565.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+S       </text>
+<text x="182.0" y="565.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Share the focused app with anyone who has the link                </text>
+<text x="736.4" y="565.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ?           </text>
+<text x="854.0" y="565.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Key reference                                    </text>
 <text x="1265.6" y="565.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="583.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="583.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+S       </text>
-<text x="182.0" y="583.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Share the focused app with anyone who has the link                </text>
-<text x="736.4" y="583.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ?           </text>
-<text x="854.0" y="583.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Key reference                                    </text>
+<text x="64.4" y="583.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+q       </text>
+<text x="182.0" y="583.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Show the shared app's public URL as a QR code                     </text>
+<text x="736.4" y="583.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  , A z       </text>
+<text x="854.0" y="583.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Diagnostics zip to attach                        </text>
 <text x="1265.6" y="583.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="601.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="601.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  Alt+q       </text>
-<text x="182.0" y="601.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Show the shared app's public URL as a QR code                     </text>
-<text x="736.4" y="601.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  , A z       </text>
-<text x="854.0" y="601.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Diagnostics zip to attach                        </text>
+<text x="64.4" y="601.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  y           </text>
+<text x="182.0" y="601.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Copy (yank)                                                       </text>
+<text x="736.4" y="601.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  , A v       </text>
+<text x="854.0" y="601.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Snapshot of this run, to hand on                 </text>
 <text x="1265.6" y="601.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="619.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="619.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  y           </text>
-<text x="182.0" y="619.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Copy (yank)                                                       </text>
-<text x="736.4" y="619.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  , A v       </text>
-<text x="854.0" y="619.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Snapshot of this run, to hand on                 </text>
+<text x="64.4" y="619.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  D           </text>
+<text x="182.0" y="619.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Durations                                                         </text>
+<text x="736.4" y="619.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  :           </text>
+<text x="854.0" y="619.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Command palette                                  </text>
 <text x="1265.6" y="619.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="637.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="637.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  D           </text>
-<text x="182.0" y="637.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Durations                                                         </text>
-<text x="736.4" y="637.7" fill="#94e2d5" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  :           </text>
-<text x="854.0" y="637.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Command palette                                  </text>
+<text x="64.4" y="637.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  E           </text>
+<text x="182.0" y="637.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Problems                                                          </text>
+<text x="736.4" y="637.7" fill="#94e2d5" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Navigate</text>
 <text x="1265.6" y="637.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="655.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="64.4" y="655.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  E           </text>
-<text x="182.0" y="655.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Problems                                                          </text>
-<text x="736.4" y="655.7" fill="#94e2d5" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Navigate</text>
+<text x="64.4" y="655.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  V           </text>
+<text x="182.0" y="655.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Events: the structured logs the apps sent                         </text>
+<text x="736.4" y="655.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  h l Tab     </text>
+<text x="854.0" y="655.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">focus another column                             </text>
 <text x="1265.6" y="655.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="673.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="673.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  H           </text>
-<text x="182.0" y="673.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Requests: what the .NET apps served                               </text>
-<text x="736.4" y="673.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  h l Tab     </text>
-<text x="854.0" y="673.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">focus another column                             </text>
+<text x="182.0" y="673.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Requests: what the apps served                                    </text>
+<text x="736.4" y="673.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  1-5         </text>
+<text x="854.0" y="673.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">jump to a column                                 </text>
 <text x="1265.6" y="673.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="691.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="691.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  M           </text>
 <text x="182.0" y="691.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Migrations: what's applied to the database                        </text>
-<text x="736.4" y="691.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  1-5         </text>
-<text x="854.0" y="691.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">jump to a column                                 </text>
+<text x="736.4" y="691.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  j k ↑ ↓     </text>
+<text x="854.0" y="691.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">scroll a line                                    </text>
 <text x="1265.6" y="691.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="709.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="709.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  A           </text>
 <text x="182.0" y="709.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Audit: outdated and vulnerable packages                           </text>
-<text x="736.4" y="709.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  j k ↑ ↓     </text>
-<text x="854.0" y="709.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">scroll a line                                    </text>
+<text x="736.4" y="709.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ^u ^d ^b ^f </text>
+<text x="854.0" y="709.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">half page / page (PgUp PgDn)                     </text>
 <text x="1265.6" y="709.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="727.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="727.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  P           </text>
 <text x="182.0" y="727.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Ports: who holds each app's port                                  </text>
-<text x="736.4" y="727.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ^u ^d ^b ^f </text>
-<text x="854.0" y="727.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">half page / page (PgUp PgDn)                     </text>
+<text x="736.4" y="727.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  gg G &lt; &gt;    </text>
+<text x="854.0" y="727.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">oldest / follow new output                       </text>
 <text x="1265.6" y="727.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="745.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="745.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  I           </text>
 <text x="182.0" y="745.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Lint: what ESLint found in each project                           </text>
-<text x="736.4" y="745.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  gg G &lt; &gt;    </text>
-<text x="854.0" y="745.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">oldest / follow new output                       </text>
+<text x="736.4" y="745.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  n N Esc     </text>
+<text x="854.0" y="745.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">search: older / newer / clear                    </text>
 <text x="1265.6" y="745.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="763.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="763.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  K           </text>
 <text x="182.0" y="763.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Stack: which app calls which                                      </text>
-<text x="736.4" y="763.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  n N Esc     </text>
-<text x="854.0" y="763.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">search: older / newer / clear                    </text>
+<text x="736.4" y="763.7" fill="#f9e2af" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ? on a screen</text>
+<text x="862.4" y="763.7" fill="#cdd6f4" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">its own keys, listed first                      </text>
 <text x="1265.6" y="763.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="781.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="781.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  K Tab       </text>
-<text x="182.0" y="781.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Code map: what depends on what in the code                        </text>
-<text x="736.4" y="781.7" fill="#f9e2af" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ? on a screen</text>
-<text x="862.4" y="781.7" fill="#cdd6f4" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">its own keys, listed first                      </text>
+<text x="182.0" y="781.7" fill="#cdd6f4" textLength="1083.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Code map: what depends on what in the code                                                                                       </text>
 <text x="1265.6" y="781.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="799.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="799.7" fill="#6c7086" textLength="1201.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">/ filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps or a tool                                </text>

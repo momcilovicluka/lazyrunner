@@ -30,6 +30,8 @@ use serde_json::json;
 
 #[path = "screenshots/views.rs"]
 mod views;
+#[path = "screenshots/work.rs"]
+mod work;
 
 const SIZE: (u16, u16) = (170, 40);
 /// Every key fits, in two columns.
@@ -46,7 +48,7 @@ async fn main() {
         .nth(1)
         .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/screenshots"), PathBuf::from);
     std::fs::create_dir_all(&out).expect("the screenshots folder");
-    let scenes: [(&str, Scene, (u16, u16)); 30] = [
+    let scenes: [(&str, Scene, (u16, u16)); 37] = [
         ("overview", overview, SIZE),
         ("languages", languages, SIZE),
         ("palette", palette, SIZE),
@@ -55,11 +57,17 @@ async fn main() {
         ("stacked", overview, NARROW),
         ("tests", tests, SIZE),
         ("migrations", migrations, SIZE),
+        ("python-tests", work::python_tests, SIZE),
+        ("python-migrations", work::python_migrations, SIZE),
         ("requests", requests, SIZE),
+        ("compare", work::compare, SIZE),
+        ("burst", work::burst, SIZE),
+        ("events", work::events, SIZE),
         ("stack", stack, SIZE),
         ("faults", faults, SIZE),
         ("health", health, SIZE),
         ("codemap", codemap, SIZE),
+        ("build", work::build, SIZE),
         ("problems", problems, SIZE),
         ("doctor", doctor, SIZE),
         ("database", database, SIZE),
@@ -76,6 +84,7 @@ async fn main() {
         ("levels", views::levels, SIZE),
         ("settings", views::settings, SIZE),
         ("keys", views::keys, TALL),
+        ("agent", work::agent, SIZE),
         ("about", about, SIZE),
     ];
     for (name, scene, size) in scenes {
@@ -141,7 +150,7 @@ fn banner() -> String {
     let _ = write!(
         svg,
         r##"</g>
-<text x="{:.0}" y="{tagline:.0}" fill="#bac2de" font-size="18" text-anchor="middle">Your .NET APIs and npm frontends, side by side, from one terminal</text>
+<text x="{:.0}" y="{tagline:.0}" fill="#bac2de" font-size="18" text-anchor="middle">Your APIs, frontends and services, in any language, from one terminal</text>
 </svg>
 "##,
         width / 2.0
@@ -269,7 +278,7 @@ fn durations(demo: &mut Demo) {
     let items = runs.map(|(kind, key, label, seconds)| {
         let timed = |(n, sec): (usize, &f64)| {
             let ago = jiff::SignedDuration::from_mins((seconds.len() - n) as i64 * MINUTES_BETWEEN_RUNS);
-            let at = lazyrunner_core::time::rfc3339(&(today(9, 40, 0) - ago));
+            let at = lazyrunner_core::time::rfc3339(&(shown_day() - ago));
             Timed { at, sec: *sec, ok: (kind, key, n) != (Kind::Build, "orders", 3) }
         };
         Item { kind, key: key.into(), label: label.into(), runs: seconds.iter().enumerate().map(timed).collect() }
@@ -286,6 +295,11 @@ fn themes(demo: &mut Demo) {
 
 /// The tests view: the backend's suites (one with a failure), the frontend's, and one Nx project without tests.
 fn tests(demo: &mut Demo) {
+    tests_view(demo, None);
+}
+
+/// The tests view, with another app's suite after the backend's.
+fn tests_view(demo: &mut Demo, more: Option<Suite>) {
     let test = |name: &str, outcome, ms, message: &str, stack: &str| TestResult {
         name: name.into(),
         outcome,
@@ -326,7 +340,7 @@ fn tests(demo: &mut Demo) {
         Suite::new("nx:ui", "shared-ui", Runner::Nx { workspace: "/work/shop/web".into(), project: "ui".into() });
     (orders.app, billing.app, shop.app) = (Some("orders".into()), Some("billing".into()), Some("shop".into()));
     (ui.app, ui.untested) = (Some("shop".into()), true);
-    demo.controller.suites = Some(vec![orders, billing, shop, ui]);
+    demo.controller.suites = Some([orders, billing].into_iter().chain(more).chain([shop, ui]).collect());
     demo.press(KeyCode::Char('T'));
 }
 
@@ -472,6 +486,13 @@ fn health(demo: &mut Demo) {
 /// K's code map, every project: the shop's .NET projects and TypeScript libraries, what uses what, a cycle between
 /// two libraries and a broken layer rule.
 fn codemap(demo: &mut Demo) {
+    seed_code_map(demo);
+    for code in [KeyCode::Char('K'), KeyCode::Tab, KeyCode::Char('a')] {
+        demo.press(code);
+    }
+}
+
+fn seed_code_map(demo: &mut Demo) {
     use lazyrunner_core::run::code::{Break, CodeMap, Link};
     let link = |from, to| Link { from, to, lazy: false, implicit: false };
     let mut links: Vec<Link> = CODE_LINKS.iter().map(|&(from, to)| link(from, to)).collect();
@@ -479,9 +500,6 @@ fn codemap(demo: &mut Demo) {
     let why = "layers: Billing.Core must not reference Orders.Core".to_string();
     let breaks = vec![Break { from: 3, to: 1, why }];
     demo.controller.set_code_map(CodeMap { parts: code_parts(), links, breaks, ..CodeMap::default() });
-    for code in [KeyCode::Char('K'), KeyCode::Tab, KeyCode::Char('a')] {
-        demo.press(code);
-    }
 }
 
 /// The code map's parts: the .NET projects, the TypeScript apps and libraries, then the profile's apps.
@@ -783,6 +801,32 @@ const TIMELINE: [(&str, u64, &str, Hue); 23] = [
     ("orders", 47_000, "      GET /api/orders/1043 200 6 ms", Hue::Gray),
 ];
 
+/// "since 14:02:11" says when lazyrunner saw it: a row with one gets the made-up time instead of this run's.
+fn pin_clocks(buffer: &mut Buffer) {
+    let area = buffer.area;
+    for y in 0..area.height {
+        let row: Vec<char> = (0..area.width).map(|x| buffer[(x, y)].symbol().chars().next().unwrap_or(' ')).collect();
+        let since: Vec<char> = "since ".chars().collect();
+        let is_clock = |cells: &[char]| cells.iter().zip(CLOCK.chars()).all(|(a, b)| a.is_ascii_digit() || *a == b);
+        if !row.windows(since.len() + CLOCK.len()).any(|own| own.starts_with(&since) && is_clock(&own[since.len()..])) {
+            continue;
+        }
+        for x in (0..=row.len() - CLOCK.len()).filter(|&x| is_clock(&row[x..x + CLOCK.len()])) {
+            for (at, digit) in CLOCK.chars().enumerate() {
+                buffer[((x + at) as u16, y)].set_char(digit);
+            }
+        }
+    }
+}
+
+const CLOCK: &str = "09:41:07";
+
+/// The day the durations box shows beside its runs: fixed, so that another day's run draws the same.
+fn shown_day() -> jiff::ZonedDateTime {
+    let at = jiff::civil::date(2026, 12, 22).at(9, 40, 0, 0);
+    at.to_zoned_datetime(jiff::tz::TimeZone::system()).expect("a local time")
+}
+
 /// A time today (the views show the day too for an earlier one).
 fn today(hour: i8, minute: i8, second: i8) -> jiff::ZonedDateTime {
     let at = jiff::ZonedDateTime::now().date().at(hour, minute, second, 0);
@@ -947,7 +991,8 @@ impl Demo {
 
     /// The screen as a terminal window: an SVG of every cell, in the theme's colours.
     fn svg(&mut self, size: (u16, u16)) -> String {
-        let buffer = self.buffer(size);
+        let mut buffer = self.buffer(size);
+        pin_clocks(&mut buffer);
         let (fg, bg) = self.colors();
         svg::render(&buffer, "lazyrunner — shop", &fg, &bg)
     }

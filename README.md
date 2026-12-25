@@ -92,12 +92,36 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
     <td align="center"><code>M</code> the migrations, applied and pending</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/python-tests.svg" alt="The tests view on a Python app: pytest's suite beside the .NET and frontend ones, its failed test with the assertion and where it was"></td>
+    <td><img src="docs/screenshots/python-migrations.svg" alt="The migrations view on a Python app's Alembic revisions, four applied and one pending, beside two DbContexts"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>T</code> a Python app's tests: pytest, beside the others</td>
+    <td align="center"><code>M</code> a Python app's migrations: Alembic or Django</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/requests.svg" alt="The requests view: what the APIs served, newest first, a slow and a failed one among them"></td>
     <td><img src="docs/screenshots/heatmap.svg" alt="The heatmap: every endpoint over the last ten minutes, slower since a rebuild marked on the time axis, and one failing until its alert"></td>
   </tr>
   <tr>
     <td align="center"><code>H</code> the requests the APIs served</td>
     <td align="center"><code>H Tab Tab Tab</code> every endpoint over time</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/compare.svg" alt="A request compared with the main worktree: both answers' times as bars, then each value that differs, side by side, the ignored one dimmed"></td>
+    <td><img src="docs/screenshots/burst.svg" alt="A burst of 200 requests that's over: how its answers' times spread with p50, p95 and p99 marked, 43% faster than the baseline"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>C</code> on a request: compared with another worktree</td>
+    <td align="center"><code>b</code> on a request: a burst of it, against the last</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/events.svg" alt="The events screen: two APIs' structured log events, newest first, a failed one picked with its properties and its exception"></td>
+    <td><img src="docs/screenshots/agent.svg" alt="lazyrunner following an agent: a failed request it opened, with what the app logged and queried, the agents' chips and what this one did so far"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>V</code> the apps' structured log events</td>
+    <td align="center">an agent at work, followed on screen (<code>F</code>)</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/stack.svg" alt="The stack map: the shop's apps as boxes, the calls between them per minute, one edge dashed amber with a fault on it, and the calls' p95 and failures under the map"></td>
@@ -173,11 +197,11 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
   </tr>
   <tr>
     <td><img src="docs/screenshots/about.svg" alt="The About box: the version, the contributors and links to the README, the license and the issue forms"></td>
-    <td></td>
+    <td><img src="docs/screenshots/build.svg" alt="The last build over the code map: seven .NET projects, how long each took, and the critical path from the API to the shared kernel lit"></td>
   </tr>
   <tr>
     <td align="center"><code>, A</code> about lazyrunner</td>
-    <td></td>
+    <td align="center"><code>Alt+b</code> the last build, over the code map</td>
   </tr>
 </table>
 
