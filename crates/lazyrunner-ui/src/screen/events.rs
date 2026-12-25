@@ -21,10 +21,10 @@ use super::theme::C;
 use super::{Overlay, Ui, copy, keys, requests, viewbar};
 
 /// What says how to turn the events on, for a project whose profile doesn't.
-pub const OFF: &str = "Structured logs are off: \"logs\": \"lazyrunner\" in the profile has the .NET apps that log to \
-                       Seq send their events here.";
-const NONE_YET: &str = "No events yet - they show up here as the .NET apps that reference Serilog.Sinks.Seq log; the \
-                        startup checklist's Logs row says which do.";
+pub const OFF: &str = "Structured logs are off: \"logs\": \"lazyrunner\" in the profile has the apps that log to Seq \
+                       or over OpenTelemetry send their events here.";
+const NONE_YET: &str = "No events yet - they show up here as the apps that log to Seq or over OpenTelemetry do; the \
+                        startup checklist's Logs row says which can.";
 /// The profile asks for them, but no port could be had.
 const NO_PORT: &str = "lazyrunner couldn't open a port for the structured logs: none come in until it's opened again.";
 const NONE_PASS: &str = "No event passes - Esc takes off the filter, the request and the level one by one, a changes the \

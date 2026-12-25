@@ -109,7 +109,7 @@
     },
     "logs": {
       "type": "string", "enum": ["lazyrunner"], "x-section": "Apps",
-      "description": "Optional. lazyrunner receives the .NET apps' structured logs, as a Seq on localhost would: each app whose projects reference Serilog.Sinks.Seq starts with Seq__ServerUrl pointing at a free local port of lazyrunner's (never 5341) and Seq__ApiKey set, and its events show in its column as its console would print them, its requests (H) read from them. An app whose own args or env set a Seq key (\"--Seq:ApiKey=\") keeps that choice. Nothing is written to the app's settings or user secrets. Off without it: the apps start exactly as they do now.",
+      "description": "Optional. lazyrunner receives the apps' structured logs. As a Seq on localhost would: each .NET app whose projects reference Serilog.Sinks.Seq starts with Seq__ServerUrl pointing at a free local port of lazyrunner's (never 5341) and Seq__ApiKey set, and its events show in its column as its console would print them, its requests (H) read from them. An app whose own args or env set a Seq key (\"--Seq:ApiKey=\") keeps that choice. And over OpenTelemetry, in any language: each app whose own packages have an OTLP exporter that speaks HTTP starts with OTEL_EXPORTER_OTLP_LOGS_ENDPOINT pointing there, its logs alone, unless its env already says where they go. Nothing is written to the app's settings or user secrets. Off without it: the apps start exactly as they do now.",
       "examples": ["lazyrunner"]
     }
   },

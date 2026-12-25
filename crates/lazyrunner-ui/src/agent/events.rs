@@ -25,7 +25,7 @@ const ANSWER_CHARS: usize = 50_000;
 const LEFT_OUT: &str = "…";
 const MASKED: &str = "***";
 const LEVELS: &str = "verbose, debug, information, warning, error, fatal";
-const OFF: &str = "the profile has no \"logs\": \"lazyrunner\": with it, the .NET apps that reference Serilog.Sinks.Seq \
+const OFF: &str = "the profile has no \"logs\": \"lazyrunner\": with it, the apps that log to Seq or over OpenTelemetry \
                    send their events here from their next start; get_logs has what they print";
 const NO_PORT: &str = "lazyrunner couldn't open a port for the structured logs: none come in until the user opens it \
                        again; get_logs has what the apps print";

@@ -19,7 +19,7 @@ pub const WORKTREE_FILES: &str = "worktreeFiles";
 pub const COMPARE_IGNORE: &str = "compareIgnore";
 /// The profile's field of what only the linked worktrees' apps get (#36, 1.159.0).
 pub const WORKTREE_ENV: &str = "worktreeEnv";
-/// The profile's field of where the .NET apps' structured logs go, and its value that has lazyrunner receive them.
+/// The profile's field of where the apps' structured logs go, and its value that has lazyrunner receive them.
 pub const LOGS: &str = "logs";
 /// An app's lint settings, and the profile's list of folders that aren't apps.
 pub const LINT: &str = "lint";

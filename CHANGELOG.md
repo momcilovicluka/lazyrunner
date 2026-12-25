@@ -3,6 +3,16 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.190.0] - 2026-12-25
+
+### Added
+- With `"logs": "lazyrunner"`, apps in any language can send their structured logs over OpenTelemetry (OTLP over HTTP), not only .NET apps that log to Seq: npm, Python, Go, Rust and Java apps, by the exporter among their own packages. They show in `V`, in the app's column, and for `get_events`.
+- An ASP.NET app that exports its logs gets its requests in `H` from them, each with its own log lines.
+- Only an app's logs are sent to lazyrunner, its spans and metrics go where they went, and an app that already says where its logs go keeps that. The startup checklist's `Logs` row says which apps send theirs, and which .NET apps need `openTelemetry` on for it.
+
+### Fixed
+- The receiver of OpenTelemetry spans takes at most 10 MB a request, and reads compressed ones and ones sent in chunks.
+
 ## [1.189.0] - 2026-12-25
 
 ### Added

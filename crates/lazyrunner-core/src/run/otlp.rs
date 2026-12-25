@@ -4,12 +4,11 @@
 //! timed exactly, with their SQL and URLs. A request's timeline then comes from its trace instead of its log.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
 
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::Event;
+use super::ingest::{self, Answer};
 use super::requests::Request;
 use super::waterfall::{Kind, Span as Bar, Waterfall};
 
@@ -28,7 +27,7 @@ const FAILED: u64 = 2;
 /// How far apart a request's finish and its server span's end may be.
 const MATCH_NANOS: u64 = 2_000_000_000;
 const NANOS_PER_MS: f64 = 1_000_000.0;
-const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/x-protobuf\r\nContent-Length: 0\r\n\r\n";
+pub(super) const OK: Answer = Answer { status: "200 OK", content: "application/x-protobuf", body: "" };
 
 /// A span as an app sent it: its app (by the path it posted to), its trace, itself and its parent, what it was, its
 /// kind, when it started and ended (Unix nanoseconds), its attributes, and whether it failed.
@@ -55,7 +54,7 @@ impl Span {
 }
 
 /// A protobuf field's value: a varint, 8 bytes, length-delimited bytes, or 4 bytes.
-enum Field<'a> {
+pub(super) enum Field<'a> {
     Varint(u64),
     Fixed64(u64),
     Bytes(&'a [u8]),
@@ -76,7 +75,7 @@ fn varint(bytes: &[u8], at: &mut usize) -> Option<u64> {
 }
 
 /// A message's fields, in order; what doesn't read ends it.
-fn fields(bytes: &[u8]) -> Vec<(u64, Field<'_>)> {
+pub(super) fn fields(bytes: &[u8]) -> Vec<(u64, Field<'_>)> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < bytes.len() {
@@ -104,7 +103,7 @@ fn fields(bytes: &[u8]) -> Vec<(u64, Field<'_>)> {
     out
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -186,59 +185,21 @@ pub fn decode(body: &[u8], app: &str) -> Vec<Span> {
     spans
 }
 
-/// Listens on a localhost port for OTLP/HTTP traces, each posted to `/<app key>/v1/traces`: their spans as events.
-pub fn listen(events: UnboundedSender<Event>) -> Option<u16> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).ok()?;
-    let port = listener.local_addr().ok()?.port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let events = events.clone();
-            std::thread::spawn(move || serve(stream, &events));
+/// Listens on a localhost port for OTLP/HTTP traces, each posted to `/<app key>/v1/traces`: their spans as events. The
+/// logs of an app whose exporter sends both to the one endpoint come here too: read when `receives_logs`.
+pub fn listen(events: UnboundedSender<Event>, receives_logs: bool) -> Option<u16> {
+    ingest::listen(None, move |posted| {
+        if receives_logs && let Some(answer) = super::otlp_logs::received(&posted, &events) {
+            return answer;
         }
-    });
-    Some(port)
-}
-
-/// One connection: request after request, each answered at once, its spans sent on. Read and written as it is, never
-/// cloned: on Windows a clone passes on to the programs lazyrunner starts, which hold it open and reset it.
-fn serve(stream: TcpStream, events: &UnboundedSender<Event>) {
-    let mut writer = &stream;
-    let mut reader = BufReader::new(&stream);
-    loop {
-        let mut first = String::new();
-        if reader.read_line(&mut first).unwrap_or(0) == 0 {
-            return;
-        }
-        let path = first.split_whitespace().nth(1).unwrap_or_default().to_string();
-        let mut length = 0usize;
-        loop {
-            let mut header = String::new();
-            if reader.read_line(&mut header).unwrap_or(0) == 0 {
-                return;
-            }
-            if header.trim().is_empty() {
-                break;
-            }
-            if let Some((name, value)) = header.split_once(':')
-                && name.trim().eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse().unwrap_or(0);
-            }
-        }
-        let mut body = vec![0; length];
-        if reader.read_exact(&mut body).is_err() {
-            return;
-        }
-        if let Some(app) = path.strip_suffix(TRACES).map(|app| app.trim_matches('/').to_string()) {
-            let spans = decode(&body, &app);
+        if let Some(app) = posted.app(TRACES) {
+            let spans = decode(&posted.body, app);
             if !spans.is_empty() {
                 let _ = events.send(Event::Spans(spans));
             }
         }
-        if writer.write_all(OK).is_err() {
-            return;
-        }
-    }
+        OK
+    })
 }
 
 /// The spans received, and the apps that sent any.
@@ -353,10 +314,13 @@ fn describe(span: &Span) -> (Kind, String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
     use super::*;
 
-    fn field(number: u64, wire: u64, bytes: &[u8]) -> Vec<u8> {
+    pub fn field(number: u64, wire: u64, bytes: &[u8]) -> Vec<u8> {
         let mut out = encode_varint(number << 3 | wire);
         if wire == 2 {
             out.extend(encode_varint(bytes.len() as u64));
@@ -365,7 +329,7 @@ mod tests {
         out
     }
 
-    fn encode_varint(mut value: u64) -> Vec<u8> {
+    pub fn encode_varint(mut value: u64) -> Vec<u8> {
         let mut out = Vec::new();
         loop {
             let byte = (value & 0x7f) as u8;
@@ -407,7 +371,7 @@ mod tests {
     #[tokio::test]
     async fn the_receiver_answers_an_apps_post_and_passes_its_spans_on_with_the_app() {
         let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
-        let port = listen(events).expect("a port");
+        let port = listen(events, false).expect("a port");
         let span = span_bytes(1, None, SERVER, (1, 2), &[]);
         let body = field(1, 2, &field(2, 2, &field(2, 2, &span)));
         let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -497,9 +461,9 @@ Content-Length: {}
     #[tokio::test]
     async fn a_program_started_meanwhile_doesnt_hold_an_apps_connection_open() {
         let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut stream = TcpStream::connect(("127.0.0.1", listen(events).expect("a port"))).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", listen(events, false).expect("a port"))).unwrap();
         stream.write_all(format!("POST /web{TRACES} HTTP/1.1\r\nContent-Length: 0\r\n\r\n").as_bytes()).unwrap();
-        stream.read_exact(&mut vec![0; OK.len()]).unwrap();
+        stream.read_exact(&mut [0; 12]).unwrap();
         let mut other = crate::testing::long_running();
         stream.shutdown(std::net::Shutdown::Write).unwrap();
         stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();

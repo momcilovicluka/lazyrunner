@@ -1,10 +1,11 @@
-//! The Seq receiver's side of the controller (`"logs": "lazyrunner"`): a .NET app that references Serilog.Sinks.Seq
-//! starts with its Seq settings pointing at lazyrunner, unless its own args or env set Seq, and the events it sends
-//! are kept and shown in its column - but for those its console printed already, and a request's own log, which makes
-//! it a request in the requests view instead.
+//! The log receiver's side of the controller (`"logs": "lazyrunner"`): a .NET app that references Serilog.Sinks.Seq
+//! starts with its Seq settings pointing at lazyrunner, and any app with OpenTelemetry's OTLP exporter with where its
+//! logs go, unless its own args or env say so. The events it sends are kept and shown in its column - but for those its
+//! console printed already, and a request's own log, which makes it a request in the requests view instead.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
+use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -12,12 +13,18 @@ use super::{Controller, watch};
 use crate::run::Event;
 use crate::run::event_requests::{self, Pending};
 use crate::run::log_events::{Events, LogEvent};
-use crate::run::seq::{self, Reach};
+use crate::run::log_reach::{self, Reach};
 use crate::run::tools::ServerCommand;
+use crate::run::{otlp, otlp_logs, seq};
 
-/// The newest lines of an app's column an event's message is looked for in, as its console printed it, and the
-/// events whose lines are remembered as theirs.
+/// The newest lines of an app's column a Seq event's message is looked for in, as its console printed it.
 const CONSOLE_LOOKBACK: usize = 200;
+/// OpenTelemetry's exporters send what an app logged in batches, up to 5 s after it printed it: how far back an
+/// exported event is looked for, and in how many lines at most.
+const EXPORT_LOOKBACK: Duration = Duration::from_secs(15);
+const EXPORT_LINES: usize = 2_000;
+/// The events whose lines are remembered as theirs, per app.
+const REMEMBERED: usize = EXPORT_LINES;
 
 /// The receiver: its port (none while the profile leaves it off, or when no port could be had), the events
 /// received, the lines of each app's column the events printed (first and last number, the newest last), and the
@@ -27,6 +34,10 @@ pub struct Receiver {
     pub port: Option<u16>,
     pub events: Events,
     printed: HashMap<String, VecDeque<(u64, u64)>>,
+    /// The apps that send to Seq: what they export too is the same again.
+    by_seq: HashSet<String>,
+    /// The line of each app's console its newest exported event was found on.
+    matched: HashMap<String, u64>,
     pending: Pending,
 }
 
@@ -37,57 +48,85 @@ impl Receiver {
     }
 
     fn printed_by_events(&self, key: &str, number: u64) -> bool {
-        self.printed.get(key).is_some_and(|lines| lines.iter().any(|(first, last)| (*first..=*last).contains(&number)))
+        self.printed.get(key).is_some_and(|lines| {
+            let after = lines.partition_point(|(first, _)| *first <= number);
+            after.checked_sub(1).is_some_and(|at| number <= lines[at].1)
+        })
     }
 
     fn remember(&mut self, key: &str, first: u64, last: u64) {
         let lines = self.printed.entry(key.to_string()).or_default();
         lines.push_back((first, last));
-        if lines.len() > CONSOLE_LOOKBACK {
+        if lines.len() > REMEMBERED {
             lines.pop_front();
         }
     }
 }
 
+/// Finds the line of an app's column where its console printed an event's message, if it did.
+type Printed = fn(&mut Controller, usize, &LogEvent) -> Option<u64>;
+
 impl Controller {
-    /// With `"logs": "lazyrunner"`, a .NET app that can send to Seq starts sending to lazyrunner, under its own path -
-    /// unless what it starts with already sets a Seq key: then that stays its choice.
-    pub(super) fn with_seq(&self, key: &str, mut command: ServerCommand) -> ServerCommand {
+    /// With `"logs": "lazyrunner"`, an app that can send its structured logs starts sending them to lazyrunner, under
+    /// its own path: as to a Seq, or its OpenTelemetry logs alone - unless what it starts with already says where they
+    /// go: then that stays its choice.
+    pub(super) fn with_logs(&self, key: &str, mut command: ServerCommand) -> ServerCommand {
         let Some(port) = self.logs.port else { return command };
         let Some(app) = self.app(key) else { return command };
-        if seq::reach_started(&self.root, app, &command) != Some(Reach::Sends) {
-            return command;
-        }
         let url = format!("http://127.0.0.1:{port}/{key}");
-        command.spec.env.push((OsString::from(seq::SERVER_URL), url.into()));
-        command.spec.env.push((OsString::from(seq::API_KEY), seq::API_KEY_VALUE.into()));
+        let set = match log_reach::reach_started(&self.root, app, &command) {
+            Some(Reach::Sends) => [(seq::SERVER_URL, url), (seq::API_KEY, seq::API_KEY_VALUE.to_string())],
+            Some(Reach::Exports) => [
+                (log_reach::LOGS_ENDPOINT, format!("{url}{}", otlp_logs::LOGS)),
+                (log_reach::LOGS_PROTOCOL, otlp::PROTOBUF.to_string()),
+            ],
+            _ => return command,
+        };
+        command.spec.env.extend(set.map(|(name, value)| (OsString::from(name), value.into())));
         command
     }
 
-    /// Events the apps sent: each kept, and shown in its app's column unless its console printed it already; one that
-    /// says a request finished is that request, with the events logged in it.
+    /// Events the apps sent to Seq.
     pub(super) fn log_events_arrived(&mut self, events: Vec<LogEvent>) {
         for event in events {
-            let Some(index) = self.index(&event.app) else { continue };
-            let counts = self.apps[index].traits().counts_requests;
-            let lines = self.show_event(index, &event, counts && event_requests::is_request_log(&event));
-            if counts && let Some(request) = self.logs.pending.read(&event, lines) {
-                self.event_request(index, request, &event);
+            if !self.logs.by_seq.contains(&event.app) {
+                self.logs.by_seq.insert(event.app.clone());
             }
-            self.logs.events.add(event);
+            self.log_event_arrived(event, Self::on_console);
         }
+    }
+
+    /// Events the apps exported with OpenTelemetry, but those of an app that sends to Seq as well.
+    pub(super) fn otlp_logs_arrived(&mut self, events: Vec<LogEvent>) {
+        for event in events {
+            if !self.logs.by_seq.contains(&event.app) {
+                self.log_event_arrived(event, Self::on_console_before);
+            }
+        }
+    }
+
+    /// An event is kept, and shown in its app's column unless `printed` finds its console printed it already; one that
+    /// says a request finished is that request, with the events logged in it.
+    fn log_event_arrived(&mut self, event: LogEvent, printed: Printed) {
+        let Some(index) = self.index(&event.app) else { return };
+        let counts = self.apps[index].traits().counts_requests;
+        let lines = self.show_event(index, &event, counts && event_requests::is_request_log(&event), printed);
+        if counts && let Some(request) = self.logs.pending.read(&event, lines) {
+            self.event_request(index, request, &event);
+        }
+        self.logs.events.add(event);
     }
 
     /// Shows an event in its app's column, unless its console printed it already or it's a request's own log without
     /// an exception (that goes to the log file only, as its console line would): the numbers of the lines it's on.
-    fn show_event(&mut self, index: usize, event: &LogEvent, request_log: bool) -> Vec<u64> {
+    fn show_event(&mut self, index: usize, event: &LogEvent, request_log: bool, printed: Printed) -> Vec<u64> {
         let lines = event.lines();
         if request_log && event.exception.is_none() {
             self.states[index].log_event(&lines);
             return Vec::new();
         }
         let total = self.states[index].output.total();
-        if let Some(number) = self.on_console(index, event) {
+        if let Some(number) = printed(self, index, event) {
             let last = (number + lines.len() as u64).saturating_sub(1).min(total);
             return (number..=last).collect();
         }
@@ -110,7 +149,7 @@ impl Controller {
 
     /// The newest of the app's newest lines where its console printed the event's message (an app that logs to the
     /// console and to Seq both): its number.
-    fn on_console(&self, index: usize, event: &LogEvent) -> Option<u64> {
+    fn on_console(&mut self, index: usize, event: &LogEvent) -> Option<u64> {
         let message = event.first_line();
         if message.is_empty() {
             return None;
@@ -124,6 +163,39 @@ impl Controller {
             .zip(numbers)
             .find(|(line, number)| !self.logs.printed_by_events(&event.app, *number) && line.text.contains(message))
             .map(|(_, number)| number)
+    }
+
+    /// As [`Self::on_console`], for an event exported a while after its app printed it: events come in the order they
+    /// were logged in, so the first such line after the event before's, else the newest.
+    fn on_console_before(&mut self, index: usize, event: &LogEvent) -> Option<u64> {
+        let message = event.first_line();
+        if message.is_empty() {
+            return None;
+        }
+        let output = &self.states[index].output;
+        let (total, now) = (output.total(), (self.now)());
+        let last = self.logs.matched.get(&event.app).copied().unwrap_or(0);
+        let recent = output.newest_first(0).take(EXPORT_LINES).enumerate();
+        let recent = recent.take_while(|(back, line)| {
+            *back < CONSOLE_LOOKBACK || now.saturating_duration_since(line.born) <= EXPORT_LOOKBACK
+        });
+        let mut found = None;
+        for (back, line) in recent {
+            let number = total - back as u64;
+            if number <= last && found.is_some() {
+                break;
+            }
+            if line.text.contains(message) && !self.logs.printed_by_events(&event.app, number) {
+                found = Some(number);
+                if number <= last {
+                    break;
+                }
+            }
+        }
+        if let Some(number) = found {
+            self.logs.matched.insert(event.app.clone(), number);
+        }
+        found
     }
 }
 
@@ -324,5 +396,98 @@ mod tests {
         let (loading, saving) = (on.states[1].output.total() - 1, on.states[1].output.total());
         assert_eq!(on.requests.items[0].exact, Some(vec![loading]), "the console's line, by its event");
         assert_eq!(on.requests.items[1].exact, Some(vec![saving]));
+    }
+
+    /// Two apps with OpenTelemetry's exporter: a .NET one and a Python one.
+    fn exporting(temp: &TempDir) -> Controller {
+        let mut on = controller(temp, Some("lazyrunner"));
+        let exporter = SINK.replace("Serilog.Sinks.Seq", "OpenTelemetry.Exporter.OpenTelemetryProtocol");
+        crate::testing::write(on.root.join("src/Admin/Admin.csproj"), &exporter);
+        crate::testing::write(on.root.join("mail/requirements.txt"), "opentelemetry-exporter-otlp-proto-http\n");
+        let file = temp.join("mail.json");
+        let mail = json!({ "key": "mail", "name": "Mail", "type": "python", "cwd": "mail", "run": "python mail.py" });
+        let profile = json!({ "schemaVersion": 1, "id": "mail", "name": "Mail", "detect": { "anyFile": ["Shop.sln"] },
+                              "watch": ["mail"], "apps": [mail] });
+        crate::config::write(&file, &profile).unwrap();
+        let dirs = ProfileDirs { user: temp.join("none"), bundled: temp.join("none"), only: None };
+        on.apps[0] = import(&file, &dirs).unwrap().apps.remove(0);
+        on
+    }
+
+    fn otel_env(command: &ServerCommand) -> Vec<(String, String)> {
+        let lossy = |text: &OsString| text.to_string_lossy().into_owned();
+        let env = command.spec.env.iter().map(|(name, value)| (lossy(name), lossy(value)));
+        env.filter(|(name, _)| name.starts_with("OTEL_")).collect()
+    }
+
+    #[tokio::test]
+    async fn an_app_with_opentelemetrys_exporter_sends_its_logs_alone_here_whatever_its_language() {
+        let temp = TempDir::new("logs-exported");
+        let mut on = exporting(&temp);
+        let port = on.logs.port.unwrap();
+        let expected = |key: &str| {
+            [
+                (log_reach::LOGS_ENDPOINT.to_string(), format!("http://127.0.0.1:{port}/{key}/v1/logs")),
+                (log_reach::LOGS_PROTOCOL.to_string(), "http/protobuf".to_string()),
+            ]
+        };
+        for key in ["admin", "mail"] {
+            let command = on.server_command(key).unwrap();
+            let sent = otel_env(&command);
+            assert!(expected(key).iter().all(|pair| sent.contains(pair)), "{key}: {sent:?}");
+            assert!(seq_env(&command).is_empty());
+        }
+        let said = |on: &Controller| {
+            let checks = crate::run::checks::checks(on);
+            let row = checks.into_iter().find(|check| check.name == crate::run::checks::LOGS_CHECK).unwrap();
+            (row.run)(&mut |_: &str| {}).1
+        };
+        let one = said(&on);
+        assert!(
+            one.starts_with(&format!("receiving from mail on port {port} · admin exports its logs, spans")),
+            "{one}"
+        );
+        crate::testing::write(on.root.join("src/Admin/Program.cs"), "services.UseOtlpExporter();");
+        assert_eq!(said(&on), format!("receiving from mail, admin on port {port}"));
+        on.apps[0].env = vec![(otlp::ENDPOINT.into(), "http://collector:4318".into())];
+        let own = otel_env(&on.server_command("mail").unwrap());
+        assert_eq!(own, [(otlp::ENDPOINT.to_string(), "http://collector:4318".to_string())], "its own choice");
+        on.logs.port = None;
+        assert!(!otel_env(&on.server_command("admin").unwrap()).iter().any(|(name, _)| name.contains("LOGS")));
+    }
+
+    fn exported(message: &str) -> LogEvent {
+        let mut event = crate::run::log_events::parse(r#"{"@m":"x"}"#, "admin", 1).remove(0);
+        event.message = message.to_string();
+        event
+    }
+
+    #[tokio::test]
+    async fn an_event_exported_long_after_its_console_line_isnt_shown_again_and_repeats_match_in_order() {
+        let temp = TempDir::new("logs-exported-late");
+        let mut on = exporting(&temp);
+        let tag = crate::run::Tag::App { key: "admin".into(), generation: on.states[1].generation };
+        let print = |on: &mut Controller, line: String| on.handle(Event::Output { tag: tag.clone(), line });
+        print(&mut on, "info: Polling orders".into());
+        (0..CONSOLE_LOOKBACK * 3).for_each(|number| print(&mut on, format!("info: Line {number}.")));
+        print(&mut on, "info: Polling orders".into());
+        let printed = on.states[1].output.total();
+        assert_eq!(
+            on.on_console_before(1, &exported("Polling orders")),
+            Some(printed - CONSOLE_LOOKBACK as u64 * 3 - 1)
+        );
+        assert_eq!(on.on_console_before(1, &exported("Polling orders")), Some(printed));
+        on.handle(Event::OtlpLogs(vec![exported("Line 5."), exported("Only exported"), exported("Only exported")]));
+        assert_eq!(on.states[1].output.total(), printed + 2, "only what wasn't printed is added, each time it's sent");
+        assert_eq!(on.logs.events.received("admin"), 3, "all are kept");
+    }
+
+    #[tokio::test]
+    async fn an_app_that_sends_to_seq_as_well_as_exporting_shows_each_event_once() {
+        let temp = TempDir::new("logs-both");
+        let mut on = controller(&temp, Some("lazyrunner"));
+        on.handle(Event::LogEvents(vec![exported("Placed 7")]));
+        on.handle(Event::OtlpLogs(vec![exported("Placed 7")]));
+        assert_eq!(on.logs.events.received("admin"), 1);
     }
 }

@@ -1732,8 +1732,8 @@ checklist says when it's missing, and `f` on its line installs it (`dotnet tool 
 
 An API that logs through Serilog (or anything else that replaces ASP.NET's logging) to somewhere other than the
 console - Seq, Application Insights - prints no request for lazyrunner to read, and the view says which one when it
-stays empty. With `"logs": "lazyrunner"` in the profile (below), an app that sends to Seq sends its events to
-lazyrunner instead and its requests come from them: nothing to pass it. Without it, `"args"` in that app's profile
+stays empty. With `"logs": "lazyrunner"` in the profile (below), an app that sends to Seq, or exports its logs with
+OpenTelemetry, sends its events to lazyrunner instead and its requests come from them: nothing to pass it. Without it, `"args"` in that app's profile
 passes it what turns that off for local runs, after `dotnet run ... --`; an app that only logs to Seq when it has a
 Seq key, say:
 
@@ -1844,6 +1844,34 @@ that once it's removed its requests come from its events. The startup checklist'
 receives from and why any other isn't, and `get_status` has the receiver's port and each app's event count. Without
 the key the apps start exactly as they did.
 
+**Structured logs from any language, over OpenTelemetry**: with the same `"logs": "lazyrunner"`, the port takes
+OpenTelemetry's logs too (OTLP over HTTP, `/v1/logs`, protobuf or JSON, gzip or not). An app whose own packages have
+an OTLP exporter starts with `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://127.0.0.1:<port>/<app key>/v1/logs` and
+`OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf`: its logs alone come here, its spans and metrics go where they went.
+What it has to have:
+
+| | Package |
+|---|---|
+| .NET | `OpenTelemetry.Exporter.OpenTelemetryProtocol` with `UseOtlpExporter`, in its project or one it references (`AddOtlpExporter`: below) |
+| npm | `@opentelemetry/exporter-logs-otlp-http` or `-proto`, `sdk-node`, `auto-instrumentations-node` |
+| Python | `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-exporter-otlp`, `opentelemetry-distro` |
+| Go | `otlploghttp`, or `autoexport` from the contrib exporters |
+| Rust | `opentelemetry-otlp` |
+| Java, Kotlin | `opentelemetry-spring-boot-starter`, or `opentelemetry-sdk-extension-autoconfigure` with the exporter |
+
+In .NET, `AddOtlpExporter`, Serilog's `Serilog.Sinks.OpenTelemetry` and Aspire's service defaults have one address for
+logs, spans and metrics together, so lazyrunner doesn't take it unasked: turn `openTelemetry` on (above) and their logs come with the spans.
+The startup checklist's `Logs` row says which apps need that.
+
+Each record is kept as an event: its time, level, message, exception, trace and attributes, and its logger's name as
+`SourceContext`, so `V`, its filters, `H` and `get_events` read them as they do Serilog's. Exporters send in batches,
+so events come in up to 5 seconds after they're logged; one its console printed meanwhile isn't shown in the column
+again. An app that sends to Seq does that alone, so nothing comes twice. One that already says where its logs go keeps
+that (`OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` in its `"env"`, its launch profile or
+lazyrunner's own environment), and so does one whose code or settings file names an endpoint. The app has to export its
+logs itself: lazyrunner only says where to. gRPC isn't received: an app with only a gRPC exporter is left as it is.
+Neither is a container's (`"compose"`), nor what a Java agent (`-javaagent`) exports without a package of its own.
+
 **Requests from events**: an app that sends its events gets its requests from them, exact rather than read from
 console text - Serilog's request log (`UseSerilogRequestLogging`: `RequestMethod`, `RequestPath`, `StatusCode`,
 `Elapsed`) or ASP.NET's `Request finished` (`Method`, the URL's parts, `StatusCode`, `ElapsedMilliseconds`; its
@@ -1851,7 +1879,7 @@ console text - Serilog's request log (`UseSerilogRequestLogging`: `RequestMethod
 request's details list the events logged in it (its `RequestId`, else its trace), the EF Core commands among them
 from their `elapsed` and `commandText`, and its timeline places each by when it was logged; they say `from its
 events`, and while the profile receives events `get_requests` and `get_request` add `"source": "events"` (or
-`"console"`). An app that logs to its console and to Seq both shows each request once: matched by `RequestId` when
+`"console"`). An app that logs to its console as well shows each request once: matched by `RequestId` when
 its console line has one, else by method, path and status a few seconds apart, the event's version kept.
 
 **Events (`V`)**: every structured event the apps sent, with its properties - in the bar while the profile has
@@ -2278,7 +2306,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 |------|--------------|
 | `get_status` | Each app's kind, a command app's language (`python`), its state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
-| `get_events` | The structured events the .NET apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
+| `get_events` | The structured events the apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |
 | `get_requests` | The requests the apps served (`ms` is null when an access line has no time): newest or slowest first, `since`, one app, errors only, a path, one endpoint - or summed up per endpoint (p50, p95, max); N+1s marked |
 | `get_request` | One request in full: what it sent and returned, its endpoint's times, the log lines and database commands it caused, the query it repeated (an N+1), and its waterfall - each command and call where it ran, the exception's moment, the time in the app itself, from its OpenTelemetry trace when its app sends one (nested, the critical path marked); with `baseline`, another request's id, the two compared row against row |

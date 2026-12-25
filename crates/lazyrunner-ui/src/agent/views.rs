@@ -559,15 +559,15 @@ pub fn profile(controller: &Controller, key: &str) -> Answer {
     }))
 }
 
-/// The Seq receiver (`"logs": "lazyrunner"`): whether it's on, its port (none when it couldn't listen), and the events
-/// each .NET app sent it.
+/// The log receiver (`"logs": "lazyrunner"`): whether it's on, its port (none when it couldn't listen), and the events
+/// each .NET app sent it, and each other app that sent any.
 pub(crate) fn log_receiver(controller: &Controller) -> Value {
     if !controller.project.receive_logs && controller.logs.port.is_none() {
         return json!({ "on": false });
     }
-    let dotnet = controller.apps.iter().filter(|app| app.is_dotnet());
-    let events: serde_json::Map<String, Value> =
-        dotnet.map(|app| (app.key.clone(), json!(controller.logs.events.received(&app.key)))).collect();
+    let count = |app: &lazyrunner_core::profile::App| controller.logs.events.received(&app.key);
+    let sending = controller.apps.iter().filter(|app| app.is_dotnet() || count(app) > 0);
+    let events: serde_json::Map<String, Value> = sending.map(|app| (app.key.clone(), json!(count(app)))).collect();
     json!({ "on": true, "port": controller.logs.port, "events": events })
 }
 
@@ -616,5 +616,7 @@ mod tests {
         assert_eq!((said["on"].clone(), said["port"].clone()), (json!(true), json!(47999)));
         assert_eq!((said["events"]["orders"].clone(), said["events"]["billing"].clone()), (json!(2), json!(0)));
         assert!(said["events"].get("shop").is_none(), "an npm app sends none");
+        controller.handle(Event::OtlpLogs(parse(batch, "shop", 10)));
+        assert_eq!(log_receiver(&controller)["events"]["shop"], json!(2), "until it does");
     }
 }

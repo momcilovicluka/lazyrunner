@@ -1,5 +1,5 @@
 //! Structured log events (`"logs": "lazyrunner"`): what a .NET app's Serilog sends to Seq, read from CLEF lines or
-//! the older `{"Events":[...]}` form, each kept whole - its time, level, template, rendered message, exception and
+//! the older `{"Events":[...]}` form, and what any app exports with OpenTelemetry ([`super::otlp_logs`]), each kept whole - its time, level, template, rendered message, exception and
 //! properties - and shown in its app's column as Serilog's console sink would print it.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};

@@ -34,7 +34,7 @@ pub const SLOT_CHECK: &str = "Slot";
 pub const SQLPACKAGE_CHECK: &str = "SqlPackage";
 /// The row of a database another checkout's lazyrunner uses too (#36).
 pub const SHARED_CHECK: &str = "Shared database";
-/// The Seq receiver's row (`"logs": "lazyrunner"`).
+/// The log receiver's row (`"logs": "lazyrunner"`).
 pub const LOGS_CHECK: &str = "Logs";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -277,7 +277,8 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
     checks.push(project_check(controller));
     if controller.project.receive_logs {
         let (port, root, apps) = (controller.logs.port, controller.root.clone(), controller.apps.clone());
-        checks.push(check(Kind::Project, LOGS_CHECK, move || logs_report(port, &root, &apps)));
+        let spans = controller.setting(crate::config::Toggle::OpenTelemetry);
+        checks.push(check(Kind::Project, LOGS_CHECK, move || logs_report(port, &root, &apps, spans)));
     }
     let mut branch = controller.branch.clone();
     for app in controller.apps.iter().filter(|app| app.traits().variants) {
@@ -571,26 +572,31 @@ fn command_packages_check(
     })
 }
 
-/// Which .NET apps send their structured logs to lazyrunner's port, and why each other one doesn't.
-fn logs_report(port: Option<u16>, root: &std::path::Path, apps: &[App]) -> Outcome {
+/// What a .NET app that has one address for all it exports needs for its logs to come.
+const ONE_ADDRESS: &str = "exports its logs, spans and metrics to one address: turn openTelemetry on (, then t) and they \
+                           all come to lazyrunner";
+
+/// Which apps send their structured logs to lazyrunner's port, and why each other one that could, or is .NET's, doesn't;
+/// `spans`: whether the apps' spans come to lazyrunner too.
+fn logs_report(port: Option<u16>, root: &std::path::Path, apps: &[App], spans: bool) -> Outcome {
+    use super::log_reach::{Reach, has_one_address, reach};
     let Some(port) = port else {
-        return (Status::Warn, "no local port to listen on - the apps keep their own Seq settings".into());
+        return (Status::Warn, "no local port to listen on - the apps keep their own log settings".into());
     };
-    let reaches: Vec<(&str, super::seq::Reach)> =
-        apps.iter().filter_map(|app| Some((app.key.as_str(), super::seq::reach(root, app)?))).collect();
-    let sending: Vec<&str> =
-        reaches.iter().filter(|(_, reach)| *reach == super::seq::Reach::Sends).map(|(key, _)| *key).collect();
-    let mut said = Vec::new();
-    if !sending.is_empty() {
-        said.push(format!("receiving from {} on port {port}", sending.join(", ")));
+    let (mut sending, mut others) = (Vec::new(), Vec::new());
+    for (app, reach) in apps.iter().filter_map(|app| Some((app, reach(root, app)?))) {
+        match reach {
+            Reach::Exports if !spans && has_one_address(root, app) => others.push(format!("{} {ONE_ADDRESS}", app.key)),
+            reach if reach.is_received() => sending.push(app.key.as_str()),
+            reach => others.push(reach.said(&app.key)),
+        }
     }
-    let others = reaches.iter().filter(|(_, reach)| *reach != super::seq::Reach::Sends);
-    said.extend(others.map(|(key, reach)| reach.said(key)));
-    match (sending.is_empty(), said.is_empty()) {
-        (_, true) => (Status::Skip, "no .NET app to receive from".into()),
-        (true, false) => (Status::Skip, said.join(" · ")),
-        (false, false) => (Status::Ok, said.join(" · ")),
+    if sending.is_empty() {
+        let none = "no app that can send its structured logs: Serilog.Sinks.Seq and OpenTelemetry's OTLP exporter do";
+        return (Status::Skip, if others.is_empty() { none.into() } else { others.join(" · ") });
     }
+    let received = format!("receiving from {} on port {port}", sending.join(", "));
+    (Status::Ok, [vec![received], others].concat().join(" · "))
 }
 
 fn project_check(controller: &Controller) -> Check {
