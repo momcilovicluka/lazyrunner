@@ -1,9 +1,9 @@
 # The README's first recording: lazyrunner on the demo shop (examples/demo) - trusting its profile, the startup
 # checklist, building and starting everything; then the stack map with the shopper's calls moving, a fault set on them
 # and the 500s it brings, a search, the Problems screen, the requests view and a request's details, and the command
-# palette. The others, by theme, are in docs/demo: code.tape, runtime.tape and yours.tape. VHS
+# palette. The others, by theme, are in docs/demo: code.tape, runtime.tape, yours.tape and agent.tape. VHS
 # (https://github.com/charmbracelet/vhs) records them; .github/workflows/demo.yml runs it. Locally, with vhs, dotnet,
-# node and lazyrunner on PATH, from the repo's folder: vhs docs/demo.tape
+# node, python3 and lazyrunner on PATH, from the repo's folder: vhs docs/demo.tape
 
 Output docs/demo.gif
 

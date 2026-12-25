@@ -1,7 +1,14 @@
+using OpenTelemetry;
 using Shop.Billing;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
+// Its logs as structured events, when something says where to: lazyrunner does ("logs" in its profile).
+if (builder.Configuration["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] is not null)
+{
+    builder.Logging.AddOpenTelemetry(logs => logs.IncludeScopes = true);
+    builder.Services.AddOpenTelemetry().UseOtlpExporter();
+}
 var app = builder.Build();
 app.MapOpenApi();
 

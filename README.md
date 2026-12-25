@@ -18,15 +18,19 @@ and zoom.
 
 Inspired by lazygit: one command instead of a row of terminal tabs.
 
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="lazyrunner opening the demo shop: trusting its profile, the startup checklist, building and starting two APIs and a frontend; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the requests view and a request's details, and the command palette" width="100%"></p>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="lazyrunner opening the demo shop: trusting its profile, the startup checklist, building and starting two .NET APIs, a Python service and a frontend; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the requests view and a request's details, and the command palette" width="100%"></p>
 
 <details>
-<summary>More: the code - tests, ESLint, the code map, the packages' audit and the worktrees</summary>
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/code.gif" alt="lazyrunner running the demo shop's tests and showing the one that fails, what ESLint found by project and by rule, the code map with the last build over it, the packages' audit, and the repo's worktrees and branches" width="100%"></p>
+<summary>More: the code - tests, a migration, ESLint, the code map, the packages' audit and the worktrees</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/code.gif" alt="lazyrunner running the demo shop's tests and showing the one that fails, applying a Python service's Alembic migration, what ESLint found by project and by rule, the code map with the last build over it, the packages' audit, and the repo's worktrees and branches" width="100%"></p>
 </details>
 <details>
-<summary>More: the apps as they run - the timeline, health, a CPU profile, the endpoints, log levels and ports</summary>
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/runtime.gif" alt="lazyrunner's timeline of every app's output, the Health tab, a CPU profile as a flame chart, the requests by endpoint, beside the OpenAPI documents and as a heatmap, the parsed log, the log levels, the ports and the durations" width="100%"></p>
+<summary>More: the apps as they run - the timeline, health, a CPU profile, the endpoints, a burst, the events, log levels and ports</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/runtime.gif" alt="lazyrunner's timeline of every app's output, the Health tab, a CPU profile as a flame chart, the requests by endpoint, beside the OpenAPI documents and as a heatmap, a burst of one request, the structured events, the parsed log, the log levels, the ports and the durations" width="100%"></p>
+</details>
+<details>
+<summary>More: an agent at work - lazyrunner follows what it looks at</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/agent.gif" alt="lazyrunner following an agent (a script here, connected through lazyrunner mcp): the failed requests and one in full, the structured events, a Python exception, a test run, the migrations, a burst and the stack map; then F takes the keys back" width="100%"></p>
 </details>
 <details>
 <summary>More: making it yours - themes, layouts, the start sheet, the settings and the keys</summary>

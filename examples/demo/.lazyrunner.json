@@ -4,9 +4,11 @@
   "id": "demo-shop",
   "name": "Demo shop",
   "watch": ["services"],
+  "logs": "lazyrunner",
   "apps": [
     { "key": "orders", "name": "Orders", "icon": "◆", "type": "dotnet", "project": "services/Orders/Orders.csproj", "launchProfile": "Orders" },
     { "key": "billing", "name": "Billing", "icon": "◇", "type": "dotnet", "project": "services/Billing/Billing.csproj", "launchProfile": "Billing" },
-    { "key": "shop", "name": "Shop", "icon": "▲", "type": "npm", "dir": "web/shop", "variants": [{ "script": "dev", "port": 47311 }] }
+    { "key": "shop", "name": "Shop", "icon": "▲", "type": "npm", "dir": "web/shop", "variants": [{ "script": "dev", "port": 47311 }] },
+    { "key": "pricing", "name": "Pricing", "icon": "●", "type": "python", "cwd": "services/pricing", "run": "uvicorn main:app --port {port}", "port": 47213 }
   ]
 }

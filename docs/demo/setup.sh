@@ -27,4 +27,7 @@ sed -i 's/Math.Floor(total \* (100 + VatPercent)) \/ 100/Math.Round(total * (100
   ../demo-shop-vat/services/Orders/Pricing.cs
 git -C ../demo-shop-vat commit -qam "Round the VAT"
 (cd web/shop && npm ci --no-audit --no-fund --silent)
+# Pricing's packages, and its database one migration behind.
+(cd services/pricing && python3 -m venv .venv && .venv/bin/python -m pip install -q --disable-pip-version-check \
+  -r requirements.txt && .venv/bin/alembic upgrade 8c52e96b4d31 2> /dev/null)
 clear
