@@ -3,7 +3,7 @@
 //! import of a package several have is the one's whose class it is, or that the module depends on, else it's left out.
 //! What only the tests of a module use is no link.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -11,7 +11,7 @@ use regex::Regex;
 
 use super::java_builds::{self, Artifact, Named};
 use super::plain::{Syntax, plain};
-use super::{FileCache, Found, Project, Repo, Source, Use, cwd};
+use super::{FileCache, Found, OfBuild, Project, Repo, Source, Use, cwd};
 use crate::run::code::{Parsed, pattern, relative, same};
 use crate::run::code_ts::normalize;
 use crate::run::dependencies::read as text_of;
@@ -282,6 +282,86 @@ fn files(repo: &Repo, index: &Index, cache: &mut FileCache) -> Vec<(PathBuf, usi
     found
 }
 
+/// The name a module goes by: its artifact's, its build's, else its folder's.
+fn name(module: &Module, builds: &[Build]) -> String {
+    let build = builds.iter().find(|build| build.folder == module.folder).and_then(|build| build.name.clone());
+    let folder = || module.folder.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
+    module.artifact.as_ref().map(|artifact| artifact.name.clone()).or(build).unwrap_or_else(folder)
+}
+
+/// The modules it depends on, but for its tests.
+fn needed(index: &Index, at: usize) -> BTreeSet<usize> {
+    let known = |named: &&Named| !named.is_for_tests();
+    index.modules[at].needs.iter().filter(known).filter_map(|named| index.find(at, named)).collect()
+}
+
+/// The modules in `from` with sources of their own, and those they depend on, called what `id` calls each.
+fn built(index: &Index, from: Vec<usize>, id: &dyn Fn(usize) -> String) -> OfBuild {
+    let has_sources = |at: &usize| index.modules[*at].folder.join(SOURCES).is_dir();
+    let needs = |at: usize| needed(index, at).into_iter().filter(has_sources).collect::<Vec<_>>();
+    let all = super::with_needed(from.into_iter().filter(has_sources).collect(), &needs);
+    let place = |at: usize| all.iter().position(|&own| own == at);
+    let mut references = BTreeSet::new();
+    for (from, &at) in all.iter().enumerate() {
+        references.extend(needs(at).into_iter().filter_map(place).map(|to| (from, to)));
+    }
+    let project = |&at: &usize| {
+        let module = &index.modules[at];
+        let name = name(module, index.builds);
+        Project { folder: module.folder.clone(), file: module.file.clone(), name, runs: false, sources: Vec::new() }
+    };
+    (all.iter().map(project).collect(), all.iter().map(|&at| id(at)).collect(), references)
+}
+
+/// The modules a Maven build in `folder` compiles: its own and those it lists, by their `group:artifact`.
+pub fn built_by_maven(root: &Path, folder: &Path) -> OfBuild {
+    let mut queue = VecDeque::from([folder.join(POM)]);
+    let mut files: Vec<PathBuf> = Vec::new();
+    while let Some(file) = queue.pop_front() {
+        let file = normalize(&file);
+        let file = if file.is_dir() { file.join(POM) } else { file };
+        if !file.starts_with(root) || files.contains(&file) {
+            continue;
+        }
+        let (Some(text), Some(folder)) = (text_of(&file), file.parent()) else { continue };
+        queue.extend(java_builds::maven_modules(&text).iter().map(|module| folder.join(module)));
+        files.push(file);
+    }
+    let repo = Repo { root, files, apps: Vec::new() };
+    let modules = modules(&repo, &[]);
+    let id = |at: usize| {
+        let artifact = modules[at].artifact.as_ref();
+        let group = artifact.and_then(|artifact| artifact.group.clone()).filter(|group| !group.contains("${"));
+        format!("{}:{}", group.unwrap_or_default(), artifact.map_or("", |artifact| &artifact.name))
+    };
+    built(&Index::new(&modules, &[]), (0..modules.len()).collect(), &id)
+}
+
+/// The modules a Gradle build in `folder` compiles: those in it and all they depend on, by their paths (`:core`).
+pub fn built_by_gradle(root: &Path, folder: &Path) -> OfBuild {
+    let above = folder.ancestors().take_while(|above| above.starts_with(root));
+    let of = |folder: &Path, names: &[&str]| -> Vec<PathBuf> {
+        names.iter().map(|name| folder.join(name)).filter(|file| file.is_file()).collect()
+    };
+    let mut files = above.map(|above| of(above, &SETTINGS)).find(|files| !files.is_empty()).unwrap_or_default();
+    let builds = builds(&Repo { root, files: files.clone(), apps: Vec::new() });
+    let of_modules = builds.iter().flat_map(|build| build.modules.values().chain([&build.folder]));
+    files.extend(
+        of_modules.chain([&folder.to_path_buf()]).flat_map(|folder| of(folder, &[&[POM][..], &BUILDS].concat())),
+    );
+    files.sort_unstable();
+    files.dedup();
+    let repo = Repo { root, files, apps: Vec::new() };
+    let modules = modules(&repo, &builds);
+    let id = |at: usize| {
+        let folder = &modules[at].folder;
+        let mut paths = builds.iter().flat_map(|build| &build.modules);
+        paths.find(|(_, own)| same(own) == same(folder)).map_or(":".into(), |(path, _)| format!(":{path}"))
+    };
+    let from = (0..modules.len()).filter(|&at| modules[at].folder.starts_with(folder)).collect();
+    built(&Index::new(&modules, &builds), from, &id)
+}
+
 pub fn read(repo: &Repo, cache: &mut FileCache) -> Found {
     let builds = builds(repo);
     let modules = modules(repo, &builds);
@@ -289,14 +369,10 @@ pub fn read(repo: &Repo, cache: &mut FileCache) -> Found {
     let mut found = Found::default();
     let mut needs: Vec<BTreeSet<usize>> = Vec::new();
     for (at, module) in modules.iter().enumerate() {
-        let known = |named: &&Named| !named.is_for_tests();
-        let own: BTreeSet<usize> =
-            module.needs.iter().filter(known).filter_map(|named| index.find(at, named)).collect();
+        let own = needed(&index, at);
         found.references.extend(own.iter().map(|&to| (at, to)));
         needs.push(own);
-        let build = builds.iter().find(|build| build.folder == module.folder).and_then(|build| build.name.clone());
-        let folder = || module.folder.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
-        let name = module.artifact.as_ref().map(|artifact| artifact.name.clone()).or(build).unwrap_or_else(folder);
+        let name = name(module, &builds);
         let (folder, file) = (module.folder.clone(), module.file.clone());
         found.projects.push(Project { folder, file, name, runs: false, sources: Vec::new() });
     }

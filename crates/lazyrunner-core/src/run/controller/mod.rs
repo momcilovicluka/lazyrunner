@@ -7,6 +7,8 @@ mod adopt;
 mod audit;
 mod bookmarks;
 mod branches;
+#[cfg(test)]
+mod build_map_tests;
 mod builds;
 mod bursts;
 mod causes;
@@ -385,8 +387,10 @@ pub struct Controller {
     composed: compose::Composed,
     /// The most units a command app's build has compiled in this session (cargo's `Compiling` lines): its bar's end.
     build_units: HashMap<String, usize>,
-    /// Each .NET app's build as a map (#82): the running one, else the last, kept across sessions.
+    /// Each app's build as a map (#82): the running one, else the last, kept across sessions.
     pub build_runs: HashMap<String, crate::run::build_map::BuildRun>,
+    /// What reads the running build of a Rust or Java app into its map (#95).
+    build_reader: Option<crate::run::build_map_reader::Reader>,
     /// The CPU capture under way (#83), each app's kept captures, the one just done, and dotnet-trace installing.
     pub profiling: Option<profile::Profiling>,
     pub profiles: HashMap<String, Vec<crate::run::profile::Profile>>,
@@ -658,6 +662,7 @@ impl Controller {
             task_jobs: Vec::new(),
             composed: compose::Composed::default(),
             build_units: HashMap::new(),
+            build_reader: None,
             build_runs,
             profiling: None,
             profiles,

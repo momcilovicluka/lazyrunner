@@ -232,6 +232,15 @@ pub fn without_what_presets_learned(mut data: Value) -> Value {
     data
 }
 
+/// Whether `words` are how lazyrunner's own preset `id` builds, in any of its options: not a command of the user's.
+pub fn builds_with(id: &str, words: &[String]) -> bool {
+    let preset = bundled().into_iter().find(|preset| text(field(preset, "id")).eq_ignore_ascii_case(id));
+    preset.is_some_and(|preset| {
+        let layers = list(field(&preset, "options")).into_iter().chain([&preset]);
+        layers.map(|layer| super::load::words(field(layer, "build"))).any(|own| !own.is_empty() && own == words)
+    })
+}
+
 /// The preset of lazyrunner's whose files a folder has (a `pyproject.toml`: Python).
 pub fn looks_like(folder: &Path) -> Option<Value> {
     bundled().into_iter().find(|preset| {

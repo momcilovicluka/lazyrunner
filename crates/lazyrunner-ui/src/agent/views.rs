@@ -311,7 +311,7 @@ pub fn build(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
         None => controller.build_run_key(controller.apps.get(ui.focus).map(|app| app.key.as_str())),
     };
     let Some(run) = wanted.as_deref().and_then(|key| controller.build_run(key)) else {
-        return Err(("not_found", "no build to show yet: a .NET app's build makes one (build)".into()));
+        return Err(("not_found", "no build to show yet: a .NET, Rust or Java app's build makes one (build)".into()));
     };
     let critical = run.critical_path();
     let projects: Vec<Value> = (0..run.projects.len())
@@ -322,7 +322,7 @@ pub fn build(ui: &Ui, controller: &Controller, args: &Value) -> Answer {
                 .usual(lazyrunner_core::run::history::Kind::Project, &format!("{}/{}", run.key, project.name));
             json!({
                 "name": project.name,
-                "state": format!("{:?}", run.state(at)).to_lowercase(),
+                "state": run.state(at),
                 "own_seconds": run.own_seconds(at).map(tenths),
                 "done_at": project.done_at.map(tenths),
                 "usual_seconds": usual.map(tenths),

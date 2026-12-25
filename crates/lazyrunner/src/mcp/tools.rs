@@ -623,7 +623,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "get_build",
-            "A .NET app's build as a map (Alt+b): each project's state, its own time against its usual, and the \
+            "A .NET, Rust or Java build as a map (Alt+b): each project's state, its own time against its usual, and the \
              critical path. The running build, else the app's last; without app, the running or the newest.",
             json!({ "app": { "type": "string" } }),
             &[],

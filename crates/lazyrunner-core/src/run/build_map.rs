@@ -1,8 +1,9 @@
-//! A .NET build as a map (#82): the projects an app's build compiles - its project and all it references - each with
+//! A build as a map (#82), a .NET one: the projects an app's build compiles - its project and all it references - each with
 //! when it finished (from MSBuild's own `Project -> output.dll` lines, stamped as they arrive) or that it failed (an
 //! error line names its project). From those: each project's state, its own time (since the last of the projects it
 //! references was done) and the critical path - the chain of references that decided how long the build took. The
-//! code map draws it over its projects; the last build of each app is kept, for `D` to open it again.
+//! code map draws it over its projects; the last build of each app is kept, for `D` to open it again. A Rust or Java
+//! build's (#95) has what its own tool says: when each project started too, and what it had nothing to do for.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -13,8 +14,38 @@ use serde::{Deserialize, Serialize};
 use super::build;
 use super::code::same;
 
+/// What builds: what the times mean depends on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tool {
+    /// Says when a project is done; it could start once those it references were.
+    #[default]
+    Dotnet,
+    /// Says when a crate starts and when it's done, several at a time.
+    Cargo,
+    /// Says when a module starts, one after another.
+    Maven,
+    /// Says when each task of a module ran, once it has.
+    Gradle,
+}
+
+impl Tool {
+    fn is_dotnet(&self) -> bool {
+        *self == Self::Dotnet
+    }
+
+    /// Whether the projects wait for each other alone: one after another, all of them decide how long it took.
+    fn has_critical_path(self) -> bool {
+        matches!(self, Self::Dotnet | Self::Cargo)
+    }
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 /// A project in a build.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProjectRun {
     pub name: String,
     pub path: PathBuf,
@@ -23,23 +54,37 @@ pub struct ProjectRun {
     /// When it was done, in seconds from the build's start.
     pub done_at: Option<f64>,
     pub failed: bool,
+    /// When it started, where the build's tool says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
+    /// How long the tool worked on it, where that isn't all the time between.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worked: Option<f64>,
+    /// Nothing in it changed: it wasn't compiled.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_up_to_date: bool,
 }
 
 /// How a project of a build is doing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProjectState {
     /// Waiting for a project it references.
     Queued,
     /// Everything it references is done: it compiles.
     Building,
     Done,
+    /// There was nothing to compile.
+    UpToDate,
     Failed,
+    /// The build ended while it compiled (another project failed, or it was stopped).
+    Unfinished,
     /// The build ended before it was built (another project failed).
     Skipped,
 }
 
 /// An app's build, its projects and how each went.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct BuildRun {
     /// The app's key and name.
     pub key: String,
@@ -50,6 +95,8 @@ pub struct BuildRun {
     /// How long it took, once it's over, and whether it went fine.
     pub seconds: Option<f64>,
     pub ok: Option<bool>,
+    #[serde(default, skip_serializing_if = "Tool::is_dotnet")]
+    pub tool: Tool,
 }
 
 /// The project an error line names at its end: `... error CS1002: ; expected [C:\src\Orders.Core\Orders.Core.csproj]`.
@@ -71,12 +118,27 @@ impl BuildRun {
                 name: path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default(),
                 path: path.clone(),
                 references: build::references(path).iter().filter_map(|reference| place(reference)).collect(),
-                done_at: None,
-                failed: false,
+                ..ProjectRun::default()
             })
             .collect();
+        Self::of(key, app, Tool::Dotnet, projects)
+    }
+
+    /// A build of `projects` by `tool`, starting.
+    pub fn of(key: &str, app: &str, tool: Tool, projects: Vec<ProjectRun>) -> Self {
         let at = jiff::ZonedDateTime::now().strftime(crate::time::RFC_3339_SECONDS).to_string();
-        Self { key: key.to_string(), app: app.to_string(), at, projects, seconds: None, ok: None }
+        Self { key: key.to_string(), app: app.to_string(), at, projects, tool, ..Self::default() }
+    }
+
+    /// Keeps only the projects at the places `is_kept` takes, with the references between them.
+    pub fn keep(&mut self, is_kept: impl Fn(usize) -> bool) {
+        let kept: Vec<usize> = (0..self.projects.len()).filter(|&at| is_kept(at)).collect();
+        let place = |at: &usize| kept.iter().position(|own| own == at);
+        let projects = kept.iter().map(|&at| {
+            let project = &self.projects[at];
+            ProjectRun { references: project.references.iter().filter_map(place).collect(), ..project.clone() }
+        });
+        self.projects = projects.collect();
     }
 
     /// The project of this build by its name (as MSBuild says it) or its path.
@@ -124,11 +186,14 @@ impl BuildRun {
     pub fn state(&self, at: usize) -> ProjectState {
         let project = &self.projects[at];
         let ready = || project.references.iter().all(|&reference| self.projects[reference].done_at.is_some());
+        let has_started = project.started_at.is_some();
         match () {
             _ if project.failed => ProjectState::Failed,
+            _ if project.done_at.is_some() && project.is_up_to_date => ProjectState::UpToDate,
             _ if project.done_at.is_some() => ProjectState::Done,
+            _ if !self.running() && has_started => ProjectState::Unfinished,
             _ if !self.running() => ProjectState::Skipped,
-            _ if ready() => ProjectState::Building,
+            _ if has_started || (self.tool.is_dotnet() && ready()) => ProjectState::Building,
             _ => ProjectState::Queued,
         }
     }
@@ -141,22 +206,34 @@ impl BuildRun {
         building
     }
 
-    /// When the last of the projects it references was done: when it could start.
+    /// When it started; where the tool doesn't say, when the last of the projects it references was done: when it could.
     pub fn ready_at(&self, at: usize) -> f64 {
+        if let Some(started) = self.projects[at].started_at {
+            return started;
+        }
         let done = self.projects[at].references.iter().filter_map(|&reference| self.projects[reference].done_at);
         done.fold(0.0, f64::max)
     }
 
-    /// A project's own time: from when it could start to when it was done.
+    /// A project's own time: from when it started, or could, to when it was done. None for one that wasn't compiled, or
+    /// whose start its tool should have said and didn't.
     pub fn own_seconds(&self, at: usize) -> Option<f64> {
-        self.projects[at].done_at.map(|done| (done - self.ready_at(at)).max(0.0))
+        let project = &self.projects[at];
+        if project.is_up_to_date || (!self.tool.is_dotnet() && project.started_at.is_none()) {
+            return None;
+        }
+        project.done_at.map(|done| project.worked.unwrap_or(done - self.ready_at(at)).max(0.0))
     }
 
     /// The chain of references that decided the build's length, the first project built first: from the project done
-    /// last, back through the reference done last of each.
+    /// last, back through the reference done last of each. None where the projects are built one after another.
     pub fn critical_path(&self) -> Vec<usize> {
+        if !self.tool.has_critical_path() {
+            return Vec::new();
+        }
         let latest = |places: &mut dyn Iterator<Item = usize>| {
             places
+                .filter(|&at| !self.projects[at].is_up_to_date)
                 .filter_map(|at| Some((at, self.projects[at].done_at?)))
                 .max_by(|(_, a), (_, b)| a.total_cmp(b))
                 .map(|(at, _)| at)
@@ -174,9 +251,12 @@ impl BuildRun {
         path
     }
 
-    /// How long the critical path took: when its last project was done.
+    /// How long the critical path took: to when its last project was done, from the build's start - or its first
+    /// project's, where that's known: what came before are others' crates.
     pub fn critical_seconds(&self) -> Option<f64> {
-        self.critical_path().last().and_then(|&at| self.projects[at].done_at)
+        let path = self.critical_path();
+        let from = path.first().and_then(|&at| self.projects[at].started_at).unwrap_or(0.0);
+        path.last().and_then(|&at| self.projects[at].done_at).map(|done| (done - from).max(0.0))
     }
 }
 
@@ -189,6 +269,11 @@ pub fn file(state_dir: &Path, key: &str) -> PathBuf {
 pub fn load(state_dir: &Path, key: &str) -> Option<BuildRun> {
     let text = std::fs::read_to_string(file(state_dir, key)).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+/// Forgets the app's last build: one that says nothing for a map is running.
+pub fn forget(state_dir: &Path, key: &str) {
+    let _ = std::fs::remove_file(file(state_dir, key));
 }
 
 /// Keeps the app's last build; why it couldn't be, when it couldn't.
@@ -263,6 +348,49 @@ mod tests {
         assert_eq!(run.state(at("Core")), ProjectState::Failed);
         assert_eq!(run.state(at("Data")), ProjectState::Skipped, "a warning isn't a failure");
         assert_eq!(run.state(at("Kernel")), ProjectState::Done);
+    }
+
+    /// kernel <- core <- api of a tool that says when each started.
+    fn told(tool: Tool, times: [(Option<f64>, Option<f64>); 3]) -> BuildRun {
+        let projects = ["kernel", "core", "api"].iter().zip(times).enumerate().map(|(at, (name, (from, to)))| {
+            let references = at.checked_sub(1).into_iter().collect();
+            ProjectRun { name: name.to_string(), references, started_at: from, done_at: to, ..ProjectRun::default() }
+        });
+        BuildRun::of("api", "Api", tool, projects.collect())
+    }
+
+    #[test]
+    fn where_a_tool_says_when_a_project_started_nothing_is_guessed_from_its_references() {
+        let mut run = told(Tool::Cargo, [(Some(30.0), Some(32.0)), (None, None), (Some(31.0), None)]);
+        assert_eq!(run.state(1), ProjectState::Queued, "kernel is done, but cargo didn't say core started");
+        assert_eq!(run.state(2), ProjectState::Building, "before all it needs is done");
+        run.finish(33.0, false);
+        assert_eq!((run.state(1), run.state(2)), (ProjectState::Skipped, ProjectState::Unfinished));
+        let run = told(Tool::Cargo, [(Some(30.0), Some(32.0)), (Some(31.0), Some(35.0)), (Some(35.0), Some(40.0))]);
+        assert_eq!((run.own_seconds(1), run.critical_path()), (Some(4.0), vec![0, 1, 2]));
+        assert_eq!(run.critical_seconds(), Some(10.0), "without the 30s on others' crates before");
+    }
+
+    #[test]
+    fn what_had_nothing_to_compile_took_no_time_and_modules_in_turn_have_no_critical_path() {
+        let mut run = told(Tool::Cargo, [(None, Some(1.0)), (Some(1.0), Some(3.0)), (Some(3.0), Some(4.0))]);
+        run.projects[0].is_up_to_date = true;
+        assert_eq!((run.state(0), run.own_seconds(0)), (ProjectState::UpToDate, None));
+        assert_eq!(run.critical_path(), [1, 2]);
+        assert!(BuildRun { tool: Tool::Gradle, ..run.clone() }.critical_path().is_empty());
+        run.keep(|at| at != 1);
+        assert_eq!((run.projects.len(), run.projects[1].references.is_empty()), (2, true));
+    }
+
+    #[test]
+    fn a_dotnet_builds_kept_file_has_nothing_new() {
+        let temp = TempDir::new("build-map-file");
+        let mut run = BuildRun::new("api", "Api", &solution(&temp));
+        run.built("Kernel", 1.0);
+        let kept = serde_json::to_value(&run).unwrap();
+        let names = |value: &serde_json::Value| value.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        assert_eq!(names(&kept), ["key", "app", "at", "projects", "seconds", "ok"]);
+        assert_eq!(names(&kept["projects"][0]), ["name", "path", "references", "done_at", "failed"]);
     }
 
     #[test]

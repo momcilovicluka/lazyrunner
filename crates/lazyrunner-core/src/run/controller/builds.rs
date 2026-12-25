@@ -15,6 +15,9 @@ use crate::output::Hue;
 use crate::profile::{App, AppKind, Command};
 use crate::run::Tag;
 use crate::run::build::{self, ToolLine};
+use crate::run::build_map::{self, BuildRun};
+use crate::run::build_map_reader::Reader;
+use crate::run::build_map_tools;
 use crate::run::child::{Child, Spec};
 use crate::run::diff;
 use crate::run::gate::Op;
@@ -31,6 +34,8 @@ const MAX_COPIED_BUILD_ERRORS: usize = 200;
 /// What a build is called while it runs.
 const DOTNET_BUILD: &str = "dotnet build";
 const COMMAND_BUILD: &str = "build";
+/// What a build without a map left out.
+const TOLD: &str = "which crates or modules it built";
 
 impl Controller {
     /// b, B: a full build (never skipped) that leaves the apps stopped; u / U then start them without building
@@ -174,8 +179,9 @@ impl Controller {
         let file = Path::new(project).file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
         self.pane(key, &format!("──── ⚙ {} · dotnet build {file} ────", clock()), Hue::Cyan);
         self.failed_build_errors.remove(key);
-        let run = crate::run::build_map::BuildRun::new(key, &app.name, &self.root.join(project));
+        let run = BuildRun::new(key, &app.name, &self.root.join(project));
         let total = run.projects.len();
+        self.build_reader = None;
         self.build_runs.insert(key.to_string(), run);
         self.spawn_build(&app, &spec, total, DOTNET_BUILD)
     }
@@ -197,7 +203,7 @@ impl Controller {
         if self.force_build {
             build::remove_stamp(&self.own_dir, key);
         }
-        let spec = match tools::command_spec(&self.root, app, &command.build) {
+        let mut spec = match tools::command_spec(&self.root, app, &command.build) {
             Ok(spec) => spec,
             Err(error) => {
                 self.pane(key, &format!("✗ {error}"), Hue::Red);
@@ -208,8 +214,28 @@ impl Controller {
         self.command_fingerprints.insert(key.to_string(), fingerprint);
         self.pane(key, &format!("──── ⚙ {} · {} ────", clock(), command.build.join(" ")), Hue::Cyan);
         self.failed_build_errors.remove(key);
+        self.follow_build(app, command, &mut spec);
         let units = self.build_units.get(&app.key).copied().unwrap_or(0);
         self.spawn_build(app, &spec, units, COMMAND_BUILD)
+    }
+
+    /// A Rust or Java build gets a map (#95) when its command says enough for one, which lazyrunner's own preset's is
+    /// made to. The app's last one is forgotten either way: it would pass for this build's.
+    fn follow_build(&mut self, app: &App, command: &Command, spec: &mut Spec) {
+        self.build_reader = None;
+        self.build_runs.remove(&app.key);
+        build_map::forget(&self.own_dir, &app.key);
+        let Some(plan) = build_map_tools::plan(&command.build, command.preset.as_deref(), &self.own_dir) else {
+            return;
+        };
+        let projects = build_map_tools::projects(&plan, &self.root, &self.root.join(&command.cwd));
+        if projects.is_empty() {
+            return;
+        }
+        let reader = Reader::new(plan.tool, plan.is_ours, projects);
+        self.build_runs.insert(app.key.clone(), reader.run(&app.key, &app.name));
+        self.build_reader = Some(reader);
+        spec.args.extend(plan.adds);
     }
 
     /// Starts an app's build: `total` the projects it compiles (0: it doesn't say).
@@ -240,6 +266,9 @@ impl Controller {
                 BuildStep::Started
             }
             Err(error) => {
+                if self.build_reader.take().is_some() {
+                    self.build_runs.remove(key);
+                }
                 self.pane(key, &format!("✗ {error}"), Hue::Red);
                 self.add_log(format!("✗ {} build failed: {what} couldn't start ({error})", app.name), Hue::Red);
                 BuildStep::Failed
@@ -249,18 +278,23 @@ impl Controller {
 
     pub(super) fn build_output(&mut self, key: &str, id: u64, line: &str) {
         let Some(job) = self.building.as_mut().filter(|job| job.key == key && job.id == id) else { return };
-        job.lines.push(line.to_string());
         let text = crate::output::strip_ansi(line);
+        let since_start = ((self.now)() - job.started).as_secs_f64();
+        if let (Some(reader), Some(run)) = (&mut self.build_reader, self.build_runs.get_mut(key))
+            && reader.line(run, &text, since_start)
+        {
+            return;
+        }
+        job.lines.push(line.to_string());
         let dotnet = job.what == DOTNET_BUILD;
         if !dotnet && build::compiles(&text) {
             job.done += 1;
         }
-        let seconds = ((self.now)() - job.started).as_secs_f64();
         let run = self.build_runs.get_mut(key).filter(|run| dotnet && run.running());
         if let Some(run) = run {
             run.line(&text);
             if let ToolLine::Built(project) = build::tool_line(&text, true) {
-                run.built(&project, seconds);
+                run.built(&project, since_start);
             }
         }
         match build::tool_line(&text, dotnet) {
@@ -274,7 +308,7 @@ impl Controller {
     }
 
     /// An app's build as a map: the running one, else its last (as it was kept).
-    pub fn build_run(&self, key: &str) -> Option<&crate::run::build_map::BuildRun> {
+    pub fn build_run(&self, key: &str) -> Option<&BuildRun> {
         self.build_runs.get(key)
     }
 
@@ -287,10 +321,24 @@ impl Controller {
     }
 
     /// A build ended: its map's end kept (in the state folder, for the next session's `D`), and when it went fine each
-    /// project's own time in the durations - `D` says which project got slower.
+    /// project's own time in the durations - `D` says which project got slower. One that said too little has no map.
     fn finish_build_run(&mut self, key: &str, seconds: f64, ok: bool) {
+        let reader = self.build_reader.take();
         let Some(run) = self.build_runs.get_mut(key).filter(|run| run.running()) else { return };
-        run.finish(seconds, ok);
+        match reader {
+            Some(reader) => {
+                let is_ours = reader.is_ours();
+                if !reader.finish(run, seconds, ok) {
+                    let name = run.app.clone();
+                    self.build_runs.remove(key);
+                    if ok && is_ours {
+                        self.add_log(format!("No build map of {name}: its build didn't say {TOLD}"), Hue::DarkGray);
+                    }
+                    return;
+                }
+            }
+            None => run.finish(seconds, ok),
+        }
         let run = run.clone();
         if ok {
             for at in 0..run.projects.len() {
@@ -305,7 +353,7 @@ impl Controller {
                 );
             }
         }
-        if let Some(why) = crate::run::build_map::save(&self.own_dir, &run) {
+        if let Some(why) = build_map::save(&self.own_dir, &run) {
             self.add_log(format!("! The build map isn't kept for next time ({why})"), Hue::Yellow);
         }
     }

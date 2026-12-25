@@ -1,0 +1,10 @@
+// lazyrunner's build map (#95), beside the build's own scripts: only where Gradle has what it uses, and never a reason
+// for the build to fail.
+import org.gradle.util.GradleVersion
+
+if (GradleVersion.current() >= GradleVersion.version('8.0')) {
+    try {
+        apply from: 'build-map-tasks.gradle'
+    } catch (ignored) {
+    }
+}

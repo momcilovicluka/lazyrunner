@@ -38,7 +38,7 @@ pub(super) struct OwnState {
 }
 
 impl OwnState {
-    /// Reads it from `dir`, for `apps` (the .NET ones have build maps and profiles).
+    /// Reads it from `dir`, for `apps` (the .NET ones have profiles).
     pub fn load(dir: &Path, apps: &[App]) -> Self {
         let dotnet = || apps.iter().filter(|app| app.is_dotnet());
         let tests = dir.join(TESTS);
@@ -46,7 +46,7 @@ impl OwnState {
             runs: diff::load(dir),
             audits: audit::load(dir),
             log_levels: log_levels::load(dir),
-            build_runs: dotnet()
+            build_runs: (apps.iter())
                 .filter_map(|app| build_map::load(dir, &app.key))
                 .map(|run| (run.key.clone(), run))
                 .collect(),

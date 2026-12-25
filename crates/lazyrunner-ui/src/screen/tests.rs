@@ -5699,7 +5699,7 @@ async fn the_build_shows_over_the_code_maps_projects_with_its_critical_path() {
         path: PathBuf::from(format!("/work/sample/{folder}/{name}/{name}.csproj")),
         references,
         done_at,
-        failed: false,
+        ..ProjectRun::default()
     };
     let run = BuildRun {
         key: "orders".into(),
@@ -5710,8 +5710,7 @@ async fn the_build_shows_over_the_code_maps_projects_with_its_critical_path() {
             project("Orders.Core", "src", vec![2], None),
             project("Shared.Kernel", "src", Vec::new(), Some(4.0)),
         ],
-        seconds: None,
-        ok: None,
+        ..BuildRun::default()
     };
     screen.controller.build_runs.insert("orders".into(), run);
     screen.press("Alt+b");
@@ -6980,6 +6979,7 @@ mod adopt_ui;
 mod agents_ui;
 mod audit_languages_ui;
 mod branches_ui;
+mod build_map_ui;
 mod burst_ui;
 mod code_languages_ui;
 mod compare_all_ui;

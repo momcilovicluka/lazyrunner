@@ -16,6 +16,8 @@ pub mod branches;
 pub mod browser;
 pub mod build;
 pub mod build_map;
+pub mod build_map_reader;
+pub mod build_map_tools;
 pub mod burst;
 pub mod burst_figures;
 pub mod burst_store;

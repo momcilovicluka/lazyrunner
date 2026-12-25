@@ -75,6 +75,13 @@ pub fn maven(text: &str) -> Vec<Named> {
     DEPENDENCY.captures_iter(&own).filter_map(named).collect()
 }
 
+/// The modules a `pom.xml` lists, as it writes them: folders, or another `pom.xml`.
+pub fn maven_modules(text: &str) -> Vec<String> {
+    static MODULE: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"<(?:module|subproject)>\s*(?P<path>[^<]+?)\s*</(?:module|subproject)>"));
+    MODULE.captures_iter(&own(text)).map(|found| found["path"].to_string()).collect()
+}
+
 /// The other modules a Gradle build script depends on, by how the line that names them starts: a `testImplementation`
 /// is for the tests.
 pub fn gradle(text: &str) -> Vec<Named> {
