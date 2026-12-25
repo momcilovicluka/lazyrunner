@@ -42,6 +42,8 @@ pub struct Handover {
     /// Apps that were running but couldn't be handed over (they stopped): the next lazyrunner starts them again.
     pub restart: Vec<String>,
     pub log: Vec<(String, String, Hue)>,
+    /// The WSL distro whose Docker runs the compose apps.
+    pub wsl_docker: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -130,6 +132,9 @@ impl Controller {
         if !self.migration_jobs.is_empty() {
             return Some("dotnet ef is running".into());
         }
+        if self.start_waits_for_engine() {
+            return Some("a start is waiting for the container engine".into());
+        }
         self.tests_active().then(|| "tests are running".into())
     }
 
@@ -141,7 +146,10 @@ impl Controller {
             .map(|command| {
                 format!("{:?}|{:?}|{:?}|{}", command.spec.program, command.spec.args, command.spec.dir, command.label)
             })
-            .unwrap_or_default();
+            // Not Docker's own `docker`: what the profile says it runs.
+            .unwrap_or_else(|_| {
+                format!("{:?}", self.apps[index].command().map(|command| (&command.run, &command.cwd)))
+            });
         Sha256::digest(command.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
@@ -210,6 +218,7 @@ impl Controller {
             version: HANDOVER_VERSION,
             from: changelog::VERSION.to_string(),
             pid: std::process::id(),
+            wsl_docker: self.wsl_engine(),
             project: self.project.id.clone(),
             root: self.root.display().to_string(),
             apps,
@@ -252,6 +261,7 @@ impl Controller {
     pub unsafe fn take_over(&mut self, handover: Handover) -> Vec<String> {
         let now = (self.now)();
         let mut restart = handover.restart.clone();
+        self.take_over_engine(handover.wsl_docker.clone());
         let mut taken = Vec::new();
         let logs = self.own_dir.join(super::own_state::LOGS);
         for app in handover.apps {

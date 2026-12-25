@@ -400,7 +400,7 @@ pub fn check(name: &str) -> Option<Icon> {
         "Profile" => Some(Icon::Folder),
         "Vulnerabilities" => Some(Icon::Shield),
         lazyrunner_core::run::checks::SESSION_CHECK => Some(Icon::History),
-        lazyrunner_core::run::checks::DOCKER_CHECK => Some(Icon::Docker),
+        lazyrunner_core::run::checks::DOCKER_CHECK | lazyrunner_core::run::checks::PODMAN_CHECK => Some(Icon::Docker),
         lazyrunner_core::run::coverage_needs::CHECK => Some(Icon::Coverage),
         _ if name.ends_with(" packages") => Some(Icon::Package),
         _ => None,

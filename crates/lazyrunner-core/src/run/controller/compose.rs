@@ -7,11 +7,14 @@ use std::time::{Duration, Instant};
 
 use super::Controller;
 use crate::output::Hue;
+use crate::profile::App;
 use crate::run::Event;
-use crate::run::compose::{self, Service, State};
+use crate::run::compose::{self, Asked, Service, State};
+use crate::run::engine::Engine;
 
 /// How often a running compose app's services are asked for.
 const POLL_EVERY: Duration = Duration::from_secs(2);
+const LOOKING: &str = "still looking for a container engine - try again in a moment";
 
 /// The compose apps' services, the polls on their way, and the stops still running.
 #[derive(Default)]
@@ -26,6 +29,19 @@ pub struct Composed {
     /// The ports each app's services publish, as its compose file says; the apps asked about.
     ports: HashMap<String, Vec<u16>>,
     asked: Vec<String>,
+    /// What runs the containers, or that nothing here can, once known; whether it's being looked for.
+    engine: Option<Result<Engine, String>>,
+    looking: bool,
+    on_path: OnPath,
+}
+
+/// How the engine on PATH is found: tests say which there is.
+struct OnPath(fn() -> Option<Engine>);
+
+impl Default for OnPath {
+    fn default() -> Self {
+        Self(Engine::on_path)
+    }
 }
 
 impl Composed {
@@ -72,15 +88,115 @@ impl Controller {
     }
 
     /// The env a compose app's docker compose gets: its profile's, then this machine's overrides (the start sheet).
-    fn compose_env(&self, app: &crate::profile::App) -> Vec<(String, String)> {
+    fn compose_env(&self, app: &App) -> Vec<(String, String)> {
         let overrides = self.env_overrides(&app.key).iter().map(|found| (found.name.clone(), found.value.clone()));
         app.env.iter().cloned().chain(overrides).collect()
+    }
+
+    /// What runs the containers, once known: at once when it's on PATH, else when WSL's distros have been asked.
+    fn engine(&self) -> Option<Result<Engine, String>> {
+        self.composed.engine.clone().or_else(|| (self.composed.on_path.0)().map(Ok))
+    }
+
+    /// What runs a compose app's containers, `None` for another app; an error while there's nothing that can.
+    pub(super) fn engine_of(&self, app: &App) -> anyhow::Result<Option<Engine>> {
+        if app.command().is_none_or(|command| command.compose.is_none()) {
+            return Ok(None);
+        }
+        self.engine().unwrap_or_else(|| Err(LOOKING.into())).map(Some).map_err(anyhow::Error::msg)
+    }
+
+    /// What a compose app is asked and stopped with, once what runs it is known.
+    fn asked(&self, app: &App) -> Option<Asked> {
+        let command = app.command()?;
+        Some(Asked {
+            engine: self.engine()?.ok()?,
+            dir: self.root.join(&command.cwd),
+            compose: command.compose.clone()?,
+            env: self.compose_env(app),
+        })
+    }
+
+    /// The program as it's named in what a compose app's column says.
+    fn engine_name(&self) -> &'static str {
+        self.engine().and_then(Result::ok).unwrap_or(Engine::Docker).name()
+    }
+
+    /// Looks for what runs the containers, in the background: it may start a WSL distro.
+    fn look_for_engine(&mut self) {
+        if std::mem::replace(&mut self.composed.looking, true) {
+            return;
+        }
+        let events = self.events.clone();
+        tokio::task::spawn_blocking(move || {
+            let _ = events.send(Event::ContainerEngine(Engine::find()));
+        });
+    }
+
+    pub(super) fn engine_arrived(&mut self, engine: Result<Engine, String>) {
+        self.composed.looking = false;
+        if engine.is_ok() {
+            if matches!(self.composed.engine, Some(Err(_))) {
+                self.add_log("Found a container engine: the compose apps can start now", Hue::Green);
+            }
+            self.composed.asked.clear();
+            self.composed.ports.clear();
+            self.composed.due = None;
+        }
+        self.composed.engine = Some(engine);
+    }
+
+    /// The WSL distro whose Docker runs the containers: the next lazyrunner of a handover needn't look for it.
+    pub(super) fn wsl_engine(&self) -> Option<String> {
+        match &self.composed.engine {
+            Some(Ok(Engine::Wsl(distro))) => Some(distro.clone()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn take_over_engine(&mut self, wsl: Option<String>) {
+        self.composed.engine = wsl.map(|distro| Ok(Engine::Wsl(distro)));
+    }
+
+    /// Whether a start is parked until an engine is found.
+    pub(super) fn start_waits_for_engine(&self) -> bool {
+        self.composed.looking && self.waiting_start.is_some()
+    }
+
+    /// The first start of compose apps waits on the tick while what runs them is looked for, and in WSL for the ports
+    /// they need. With nothing found it goes on, for the other apps, and looks again beside it.
+    pub(super) fn wait_for_engine(&mut self, only: Option<&[String]>, force_build: bool) -> bool {
+        let starting = |app: &App| {
+            only.is_none_or(|only| only.contains(&app.key)) && self.is_compose(&app.key) && !self.is_running(&app.key)
+        };
+        let ports_known =
+            self.apps.iter().filter(|app| starting(app)).all(|app| self.composed.ports.contains_key(&app.key));
+        if !self.apps.iter().any(starting) {
+            return false;
+        }
+        match self.engine() {
+            Some(Ok(Engine::Wsl(_))) if !ports_known => {}
+            Some(Ok(_)) => return false,
+            Some(Err(_)) => {
+                if !self.retrying_start {
+                    self.composed.engine = (self.composed.on_path.0)().map(Ok).or(self.composed.engine.take());
+                    self.look_for_engine();
+                }
+                return false;
+            }
+            None => self.look_for_engine(),
+        }
+        if !self.retrying_start {
+            self.add_log("Looking for a container engine…", Hue::DarkGray);
+        }
+        self.park_start(only, force_build);
+        true
     }
 
     /// The ports a compose file says its services publish, once read.
     pub(super) fn compose_ports_arrived(&mut self, key: String, ports: Result<Vec<u16>, String>) {
         let ports = ports.unwrap_or_else(|error| {
-            self.pane(&key, &format!("docker compose config: {error}"), Hue::DarkGray);
+            self.pane(&key, &format!("{} compose config: {error}", self.engine_name()), Hue::DarkGray);
             Vec::new()
         });
         self.composed.ports.insert(key, ports);
@@ -97,31 +213,45 @@ impl Controller {
             return;
         }
         self.composed.due = Some(now + POLL_EVERY);
-        for app in &self.apps {
-            let Some(setup) = app.command().and_then(|command| command.compose.clone()) else { continue };
+        let apps: Vec<(usize, App)> = self
+            .apps
+            .iter()
+            .enumerate()
+            .filter(|(_, app)| app.command().is_some_and(|command| command.compose.is_some()))
+            .map(|(index, app)| (index, app.clone()))
+            .collect();
+        if apps.is_empty() {
+            return;
+        }
+        let engine = match self.engine() {
+            None => return self.look_for_engine(),
+            Some(engine) => self.composed.engine.insert(engine).clone(),
+        };
+        for (_, app) in &apps {
             if self.composed.asked.contains(&app.key) {
                 continue;
             }
             self.composed.asked.push(app.key.clone());
-            let (key, events, env) = (app.key.clone(), self.events.clone(), self.compose_env(app));
-            let dir = self.root.join(app.command().map_or("", |command| command.cwd.as_str()));
-            tokio::task::spawn_blocking(move || {
-                let ports = compose::config_ports(&dir, &setup, &env);
-                let _ = events.send(Event::ComposePorts { key, ports });
-            });
+            match (&engine, self.asked(app)) {
+                (Ok(_), Some(asked)) => {
+                    let (key, events) = (app.key.clone(), self.events.clone());
+                    tokio::task::spawn_blocking(move || {
+                        let _ = events.send(Event::ComposePorts { key, ports: asked.config_ports() });
+                    });
+                }
+                (Err(error), _) => self.compose_ports_arrived(app.key.clone(), Err(error.clone())),
+                _ => {}
+            }
         }
-        for (index, app) in self.apps.iter().enumerate() {
-            let Some(command) = app.command() else { continue };
-            let Some(setup) = command.compose.clone() else { continue };
+        for (index, app) in apps {
             if !self.states[index].is_running() || self.composed.polling.contains(&app.key) {
                 continue;
             }
+            let Some(asked) = self.asked(&app) else { continue };
             self.composed.polling.push(app.key.clone());
-            let (key, generation, events) = (app.key.clone(), self.states[index].generation, self.events.clone());
-            let (dir, env) = (self.root.join(&command.cwd), self.compose_env(app));
+            let (key, generation, events) = (app.key, self.states[index].generation, self.events.clone());
             tokio::task::spawn_blocking(move || {
-                let services = compose::ps(&dir, &setup, &env);
-                let _ = events.send(Event::ComposeServices { key, generation, services });
+                let _ = events.send(Event::ComposeServices { key, generation, services: asked.ps() });
             });
         }
     }
@@ -136,7 +266,7 @@ impl Controller {
             Ok(services) => services,
             Err(error) => {
                 if self.composed.failed.insert(key.clone(), generation) != Some(generation) {
-                    self.pane(&key, &format!("docker compose ps: {error}"), Hue::DarkGray);
+                    self.pane(&key, &format!("{} compose ps: {error}", self.engine_name()), Hue::DarkGray);
                 }
                 return;
             }
@@ -158,13 +288,15 @@ impl Controller {
     /// Stops a compose app's services - its `up` only attached to them.
     pub(super) fn stop_compose(&mut self, key: &str) {
         let Some(app) = self.app(key) else { return };
-        let Some(command) = app.command() else { return };
-        let Some(setup) = &command.compose else { return };
-        let stopped = compose::stop(&self.root.join(&command.cwd), setup, &self.compose_env(app));
+        let stopped = match self.engine_of(app) {
+            Ok(None) => return,
+            Ok(Some(_)) => self.asked(app).map_or_else(|| Err(LOOKING.into()), |asked| asked.stop()),
+            Err(error) => Err(error.to_string()),
+        };
         self.composed.services.remove(key);
         match stopped {
             Ok(child) => self.composed.stopping.push((key.to_string(), child)),
-            Err(error) => self.pane(key, &format!("✗ docker compose stop: {error}"), Hue::Red),
+            Err(error) => self.pane(key, &format!("✗ {} compose stop: {error}", self.engine_name()), Hue::Red),
         }
     }
 
@@ -236,6 +368,7 @@ mod tests {
         let project = import(&file, &paths.profiles).unwrap();
         let (events, _) = mpsc::unbounded_channel();
         let mut controller = Controller::new(Setup { project, root: repo, paths, events, guard: None }).unwrap();
+        controller.composed.on_path = OnPath(|| Some(Engine::Docker));
         let now = (controller.now)();
         let state = &mut controller.states[0];
         (state.status, state.generation, state.started_at) = (Status::Running, 1, Some(now));
@@ -286,6 +419,87 @@ mod tests {
         let log: Vec<String> = controller.log.iter().map(|entry| entry.text.clone()).collect();
         assert!(controller.conflicts.iter().any(|conflict| conflict.port == port), "{log:?}");
         assert!(!controller.is_running("infra"), "it doesn't start onto a taken port");
+    }
+
+    #[tokio::test]
+    async fn a_start_waits_until_what_runs_the_containers_is_known_and_says_when_nothing_can() {
+        let temp = TempDir::new("compose-engine");
+        let mut controller = running(&temp);
+        controller.states[0].status = Status::Stopped;
+        controller.composed.on_path = OnPath(|| None);
+        controller.composed.looking = true; // no look of this machine's WSL
+        controller.start(None, false);
+        assert!(controller.waiting_start.is_some() && !controller.is_running("infra"), "it waits");
+        let log = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
+        assert_eq!(log, "Looking for a container engine…");
+        controller.engine_arrived(Err("no container engine found".into()));
+        controller.waiting_start = None;
+        controller.retrying_start = true;
+        assert!(!controller.wait_for_engine(None, false), "the parked start goes on, to say so");
+        controller.start_app("infra");
+        assert_eq!(controller.states[0].status, Status::Error("no container engine found".into()));
+        controller.retrying_start = false;
+        controller.composed.looking = true;
+        assert!(!controller.wait_for_engine(None, false), "the other apps don't wait for what isn't there again");
+        controller.engine_arrived(Ok(Engine::Podman));
+        assert!(controller.log.back().is_some_and(|entry| entry.text.starts_with("Found a container engine")));
+    }
+
+    #[tokio::test]
+    async fn a_first_start_in_wsl_waits_for_its_ports_and_a_stop_or_a_handover_sees_that_it_waits() {
+        let temp = TempDir::new("compose-wsl-ports");
+        let mut controller = running(&temp);
+        controller.states[0].status = Status::Stopped;
+        controller.composed.on_path = OnPath(|| None);
+        controller.composed.looking = true;
+        controller.start(None, false);
+        assert!(controller.handover_blocked().is_some(), "the next lazyrunner wouldn't know of the start");
+        controller.stop(Some(&["infra".to_string()]), true);
+        assert!(controller.waiting_start.is_none(), "stopped: it no longer waits to start");
+        controller.engine_arrived(Ok(Engine::Wsl("Ubuntu".into())));
+        assert!(controller.wait_for_engine(None, false), "its ports aren't known yet");
+        controller.compose_ports_arrived("infra".into(), Err("no answer in 45s".into()));
+        assert!(!controller.wait_for_engine(None, false), "nor will they be: it goes on");
+        assert_eq!(controller.wsl_engine().as_deref(), Some("Ubuntu"));
+        let mut next = running(&temp);
+        next.composed.on_path = OnPath(|| None);
+        next.take_over_engine(controller.wsl_engine());
+        assert!(next.asked(&next.apps[0].clone()).is_some(), "it can be stopped at once");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_docker_inside_wsl_runs_the_app_with_its_variables() {
+        let temp = TempDir::new("compose-wsl");
+        let mut controller = running(&temp);
+        controller.composed.on_path = OnPath(|| None);
+        controller.apps[0].env = vec![("DB_PASSWORD".into(), "secret".into())];
+        controller.engine_arrived(Ok(Engine::Wsl("Ubuntu".into())));
+        let Ok(command) = controller.server_command("infra") else { return }; // a Windows without wsl.exe
+        assert_eq!(command.label, "wsl -d Ubuntu --exec docker compose --ansi never up db cache");
+        let args: Vec<String> = command.spec.args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert_eq!(format!("wsl {}", args.join(" ")), command.label);
+        let shared =
+            command.spec.env.iter().find(|(name, _)| name == "WSLENV").map(|(_, value)| value.to_string_lossy());
+        assert!(shared.is_some_and(|names| names.contains("DB_PASSWORD/u")), "{:?}", command.spec.env);
+    }
+
+    #[tokio::test]
+    async fn docker_on_path_gets_what_the_profile_says_and_nothing_else() {
+        let temp = TempDir::new("compose-docker");
+        let mut controller = running(&temp);
+        controller.composed.on_path = OnPath(|| Some(Engine::Docker));
+        let asked = controller.asked(&controller.apps[0].clone()).unwrap();
+        assert_eq!((asked.engine, asked.env), (Engine::Docker, Vec::new()));
+        assert_eq!(asked.compose.args("up", &[]).join(" "), "compose --ansi never up db cache");
+        // The command goes the way it always did: found on PATH, or not.
+        match controller.server_command("infra") {
+            Ok(command) => {
+                assert_eq!(command.label, "docker compose --ansi never up db cache");
+                assert!(command.spec.env.is_empty(), "{:?}", command.spec.env);
+            }
+            Err(error) => assert!(error.to_string().contains("docker"), "{error}"),
+        }
     }
 
     #[tokio::test]

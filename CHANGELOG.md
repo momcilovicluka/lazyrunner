@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.191.0] - 2026-12-25
+
+### Added
+- Compose apps run with whatever container engine is there: `docker` on PATH as before, else `podman` (with Docker Compose), else a Docker inside a WSL distro, which gets the app's variables too.
+- The startup checklist says which engine it found, whether it's running with the command that starts it when it isn't, and how much memory WSL may take. With no engine it says how to get a free one; lazyrunner installs nothing.
+
 ## [1.190.0] - 2026-12-25
 
 ### Added

@@ -1019,6 +1019,7 @@ impl Controller {
             Event::AuditInstalled { key, result } => self.audit_installed(key, result),
             Event::HookFailed { event, run, problem } => self.hook_failed(&event, &run, &problem),
             Event::ComposeServices { key, generation, services } => self.compose_arrived(key, generation, services),
+            Event::ContainerEngine(engine) => self.engine_arrived(engine),
             Event::ComposePorts { key, ports } => self.compose_ports_arrived(key, ports),
             Event::Sql { job, news } => self.sql_news(job, news),
             Event::DatabaseFiles { job, news } => self.files_news(job, news),
@@ -1072,11 +1073,10 @@ impl Controller {
             None => self.waiting_start = None,
             Some(only) => {
                 // Stopped now: no longer waiting to start (the others still are).
-                if let Some((Some(parked), _)) = &mut self.waiting_start {
+                if let Some((parked, force_build)) = self.waiting_start.take() {
+                    let mut parked = parked.unwrap_or_else(|| self.keys());
                     parked.retain(|key| !only.contains(key));
-                    if parked.is_empty() {
-                        self.waiting_start = None;
-                    }
+                    self.waiting_start = (!parked.is_empty()).then_some((Some(parked), force_build));
                 }
             }
         }
