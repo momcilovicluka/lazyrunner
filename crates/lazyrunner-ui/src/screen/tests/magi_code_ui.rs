@@ -130,7 +130,7 @@ async fn a_build_fills_entry_plugs_in_nerv_mode() {
         path: PathBuf::from(format!("/work/sample/src/{name}/{name}.csproj")),
         references,
         done_at,
-        failed: false,
+        ..ProjectRun::default()
     };
     let run = BuildRun {
         key: "orders".into(),
@@ -141,8 +141,7 @@ async fn a_build_fills_entry_plugs_in_nerv_mode() {
             project("Orders.Core", vec![2], None),
             project("Shared.Kernel", Vec::new(), Some(4.0)),
         ],
-        seconds: None,
-        ok: None,
+        ..BuildRun::default()
     };
     screen.controller.build_runs.insert("orders".into(), run);
     screen.press("Alt+b");

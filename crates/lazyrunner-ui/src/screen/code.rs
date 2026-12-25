@@ -32,9 +32,9 @@ use super::seg::{Seg, aim, seg};
 use super::theme::C;
 use super::{Overlay, Ui};
 
-/// What `b` and `Alt+b` say when no .NET app has built yet.
-pub(super) const NO_BUILD: &str =
-    "No build to show yet: the build map shows a .NET app's build once it has run one (b builds the focused app).";
+/// What `b` and `Alt+b` say when no app with a build map has built yet.
+pub(super) const NO_BUILD: &str = "No build to show yet: the build map shows a .NET, Rust or Java app's build once it has run one \
+     (b builds the focused app).";
 /// What `w` says when the build is over.
 const NOTHING_BUILDING: &str = "Nothing is building now: w follows a build while it runs.";
 

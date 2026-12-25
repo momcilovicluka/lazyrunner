@@ -374,7 +374,7 @@ at once while the palette wipes away.
 | `f` | Filter the focused column by level: errors only → warnings and errors → info and up → all lines again. Its top row says how many lines it hides; kept for the app between runs |
 | `v` | The focused column raw (what the app printed) or parsed: a row per log entry, by level (below, "What it shows"). `Enter` unfolds the selected entry - the search's match, else the newest one on screen that folds - and folds it again; a click on an entry's fold or category does too. Kept for the app between runs (`columnViews`); `columnView` picks the view a new column starts with |
 | `Alt+p` | Profile the focused .NET or npm app's CPU for 10 s, then its flame chart (below, "Profiling"); `Alt+p` again stops it. On an app that isn't running, its last captures |
-| `Alt+b` | The build as a map: the Code tab's projects with the running build, else the last one, over them - each project's state and own time, the critical path in the accent colour; `w` follows what's compiling, `B` shows the build's projects alone (below, "The build map") |
+| `Alt+b` | The build as a map: the Code tab's projects with the running build, else the last one, over them - each project's state and own time, the critical path in the accent colour; `w` follows what's compiling, `B` shows the build's projects alone (below, "The build map"). .NET, Rust and Java apps |
 | `Alt+d` | What's new since the app's last run, in the focused column: the lines the last run printed too dim (times, durations, ports and ids don't count as a change), new ones keep their colour - `▲` before a new error or warning, `●` before any other new line - and the top row counts them: `+2 new errors · 3 fixed · 41 new lines` (`fixed?` until the app is up). `n` / `N` step through the new errors and warnings (the new lines when there are none); the rail marks only what's new and sends its ember only for a new error. The last run is kept when lazyrunner quits, so the first run after it compares too. `Enter` lists what was fixed: the last run's errors and warnings that didn't come back. A run with new errors shows them in its column (and `E` lists them); the column's number opens it this way, on the first of them. A good build says how its warnings changed since the last good one - `12 warnings (+3)` - and lists the new ones under it. `Alt+d` again shows all |
 | `+` / `-` / `=` | Widen / narrow the focused column (taller / shorter when stacked) / make all equal (saved) |
 | `<` / `>` | The first / last: the oldest output and following new output again in a column, the first and last item in a list or box (as in lazygit) |
@@ -1554,7 +1554,7 @@ hide before it goes. `using`s are matched to projects by their namespaces, not b
 language's icon with Nerd Font icons on, else `py`, `go`, `rs` or `jv` for these four.
 
 **The build map** (`b` on the Code tab, `Alt+b` from anywhere, `Enter` on a build in the durations `D`): a .NET app's
-build over its projects - the running build, else its last. Each project the build compiles says how it's doing:
+build over its projects - the running build, else its last (a Rust or Java app's too, below). Each project the build compiles says how it's doing:
 queued, building (spinning), `✓` with its own time - from when the last project it references was done - `✗` failed,
 or not built when the build stopped first; projects the build doesn't have are dimmed. The **critical path** - the
 chain of references that decided how long the build took - is in the accent colour, and the row under the keys says
@@ -1563,6 +1563,27 @@ says its time in this build against its usual, and whether it's on the critical 
 `<ProjectReference>`s, and MSBuild's own `Project -> output.dll` lines, stamped as they arrive - no new tooling. Each
 project's own time goes into the durations (`D`, **Projects built**), so they say which project got slower; an app's
 last build is kept, so `D` opens it in the next session too. `b` again hides it.
+
+A **Rust** app's build shows its workspace's crates, and a **Java** app's the modules of its Maven or Gradle build:
+
+- **Cargo** says when it starts on a crate and when each part of one is done, so a crate's time is its own: from its
+  start to its last part (a crate with a program is done with the program), which may overlap those it depends on. A
+  crate cargo had nothing to do for is `✓ up to date`. The critical path is there as for .NET, over the crates that
+  were compiled, its time from the first one's start - crates from elsewhere aren't on the map.
+- **Gradle** (8 or newer) says when each task of a module ran, so a module's time is what its own tasks took. That comes
+  once a task is done: a module compiling now still says queued until its first one is, and not built when the
+  build ends before that.
+- **Maven** says which module it's at, one after another: a module's time is from its turn to the next one's. A build of
+  several modules at a time (`-T`) doesn't say when each is done, so it has no map.
+
+A project under way when the build failed or was stopped says `■ not finished`. Java's modules have no critical path:
+they may have waited for their turn, not for each other. For this lazyrunner adds to its own preset's build what has
+the tool say it - `--message-format=json-render-diagnostics` for cargo, an init script from its state folder for Gradle,
+two loggers for Maven - and leaves those lines out; what the build does and its errors and warnings stay as they are. A
+`build` of your own runs as you wrote it, and has a map only when it says enough by itself: a cargo command with
+`--message-format=json…`, or a Maven one without `-q`. A build that says too little, or something that can't be read,
+has no map rather than one that looks finished. Go doesn't say when a package is done, so its builds keep their bar,
+and Python has no build.
 
 **Following the build** (`w`): the picked box stays on a project compiling now - the map scrolls with it - and once
 it's done moves on to the next one compiling (the one that could start first), until the build is over, when it goes
@@ -2244,7 +2265,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
 | `get_profile` | An app's newest CPU capture: its time on the CPU, the top frames by self time, the split by namespace, and how each top frame changed since the capture before |
 | `get_health` | The Health tab: each app's p95, 5xx rate, memory, CPU and memory growth - and a .NET app's thread pool, time in GC, heap growth and exceptions - against its targets, its breaches and how long each has lasted, and the alerts; `get_status` lists the alerts too |
-| `get_build` | A .NET app's build as a map: each project's state, its own time against its usual, and the critical path - the running build, else the last |
+| `get_build` | A .NET, Rust or Java app's build as a map: each project's state, its own time against its usual, and the critical path - the running build, else the last |
 | `get_dependencies` | The code map: the apps and their projects, every project with its language, how many it depends on and how many use it, the cycles and the links a rule doesn't allow; or for one app, project, namespace, package, folder, module, component or source file, what it depends on and what uses it, each with its depth and the way to it, its own parts, the rules it breaks and what only Nx links it to |
 | `get_timeline` | The timeline: every app's output in the order it came, each line with how long ago and its app; one app, `grep`, errors only |
 | `get_start_sheet` | An app's start sheet: its command line (or launch profile, or profile fields) and its environment, each variable with where it comes from - secrets masked |

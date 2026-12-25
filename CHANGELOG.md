@@ -3,6 +3,13 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.188.0] - 2026-12-25
+
+### Added
+- The build map (`Alt+b`) shows Rust and Java builds too: a workspace's crates with their own times and the critical path, and the modules of a Gradle or Maven build (#95).
+- It says what was up to date, and what a build that failed or was stopped didn't finish (#95).
+- A build command of your own runs exactly as you wrote it; a build that doesn't say enough has no map rather than a wrong one (#95).
+
 ## [1.187.0] - 2026-12-24
 
 ### Added

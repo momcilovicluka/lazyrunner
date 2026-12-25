@@ -1,0 +1,37 @@
+// Says each finished task and when it ran, a line each: lazyrunner's build map reads them, and shows none.
+import groovy.json.JsonOutput
+import javax.inject.Inject
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFailureResult
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSuccessResult
+
+abstract class LazyrunnerTasks implements BuildService<BuildServiceParameters.None>, OperationCompletionListener {
+    void onFinish(FinishEvent event) {
+        if (!(event instanceof TaskFinishEvent)) return
+        def result = event.result
+        def worked = result instanceof TaskSuccessResult && !result.upToDate && !result.fromCache
+        def said = [
+            task: event.descriptor.taskPath,
+            took: result.endTime - result.startTime,
+            ago: Math.max(0L, System.currentTimeMillis() - result.endTime),
+            result: result instanceof TaskFailureResult ? 'failed' : worked ? 'worked' : 'unchanged'
+        ]
+        println('lazyrunner-task ' + JsonOutput.toJson(said))
+    }
+}
+
+abstract class LazyrunnerBuildMap implements Plugin<Gradle> {
+    @Inject abstract BuildEventsListenerRegistry getEvents()
+
+    void apply(Gradle gradle) {
+        if (gradle.parent != null) return
+        events.onTaskCompletion(gradle.sharedServices.registerIfAbsent('lazyrunnerBuildMap', LazyrunnerTasks) {})
+    }
+}
+
+apply plugin: LazyrunnerBuildMap

@@ -11,6 +11,8 @@ use crate::apptypes;
 use crate::profile::App;
 use crate::run::code_ts::normalize;
 
+#[cfg(test)]
+mod built_tests;
 mod go;
 mod java;
 mod java_builds;
@@ -23,6 +25,66 @@ mod shop;
 mod tree;
 
 pub use tree::is_built_or_installed;
+
+/// A project a build compiles, for the build map (#95), named as the code map names it.
+pub struct Built {
+    pub name: String,
+    /// The file the code map knows it by.
+    pub file: PathBuf,
+    /// What the build's tool calls it: Maven's `group:artifact` (no group when it can't be told), Gradle's `:core`.
+    pub id: String,
+    /// The projects of this build it needs, by their places in it.
+    pub references: Vec<usize>,
+    /// It has a program too, which is built after what others use of it.
+    pub has_program: bool,
+}
+
+/// What a build in a folder of the repo compiles, as its own files say.
+pub enum Building {
+    /// Cargo's own pick there; `every`: a command that may name others, so the whole workspace.
+    Cargo {
+        every: bool,
+    },
+    Maven,
+    Gradle,
+}
+
+pub fn built(root: &Path, folder: &Path, by: &Building) -> Vec<Built> {
+    let (root, folder) = (normalize(root), normalize(folder));
+    if !folder.starts_with(&root) {
+        return Vec::new();
+    }
+    let (projects, ids, references) = match by {
+        Building::Cargo { every } => rust::built(&root, &folder, *every),
+        Building::Maven => java::built_by_maven(&root, &folder),
+        Building::Gradle => java::built_by_gradle(&root, &folder),
+    };
+    let names = names(&root, &projects);
+    let built = projects.into_iter().zip(names).zip(ids).enumerate().map(|(at, ((project, name), id))| Built {
+        name,
+        file: project.file,
+        id,
+        references: references.iter().filter(|(from, _)| *from == at).map(|(_, to)| *to).collect(),
+        has_program: project.runs,
+    });
+    built.collect()
+}
+
+/// A build's projects, what its tool calls each, and which needs which.
+type OfBuild = (Vec<Project>, Vec<String>, BTreeSet<(usize, usize)>);
+
+/// The places of `from` and all they need, nearest first.
+fn with_needed(from: Vec<usize>, needs: &dyn Fn(usize) -> Vec<usize>) -> Vec<usize> {
+    let mut found: Vec<usize> = Vec::new();
+    let mut queue: std::collections::VecDeque<usize> = from.into();
+    while let Some(at) = queue.pop_front() {
+        if !found.contains(&at) {
+            found.push(at);
+            queue.extend(needs(at));
+        }
+    }
+    found
+}
 
 /// A language's reader: the files it's about, and what they say.
 struct Language {

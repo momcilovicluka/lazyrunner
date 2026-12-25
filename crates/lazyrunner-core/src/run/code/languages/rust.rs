@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::rust_uses::{BETWEEN, CRATE, SELF, SUPER, parse};
-use super::{FileCache, Found, Project, Repo, Source, Use, cwd};
+use super::{FileCache, Found, OfBuild, Project, Repo, Source, Use, cwd};
 use crate::run::code::{Parsed, pattern, relative, same};
 use crate::run::code_ts::normalize;
 use crate::run::dependencies::{read as text_of, toml};
@@ -215,10 +215,30 @@ impl Crates {
         found
     }
 
-    /// The crates around the apps, and those they name by a path, and so on; each with the crates it names.
-    fn used(&self, repo: &Repo) -> Vec<(usize, Vec<Dependency>)> {
+    /// The crates around the apps.
+    fn of_apps(&self, repo: &Repo) -> VecDeque<usize> {
         let folders = repo.apps.iter().filter_map(|app| cwd(repo.root, app));
-        let mut queue: VecDeque<usize> = folders.flat_map(|folder| self.around(&folder)).collect();
+        folders.flat_map(|folder| self.around(&folder)).collect()
+    }
+
+    /// The crates `cargo build` picks in a folder: a workspace's default members or all of them, else the one crate.
+    fn picked(&self, folder: &Path) -> VecDeque<usize> {
+        let Some(nearest) = folder.ancestors().find_map(|above| self.at(above)) else { return VecDeque::new() };
+        let root = &self.manifests[nearest];
+        let default = root.entries.iter().find(|entry| entry.table == "workspace" && entry.key == "default-members");
+        match default {
+            Some(default) => {
+                let is_one =
+                    |at: &usize| is_among(&default.value, &relative(&root.folder, &self.manifests[*at].folder));
+                self.around(&root.folder).into_iter().filter(is_one).collect()
+            }
+            None if root.name().is_some() => VecDeque::from([nearest]),
+            None => self.around(&root.folder).into(),
+        }
+    }
+
+    /// The crates in `queue`, and those they name by a path, and so on; each with the crates it names.
+    fn used(&self, mut queue: VecDeque<usize>) -> Vec<(usize, Vec<Dependency>)> {
         let mut seen: HashSet<usize> = HashSet::new();
         let mut found = Vec::new();
         while let Some(at) = queue.pop_front() {
@@ -391,7 +411,7 @@ fn run_from(root: &Path, app: &crate::profile::App, crates: &Crates, used: &[usi
 
 pub fn read(repo: &Repo, cache: &mut FileCache) -> Found {
     let manifests = Crates::of(repo);
-    let used = manifests.used(repo);
+    let used = manifests.used(manifests.of_apps(repo));
     let places: HashMap<usize, usize> = used.iter().enumerate().map(|(place, (at, _))| (*at, place)).collect();
     let mut found = Found::default();
     let mut crates = Vec::new();
@@ -433,6 +453,88 @@ pub fn read(repo: &Repo, cache: &mut FileCache) -> Found {
     let run_from = |app: &&crate::profile::App| Some((app.key.clone(), run_from(repo.root, app, &manifests, &used)?));
     found.run_from = repo.apps.iter().filter_map(run_from).collect();
     found
+}
+
+/// The folders `patterns` (a workspace's `members`) name under `folder`.
+fn members(folder: &Path, patterns: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for pattern in toml::texts(patterns) {
+        let mut folders = vec![folder.to_path_buf()];
+        for name in pattern.split('/').filter(|name| !name.is_empty() && *name != ".") {
+            let fits = |own: &Path| {
+                own.file_name().is_some_and(|own| is_among(&format!("\"{name}\""), &own.to_string_lossy()))
+            };
+            folders = match name.contains(['*', '?']) {
+                true => {
+                    let inside = folders.iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flatten().flatten();
+                    inside.map(|entry| entry.path()).filter(|own| fits(own) && own.is_dir()).collect()
+                }
+                false => folders.into_iter().map(|folder| folder.join(name)).collect(),
+            };
+        }
+        found.extend(folders);
+    }
+    found
+}
+
+/// The manifests a build in `folder` can read, without looking through the repo: those at and above it, their
+/// workspaces' members, and the crates they name by a path.
+fn manifests_of(root: &Path, folder: &Path) -> Vec<PathBuf> {
+    let mut queue: VecDeque<PathBuf> =
+        folder.ancestors().take_while(|above| above.starts_with(root)).map(Path::to_path_buf).collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut found = Vec::new();
+    while let Some(folder) = queue.pop_front() {
+        let folder = normalize(&folder);
+        let file = folder.join(MANIFEST);
+        if !folder.starts_with(root) || !seen.insert(same(&folder)) {
+            continue;
+        }
+        let Some(manifest) = Manifest::read(&file) else { continue };
+        let listed = manifest.entries.iter().filter(|entry| entry.table == "workspace" && entry.key == "members");
+        queue.extend(listed.flat_map(|entry| members(&folder, &entry.value)));
+        for kind in ["dependencies", "build-dependencies", "workspace.dependencies"] {
+            queue.extend(manifest.written(kind).into_iter().filter_map(|(_, named)| Some(folder.join(named.path?))));
+        }
+        found.push(file);
+    }
+    found
+}
+
+/// The crates a build in `folder` compiles, with the crates here each needs: what only their tests need isn't built.
+pub fn built(root: &Path, folder: &Path, every: bool) -> OfBuild {
+    let repo = Repo { root, files: manifests_of(root, folder), apps: Vec::new() };
+    let crates = Crates::of(&repo);
+    let picked = if every { crates.around(folder).into() } else { crates.picked(folder) };
+    let named: HashMap<usize, Vec<usize>> = (crates.used(picked.clone()).into_iter())
+        .map(|(at, named)| {
+            let needed = named.iter().filter(|named| !named.is_for_tests);
+            (at, needed.filter_map(|named| crates.at(&named.folder)).collect())
+        })
+        .collect();
+    let picked = picked.into_iter().filter(|at| named.contains_key(at)).collect();
+    let needs = |at: usize| -> Vec<usize> {
+        named.get(&at).into_iter().flatten().filter(|at| named.contains_key(at)).copied().collect()
+    };
+    let all = super::with_needed(picked, &needs);
+    let place = |at: usize| all.iter().position(|&own| own == at);
+    let mut references = BTreeSet::new();
+    for (from, &at) in all.iter().enumerate() {
+        references.extend(needs(at).into_iter().filter_map(place).map(|to| (from, to)));
+    }
+    let project = |&at: &usize| {
+        let manifest = &crates.manifests[at];
+        let sources = manifest.folder.join(SOURCES);
+        Project {
+            folder: manifest.folder.clone(),
+            file: manifest.folder.join(MANIFEST),
+            name: manifest.name().unwrap_or_default().to_string(),
+            runs: manifest.has(PROGRAMS) || sources.join("main.rs").is_file() || sources.join(PROGRAMS).is_dir(),
+            sources: Vec::new(),
+        }
+    };
+    let ids = all.iter().map(|&at| crates.manifests[at].name().unwrap_or_default().to_string()).collect();
+    (all.iter().map(project).collect(), ids, references)
 }
 
 /// The part each file is in, and in `crates` which part a module is.

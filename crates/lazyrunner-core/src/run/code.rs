@@ -20,6 +20,7 @@ use crate::profile::{App, AppKind, Layer};
 pub use super::code_ts::nx_links;
 
 mod languages;
+pub use languages::{Building, Built, built};
 
 /// Folders no code of the project's own is in.
 pub(crate) const NOT_CODE: [&str; 12] =

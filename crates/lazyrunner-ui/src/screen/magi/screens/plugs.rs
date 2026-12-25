@@ -32,10 +32,10 @@ pub fn plugs(ui: &Ui, controller: &Controller, run: &BuildRun) -> Vec<Option<f64
         |at: usize| controller.durations.usual(Kind::Project, &format!("{}/{}", run.key, run.projects[at].name));
     (0..run.projects.len())
         .map(|at| match run.state(at) {
-            ProjectState::Done => Some(1.0),
+            ProjectState::Done | ProjectState::UpToDate => Some(1.0),
             ProjectState::Queued => Some(0.0),
             ProjectState::Building => Some(filling(elapsed.map(|elapsed| elapsed - run.ready_at(at)), usual(at))),
-            ProjectState::Failed | ProjectState::Skipped => None,
+            ProjectState::Failed | ProjectState::Unfinished | ProjectState::Skipped => None,
         })
         .collect()
 }

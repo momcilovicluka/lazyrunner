@@ -156,12 +156,14 @@ fn took(seconds: f64) -> String {
 fn build_state(layer: &Layer, at: usize) -> (&'static str, String, C) {
     match layer.run.state(at) {
         ProjectState::Done => {
-            let own = layer.run.own_seconds(at).map_or(String::new(), took);
+            let own = layer.run.own_seconds(at).map_or("built".into(), took);
             ("✓", format!("✓ {own}"), C::Green)
         }
         ProjectState::Building => ("◌", format!("{} building", layer.spinner), C::Yellow),
         ProjectState::Queued => ("·", "· queued".into(), C::DarkGray),
         ProjectState::Failed => ("✗", "✗ failed".into(), C::Red),
+        ProjectState::UpToDate => ("✓", "✓ up to date".into(), C::DarkGreen),
+        ProjectState::Unfinished => ("■", "■ not finished".into(), C::DarkYellow),
         ProjectState::Skipped => ("–", "– not built".into(), C::DarkGray),
     }
 }
