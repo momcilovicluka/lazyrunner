@@ -36,6 +36,7 @@ fn app(key: &str, language: &str, cwd: &str, run: &str) -> App {
         path: Vec::new(),
         tools: Vec::new(),
         compose: None,
+        migrations: None,
         tests: None,
     };
     App {

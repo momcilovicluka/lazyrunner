@@ -78,6 +78,7 @@ pub mod lint_target;
 pub mod live_level;
 mod local_address;
 pub mod log_events;
+pub mod migration_tools;
 pub mod migrations;
 pub mod moments;
 pub mod net;

@@ -1,12 +1,13 @@
-//! M: EF Core migrations. On the left each DbContext of the apps with `"migrations"`; on the right the selected one's
+//! M: EF Core migrations, and Alembic's and Django's (#95). On the left each DbContext of the apps with `"migrations"`,
+//! and each command app that has some; on the right the selected one's
 //! migrations on a rail, oldest at the top ([`super::migrations_rail`]). `u` applies what's pending, `m` moves the context
 //! to the chosen migration (forward, or back through their Down()), each after a yes in a box that names the
 //! database.
 
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
-use lazyrunner_core::run::controller::Work;
 use lazyrunner_core::run::format_duration;
+use lazyrunner_core::run::migration_tools;
 use lazyrunner_core::run::migrations::{Context, Migration, Status};
 
 use super::columns::{fit, spinner};
@@ -32,6 +33,9 @@ const TAIL: usize = 30;
 const CONFIRM_INNER: usize = 90;
 /// What the log says of a move back, and how the y/n box knows one.
 const REVERTED: &str = "reverted to";
+/// What a yes to going back does, and what of it any such line says.
+const DOWN_RUNS: &str = "Their Down() runs - that can drop tables, columns and the data in them.";
+const CAN_DROP: &str = "that can drop tables, columns and the data in them.";
 
 /// What the y/n box does on a yes: these contexts move (key, target migration, what the log says), or a save point
 /// is rewound to or dropped (#110); how much it risks.
@@ -97,7 +101,9 @@ const SHARED: &str = "Shared:";
 
 /// While another checkout's lazyrunner uses the same database, a migration's yes names it, in amber.
 fn shared(controller: &Controller, mut confirm: Confirm) -> Confirm {
-    if let Some(note) = controller.shared_database_note() {
+    let of_ef_core = |key: &str| controller.context(key).is_some_and(|context| context.tool.is_none());
+    let picked = confirm.jobs.iter().any(|(key, ..)| of_ef_core(key)); // the note is of the database picked
+    if let Some(note) = controller.shared_database_note().filter(|_| picked) {
         confirm.lines.insert(1, format!("{SHARED} {note}"));
         if confirm.risk == Risk::Apply {
             confirm.risk = Risk::Revert;
@@ -132,9 +138,7 @@ impl Risk {
 
 /// Whether one of `migrations`' steps drops or deletes data.
 fn loses_data<'a>(context: &Context, mut migrations: impl Iterator<Item = &'a Migration>) -> bool {
-    migrations.any(|migration| {
-        lazyrunner_core::run::migrations::steps(&context.project, &migration.id).iter().any(|step| step.destructive)
-    })
+    migrations.any(|migration| context.steps(&migration.id).iter().any(|step| step.destructive))
 }
 
 /// M.
@@ -298,18 +302,33 @@ fn not_ready(context: &Context) -> Option<String> {
 }
 
 /// The y/n box, over the view (it comes back after it).
-fn ask(ui: &mut Ui, confirm: Confirm) {
+fn ask(ui: &mut Ui, controller: &Controller, confirm: Confirm) {
+    ui.asked_to_move = confirm
+        .jobs
+        .iter()
+        .filter_map(|(key, target, _)| {
+            let context = controller.context(key).filter(|context| context.tool.is_some())?;
+            Some((key.clone(), context.planned(target.as_deref())))
+        })
+        .collect();
     ui.behind = ui.overlay.take();
     ui.overlay = Some(Overlay::Confirm(Box::new(confirm)));
 }
 
-fn database(controller: &Controller) -> String {
-    controller.db_label.clone().unwrap_or_else(|| "the database".into())
+/// Where the pending migrations of these contexts go: the database picked, a command app's own, or - with both - each
+/// to its own, which their lines then name.
+fn databases(controller: &Controller, keys: &[String]) -> Option<String> {
+    let mut named =
+        keys.iter().filter_map(|key| controller.context(key)).map(|context| controller.database_of(context));
+    let first = named.next()?;
+    named.all(|other| other == first).then_some(first)
 }
 
 /// u / U: applies the pending migrations of these contexts, after a yes.
 pub(super) fn apply_pending(ui: &mut Ui, controller: &mut Controller, keys: &[String]) {
-    let mut lines = vec![format!("Apply the pending migrations to {}?", database(controller)), String::new()];
+    let database = databases(controller, keys);
+    let to = database.clone().unwrap_or_else(|| "their databases".into());
+    let mut lines = vec![format!("Apply the pending migrations to {to}?"), String::new()];
     let mut jobs = Vec::new();
     let mut why = None;
     let mut risk = Risk::Apply;
@@ -327,7 +346,8 @@ pub(super) fn apply_pending(ui: &mut Ui, controller: &mut Controller, keys: &[St
         }
         let names: Vec<&str> = pending.iter().take(3).map(|migration| migration.name.as_str()).collect();
         let more = if pending.len() > 3 { ", …" } else { "" };
-        lines.push(format!("{}: {} pending - {}{more}", context.name, pending.len(), names.join(", ")));
+        let on = if database.is_none() { format!(" on {}", controller.database_of(context)) } else { String::new() };
+        lines.push(format!("{}: {} pending{on} - {}{more}", context.name, pending.len(), names.join(", ")));
         let plural = if pending.len() == 1 { "" } else { "s" };
         jobs.push((context.key(), None, format!("applied {} pending migration{plural}", pending.len())));
     }
@@ -337,7 +357,7 @@ pub(super) fn apply_pending(ui: &mut Ui, controller: &mut Controller, keys: &[St
         controller.add_log(text, Hue::DarkGray);
         return;
     }
-    ask(ui, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
+    ask(ui, controller, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
 }
 
 /// m: moves a context to the chosen migration (`at`, oldest first) - forward applies up to it, back reverts the
@@ -348,20 +368,13 @@ fn migrate_to(ui: &mut Ui, controller: &mut Controller, context: &Context, at: u
         return;
     }
     let Some(migration) = context.items.get(at) else { return };
-    let target = at;
-    let current = context.current();
-    if current == Some(target) {
+    let Some((back, moved)) = context.moves(at) else {
         controller.add_log(format!("{} is already at {}.", context.name, migration.name), Hue::DarkGray);
         return;
-    }
-    let db = database(controller);
-    let from = current.map_or(0, |current| current + 1);
-    let forward = current.is_none_or(|current| target > current);
-    let moving: Vec<&Migration> = if forward {
-        context.items[from..=target].iter().collect()
-    } else {
-        context.items[target + 1..from].iter().rev().collect()
     };
+    let db = controller.database_of(context);
+    let forward = !back;
+    let moving: Vec<&Migration> = moved.into_iter().map(|at| &context.items[at]).collect();
     let count = moving.len();
     let plural = if count == 1 { "" } else { "s" };
     let (name, to) = (&context.name, &migration.name);
@@ -370,12 +383,12 @@ fn migrate_to(ui: &mut Ui, controller: &mut Controller, context: &Context, at: u
     } else {
         vec![
             format!("Revert {count} migration{plural} of {name} on {db}, back to {to}?"),
-            "Their Down() runs - that can drop tables, columns and the data in them.".to_string(),
+            context.tool.as_ref().map_or(DOWN_RUNS, |tool| migration_tools::going_back(tool.tool)).to_string(),
         ]
     };
     let risky: Vec<&str> = moving
         .iter()
-        .filter(|migration| !forward && migrations_rail::risky(migration))
+        .filter(|migration| !forward && migrations_rail::loses_when_reverted(context, migration))
         .map(|migration| migration.name.as_str())
         .collect();
     if !risky.is_empty() {
@@ -393,7 +406,20 @@ fn migrate_to(ui: &mut Ui, controller: &mut Controller, context: &Context, at: u
         false => Risk::Revert,
     };
     let jobs = vec![(context.key(), Some(migration.id.clone()), what)];
-    ask(ui, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
+    ask(ui, controller, shared(controller, Confirm { lines, jobs, risk, save_point: None }));
+}
+
+/// Whether a yes to moving a tool's context is still to what the box said: a check that ended while the box was open
+/// may have found the database elsewhere, where the same target can mean going back.
+fn still_as_asked(ui: &Ui, controller: &mut Controller, key: &str, target: Option<&str>) -> bool {
+    let Some((_, asked)) = ui.asked_to_move.iter().find(|(asked, _)| asked == key) else { return true };
+    let Some(context) = controller.context(key) else { return false };
+    if context.planned(target) == *asked {
+        return true;
+    }
+    let text = format!("{} has moved since you were asked, so nothing was run - look at it again", context.name);
+    controller.add_log(text, Hue::Yellow);
+    false
 }
 
 /// The y/n box: y / Enter does it, n / Esc doesn't.
@@ -412,7 +438,9 @@ pub fn confirm_key(ui: &mut Ui, controller: &mut Controller, name: &str) {
                     ui.again = Some(super::repeat::Again::Migrations(keys));
                 }
                 for (key, target, what) in confirm.jobs {
-                    controller.migrate(&key, target, what);
+                    if still_as_asked(ui, controller, &key, target.as_deref()) {
+                        controller.migrate(&key, target, what);
+                    }
                 }
             }
         }
@@ -463,12 +491,14 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let all = contexts(controller);
     let spin = if ui.reduced_motion { "●".to_string() } else { spinner(ui).to_string() };
     let (now, nerd) = (ui.now, ui.nerd);
-    let db_name = controller.db_label.clone().unwrap_or_default();
     let shaft = super::magi::screens::migrations::shaft(ui);
-    let look = Look { now, since: ui.started, still: ui.reduced_motion, db: db_name, nerd, spin: spin.clone(), shaft };
+    let (since, still) = (ui.started, ui.reduced_motion);
     let Some(Overlay::Migrations { index, picking }) = &mut ui.overlay else { return Vec::new() };
     *index = (*index).min(all.len().saturating_sub(1));
     let (selected, picking) = (*index, *picking);
+    let tool = all.get(selected).and_then(|context| context.tool.as_ref());
+    let named = tool.map(|tool| tool.database.clone()).or_else(|| controller.db_label.clone());
+    let look = Look { now, since, still, db: named.clone().unwrap_or_default(), nerd, spin: spin.clone(), shaft };
     // A context that reaches up to date (not just checked again) has a green band sweep across its row once.
     for context in all.iter().filter(|context| !matches!(context.status, Status::Loading | Status::Queued)) {
         ui.motion.reach(&swept_id(context), up_to_date(context), now);
@@ -489,29 +519,33 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let jobs = &controller.migration_jobs;
     let working = match jobs.first() {
         Some(job) => {
-            let what = match &job.work {
-                Work::Find { .. } => "dbcontext list",
-                Work::List { .. } => "migrations list",
-                Work::Update { .. } => "database update",
-            };
             let count = if jobs.len() > 1 { format!(" ×{}", jobs.len()) } else { String::new() };
             let took = format_duration(now.saturating_duration_since(job.started).as_secs_f64());
-            format!("   {spin} dotnet ef {what}{count} · {took}")
+            format!("   {spin} {}{count} · {took}", job.doing())
         }
         None if !controller.migration_queue().is_empty() && controller.building.is_some() => {
             "   waiting for the build".into()
         }
         None => String::new(),
     };
-    let db = controller.db_label.clone().unwrap_or_else(|| "n/a".into());
+    let db = named.unwrap_or_else(|| "n/a".into());
     let header = vec![
         seg("   database ", C::DarkGray),
         seg(db, C::Yellow),
         seg(working, C::Yellow),
         seg(format!("   {} at once (+ -)", controller.migration_parallelism()), C::DarkGray),
     ];
-    let note =
-        " dotnet ef uses each app's last build (b rebuilds it) and its Development settings - the database d picks";
+    let note = match tool {
+        Some(tool) => format!(
+            " {} runs in the app's folder with its env - the app's {} which database, not d",
+            migration_tools::program(tool.tool),
+            migration_tools::says_database(tool.tool)
+        ),
+        None => {
+            " dotnet ef uses each app's last build (b rebuilds it) and its Development settings - the database d picks"
+                .into()
+        }
+    };
     let mut out = vec![fit(header, width)];
     out.extend(keys);
     out.push(fit(vec![seg(note, C::DarkGray)], width));
@@ -662,7 +696,7 @@ const MOST_STEPS: usize = 6;
 fn steps(context: &Context, picking: Option<usize>, width: usize) -> Vec<Vec<Seg>> {
     let pending = context.items.iter().position(|migration| migration.applied == Some(false));
     let Some(migration) = picking.or(pending).and_then(|at| context.items.get(at)) else { return Vec::new() };
-    let steps = lazyrunner_core::run::migrations::steps(&context.project, &migration.id);
+    let steps = context.steps(&migration.id);
     if steps.is_empty() {
         return Vec::new();
     }
@@ -688,7 +722,7 @@ pub fn confirm_rows(ui: &Ui, width: usize, rows: usize) -> Vec<Vec<Seg>> {
         .lines
         .iter()
         .map(|line| {
-            let warns = line.contains("Down() runs") || line.starts_with(SHARED);
+            let warns = line.ends_with(CAN_DROP) || line.starts_with(SHARED);
             vec![seg(line.clone(), if warns { C::Yellow } else { C::White })]
         })
         .collect();

@@ -184,6 +184,7 @@ fn languages(demo: &mut Demo) {
         tools: Vec::new(),
         compose,
         tests: None,
+        migrations: None,
     };
     let python = command(
         &["uvicorn", "pricing.api:app", "--port", "8000"],

@@ -395,6 +395,7 @@ fn to_command(app: &Value) -> super::Command {
         tools: texts("tools"),
         compose: None,
         tests: super::tested::Tests::read(field(app, super::tested::TESTS)),
+        migrations: super::migrated::Migrated::read(field(app, super::migrated::MIGRATIONS)),
     }
 }
 
@@ -432,6 +433,7 @@ fn to_compose(app: &Value) -> super::Command {
         tools: vec![super::DOCKER.into()],
         compose: Some(compose),
         tests: None,
+        migrations: None,
     }
 }
 
@@ -463,7 +465,9 @@ fn to_app(app: &Value) -> App {
         .unwrap_or_default();
     let health = to_health(field(app, "health"));
     let setup = field(app, "migrations");
-    let migrations = setup.is_object().then(|| Migrations {
+    // A command app's is the tool that makes them (its `Command`'s).
+    let ef_core = setup.is_object() && matches!(kind, AppKind::Dotnet { .. });
+    let migrations = ef_core.then(|| Migrations {
         project: truthy(field(setup, "project")).then(|| native(&text(field(setup, "project")))),
         contexts: list(field(setup, "contexts")).into_iter().map(text).collect(),
     });

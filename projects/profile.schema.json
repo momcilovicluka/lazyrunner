@@ -245,6 +245,7 @@
         "calls": { "$ref": "#/$defs/calls", "description": "Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go, rust and java have one); false leaves it out of the view, as an app without one is." },
+        "migrations": { "$ref": "#/$defs/migrations", "description": "Optional. What its database migrations are made with, for the migrations view (M), over its preset's (python's finds Alembic's alembic.ini and Django's manage.py); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
@@ -297,6 +298,7 @@
         "calls": { "$ref": "#/$defs/calls", "description": "Optional. How its HTTP clients log the calls it makes, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. What says it uses a database and how its commands are logged, over its preset's (python, go, rust and java have one), for the stack map (K); false leaves the preset's out." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view (A) finds its vulnerable and outdated packages and installs a fix, over its preset's (python, go, rust and java have one); false leaves it out of the view, as an app without one is." },
+        "migrations": { "$ref": "#/$defs/migrations", "description": "Optional. What its database migrations are made with, for the migrations view (M), over its preset's (python's finds Alembic's alembic.ini and Django's manage.py); false leaves it out of the view, as an app without one is." },
         "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on.", "examples": [{ "APP_ENV": "dev" }] },
         "tests": { "$ref": "#/$defs/tests" },
         "lint": { "$ref": "#/$defs/appLint" },
@@ -357,6 +359,16 @@
         "change": { "type": "string", "pattern": "\\{package\\}", "description": "Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in.", "examples": ["set {package} to {version} in pom.xml"] }
       }
     },
+    "migrations": {
+      "title": "A command app's migrations (\"migrations\")",
+      "description": "The tool an app's database migrations are made with. Only the ones whose list writes nothing to the database: Alembic (1.4.3 or later) and Django.",
+      "type": ["object", "boolean"], "not": { "const": true }, "additionalProperties": false,
+      "required": ["tool", "command"],
+      "properties": {
+        "tool": { "enum": ["alembic", "django"], "description": "What makes them, so what the command is asked and how its answers are read.", "examples": ["alembic"] },
+        "command": { "$ref": "#/$defs/command", "description": "What runs the tool, in the app's folder with its env, its path folders first on PATH; lazyrunner adds the tool's own words (current, upgrade heads; showmigrations, migrate).", "examples": ["alembic -c db/alembic.ini", "python manage.py"] }
+      }
+    },
     "auditTool": {
       "title": "An audit's tool (\"vulnerable\" and \"outdated\" of \"audit\")",
       "description": "A program the audit view runs in the app's folder, its path folders first on PATH, and what it prints. It runs only when you scan: these ask the package registries.",
@@ -407,6 +419,7 @@
         "database": { "$ref": "#/$defs/databaseUse", "description": "Optional. The language's database packages and SQL logs, as an app's database." },
         "tests": { "$ref": "#/$defs/tests", "description": "Optional. How its tests run, as an app's tests." },
         "audit": { "$ref": "#/$defs/audit", "description": "Optional. How the audit view finds an app's vulnerable and outdated packages and installs a fix." },
+        "migrations": { "$ref": "#/$defs/migrations", "description": "Optional. What an app's database migrations are made with." },
         "options": {
           "type": "array",
           "description": "Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own.",
@@ -417,7 +430,7 @@
               "run": { "$ref": "#/$defs/command" }, "build": { "$ref": "#/$defs/command" }, "install": { "$ref": "#/$defs/command" },
               "setup": { "oneOf": [{ "$ref": "#/$defs/command" }, { "type": "array", "maxItems": 0 }] }, "installFrom": { "type": "array", "items": { "type": "string" } },
               "ready": { "type": "object" }, "watch": { "type": "array", "items": { "type": "string" } }, "errors": { "type": "array", "items": { "type": "string" } },
-              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "calls": { "$ref": "#/$defs/calls" }, "database": { "$ref": "#/$defs/databaseUse" }, "audit": { "$ref": "#/$defs/audit" }, "path": { "type": "array", "items": { "type": "string" } },
+              "warnings": { "type": "array", "items": { "type": "string" } }, "frames": { "type": "string" }, "requests": { "type": "array", "items": { "type": "string" } }, "calls": { "$ref": "#/$defs/calls" }, "database": { "$ref": "#/$defs/databaseUse" }, "audit": { "$ref": "#/$defs/audit" }, "migrations": { "$ref": "#/$defs/migrations" }, "path": { "type": "array", "items": { "type": "string" } },
               "tools": { "type": "array", "items": { "type": "string" } }, "env": { "type": "object", "additionalProperties": { "type": "string" } }, "nerdIcon": { "$ref": "#/$defs/nerdIcon" }, "tests": { "$ref": "#/$defs/tests" }
             }
           },

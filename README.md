@@ -340,7 +340,7 @@ at once while the palette wipes away.
 | `y` | Copy from the focused app's output - it asks what: `y` the last error with its stack trace (a failed build's errors with full paths), `e` every error, `w` every warning, `a` both in order (repeats once), `s` the search match, `o` all of it |
 | `D` | **Durations**: how long each build, app start, `npm ci` and test suite took over its last runs (below) |
 | `E` | **Problems**: every app's errors and warnings, grouped - how often, where, since when (below) |
-| `M` | **Migrations**: the EF Core migrations, applied and pending, per DbContext; apply or roll back (below) |
+| `M` | **Migrations**: the EF Core migrations, applied and pending, per DbContext, and a Python app's Alembic or Django ones; apply or roll back (below) |
 | `A` | **Audit**: outdated and vulnerable packages, per app, and what fixes each (below) |
 | `P` | **Ports**: every port the apps want, who holds it, and what to do (below) |
 | `I` | **Lint**: what ESLint and `dotnet format` found in each project and per rule; `Enter` the findings, `o` one in the editor (below) |
@@ -1232,6 +1232,37 @@ bar shows `○ 3` beside the database while migrations are pending on it.
 Under the contexts, **what it does**: the picked migration's steps (the next pending one's when none is picked), read
 from its file - `CreateTable Invoices`, `AddColumn Orders.Currency`, `CreateIndex` - a drop or a delete in red with a
 warning, so you see what applying it will change.
+
+### Alembic and Django
+
+A Python app's migrations are in the same view, beside the DbContexts, as a context called `alembic` or `django`: the
+same list, rail, steps and keys, and the same question before anything is moved. The python preset finds them by the
+app's folder - an `alembic.ini`, or a `manage.py` of Django's. `"migrations"` in the profile names another command, and
+`"migrations": false` leaves them out:
+
+```json
+{ "key": "pricing", "type": "python", "cwd": "services/pricing",
+  "migrations": { "tool": "alembic", "command": "alembic -c db/alembic.ini" } }
+```
+
+- **The database is the app's own**: the one its `env.py` or its settings name, with the app's `env` from the profile.
+  `d` doesn't pick it, a pull's copy and `migrateAfterPull` leave it alone, and the question says "Pricing's database".
+- **Checking runs the project's own code** (`env.py`, the settings and the models), so nothing runs until you check:
+  `r`, `R` or `checkMigrationsOnOpen`, as with `dotnet ef`. It asks `alembic history` and `alembic current`, or
+  `manage.py showmigrations --plan`, which write nothing to the database.
+- **A move looks first.** lazyrunner lists again right before it, and when the database isn't where it was when you
+  said yes, nothing is run: look at it again. After it, also after one that failed, it lists once more; when that can't
+  be done, the context says so and shows no list, rather than the one of before.
+- Django's apps each have their own line of migrations, so `m` takes only what the chosen one needs (going back: what
+  needs it), and the question names those. Alembic's `u` goes to every head (`upgrade heads`).
+- What looks like a password in the tool's output is shown as `***`, in the log, on the screen and to an agent. An
+  agent's `apply_migrations` needs `confirm: true` for every move of these, forward too: lazyrunner can't tell which
+  database the app's settings name.
+- Refused with the reason: an Alembic before 1.4.3 (its `current` could write), `revision_environment` (its `history`
+  could), and an Alembic set up for several databases at once.
+
+diesel, golang-migrate and Liquibase aren't here: each creates its own table in the database just to list. Flyway
+isn't either, so a Java app has no migrations in `M` yet.
 
 ## Open in your editor (`O`)
 
@@ -2259,7 +2290,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `wait` | Until `ready`, `build_done`, `tests_done`, `lint_done`, `migrations_checked`, `task_done`, `profile_done` or `pull_done` (10 minutes at most), then how it went; or for the next `request` (narrowed as in `get_requests`) or `error` (in any app, or `app`) to come, then which - its id for `get_request`, its lines; or `runtime_alert`: until a .NET app (any, or `app`) has a runtime alert not acknowledged - starvation, time in GC, heap growth, exceptions - then which |
 | `list_tests`, `get_test_results`, `run_tests`, `stop_tests` | The tests view's suites and results, each failure's likely cause, one test's history with the code each run used, what a change affects, and each suite's code coverage and its change; run all, a suite, its failed tests, one test, one class or namespace, or the affected suites |
 | `run_lint`, `get_lint_results`, `stop_lint` | ESLint (`dotnet format` for .NET) on every app that lints, an app, some of its Nx or Angular projects, some files or what changed since a branch, with `fix`, `suppress` or `prune_suppressions` once confirmed; what it found per project and per rule, setup errors with hints, the findings filtered and paged (see Lint) |
-| `get_migrations`, `check_migrations` | The migrations view's DbContexts as last checked; check one, or all, against the database |
+| `get_migrations`, `check_migrations` | The migrations view's contexts (DbContexts, Alembic's, Django's) as last checked; check one, or all, against the database |
 | `get_view` | A read-only view, by `view`: `changelog` (what the newest versions changed, and the version that runs; `count`), `durations` (builds, starts, installs, test suites and tasks - each one's last runs, its usual time and how the last compares; `kind`), `ports` (each app's port, who holds it - PID, name, command line - and for how long, its last minute, and the ranges Windows reserved), `audit` (the last scans: each app's outdated and vulnerable packages, their advisories and the command that fixes each; it doesn't scan), `checks` (the startup checks as the last checklist left them; `rerun` runs them again), `snapshot` (this run as `, A v`'s snapshot holds it, masked), `settings` (every setting and profile field: its value, where it comes from, what it overrides, its default, and the profile's pending changes), `worktrees` (each worktree of the repo - its folder, branch, changed files, ahead of and behind its upstream, last commit and size, the one lazyrunner runs marked `here` - and the free space on its volume; read in the background, so `reading` says the figures are still coming), `branches` (each branch - where it's checked out, ahead of and behind the default branch, its upstream, last commit, and its open pull request's number, state, checks and URL through `gh`; `pull_requests` says why there are none), `jobs` (the background jobs, as `Alt+j` shows them: the apps that run Hangfire and their dashboards, the recurring jobs, the jobs processing, failed and scheduled, the queues and the servers; `reading` says a read is under way) or `heatmap` (each endpoint's p95 - or, by `kind`, its `errors` rate or `count` - over the last 60 columns of `seconds` each (10), as a matrix, with the restarts, builds, switches and alerts of that time; the 40 worst endpoints, of how many) |
 | `get_stack` | The stack map: which app calls which (seen and declared), each edge's calls, p95 and failures over the last minute, the apps that use the database, and the newest failed calls |
 | `profile_app` | Samples a running .NET app's CPU (dotnet-trace) or an npm app's (Node's inspector) for 10 s, or `seconds`, and keeps the capture; `wait` for `profile_done` |
@@ -2273,7 +2304,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 | `list_actions` | Everything lazyrunner can do: every action as the palette lists it (its key, whether it runs while an app builds, whether it needs `confirm`) and every setting with its state - for what no other tool does |
 | `run_action` | Any action by its key, on an app, as your key would; `jobs-trigger` and `jobs-requeue` with a job's `id` trigger a recurring background job or requeue a failed one through the app's Hangfire dashboard, after `"confirm": true` |
 | `press_keys` | Keys as the key reference names them (`"g g"`, `"Ctrl+o"`, `"Esc"`), for what no tool covers; answers with the screen after. It waits while you type in a prompt |
-| `switch_database`, `install_packages`, `apply_migrations`, `kill_port_holder` | The database by name, `npm ci` / `npm install`, a DbContext's pending migrations or one to move to, what holds a needed port |
+| `switch_database`, `install_packages`, `apply_migrations`, `kill_port_holder` | The database by name, `npm ci` / `npm install`, a context's pending migrations or one to move to, what holds a needed port |
 | `set_setting` | Any setting by its key (`frameRate`, `apps.orders.enabled`), typed and checked as the settings editor checks it, saved for `scope` `global` (every project) or `project` (this one) - where it's set now when left out; `on` still flips a switch. `scope` `profile`: a change to the profile, never written by the agent - it waits in the settings editor's bar for you to look at and save |
 | `open_in_editor` | A file of the repo at a line in your editor, as `O` does - to show you the code it's talking about; after `"confirm": true` |
 | `save_point`, `rewind`, `database_changes` | A save point of a database (a snapshot, or a backup); a rewind to one (with `confirm`); what changed since one, table by table - rows then and now, and the small tables changed in place |
@@ -2594,7 +2625,8 @@ clients and packages, and what turns a silent client's log on.
 What depends on what in their code is in the code map (`K`, then `Tab`) - "Code map" above says what a project is in
 each language, and what makes a link.
 
-Not for these or a command app yet, .NET and npm only: migrations.
+Migrations (`M`) are for a Python app's Alembic and Django; not for Go, Rust, Java or another command app yet, unless
+the profile's `migrations` names one of those two.
 
 ## Compose apps
 
@@ -2711,7 +2743,7 @@ out from where you picked it, a ring of its own colours with sparkles on it (not
 | `startupChecklist` | `true` | The startup checklist |
 | `autoUpdate` | `true` | Install a newer lazyrunner when it opens |
 | `restoreSession` | `true` | Keep the session when lazyrunner closes and resume it when it opens: the apps that were running and the screen (see Session) |
-| `checkMigrationsOnOpen` | `false` | `M` checks every DbContext against the database when it opens, and again after a database or branch switch |
+| `checkMigrationsOnOpen` | `false` | `M` checks every context against the database when it opens, and again after a database or branch switch |
 | `updateRepoUrl` |  | Where updates come from on this machine (a GitHub repo URL; `none`: no updates) |
 | `autoRestartOnBranchChange` | `false` | Restart when the git branch changes |
 | `skipUnchangedBuilds` | `true` | Skip `dotnet build` when nothing in the watched folder changed since the last build |

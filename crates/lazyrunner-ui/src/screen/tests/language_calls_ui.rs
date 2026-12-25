@@ -37,6 +37,7 @@ fn python(label: &str) -> Screen {
         path: Vec::new(),
         tools: Vec::new(),
         compose: None,
+        migrations: None,
         setup: Vec::new(),
         install_from: Vec::new(),
     };

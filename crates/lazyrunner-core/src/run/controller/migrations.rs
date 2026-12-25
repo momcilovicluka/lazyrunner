@@ -9,12 +9,14 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
+use super::tool_migrations::Talk;
 use super::{Controller, parallel};
 use crate::config::Toggle;
 use crate::output::{Hue, strip_ansi};
 use crate::profile::{App, AppKind};
 use crate::run::Tag;
 use crate::run::child::Child;
+use crate::run::migration_tools;
 use crate::run::migrations::{self, Context, Migration, Status};
 
 /// The last check of each context, per database, kept between runs in the project's state folder:
@@ -34,7 +36,7 @@ pub enum Work {
 
 impl Work {
     /// The app or the context it's for.
-    fn key(&self) -> &str {
+    pub(super) fn key(&self) -> &str {
         match self {
             Self::Find { app } => app,
             Self::List { context } | Self::Update { context, .. } => context,
@@ -42,13 +44,29 @@ impl Work {
     }
 }
 
-/// A job dotnet ef runs now.
+/// A job dotnet ef runs now, or an app's own tool (`talk`).
 pub struct EfJob {
     pub id: u64,
     pub work: Work,
     pub started: Instant,
-    lines: Vec<String>,
-    child: Child,
+    pub(super) lines: Vec<String>,
+    pub(super) child: Child,
+    pub(super) talk: Option<Talk>,
+}
+
+impl EfJob {
+    /// What runs, as the view says it: `dotnet ef migrations list`, `alembic current`.
+    pub fn doing(&self) -> String {
+        if let Some(talk) = &self.talk {
+            return talk.doing().to_string();
+        }
+        let what = match self.work {
+            Work::Find { .. } => "dbcontext list",
+            Work::List { .. } => "migrations list",
+            Work::Update { .. } => "database update",
+        };
+        format!("dotnet ef {what}")
+    }
 }
 
 impl Controller {
@@ -104,6 +122,9 @@ impl Controller {
                  an app \"migrations\" in the profile when they're elsewhere.",
                 Hue::Yellow,
             );
+            if self.apps.iter().any(|app| app.command().is_some()) {
+                self.add_log("Nor has a Python app an alembic.ini or Django's manage.py in its folder.", Hue::Yellow);
+            }
             return false;
         }
         self.contexts = Some(contexts);
@@ -116,7 +137,7 @@ impl Controller {
         true
     }
 
-    fn saved_checks_path(&self) -> PathBuf {
+    pub(super) fn saved_checks_path(&self) -> PathBuf {
         self.own_dir.join(SAVED_CHECKS)
     }
 
@@ -125,13 +146,22 @@ impl Controller {
         self.db_label.clone().unwrap_or_else(|| "the database".into())
     }
 
+    /// The database a context is of, as the log and the view name it: the one picked, or a command app's own.
+    pub fn database_of(&self, context: &Context) -> String {
+        context.tool.as_ref().map_or_else(|| self.checked_database(), |tool| tool.database.clone())
+    }
+
     /// The contexts as last checked on this database, in this run or an earlier one; the others not checked.
     fn restore_checks(&mut self) {
-        let db = self.checked_database();
+        let picked = self.checked_database();
         let saved = crate::json::read(&self.saved_checks_path()).unwrap_or(Value::Null);
         for context in self.contexts.iter_mut().flatten().filter(|context| !context.is_busy()) {
+            let db = context.tool.as_ref().map_or_else(|| picked.clone(), |tool| tool.database.clone());
             let check = &saved[db.as_str()][context.key().as_str()];
             context.error.clear();
+            if let Some(tool) = &mut context.tool {
+                tool.links = migration_tools::saved_links(check);
+            }
             match saved_check(check) {
                 Some((at, items)) => {
                     (context.items, context.status) = (items, Status::Ok);
@@ -153,7 +183,13 @@ impl Controller {
         let items: Vec<Value> = context
             .items
             .iter()
-            .map(|item| json!({ "id": item.id, "name": item.name, "applied": item.applied }))
+            .map(|item| {
+                let mut kept = json!({ "id": item.id, "name": item.name, "applied": item.applied });
+                if let Some(link) = context.tool.as_ref().and_then(|tool| tool.links.get(&item.id)) {
+                    migration_tools::keep_link(&mut kept, link);
+                }
+                kept
+            })
             .collect();
         let at = context.checked_at.as_ref().map(crate::time::rfc3339);
         saved[context.db.as_str()][key] = json!({ "checkedAt": at, "migrations": items });
@@ -190,6 +226,7 @@ impl Controller {
                 }
             }
         }
+        contexts.extend(self.tool_contexts());
         contexts.sort_by_key(|context| self.apps.iter().position(|app| app.key == context.app));
         contexts
     }
@@ -198,7 +235,7 @@ impl Controller {
         self.contexts.as_ref()?.iter().find(|context| context.key() == key)
     }
 
-    fn context_mut(&mut self, key: &str) -> Option<&mut Context> {
+    pub(super) fn context_mut(&mut self, key: &str) -> Option<&mut Context> {
         self.contexts.as_mut()?.iter_mut().find(|context| context.key() == key)
     }
 
@@ -298,6 +335,9 @@ impl Controller {
 
     /// Starts `work`'s dotnet ef in the background.
     fn start_migration(&mut self, work: Work) {
+        if self.context(work.key()).is_some_and(|context| context.tool.is_some()) {
+            return self.start_talk(work);
+        }
         let (app, context, project, startup) = match &work {
             Work::Find { app } => {
                 let Some((project, startup)) = self.ef_projects(app) else {
@@ -344,7 +384,7 @@ impl Controller {
         match Child::spawn(&spec, Tag::Migration { job: id }, self.events.clone(), self.guard.as_ref()) {
             Ok(child) => {
                 let started = (self.now)();
-                self.migration_jobs.push(EfJob { id, work, started, lines: Vec::new(), child });
+                self.migration_jobs.push(EfJob { id, work, started, lines: Vec::new(), child, talk: None });
                 self.migration_retry.together(self.migration_jobs.iter().map(|job| job.work.key()));
             }
             Err(error) => self.fail_migrations(&app, &format!("dotnet couldn't start ({error})")),
@@ -371,6 +411,7 @@ impl Controller {
         let now = (self.now)();
         let Some(job) = self.migration_jobs.iter_mut().find(|job| job.id == id) else { return };
         let text = strip_ansi(line);
+        let text = job.talk.as_ref().map(|talk| talk.shown(&text)).unwrap_or(text);
         job.lines.push(text.clone());
         if let Work::List { context } | Work::Update { context, .. } = job.work.clone()
             && let Some(context) = self.context_mut(&context)
@@ -382,7 +423,11 @@ impl Controller {
 
     pub(super) fn migration_exited(&mut self, id: u64, code: Option<i32>) {
         let Some(at) = self.migration_jobs.iter().position(|job| job.id == id) else { return };
-        let job = self.migration_jobs.remove(at);
+        let mut job = self.migration_jobs.remove(at);
+        if let Some(talk) = job.talk.take() {
+            self.tool_answered(job, talk, code);
+            return self.pump_migrations();
+        }
         let db = self.checked_database();
         match job.work {
             Work::Find { app } => {
@@ -399,33 +444,40 @@ impl Controller {
                 }
             }
             Work::Update { context: key, what, .. } => {
-                let name = self.context(&key).map(|context| context.name.clone()).unwrap_or_default();
-                if code == Some(0) {
-                    self.add_log(format!("✓ {name} on {db}: {what}"), Hue::Green);
-                    let payload = serde_json::json!({
-                        "type": super::events::MIGRATIONS, "context": name, "database": db, "what": what,
-                    });
-                    self.happened("migrations.applied", None, format!("{name} on {db}: {what}"), payload);
-                } else {
-                    let failure = migrations::failure(&job.lines, code);
-                    if let Some(context) = self.context_mut(&key) {
-                        context.error = failure.clone();
-                    }
-                    self.add_log(format!("✗ Migrating {name} failed: {failure}"), Hue::Red);
-                    self.notifications.push(("Migration failed".into(), format!("{name} on {db}")));
-                }
-                let now = (self.now)();
-                if let Some(context) = self.context_mut(&key) {
-                    context.status = Status::Queued;
-                    let failure = (code != Some(0)).then(|| context.error.clone());
-                    if let Some(run) = &mut context.run {
-                        run.ended = Some((now, failure));
-                    }
-                }
-                self.migration_queue.push_front(Work::List { context: key }); // what is applied now
+                let failure = (code != Some(0)).then(|| migrations::failure(&job.lines, code));
+                self.updated(&key, &what, &db, failure);
             }
         }
         self.pump_migrations();
+    }
+
+    /// An update is over, well or not (`failure`): said, and the context listed again.
+    pub(super) fn updated(&mut self, key: &str, what: &str, db: &str, failure: Option<String>) {
+        let name = self.context(key).map(|context| context.name.clone()).unwrap_or_default();
+        match &failure {
+            None => {
+                self.add_log(format!("✓ {name} on {db}: {what}"), Hue::Green);
+                let payload = serde_json::json!({
+                    "type": super::events::MIGRATIONS, "context": name, "database": db, "what": what,
+                });
+                self.happened("migrations.applied", None, format!("{name} on {db}: {what}"), payload);
+            }
+            Some(failure) => {
+                if let Some(context) = self.context_mut(key) {
+                    context.error = failure.clone();
+                }
+                self.add_log(format!("✗ Migrating {name} failed: {failure}"), Hue::Red);
+                self.notifications.push(("Migration failed".into(), format!("{name} on {db}")));
+            }
+        }
+        let now = (self.now)();
+        if let Some(context) = self.context_mut(key) {
+            context.status = Status::Queued;
+            if let Some(run) = &mut context.run {
+                run.ended = Some((now, failure));
+            }
+        }
+        self.migration_queue.push_front(Work::List { context: key.to_string() }); // what is applied now
     }
 
     /// A check that failed beside others: checked once more, on its own, after the rest.
@@ -449,6 +501,13 @@ impl Controller {
             self.add_log(format!("✗ Migrations of {name}: {failure}"), Hue::Red);
             return;
         };
+        self.checked(key, items, db);
+    }
+
+    /// A context's migrations as its check found them on `db`: shown, kept for the next run, what's pending said.
+    pub(super) fn checked(&mut self, key: &str, items: Vec<Migration>, db: &str) {
+        let Some(context) = self.context_mut(key) else { return };
+        let name = context.name.clone();
         let pending = items.iter().filter(|item| item.applied == Some(false)).count();
         (context.items, context.status, context.error) = (items, Status::Ok, String::new());
         (context.checked_at, context.db) = (Some(jiff::ZonedDateTime::now()), db.to_string());
@@ -483,9 +542,11 @@ impl Controller {
     }
 
     /// An app is about to build: dotnet ef --no-build would load what the build rewrites, so the running jobs stop
-    /// and run again first after the build.
+    /// and run again first after the build. A command app's tool uses no build: it's left to finish.
     pub(super) fn pause_migrations(&mut self) {
-        for job in std::mem::take(&mut self.migration_jobs).into_iter().rev() {
+        let (talks, stopped) = std::mem::take(&mut self.migration_jobs).into_iter().partition(|job| job.talk.is_some());
+        self.migration_jobs = talks;
+        for job in Vec::into_iter(stopped).rev() {
             job.child.kill();
             if let Work::List { context } | Work::Update { context, .. } = &job.work
                 && let Some(context) = self.context_mut(context)

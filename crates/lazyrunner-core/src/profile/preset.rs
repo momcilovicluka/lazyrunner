@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
+use super::migrated::MIGRATIONS;
 use super::outgoing::{CALLS, DATABASE};
 use super::tested::{self, TESTS};
 use super::{ProfileDirs, TYPE_COMMAND, native};
@@ -24,7 +25,7 @@ const BUNDLED: [&str; 4] = [
     include_str!("../../../../projects/presets/java.json"),
 ];
 /// The fields a preset, and each of its options, fills in.
-pub const FILLED: [&str; 19] = [
+pub const FILLED: [&str; 20] = [
     "run",
     "build",
     "install",
@@ -39,6 +40,7 @@ pub const FILLED: [&str; 19] = [
     CALLS,
     DATABASE,
     "audit",
+    MIGRATIONS,
     "path",
     "tools",
     "env",
@@ -211,10 +213,10 @@ pub fn apply_all(data: &Value, root: Option<&Path>, dirs: &ProfileDirs) -> (Valu
     (data, problems)
 }
 
-/// What lazyrunner's own presets learned after languages were app types (#91, #93, #94).
-const LEARNED: [&str; 5] = [TESTS, "requests", "audit", CALLS, DATABASE];
+/// What lazyrunner's own presets learned after languages were app types (#91, #93, #94, #95).
+const LEARNED: [&str; 6] = [TESTS, "requests", "audit", CALLS, DATABASE, MIGRATIONS];
 
-/// The profile without the tests, access lines, audit, calls and database its apps got from lazyrunner's own presets,
+/// The profile without the tests, access lines, audit, calls, database and migrations its apps got from lazyrunner's own presets,
 /// or from one of their options: an app that says nothing of them has the hash it had before presets knew any, so
 /// nothing about it reads as changed.
 pub fn without_what_presets_learned(mut data: Value) -> Value {

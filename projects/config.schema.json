@@ -10,7 +10,7 @@
     "startupChecklist": { "type": "boolean", "default": true, "x-section": "Startup", "description": "The startup checklist" },
     "autoUpdate": { "type": "boolean", "default": true, "x-section": "Startup", "description": "Install a newer lazyrunner when it opens" },
     "restoreSession": { "type": "boolean", "default": true, "x-section": "Startup", "description": "Keep the session when lazyrunner closes and resume it when it opens: the apps that were running and the screen (see Session)" },
-    "checkMigrationsOnOpen": { "type": "boolean", "default": false, "x-section": "Startup", "description": "`M` checks every DbContext against the database when it opens, and again after a database or branch switch" },
+    "checkMigrationsOnOpen": { "type": "boolean", "default": false, "x-section": "Startup", "description": "`M` checks every context against the database when it opens, and again after a database or branch switch" },
     "updateRepoUrl": { "type": "string", "x-section": "Startup", "description": "Where updates come from on this machine (a GitHub repo URL; `none`: no updates)" },
     "autoRestartOnBranchChange": { "type": "boolean", "default": false, "x-section": "Running", "description": "Restart when the git branch changes" },
     "skipUnchangedBuilds": { "type": "boolean", "default": true, "x-section": "Running", "description": "Skip `dotnet build` when nothing in the watched folder changed since the last build" },

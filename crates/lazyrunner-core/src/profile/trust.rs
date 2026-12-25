@@ -98,6 +98,9 @@ pub fn summary(project: &Project) -> Vec<String> {
                 if !audited.is_empty() {
                     line.push_str(&format!(", audited with {}", audited.join(" and ")));
                 }
+                if let Some(migrations) = &command.migrations {
+                    line.push_str(&format!(", migrated with {}", migrations.command.join(" ")));
+                }
                 line
             }
         })

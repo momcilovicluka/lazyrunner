@@ -5425,6 +5425,7 @@ fn composed(label: &str) -> Screen {
         setup: Vec::new(),
         install_from: Vec::new(),
         tests: None,
+        migrations: None,
     };
     screen.controller.apps[0].kind = AppKind::Command(Box::new(command));
     let state = &mut screen.controller.states[0];
@@ -5522,6 +5523,7 @@ fn python_app(label: &str) -> Screen {
         path: Vec::new(),
         tools: Vec::new(),
         compose: None,
+        migrations: None,
         tests: None,
     };
     screen.controller.apps[0].kind = AppKind::Command(Box::new(command));
@@ -7004,6 +7006,7 @@ mod magi_nerv_ui;
 mod magi_part2_ui;
 mod magi_screens_ui;
 mod magi_ui;
+mod migrations_languages_ui;
 mod missing_db;
 mod settings_reach_ui;
 mod settings_ui;

@@ -3,6 +3,13 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.189.0] - 2026-12-25
+
+### Added
+- The migrations view (`M`) has a Python app's Alembic and Django migrations beside EF Core's: the same list, apply, migrate-to and questions. They're found by `alembic.ini` or `manage.py`, or named with `"migrations"` in the profile (#95).
+- A move by Alembic or Django looks at the database first, and runs nothing when it has moved since you were asked (#95).
+- An agent has to confirm every Alembic or Django move, forward ones too, and passwords in their output are hidden (#95).
+
 ## [1.188.0] - 2026-12-25
 
 ### Added

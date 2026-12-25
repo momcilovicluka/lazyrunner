@@ -9,13 +9,14 @@ use std::time::Duration;
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::profile::AppKind;
 use lazyrunner_core::run::app::Status as AppStatus;
-use lazyrunner_core::run::migrations::Status;
+use lazyrunner_core::run::migration_tools::program;
+use lazyrunner_core::run::migrations::{Context, Status};
 use lazyrunner_core::run::secrets::{self, Entry};
 use lazyrunner_core::run::worktree_db::Record;
 use lazyrunner_core::run::{Command, Controller, Origin};
 use serde_json::{Value, json};
 
-use super::{CLIENT_CHARS, NO_MIGRATIONS, Refusal, app_index, clean};
+use super::{CLIENT_CHARS, Refusal, app_index, clean, no_migrations};
 use crate::screen::actions::{self, Action, Run};
 use crate::screen::{Ui, keys};
 
@@ -32,6 +33,8 @@ fn needs_confirm(run: &Run) -> bool {
     matches!(run, Run::Quit | Run::KillPortUser | Run::Clear | Run::Reload | Run::ReloadProfile | Run::GitTool)
 }
 
+/// The migrations a move by an app's own tool names at most, where an agent has to ask first.
+const NAMED: usize = 6;
 /// What `apply_migrations` answers while another checkout's lazyrunner shares the database (#36).
 pub const SHARED_DATABASE: &str = "shared_database";
 
@@ -406,6 +409,23 @@ pub(crate) fn add_database_at(
     Ok(format!("add the database {copy} and switch to it"))
 }
 
+/// What a command app's move would do, for the yes an agent has to get for each one, as a person gives it in the box:
+/// lazyrunner doesn't know what the database is that the app's own settings name.
+fn tool_move(controller: &Controller, context: &Context, target: Option<&str>) -> String {
+    let at = target.and_then(|id| context.items.iter().position(|item| item.id == id));
+    let (back, moved) = match at.and_then(|at| context.moves(at)) {
+        Some((back, moved)) => (back, moved.into_iter().map(|at| context.items[at].name.clone()).collect()),
+        None => (false, context.pending().iter().map(|item| item.name.clone()).collect::<Vec<String>>()),
+    };
+    let more = if moved.len() > NAMED { ", …" } else { "" };
+    let names = format!("{} ({}{more})", moved.len(), moved[..moved.len().min(NAMED)].join(", "));
+    let (db, program) = (controller.database_of(context), context.tool.as_ref().map_or("", |tool| program(tool.tool)));
+    if back {
+        return format!("reverting {names} on {db} with {program}, which can drop tables and their data,");
+    }
+    format!("applying {names} to {db} with {program}")
+}
+
 /// Applies a DbContext's pending migrations, or moves it to one (`to`): forward applies up to it, back reverts the
 /// newer ones through their Down() - after `confirm`.
 pub fn apply_migrations(controller: &mut Controller, args: &Value) -> Result<String, Refusal> {
@@ -413,7 +433,7 @@ pub fn apply_migrations(controller: &mut Controller, args: &Value) -> Result<Str
         return Err(("bad_args", "which DbContext? (\"context\", from get_migrations)".into()));
     };
     if !controller.find_migrations() {
-        return Err(("not_found", NO_MIGRATIONS.into()));
+        return Err(("not_found", no_migrations(controller)));
     }
     let Some(context) = controller
         .contexts
@@ -445,20 +465,21 @@ pub fn apply_migrations(controller: &mut Controller, args: &Value) -> Result<Str
             let Some(at) = found else {
                 return Err(("bad_args", format!("{} has no migration '{}'", context.name, clean(to, CLIENT_CHARS))));
             };
-            let current = context.current();
             let name = &context.items[at].name;
-            if current == Some(at) {
+            let Some((back, _)) = context.moves(at) else {
                 return Err(("nothing_to_do", format!("{} is already at {name}", context.name)));
-            }
-            let back = current.is_some_and(|current| at < current);
+            };
             let what = if back { format!("reverted to {name}") } else { format!("applied up to {name}") };
             (Some(context.items[at].id.clone()), what, back)
         }
     };
+    if context.tool.is_some() && !confirmed(args) {
+        return Err(confirm_first(&tool_move(controller, context, target.as_deref())));
+    }
     if back && !confirmed(args) {
         return Err(confirm_first("reverting migrations runs their Down(), which can drop tables and their data -"));
     }
-    if let Some(note) = controller.shared_database_note().filter(|_| !confirmed(args)) {
+    if let Some(note) = controller.shared_database_note().filter(|_| context.tool.is_none() && !confirmed(args)) {
         return Err((SHARED_DATABASE, format!("{note} Ask the user, then call again with \"confirm\": true")));
     }
     let (key, name) = (context.key(), context.name.clone());

@@ -13,12 +13,14 @@ use std::time::Instant;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::Controller;
+use super::migrations::Work;
 use super::pull_steps::{self, Plan};
 use crate::output::Hue;
 use crate::profile::sources::DatabaseSource;
 use crate::run::cancel::{CANCELLED, Cancel};
 use crate::run::credentials::Password;
 use crate::run::database_files::{self as files, Progress};
+use crate::run::migrations::Context;
 use crate::run::pull::{self, Mode, News, Pulled, State, Step};
 use crate::run::{Event, secrets, sql};
 
@@ -416,7 +418,7 @@ impl Controller {
         if !self.migrate_after_pull() {
             return self.skip_step(Step::Migrations, "off (migrateAfterPull)");
         }
-        if !self.find_migrations() {
+        if !self.find_migrations() || self.only_tools_migrate() {
             return self.skip_step(Step::Migrations, "no EF Core migrations");
         }
         let Some((server, database)) = self.pull.as_ref().map(|pull| (pull.server.clone(), pull.database.clone()))
@@ -509,9 +511,18 @@ impl Controller {
         }
     }
 
+    /// Whether no context is EF Core's, and none is still being found.
+    fn only_tools_migrate(&self) -> bool {
+        let works = self.migration_queue.iter().chain(self.migration_jobs.iter().map(|job| &job.work));
+        let finding = works.into_iter().any(|work| matches!(work, Work::Find { .. }));
+        !finding && self.contexts.iter().flatten().all(|context| context.tool.is_some())
+    }
+
     /// dotnet ef is done finding the contexts (they're each updated next) or applying what was pending.
     fn migrations_moved(&mut self, phase: Migrating) {
-        let keys: Vec<String> = self.contexts.iter().flatten().map(|context| context.key()).collect();
+        let of_ef_core = |context: &&Context| context.tool.is_none(); // the pull is of the .NET apps' database
+        let keys: Vec<String> =
+            self.contexts.iter().flatten().filter(of_ef_core).map(|context| context.key()).collect();
         if phase == Migrating::Finding {
             if let Some(pull) = self.pull.as_mut() {
                 pull.migrating = Some(Migrating::Applying);
@@ -525,6 +536,7 @@ impl Controller {
             .contexts
             .iter()
             .flatten()
+            .filter(of_ef_core)
             .filter_map(|context| context.run.as_ref()?.failure().map(|why| format!("{}: {why}", context.name)))
             .collect();
         if let Some(why) = failed.first() {

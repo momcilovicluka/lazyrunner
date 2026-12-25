@@ -249,6 +249,9 @@ A service in one of these languages: a command app (below) with its language's p
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
+| `migrations` | object |  | Optional. What its database migrations are made with, for the migrations view (M), over its preset's (python's finds Alembic's alembic.ini and Django's manage.py); false leaves it out of the view, as an app without one is. |
+| `migrations.tool` |  | yes | What makes them, so what the command is asked and how its answers are read. Example: `"alembic"`. |
+| `migrations.command` | text or list | yes | What runs the tool, in the app's folder with its env, its path folders first on PATH; lazyrunner adds the tool's own words (current, upgrade heads; showmigrations, migrate). Example: `"alembic -c db/alembic.ini"`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go, rust and java presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -319,6 +322,9 @@ Any long-running command - a Python, Go or Rust service, a queue emulator, a scr
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
+| `migrations` | object |  | Optional. What its database migrations are made with, for the migrations view (M), over its preset's (python's finds Alembic's alembic.ini and Django's manage.py); false leaves it out of the view, as an app without one is. |
+| `migrations.tool` |  | yes | What makes them, so what the command is asked and how its answers are read. Example: `"alembic"`. |
+| `migrations.command` | text or list | yes | What runs the tool, in the app's folder with its env, its path folders first on PATH; lazyrunner adds the tool's own words (current, upgrade heads; showmigrations, migrate). Example: `"alembic -c db/alembic.ini"`. |
 | `env` | object |  | Optional. Environment variables the app gets on top of lazyrunner's own (x then e shows them); {port} in a value is its port, {cwd} its folder, {host} the host its browser pages are on. Example: `{"APP_ENV":"dev"}`. |
 | `tests` | object |  | Its tests as a suite in the Tests view (T): what runs them, what their results are written in, how some of them are asked for, and what tells that it has any. The python, go, rust and java presets have one; an app's own fields win over its preset's one by one, and false leaves its tests out. Example: `{"run":"python -m pytest --junitxml={results}","format":"junit","picked":"{tests}"}`. |
 | `tests.run` | text or list |  | What runs all of its tests, in its folder; required unless its preset has it. {results} is the file lazyrunner reads the results from; {cwd} and {port} are the app's. Example: `"python -m pytest --junitxml={results}"`. |
@@ -391,6 +397,15 @@ A program the audit view runs in the app's folder, its path folders first on PAT
 | `tool` | string |  | Optional. The program that has to be there, when it isn't the command's first word. Example: `"cargo-audit"`. |
 | `get` | string |  | Optional. How to get the program, for when it isn't there. Example: `"go install golang.org/x/vuln/cmd/govulncheck@latest"`. |
 
+#### A command app's migrations ("migrations")
+
+The tool an app's database migrations are made with. Only the ones whose list writes nothing to the database: Alembic (1.4.3 or later) and Django.
+
+| Field | Type | Required | What it does |
+|---|---|---|---|
+| `tool` |  | yes | What makes them, so what the command is asked and how its answers are read. Example: `"alembic"`. |
+| `command` | text or list | yes | What runs the tool, in the app's folder with its env, its path folders first on PATH; lazyrunner adds the tool's own words (current, upgrade heads; showmigrations, migrate). Example: `"alembic -c db/alembic.ini"`. |
+
 #### The calls an app makes ("calls")
 
 The lines its HTTP clients log for the calls it makes. One to another app's port is an edge of the stack map (K) with its rate, failures and - when the line says it - p95. Such a line is never a request the app served.
@@ -458,6 +473,9 @@ What a language needs to run as a command app ("preset" names it): each field th
 | `audit.outdated` | object |  | What lists its outdated packages. Example: `{"run":"go list -mod=readonly -m -u -json all","format":"go-list"}`. |
 | `audit.fix` | array of text or lists |  | The commands that install a fix, one after another (i in the view, after a yes): {package} is the package's name, {version} the version that fixes it, {current} the one it has. One with none of these runs once, after the others. Without fix the view only shows what was found. Example: `["go get {package}@{version}","go mod tidy"]`. |
 | `audit.change` | string |  | Optional. What to change by hand for a fix, where no command can: the view shows it with {package} and {version} filled in. Example: `"set {package} to {version} in pom.xml"`. |
+| `migrations` | object |  | Optional. What an app's database migrations are made with. |
+| `migrations.tool` |  | yes | What makes them, so what the command is asked and how its answers are read. Example: `"alembic"`. |
+| `migrations.command` | text or list | yes | What runs the tool, in the app's folder with its env, its path folders first on PATH; lazyrunner adds the tool's own words (current, upgrade heads; showmigrations, migrate). Example: `"alembic -c db/alembic.ini"`. |
 | `options` | array of objects |  | Optional. What depends on the folder: each option's fields apply when its when holds - one of its anyFile in the app's folder, its program on PATH - the first option with a field winning over the later ones and the preset's own. Example: `[{"when":{"anyFile":["uv.lock"]},"install":"uv sync"}]`. |
 
 #### How a command app's tests run ("tests")
@@ -695,7 +713,7 @@ changes apps without copying the whole profile.
 `enabled: false` leaves the app out (no column); `"frontend": false` does that for every npm app. `includeInAll:
 false` keeps it running on Stop all / Restart all; npm apps follow `stopFrontendOnStop` (`,` then `s`) unless set.
 
-**Not yet:** toggles, hooks before and after start, and migrations for a Python, Go, Rust, Java or command app.
+**Not yet:** toggles, hooks before and after start, and migrations made with anything but EF Core, Alembic or Django.
 
 ## Writing a profile for a repo
 

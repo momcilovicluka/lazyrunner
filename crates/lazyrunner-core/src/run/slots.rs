@@ -392,6 +392,7 @@ mod tests {
             path: Vec::new(),
             tools: Vec::new(),
             compose: None,
+            migrations: None,
             tests: None,
         };
         let app = App {
