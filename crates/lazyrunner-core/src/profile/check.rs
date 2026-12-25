@@ -337,7 +337,7 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     problems
 }
 
-/// `logs`: "lazyrunner", the one place it can send the .NET apps' structured logs for now.
+/// `logs`: "lazyrunner", the one place it can send the apps' structured logs for now.
 fn check_logs(logs: &Value, problems: &mut Vec<String>) {
     let (name, value) = (super::load::LOGS, super::load::LOGS_TO_LAZYRUNNER);
     if !logs.is_null() && logs.as_str() != Some(value) {

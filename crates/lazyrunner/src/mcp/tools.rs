@@ -99,7 +99,7 @@ pub fn list(apps: &str) -> Vec<Value> {
         ),
         tool(
             "get_events",
-            "The structured events the .NET apps sent, with their properties (profile `\"logs\": \"lazyrunner\"`): \
+            "The structured events the apps sent, with their properties (profile `\"logs\": \"lazyrunner\"`): \
              the newest `limit` (50, 500 at most), oldest first. Narrow by app, `level` and up, `minutes`, `since` \
              (the last answer's `next`), and `request` (an id from get_requests) or `request_id`: its events, and \
              those of the apps it called.",
