@@ -54,6 +54,7 @@ pub mod dependencies;
 pub mod diagnostics;
 pub mod diff;
 pub mod divergence;
+pub mod engine;
 pub mod entries;
 pub mod event_filter;
 pub mod event_requests;
@@ -237,6 +238,8 @@ pub enum Event {
         generation: u64,
         services: Result<Vec<compose::Service>, String>,
     },
+    /// What runs the compose apps' containers, or that there's nothing that can.
+    ContainerEngine(Result<engine::Engine, String>),
     /// The ports a compose app's services publish, as its compose file says, or why they couldn't be read.
     ComposePorts {
         key: String,

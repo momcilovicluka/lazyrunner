@@ -2684,6 +2684,38 @@ in `get_status`. On the stack map (`K`) its box lists its services, and a databa
 MySQL, MariaDB, MongoDB...) is the database box, with a dashed line to the app it runs in - Enter on it goes to that
 app's column.
 
+What runs the containers is found by itself, and the startup checklist says what it found, whether it's running and,
+where WSL is involved, how much memory WSL may take:
+
+1. `docker` on PATH: Docker Desktop, or a client of an engine elsewhere.
+2. `podman` on PATH, with Docker Compose as its compose (`winget install Docker.DockerCompose`; `podman-compose` can't
+   say how the services are doing).
+3. Docker inside a WSL distro, with nothing on Windows' own PATH: `wsl -d <distro> --exec docker compose …`, the
+   default distro asked first. Looking there starts the distro, so a start waits for the answer. The app's `env` and the
+   start sheet's overrides are passed on to Linux; the other variables of your terminal aren't.
+
+lazyrunner installs and starts none of them. With none, the free way on Windows is Docker Engine in WSL - Docker Desktop
+is paid for in larger companies. In PowerShell:
+
+```powershell
+wsl --install Ubuntu
+```
+
+Then inside Ubuntu, so that Docker runs and is yours to use without `sudo`:
+
+```bash
+sudo apt update && sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker $USER
+```
+
+And `wsl --shutdown` in PowerShell once, for that to count. WSL may take half of the computer's memory; to cap it, put
+this in `%USERPROFILE%\.wslconfig` before the `wsl --shutdown`:
+
+```ini
+[wsl2]
+memory=4GB
+```
+
 ## Tasks
 
 One-off commands beside the apps - seed the database, regenerate a client - go in the profile's `"tasks"`:

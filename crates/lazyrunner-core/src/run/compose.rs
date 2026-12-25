@@ -1,26 +1,24 @@
 //! Docker Compose (#56): a compose app's services as `docker compose ps` reports them, whether they're up, and
 //! stopping them when the app stops - its `docker compose up` only attaches to them.
 
-use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
-use std::sync::{LazyLock, mpsc};
-use std::time::Duration;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
 
-use super::tools::find_on_path;
+use super::engine::Engine;
 use crate::json::{field, list, text};
-use crate::profile::{COMPOSE_CONFIG, COMPOSE_PS, COMPOSE_STOP, Compose, DOCKER};
+use crate::profile::{COMPOSE_CONFIG, COMPOSE_PS, COMPOSE_STOP, Compose};
 
-/// How long `docker compose ps` and `docker version` may take.
-const TIMEOUT: Duration = Duration::from_secs(10);
 const PS_OPTIONS: [&str; 3] = ["--all", "--format", "json"];
 const CONFIG_OPTIONS: [&str; 2] = ["--format", "json"];
 /// The most ports one published range (`8000-8010`) counts for.
 const MOST_IN_RANGE: u16 = 64;
-/// Docker's own processes: what holds a published port while a container runs - never killed for a port.
-const DOCKER_PROCESSES: [&str; 5] = ["docker", "com.docker", "wslrelay", "vpnkit", "rootlesskit"];
+/// Docker's own processes, and Podman's: what holds a published port while a container runs - never killed for a port.
+const DOCKER_PROCESSES: [&str; 9] =
+    ["docker", "com.docker", "wslrelay", "vpnkit", "rootlesskit", "podman", "gvproxy", "win-sshproxy", "rootlessport"];
 
 /// Whether a process holding a port is Docker's own (its backend, its proxy).
 pub fn is_docker_process(name: &str) -> bool {
@@ -55,14 +53,36 @@ pub fn parse_config_ports(output: &str) -> Vec<u16> {
     ports
 }
 
-/// The ports the app's services publish, as its compose file says.
-pub fn config_ports(dir: &Path, compose: &Compose, env: &[(String, String)]) -> Result<Vec<u16>, String> {
-    let output = output(docker(dir, env, &compose.args(COMPOSE_CONFIG, &CONFIG_OPTIONS))?)?;
-    if !output.status.success() {
-        return Err(failure(&output));
-    }
-    Ok(parse_config_ports(&String::from_utf8_lossy(&output.stdout)))
+/// An app's compose as it's asked and stopped: what runs it, the folder, the variables it gets.
+pub struct Asked {
+    pub engine: Engine,
+    pub dir: PathBuf,
+    pub compose: Compose,
+    pub env: Vec<(String, String)>,
 }
+
+impl Asked {
+    fn command(&self, verb: &str, options: &[&str]) -> Result<Command, String> {
+        self.engine.command(&self.dir, &self.env, &self.engine.compose_args(&self.compose, verb, options))
+    }
+
+    /// The ports the app's services publish, as its compose file says.
+    pub fn config_ports(&self) -> Result<Vec<u16>, String> {
+        Ok(parse_config_ports(&self.engine.answer(self.command(COMPOSE_CONFIG, &CONFIG_OPTIONS)?)?))
+    }
+
+    /// The app's services now.
+    pub fn ps(&self) -> Result<Vec<Service>, String> {
+        Ok(parse(&self.engine.answer(self.command(COMPOSE_PS, &PS_OPTIONS)?)?))
+    }
+
+    /// Starts stopping the app's services; it goes on after lazyrunner quits.
+    pub fn stop(&self) -> Result<Child, String> {
+        let mut command = self.command(COMPOSE_STOP, &[])?;
+        command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|error| error.to_string())
+    }
+}
+
 const RUNNING: &str = "running";
 const CREATED: &str = "created";
 const EXITED: &str = "exited";
@@ -172,64 +192,6 @@ pub fn split_line(text: &str) -> Option<(&str, &str)> {
 /// Up: there are services, and each is up or did its job.
 pub fn is_up(services: &[Service]) -> bool {
     !services.is_empty() && services.iter().all(|service| matches!(service.state, State::Up | State::Done))
-}
-
-/// `docker` with these arguments in `dir`, with `env` on top of lazyrunner's own.
-fn docker(dir: &Path, env: &[(String, String)], args: &[String]) -> Result<Command, String> {
-    let program = find_on_path(DOCKER).ok_or_else(|| "docker was not found on PATH - install Docker".to_string())?;
-    let mut command = Command::new(program);
-    command.args(args).current_dir(dir).envs(env.iter().map(|(name, value)| (name, value))).stdin(Stdio::null());
-    Ok(command)
-}
-
-/// Runs `command` and waits for it, [`TIMEOUT`] at most.
-fn output(mut command: Command) -> Result<Output, String> {
-    let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| error.to_string())?;
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = sender.send(child.wait_with_output());
-    });
-    match receiver.recv_timeout(TIMEOUT) {
-        Ok(Ok(output)) => Ok(output),
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err(format!("no answer in {}s", TIMEOUT.as_secs())),
-    }
-}
-
-/// The first line Docker wrote to stderr, or its exit code.
-fn failure(output: &Output) -> String {
-    let error = String::from_utf8_lossy(&output.stderr);
-    error.lines().map(str::trim).find(|line| !line.is_empty()).map_or_else(
-        || format!("exit code {}", output.status.code().map_or("-".into(), |code| code.to_string())),
-        str::to_string,
-    )
-}
-
-/// The app's services now.
-pub fn ps(dir: &Path, compose: &Compose, env: &[(String, String)]) -> Result<Vec<Service>, String> {
-    let output = output(docker(dir, env, &compose.args(COMPOSE_PS, &PS_OPTIONS))?)?;
-    if !output.status.success() {
-        return Err(failure(&output));
-    }
-    Ok(parse(&String::from_utf8_lossy(&output.stdout)))
-}
-
-/// Starts stopping the app's services; it goes on after lazyrunner quits.
-pub fn stop(dir: &Path, compose: &Compose, env: &[(String, String)]) -> Result<Child, String> {
-    let mut command = docker(dir, env, &compose.args(COMPOSE_STOP, &[]))?;
-    command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|error| error.to_string())
-}
-
-/// Docker's engine version, or why it can't be asked: not installed, or not running.
-pub fn engine_version() -> Result<String, String> {
-    let args = ["version", "--format", "{{.Server.Version}}"].map(String::from);
-    let output = output(docker(Path::new("."), &[], &args)?)?;
-    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output.status.success() || version.is_empty() {
-        let start = if cfg!(windows) { "start Docker Desktop" } else { "start the Docker daemon" };
-        return Err(format!("Docker isn't running - {start} ({})", failure(&output)));
-    }
-    Ok(version)
 }
 
 #[cfg(test)]

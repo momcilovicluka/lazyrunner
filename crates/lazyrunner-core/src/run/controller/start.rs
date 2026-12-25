@@ -6,6 +6,7 @@ use crate::output::Hue;
 use crate::run::app::{RUN_HEADER, Status};
 use crate::run::build;
 use crate::run::child::Child;
+use crate::run::engine::Engine;
 use crate::run::net::{self, Listening};
 use crate::run::{Tag, moments, outside, tools};
 
@@ -53,7 +54,10 @@ impl Controller {
         if self.start_waits_for_rewind(only, force_build) {
             return;
         }
-        if self.wait_for_ports(only, force_build) || self.wait_for_compose_stops(only, force_build) {
+        if self.wait_for_ports(only, force_build)
+            || self.wait_for_compose_stops(only, force_build)
+            || self.wait_for_engine(only, force_build)
+        {
             return;
         }
         if self.building.is_some() || self.build_waiting() {
@@ -253,12 +257,26 @@ impl Controller {
     fn started_with(&self, key: &str, app: &crate::profile::App) -> anyhow::Result<super::super::tools::ServerCommand> {
         let slot = if self.moves(key) { self.slot() } else { crate::run::slots::Slot::MAIN };
         let app = crate::run::slots::in_slot(app, slot);
-        self.commands.server(&self.root, &app, &self.apps).map(|command| {
+        let engine = self.engine_of(&app)?;
+        let command = match (&engine, app.command().and_then(|command| Some((command, command.compose.as_ref()?)))) {
+            (Some(engine), Some((command, compose))) if *engine != Engine::Docker => {
+                let dir = self.root.join(&command.cwd);
+                let (spec, label) = engine.up(&dir, &app.env, compose).map_err(anyhow::Error::msg)?;
+                tools::ServerCommand { spec, label, script: None }
+            }
+            _ => self.commands.server(&self.root, &app, &self.apps)?,
+        };
+        let command = {
             let command = self.with_worktree(key, self.with_slot(key, command));
             let command = self.with_call_hook(key, self.with_overrides(key, command));
             // The logs first: the endpoint set for the spans would be taken for the app's own.
             let command = self.with_otlp(key, self.with_logs(key, command));
             self.with_fault_hook(key, self.with_log_levels(key, command))
+        };
+        // Last: what else runs it than Docker has to be told each variable it gets.
+        Ok(match engine {
+            Some(engine) => tools::ServerCommand { spec: engine.shared(command.spec), ..command },
+            None => command,
         })
     }
 

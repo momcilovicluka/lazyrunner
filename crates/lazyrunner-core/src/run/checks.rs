@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::Controller;
+use super::engine::Engine;
 use super::net::Listening;
 use super::secrets;
 use super::tools;
@@ -246,8 +247,9 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
         checks.push(Check { language: crate::apptypes::language(app), ..command_check(controller, app) });
     }
     if controller.apps.iter().any(|app| app.command().is_some_and(|command| command.compose.is_some())) {
-        checks.push(check(Kind::Tool, DOCKER_CHECK, || match crate::run::compose::engine_version() {
-            Ok(version) => (Status::Ok, format!("engine {version}")),
+        let name = if Engine::on_path() == Some(Engine::Podman) { PODMAN_CHECK } else { DOCKER_CHECK };
+        checks.push(check(Kind::Tool, name, || match Engine::find().and_then(|engine| engine.state()) {
+            Ok(state) => (Status::Ok, state),
             Err(error) => (Status::Fail, error),
         }));
     }
@@ -480,6 +482,8 @@ pub fn missing_tools(missing: &[&str]) -> String {
 
 /// The checklist's row for Docker, which runs the compose apps.
 pub const DOCKER_CHECK: &str = "Docker";
+/// And when Podman does.
+pub const PODMAN_CHECK: &str = "Podman";
 
 fn command_check(controller: &Controller, app: &App) -> Check {
     let command = app.command().expect("a command app").clone();

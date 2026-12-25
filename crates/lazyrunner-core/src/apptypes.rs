@@ -533,10 +533,10 @@ fn command_problems(root: &Path, command: &Command, at: &str, problems: &mut Vec
     }
 }
 
-/// A compose app: Docker is installed, and its compose file is there.
+/// A compose app: something here can run its containers, and its compose file is there.
 fn compose_problems(dir: &Path, compose: &crate::profile::Compose, at: &str, problems: &mut Vec<Problem>) {
-    if crate::run::tools::find_on_path(crate::profile::DOCKER).is_none() {
-        let message = "docker was not found on PATH - install Docker".to_string();
+    if !crate::run::engine::Engine::may_be_found() {
+        let message = format!("no container engine found - {}", crate::run::engine::HOW_TO_GET);
         problems.push(Problem::new(Severity::Warning, at.to_string(), message));
     }
     match &compose.file {
