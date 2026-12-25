@@ -1,0 +1,6 @@
+fastapi==0.128.8
+uvicorn==0.34.0
+alembic==1.14.1
+opentelemetry-sdk==1.30.0
+opentelemetry-exporter-otlp-proto-http==1.30.0
+pytest==8.3.5

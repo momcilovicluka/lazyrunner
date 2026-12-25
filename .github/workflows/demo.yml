@@ -31,6 +31,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
       - name: Build lazyrunner
         run: |
           cargo build --release -p lazyrunner
@@ -42,6 +45,23 @@ jobs:
           dotnet restore services/Billing/Billing.csproj
           dotnet restore tests/Orders.Tests/Orders.Tests.csproj
           dotnet restore tests/Billing.Tests/Billing.Tests.csproj
+      - name: Check the demo's Python service - its tests, migrations and structured logs
+        run: |
+          cp -r examples/demo/services/pricing "$RUNNER_TEMP/pricing"
+          cd "$RUNNER_TEMP/pricing"
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install -q -r requirements.txt
+          python -m pytest -q
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+          python -m http.server 4999 > received.log 2>&1 & receiver=$!
+          OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://127.0.0.1:4999/v1/logs uvicorn main:app --port 4998 > served.log 2>&1 & service=$!
+          trap 'kill $receiver $service; cat served.log' EXIT
+          curl -sS --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:4998/api/quotes/MUG-01?quantity=2" | grep '"30.00"'
+          sleep 8
+          grep -m1 "POST /v1/logs" received.log
       - name: Record the tour
         uses: charmbracelet/vhs-action@v3
         with:
@@ -59,7 +79,16 @@ jobs:
         uses: charmbracelet/vhs-action@v3
         with:
           path: docs/demo/yours.tape
+      - name: Record an agent at work
+        uses: charmbracelet/vhs-action@v3
+        with:
+          path: docs/demo/agent.tape
+      - name: What the agent said
+        if: always()
+        run: cat /tmp/lazyrunner-demo/agent.log || true
       - name: Replace the README's GIFs
-        run: gh release upload demo docs/demo.gif docs/demo/code.gif docs/demo/runtime.gif docs/demo/yours.gif --clobber
+        run: >-
+          gh release upload demo docs/demo.gif docs/demo/code.gif docs/demo/runtime.gif docs/demo/yours.gif
+          docs/demo/agent.gif --clobber
         env:
           GH_TOKEN: ${{ github.token }}

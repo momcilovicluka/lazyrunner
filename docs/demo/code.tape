@@ -1,5 +1,5 @@
-# The README's second recording, on the code: the tests, ESLint's findings, the code map and the build over it, the
-# packages' audit and the worktrees. .github/workflows/demo.yml records it.
+# The README's second recording, on the code: the tests, a migration applied, ESLint's findings, the code map and the
+# build over it, the packages' audit and the worktrees. .github/workflows/demo.yml records it.
 
 Output docs/demo/code.gif
 
@@ -18,6 +18,20 @@ Type "j"
 Sleep 300ms
 Type "j"
 Sleep 3.5s
+Escape
+Sleep 500ms
+
+# Pricing's database is one Alembic migration behind: checked, then applied once asked.
+Type "M"
+Sleep 1s
+Type "R"
+Wait+Screen@60s /1 pending/
+Sleep 2.5s
+Type "u"
+Sleep 2.5s
+Type "y"
+Wait+Screen@60s /up to date/
+Sleep 2.5s
 Escape
 Sleep 500ms
 

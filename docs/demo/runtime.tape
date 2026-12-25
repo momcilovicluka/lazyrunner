@@ -1,11 +1,13 @@
-# The README's third recording, on what the apps do as they run: the timeline, the Health tab, a CPU profile as a flame
-# chart, the endpoints, the OpenAPI documents and the heatmap, the parsed log, the log levels, the ports and the durations.
-# .github/workflows/demo.yml records it.
+# The README's third recording, on what the apps do as they run: the timeline, the Health tab, a CPU profile as a
+# flame chart, the endpoints, the OpenAPI documents and the heatmap, a burst, the structured events, the parsed log,
+# the log levels, the ports and the durations. .github/workflows/demo.yml records it.
 
 Output docs/demo/runtime.gif
 
 Source docs/demo/settings.tape
 Source docs/demo/start.tape
+# A minute more, so the charts have something to draw.
+Sleep 60s
 Show
 Sleep 1s
 
@@ -61,6 +63,45 @@ Type "v"
 Sleep 1.5s
 Type "v"
 Sleep 1.5s
+Escape
+Sleep 500ms
+
+# One request sent 200 times, ten at once: how its answers' times spread.
+Type "H"
+Sleep 800ms
+Type "/"
+Sleep 300ms
+Type "orders/1004"
+Sleep 500ms
+Enter
+Sleep 800ms
+Type "b"
+Sleep 1.5s
+Enter
+Wait+Screen@60s /done in/
+Sleep 3.5s
+Escape
+Sleep 300ms
+Escape
+Sleep 300ms
+Escape
+Sleep 500ms
+
+# Billing's structured events, the warnings and up, and one with its exception.
+Type "2"
+Sleep 400ms
+Type "V"
+Sleep 2s
+Type "v"
+Sleep 400ms
+Type "v"
+Sleep 1.2s
+Enter
+Sleep 3.5s
+Escape
+Sleep 300ms
+Escape
+Sleep 300ms
 Escape
 Sleep 500ms
 

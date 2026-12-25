@@ -4,6 +4,7 @@
 Require lazyrunner
 Require dotnet
 Require node
+Require python3
 
 Set Shell "bash"
 Set FontSize 15
@@ -21,4 +22,4 @@ Env LAZYRUNNER_STATE_DIR "/tmp/lazyrunner-demo/state"
 Hide
 Type "source docs/demo/setup.sh"
 Enter
-Wait@120s
+Wait@240s
