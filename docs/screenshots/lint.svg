@@ -50,9 +50,9 @@
 <rect x="39.2" y="174.0" width="252.0" height="18" fill="#cba6f7"/>
 <rect x="291.2" y="174.0" width="302.4" height="18" fill="#cba6f7"/>
 <rect x="593.6" y="174.0" width="848.4" height="18" fill="#cba6f7"/>
-<text x="14.0" y="187.7" fill="#a6e3a1" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✓ </text>
+<text x="14.0" y="187.7" fill="#1c4f18" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✓ </text>
 <text x="39.2" y="187.7" fill="#1e1e2e" textLength="252.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ui                            </text>
-<text x="291.2" y="187.7" fill="#a6e3a1" textLength="302.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">clean                               </text>
+<text x="291.2" y="187.7" fill="#1c4f18" textLength="302.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">clean                               </text>
 <text x="593.6" y="187.7" fill="#1e1e2e" textLength="848.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> just now                                                                                            </text>
 <text x="14.0" y="619.7" fill="#6c7086" textLength="1428.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Catppuccin Mocha </text>
 <rect x="14.0" y="624.0" width="100.8" height="18" fill="#94e2d5"/>

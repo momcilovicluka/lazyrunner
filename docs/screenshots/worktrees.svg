@@ -44,8 +44,8 @@
 <rect x="635.6" y="318.0" width="646.8" height="18" fill="#cba6f7"/>
 <text x="14.0" y="331.7" fill="#6c7086" textLength="142.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">      GET /api/or</text>
 <text x="156.8" y="331.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
-<text x="173.6" y="331.7" fill="#89b4fa" textLength="193.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⑂ shop-main           </text>
-<text x="417.2" y="331.7" fill="#f5c2e7" textLength="218.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⎇ main                    </text>
+<text x="173.6" y="331.7" fill="#073f9c" textLength="193.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ⑂ shop-main           </text>
+<text x="417.2" y="331.7" fill="#841666" textLength="218.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">⎇ main                    </text>
 <text x="635.6" y="331.7" fill="#1e1e2e" textLength="646.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">       =        5h      3.0 GB    /work/shop-main                            </text>
 <text x="1282.4" y="331.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="14.0" y="349.7" fill="#6c7086" textLength="142.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">200 14 ms        </text>
