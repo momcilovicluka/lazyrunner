@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_burst_ui.rs
+expression: "dressed(&mut screen, MIDDLE)"
+---
+  K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
+ 出 力 試 験  · OUTPUT TEST   GET /api/orders/43 · Orders   200 requests, 10 at once   done in 1.8 s
+ . again · b another · m baseline · C another worktree's app · y copy · Esc back
+ ┌ RATE ──────┐┌ P50 ───────┐┌ P95 ───────┐┌ P99 ───────┐┌ MAX ───────┐┌ ERRORS ────┐┌ IN FLIGHT ─┐
+ │ 109/s      ││ 61 ms      ││ 182 ms     ││ 273 ms     ││ 293 ms     ││ 0 of 200   ││ 0          │
+ └────────────┘└────────────┘└────────────┘└────────────┘└────────────┘└────────────┘└────────────┘
+ 200 ×200
+
+ p95 182 ms · 12% faster than the baseline
+   p50 ms               69 → 61       -12%           errors %              0 → 0
+   p99 ms              310 → 273      -12%           CPU %                34 → 34
+   max ms              330 → 293      -11%           memory MB           290 → 290
+   requests/s          109 → 109
+ p95 182 ms · 21% slower than the last burst
+
+     │p50                        ╎p95      ║p99
+ ┃┃┃┃│┃┃┃                        ╎         ║
+ ┃┃┃┃│┃┃┃                        ╎         ║
+ ┃┃┃┃│┃┃┃                        ╎         ║                                 ╔════════════════════════╗
+ ┃┃┃┃│┃┃┃                        ╎         ║                                 ║ 承 認  · APPROVED        ║
+ ┃┃┃┃│┃┃┃ ┃┃┃┃┃┃┃┃               ╎         ║                                 ║ 12% FASTER             ║
+ ┃┃┃┃│┃┃┃ ┃┃┃┃┃┃┃┃          ╻╻╻╻╻╎╻╻       ║                                 ╚════════════════════════╝
+ ┃┃┃┃│┃┃┃ ┃┃┃┃┃┃┃┃          ┃┃┃┃┃╎┃┃ ╻╻╻╻╻╻║╻
+ ────────┴────────┴────────┴────────┴────────┴────────┴────────┴────────┴
+       70      100      150      200      300      500      700       1s ms
+ Orders  CPU 34%, 61% at most  memory 312 MB
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                    MAGI
+  s  stop   S  stop all                                                  :  commands   x  menu   ?  keys   ,  settings

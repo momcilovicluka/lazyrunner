@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::burst::{Length, Settings};
-use lazyrunner_core::run::burst_figures::{Ending, Figures, Outcome};
+use lazyrunner_core::run::burst_figures::{Bucket, Ending, Figures, Outcome};
 use lazyrunner_core::run::burst_summary::{Change, Measure, Summary, Verdict};
 use lazyrunner_core::run::controller::compare::There;
 use unicode_width::UnicodeWidthStr;
@@ -17,6 +17,7 @@ use super::burst_motion::MARKS;
 use super::columns::{fit, spinner};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
+use super::magi::screens::{burst as nerv, burst_chart};
 use super::mouse::Target;
 use super::requests::{ms, status_color};
 use super::seg::{self, Seg, aim, cells, on, pad, seg};
@@ -190,14 +191,16 @@ fn watching(ui: &Ui, controller: &Controller, run: &Run, (width, rows): (usize, 
     }
     let mut out = vec![title(ui, run)];
     out.extend(viewbar::keys(if run.over.is_some() { OVER_HINT } else { RUNNING_HINT }, width));
-    out.push(figures_row(&run.figures));
+    out.extend(nerv::tiles(ui, &run.figures, (width, rows)).unwrap_or_else(|| vec![figures_row(&run.figures)]));
     out.push(answers_row(&run.figures));
     out.extend(notes(run).into_iter().map(|text| vec![seg(format!(" ▲ {text}"), C::Yellow)]));
     let left = rows.saturating_sub(out.len() + UNDER);
     let share = (left * STAGE_SHARE / 100).min(STAGE_MOST);
+    let chart = if left > BARS_KEPT { nerv::chart_cells(ui, run.over.as_ref(), width) } else { width };
     let mut shown = match &run.over {
         Some(over) if into(ui, stopped_at(over), DISSOLVE).is_none() => {
-            verdict_rows(ui, run, over, (width, if left > BARS_KEPT { left - BARS_KEPT } else { left }))
+            let room = if left > BARS_KEPT { left - BARS_KEPT } else { left };
+            verdict_rows(ui, run, over, (width, room), chart < width)
         }
         _ => lanes(ui, run, share, width),
     };
@@ -206,7 +209,11 @@ fn watching(ui: &Ui, controller: &Controller, run: &Run, (width, rows): (usize, 
     shown.resize(stage, Vec::new());
     out.extend(shown);
     if bars >= BARS_LEAST {
-        out.extend(histogram(run, bars, width));
+        let drawn = histogram(ui, run, bars, chart);
+        out.extend(match run.over.as_ref().filter(|_| chart < width) {
+            Some(over) => nerv::plated(ui, drawn, over, run.there.is_some()),
+            None => drawn,
+        });
     }
     out.push(load_row(controller, run));
     out.truncate(rows);
@@ -216,7 +223,7 @@ fn watching(ui: &Ui, controller: &Controller, run: &Run, (width, rows): (usize, 
 /// On a screen of a few rows: the verdict and the figures.
 fn tight(ui: &Ui, run: &Run, (width, rows): (usize, usize)) -> Vec<Vec<Seg>> {
     let mut out = vec![title(ui, run)];
-    out.extend(run.over.iter().flat_map(|over| verdict_rows(ui, run, over, (width, 1))));
+    out.extend(run.over.iter().flat_map(|over| verdict_rows(ui, run, over, (width, 1), false)));
     out.extend([figures_row(&run.figures), answers_row(&run.figures)]);
     out.extend(viewbar::keys(if run.over.is_some() { OVER_HINT } else { RUNNING_HINT }, width));
     out.truncate(rows);
@@ -231,7 +238,7 @@ fn stopped_at(over: &Over) -> Option<Instant> {
 fn title(ui: &Ui, run: &Run) -> Vec<Seg> {
     let icon = icons::icon(ui.nerd, Icon::Burst);
     let mut row = vec![
-        seg(format!(" {icon} Burst  "), C::White),
+        nerv::name(ui).unwrap_or_else(|| seg(format!(" {icon} Burst  "), C::White)),
         seg(run.what(), C::White),
         seg(format!(" · {}", run.app), C::DarkGray),
     ];
@@ -319,26 +326,33 @@ fn lanes(ui: &Ui, run: &Run, rows: usize, width: usize) -> Vec<Vec<Seg>> {
     let mut grid: Vec<Vec<Option<(&str, C)>>> = vec![vec![None; room]; shown];
     let gone = run.over.as_ref().and_then(|over| into(ui, Some(over.at), DISSOLVE));
     let now = run.over.as_ref().map_or(ui.now, |over| over.at);
+    let shot = nerv::shot(ui).unwrap_or(DOT);
     for (at, lane) in flying.iter().enumerate() {
         for dot in run.motion.dots(at, lane, now) {
             let place = (dot.at * room.saturating_sub(1) as f64).round() as usize;
+            let (glyph, color) = match (&dot.answer, gone) {
+                (_, Some(through)) if through > 0.5 => (FADED, C::DarkGray),
+                (Some(answer), _) => (shot, answer_color(answer)),
+                (None, _) if dot.waited >= SLOW => (WAITING, C::Yellow),
+                (None, _) => (shot, C::White),
+            };
+            for cell in nerv::trail(ui, &dot, (place, room)) {
+                grid[at % shown][cell].get_or_insert((nerv::TRAIL, color));
+            }
             if let Some(cell) = grid[at % shown].get_mut(place) {
-                *cell = Some(match (&dot.answer, gone) {
-                    (_, Some(through)) if through > 0.5 => (FADED, C::DarkGray),
-                    (Some(answer), _) => (DOT, answer_color(answer)),
-                    (None, _) if dot.waited >= SLOW => (WAITING, C::Yellow),
-                    (None, _) => (DOT, C::White),
-                });
+                *cell = Some((glyph, color));
             }
         }
     }
+    let ([left, right], app) =
+        nerv::walls(ui, &run.app).unwrap_or_else(|| ([seg(" ▌", C::Cyan), seg("▐ ", C::Magenta)], run.app.clone()));
     let row = |(at, cells): (usize, Vec<Option<(&str, C)>>)| {
-        let mut row = vec![seg(" ▌", C::Cyan)];
+        let mut row = vec![left.clone()];
         row.extend(
             cells.into_iter().map(|cell| cell.map_or_else(|| seg(" ", C::Gray), |(dot, color)| seg(dot, color))),
         );
-        row.push(seg("▐ ", C::Magenta));
-        row.extend((at == shown / 2).then(|| seg(run.app.clone(), C::White)));
+        row.push(right.clone());
+        row.extend((at == shown / 2).then(|| seg(app.clone(), C::White)));
         row
     };
     grid.into_iter().enumerate().map(row).collect()
@@ -353,8 +367,8 @@ fn answer_color(answer: &Outcome) -> C {
 
 /// The verdict, what changed measure by measure, and how it did against the other one it's compared with.
 ///
-/// With too few `rows` the measures give way first.
-fn verdict_rows(ui: &Ui, run: &Run, over: &Over, (width, rows): (usize, usize)) -> Vec<Vec<Seg>> {
+/// With too few `rows` the measures give way first. `plated`: NERV's plate says the verdict's word elsewhere.
+fn verdict_rows(ui: &Ui, run: &Run, over: &Over, (width, rows): (usize, usize), plated: bool) -> Vec<Vec<Seg>> {
     let there = run.there.as_ref().map(|(there, _)| there.name.as_str());
     let (head, changes): (Vec<Seg>, Vec<Vec<Seg>>) = match over.against.first() {
         None => (vec![seg(format!(" {}", alone(&over.summary, there.is_some())), C::Gray)], Vec::new()),
@@ -362,7 +376,9 @@ fn verdict_rows(ui: &Ui, run: &Run, over: &Over, (width, rows): (usize, usize)) 
             let line = verdict_line(name, comparison, there.is_some());
             let changes = comparison.changes.iter().filter(|change| change.measure != Measure::P95);
             let changes: Vec<Vec<Seg>> = changes.map(change_row).collect();
-            (stamped(ui, over.at, (&line, comparison.verdict), width), side_by_side(changes, width))
+            let head = nerv::verdict_line(ui, &line, comparison, plated)
+                .unwrap_or_else(|| stamped(ui, over.at, (&line, comparison.verdict), width));
+            (head, side_by_side(changes, width))
         }
     };
     let whose = there.filter(|_| !changes.is_empty()).map(|there| vec![seg(format!("   {there} → here"), C::DarkGray)]);
@@ -464,14 +480,19 @@ fn figure(value: f64) -> String {
 }
 
 /// The answers by how long they took: the bars, the times under them, and where p50, p95 and p99 are.
-fn histogram(run: &Run, rows: usize, width: usize) -> Vec<Vec<Seg>> {
+fn histogram(ui: &Ui, run: &Run, rows: usize, width: usize) -> Vec<Vec<Seg>> {
     let buckets = &run.figures.histogram;
-    let used = |bar: &(usize, &lazyrunner_core::run::burst_figures::Bucket)| bar.1.count > 0;
+    let used = |bar: &(usize, &Bucket)| bar.1.count > 0;
     let first = buckets.iter().enumerate().find(used).map_or(0, |(at, _)| at);
     let last = buckets.iter().enumerate().rev().find(used).map_or(first, |(at, _)| at);
     let shown = (last + 1 - first).max(BARS_SHOWN).min(buckets.len());
     let first = first.min(buckets.len() - shown);
     let cell = (width.saturating_sub(2) / shown).clamp(1, BAR_CELLS);
+    let axis = axis(&buckets[first..first + shown], cell);
+    let scale = burst_chart::Scale { first, shown, cell };
+    if let Some(chart) = burst_chart::drawn(ui, &run.motion, scale, rows) {
+        return [chart, vec![axis]].concat();
+    }
     let mut out: Vec<Vec<Seg>> = (0..rows)
         .rev()
         .map(|row| {
@@ -485,8 +506,15 @@ fn histogram(run: &Run, rows: usize, width: usize) -> Vec<Vec<Seg>> {
             line
         })
         .collect();
+    out.push(axis);
+    out.push(markers(run, first, cell));
+    out
+}
+
+/// The time each bar goes up to, under it.
+fn axis(buckets: &[Bucket], cell: usize) -> Vec<Seg> {
     let mut axis = vec![seg(" ", C::Gray)];
-    for bucket in &buckets[first..first + shown] {
+    for bucket in buckets {
         let label = bucket.to.map_or_else(
             || "more".to_string(),
             |to| if to < 1000.0 { ms_label(to) } else { format!("{}s", to / 1000.0) },
@@ -495,9 +523,7 @@ fn histogram(run: &Run, rows: usize, width: usize) -> Vec<Vec<Seg>> {
         axis.push(seg(text, C::DarkGray));
     }
     axis.push(seg("ms", C::DarkGray));
-    out.push(axis);
-    out.push(markers(run, first, cell));
-    out
+    axis
 }
 
 fn ms_label(ms: f64) -> String {

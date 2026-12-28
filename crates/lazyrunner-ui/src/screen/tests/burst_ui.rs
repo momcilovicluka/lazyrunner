@@ -26,7 +26,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const FIX: &str = "/work/sample-fix";
 
 /// A server that answers every request with `status`, or never.
-fn serve(status: Option<u16>) -> u16 {
+pub(super) fn serve(status: Option<u16>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let answer = move |stream: TcpStream| {
@@ -51,11 +51,11 @@ fn serve(status: Option<u16>) -> u16 {
 }
 
 /// The requests open, Orders running here on `port`.
-fn opened(label: &str, port: u16) -> Screen {
+pub(super) fn opened(label: &str, port: u16) -> Screen {
     opened_with(label, port, json!({}))
 }
 
-fn opened_with(label: &str, port: u16, settings: Value) -> Screen {
+pub(super) fn opened_with(label: &str, port: u16, settings: Value) -> Screen {
     let mut screen = screen(label, settings);
     with_requests(&mut screen);
     let orders = screen.controller.apps.iter().position(|app| app.key == "orders").unwrap();
@@ -72,12 +72,12 @@ fn view(screen: &Screen) -> &View {
     }
 }
 
-fn run(screen: &mut Screen) -> &mut Run {
+pub(super) fn run(screen: &mut Screen) -> &mut Run {
     screen.ui.burst.run.as_mut().expect("a burst")
 }
 
 /// Waits for the burst's end, as the loop's ticks do.
-fn finish(screen: &mut Screen) {
+pub(super) fn finish(screen: &mut Screen) {
     let started = Instant::now();
     while screen.ui.burst.running() {
         assert!(started.elapsed() < PATIENCE, "the burst never ended");
@@ -87,7 +87,7 @@ fn finish(screen: &mut Screen) {
 }
 
 /// A burst that took `p95` ms, `errors` of its 200 answers a 500.
-fn summary(at: i64, p95: f64, errors: usize) -> Summary {
+pub(super) fn summary(at: i64, p95: f64, errors: usize) -> Summary {
     let (p50, p99) = (p95 / 3.0, p95 * 1.5);
     Summary {
         at,
@@ -111,11 +111,11 @@ fn summary(at: i64, p95: f64, errors: usize) -> Summary {
 }
 
 /// The finished burst shown as if it had been `summary`, against the ones before it.
-fn shown(screen: &mut Screen, summary: Summary, baseline: Option<&Summary>, last: Option<&Summary>) {
+pub(super) fn shown(screen: &mut Screen, summary: Summary, baseline: Option<&Summary>, last: Option<&Summary>) {
     let at = screen.ui.now;
     let run = run(screen);
     run.figures.elapsed = Duration::from_millis(1840);
-    run.figures.done = summary.done;
+    (run.figures.done, run.figures.errors) = (summary.done, summary.errors);
     run.figures.rate = summary.rate;
     run.figures.latency = summary.latency;
     run.figures.histogram.iter_mut().for_each(|bar| bar.count = 0);
@@ -276,7 +276,7 @@ async fn requests_fly_to_the_app_and_wait_there_and_nothing_moves_with_reduced_m
 }
 
 /// Another lazyrunner on `FIX` whose Orders answers on `port`.
-fn with_another(screen: &mut Screen, port: u16) {
+pub(super) fn with_another(screen: &mut Screen, port: u16) {
     let state_dir = screen.controller.paths().state_dir.clone();
     let here = (FIX, screen.controller.project.id.as_str(), VERSION);
     other_lazyrunner(&state_dir, here, &[("orders", "up", port)]);

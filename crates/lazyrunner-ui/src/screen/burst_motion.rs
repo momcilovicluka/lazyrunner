@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use lazyrunner_core::run::burst_figures::{BUCKETS, Figures, Lane, Outcome, bucket};
+use lazyrunner_core::run::burst_figures::{BUCKETS, Bucket, Figures, Lane, Outcome, bucket};
 
 use super::motion::ease;
 
@@ -20,6 +20,15 @@ const MARK_DAMPING: f64 = 1.0;
 const STEP: f64 = 0.004;
 const CATCH_UP: f64 = 0.25;
 pub const MARKS: usize = 3;
+/// How far through its bucket a time over the last edge is: that bucket has no end.
+const NO_END: f64 = 0.5;
+
+/// Where `ms` is on the histogram's scale: its bucket, and how far through it.
+fn place(ms: f64, histogram: &[Bucket]) -> f64 {
+    let at = bucket(ms);
+    let through = histogram.get(at).and_then(|bar| Some((ms - bar.from) / (bar.to? - bar.from)));
+    at as f64 + through.unwrap_or(NO_END).clamp(0.0, 1.0)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Spring {
@@ -65,12 +74,14 @@ pub struct Motion {
     pub bars: [Spring; BUCKETS],
     /// Where p50, p95 and p99 are, in buckets; none until something is answered.
     pub marks: Option<[Spring; MARKS]>,
+    /// The same, with how far through its bucket each is.
+    pub places: Option<[Spring; MARKS]>,
     lanes: Vec<Seen>,
 }
 
 impl Motion {
     pub fn new(now: Instant) -> Self {
-        Self { stepped: now, bars: [Spring::default(); BUCKETS], marks: None, lanes: Vec::new() }
+        Self { stepped: now, bars: [Spring::default(); BUCKETS], marks: None, places: None, lanes: Vec::new() }
     }
 
     /// A frame on: everything moves towards `figures`, or is there at once when nothing is `moving`.
@@ -83,14 +94,13 @@ impl Motion {
             let to = figure.count as f64 / tallest;
             *bar = if moving { bar.towards(to, seconds, BAR_DAMPING) } else { still(to) };
         }
-        self.marks = figures.latency.map(|latency| {
-            let places = [latency.p50, latency.p95, latency.p99].map(|ms| bucket(ms) as f64);
-            let from = self.marks.filter(|_| moving);
-            std::array::from_fn(|at| match from {
-                Some(marks) => marks[at].towards(places[at], seconds, MARK_DAMPING),
-                None => still(places[at]),
-            })
-        });
+        let slid = |from: Option<[Spring; MARKS]>, to: [f64; MARKS]| match from.filter(|_| moving) {
+            Some(from) => std::array::from_fn(|at| from[at].towards(to[at], seconds, MARK_DAMPING)),
+            None => to.map(still),
+        };
+        let times = figures.latency.map(|latency| [latency.p50, latency.p95, latency.p99]);
+        self.marks = times.map(|times| slid(self.marks, times.map(|ms| bucket(ms) as f64)));
+        self.places = times.map(|times| slid(self.places, times.map(|ms| place(ms, &figures.histogram))));
         self.lanes.resize(figures.lanes.len(), Seen::default());
         for (seen, lane) in self.lanes.iter_mut().zip(&figures.lanes) {
             if lane.done > seen.done {
@@ -117,7 +127,8 @@ impl Motion {
     /// Whether anything is still on its way to where it belongs.
     pub fn settling(&self) -> bool {
         const NEAR: f64 = 0.01;
-        self.bars.iter().chain(self.marks.iter().flatten()).any(|spring| spring.speed.abs() > NEAR)
+        let limits = self.marks.iter().chain(&self.places).flatten();
+        self.bars.iter().chain(limits).any(|spring| spring.speed.abs() > NEAR)
     }
 }
 
@@ -145,6 +156,17 @@ mod tests {
             assert!(mark.at <= 5.001, "{}", mark.at);
         }
         assert!((mark.at - 5.0).abs() < 0.05, "{}", mark.at);
+    }
+
+    #[test]
+    fn a_time_stands_as_far_through_its_bucket_as_it_is() {
+        let bar = |from: f64, to: Option<f64>| Bucket { from, to, count: 0 };
+        let buckets: Vec<Bucket> =
+            (0..BUCKETS).map(|at| if at == 14 { bar(150.0, Some(200.0)) } else { bar(0.0, None) }).collect();
+        assert_eq!(bucket(182.0), 14, "150 to 200 ms");
+        assert!((place(175.0, &buckets) - 14.5).abs() < 1e-9);
+        assert!((place(200.0, &buckets) - 15.0).abs() < 1e-9, "at its end");
+        assert!((place(50_000.0, &buckets) - 25.5).abs() < 1e-9, "past the last edge there's no end to go by");
     }
 
     #[test]
