@@ -683,10 +683,11 @@ fn lint_summary(status: &Value) -> String {
     if lint.is_null() {
         return "nothing has linted".into();
     }
-    let stuck = match lint["setup_errors"].as_u64().unwrap_or(0) {
+    let counted = |part: &str, what: &str| match lint[part].as_u64().unwrap_or(0) {
         0 => String::new(),
-        count => format!(", {count} can't lint"),
+        count => format!(", {count} {what}"),
     };
+    let stuck = counted("failed", "failed") + &counted("setup_errors", "can't lint");
     let errors = match lint["suppressed"].as_u64().unwrap_or(0) {
         0 => format!("{} errors", lint["errors"]),
         suppressed => format!("{} new errors, {suppressed} suppressed", lint["new"]),
@@ -1466,6 +1467,10 @@ mod task_wait {
         let found = json!({ "busy": { "lint": false }, "lint": { "errors": 3, "warnings": 1, "fixable": 2, "setup_errors": 1 } });
         let said = done("lint_done", &found, &HashSet::new()).unwrap();
         assert_eq!(said, "lint: 3 errors, 1 warnings, 2 fixable, 1 can't lint (get_lint_results)");
+        let crashed =
+            json!({ "busy": { "lint": false }, "lint": { "errors": 0, "warnings": 0, "fixable": 0, "failed": 2 } });
+        let said = done("lint_done", &crashed, &HashSet::new()).unwrap();
+        assert_eq!(said, "lint: 0 errors, 0 warnings, 0 fixable, 2 failed (get_lint_results)");
         let mine = json!({ "mine": { "lint": { "run": 4, "state": "failed", "over": true } }, "lint": found["lint"] });
         let said = own_done(&("lint", 4), &mine, &HashSet::new()).unwrap();
         assert!(said.starts_with("your lint run 4 failed - lint: 3 errors"), "{said}");

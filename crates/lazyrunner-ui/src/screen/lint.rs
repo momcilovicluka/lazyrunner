@@ -59,6 +59,7 @@ const STALE: &str = "stale";
 const LINTING: &str = "linting";
 const CANT_LINT: &str = "can't lint";
 const STOPPED: &str = "stopped";
+const FAILED: &str = "failed";
 const RUNNING: &str = "Lint is running - this waits until it's done";
 const NOT_ESLINTS: &str = "Its lint target runs a command of its own - not ESLint's to fix or suppress";
 /// How often the files with findings are looked at for changes since they were linted.
@@ -340,15 +341,21 @@ fn row_text(controller: &Controller, view: &View, at: usize) -> Option<String> {
                         format!("{CANT_LINT}{}", why.unwrap_or_default())
                     }
                     Status::Cancelled => STOPPED.to_string(),
-                    Status::Passed | Status::Failed => {
-                        lint::summary(result.count(Level::Error), result.count(Level::Warning), result.fixable())
-                    }
+                    Status::Passed | Status::Failed => result.broke().map_or_else(
+                        || lint::summary(result.count(Level::Error), result.count(Level::Warning), result.fixable()),
+                        failed,
+                    ),
                 },
             };
             Some(format!("{}: {said}", target.name))
         }
         (None, Tab::Rules) => rules(controller).get(at).map(|tally| format!("{}: {}", tally.rule, tally.count)),
     }
+}
+
+/// `failed - exit code 1`: a run that failed without an error to show for it.
+fn failed(why: &str) -> String {
+    if why.is_empty() { FAILED.to_string() } else { format!("{FAILED} - {why}") }
 }
 
 fn with(ui: &mut Ui, change: impl FnOnce(&mut View)) {
@@ -550,7 +557,7 @@ fn window(
     }
 }
 
-/// `2 errors · 1 warning · 2 fixable · 1 can't lint`, and `linting 3/15` while a run lints.
+/// `2 errors · 1 warning · 2 fixable · 1 failed · 1 can't lint`, and `linting 3/15` while a run lints.
 fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     let results: Vec<&LintResult> =
         controller.lint_targets().iter().filter_map(|target| controller.lint_results().get(&target.key)).collect();
@@ -562,15 +569,19 @@ fn summary(ui: &Ui, controller: &Controller) -> Vec<Seg> {
     let warnings = total(|result| result.count(Level::Warning));
     let fixable = total(LintResult::fixable);
     let cant = results.iter().filter(|result| result.status == Status::SetupError).count();
+    let broke = results.iter().filter(|result| result.broke().is_some()).count();
     let fg = match (errors, warnings) {
         (0, 0) => C::Green,
         (0, _) => C::Yellow,
         _ => C::Red,
     };
     let mut said = Vec::new();
-    if results.len() > cant {
+    if results.len() > cant + broke {
         let suppressed = seg(lint::suppressed_too(total(LintResult::suppressed)), C::DarkGray);
         said.push(vec![seg(lint::summary(errors, warnings, fixable), fg), suppressed]);
+    }
+    if broke > 0 {
+        said.push(vec![seg(format!("{broke} {FAILED}"), C::Red)]);
     }
     if cant > 0 {
         said.push(vec![seg(format!("{cant} {CANT_LINT}"), C::Yellow)]);
@@ -607,7 +618,10 @@ fn project_row(ui: &Ui, controller: &Controller, target: &Target, stale: &BTreeS
             row.push(seg(pad(&ellipsis(&format!("{CANT_LINT}{why}"), room), room), C::Yellow));
         }
         Status::Cancelled => row.push(seg(pad(STOPPED, COUNT_CELLS * 3), C::DarkGray)),
-        Status::Passed | Status::Failed => row.extend(counts(result)),
+        Status::Passed | Status::Failed => match result.broke() {
+            Some(why) => row.push(seg(pad(&ellipsis(&failed(why), COUNT_CELLS * 3), COUNT_CELLS * 3), C::Red)),
+            None => row.extend(counts(result)),
+        },
     }
     row.push(seg(pad(&format!(" {}", age(result.at)), AGE_CELLS), C::DarkGray));
     if result.suppressed() > 0 {
@@ -623,7 +637,7 @@ fn status_glyph(result: &LintResult) -> (String, C) {
     let (glyph, fg) = match result.status {
         Status::SetupError => ("!", C::Yellow),
         Status::Cancelled => ("–", C::DarkGray),
-        _ if result.count(Level::Error) > 0 => ("✗", C::Red),
+        Status::Failed => ("✗", C::Red),
         _ if result.count(Level::Warning) > 0 => ("⚠", C::Yellow),
         _ => ("✓", C::Green),
     };
@@ -674,6 +688,7 @@ fn findings_lines(
     if let Findings::Project(key) = which {
         lines.extend(setup_lines(controller, key, inner));
         if found.is_empty() && lines.len() > HEADER_ROWS {
+            lines.truncate(room);
             return lines;
         }
         let notes = controller.lint_results().get(key).map(|result| result.notes.clone()).unwrap_or_default();
@@ -700,20 +715,19 @@ fn findings_header(controller: &Controller, which: &Findings, found: &[(&str, &F
     let count = |level: Level| reported.iter().filter(|finding| finding.severity == level).count();
     let fixable = reported.iter().filter(|finding| finding.fixable).count();
     let suppressed = lint::suppressed_too(found.len() - reported.len());
-    let cant = match which {
-        Findings::Project(key) => {
-            controller.lint_results().get(key).is_some_and(|result| result.status == Status::SetupError)
-        }
-        Findings::Rule(_) => false,
+    let result = match which {
+        Findings::Project(key) => controller.lint_results().get(key),
+        Findings::Rule(_) => None,
     };
-    let said = match cant {
-        true if found.is_empty() => CANT_LINT.to_string(),
+    let said = match result {
+        Some(result) if result.broke().is_some() => FAILED.to_string(),
+        Some(result) if result.status == Status::SetupError && found.is_empty() => CANT_LINT.to_string(),
         _ => lint::summary(count(Level::Error), count(Level::Warning), fixable) + &suppressed,
     };
     vec![seg(format!(" {named}"), C::White), seg(format!("{TAB_GAP}{said}"), C::DarkGray)]
 }
 
-/// Why a project can't lint: each setup error, its hint below it.
+/// Why a project can't lint: each setup error, its hint below it - or why its command failed, and what it printed.
 fn setup_lines(controller: &Controller, key: &str, inner: usize) -> Vec<Vec<Seg>> {
     let Some(result) = controller.lint_results().get(key) else { return Vec::new() };
     let mut lines = Vec::new();
@@ -724,6 +738,11 @@ fn setup_lines(controller: &Controller, key: &str, inner: usize) -> Vec<Vec<Seg>
         if let Some(file) = &error.file {
             lines.push(vec![seg(ellipsis(&format!("   {file}"), inner), C::DarkGray)]);
         }
+    }
+    if let Some(why) = result.broke() {
+        lines.push(vec![seg(ellipsis(&format!(" ✗ {why}"), inner), C::Red)]);
+        let printed = result.output.split_last().map_or(&[][..], |(_, printed)| printed);
+        lines.extend(printed.iter().map(|line| vec![seg(ellipsis(&format!("   {line}"), inner), C::Gray)]));
     }
     if !lines.is_empty() {
         lines.push(Vec::new());

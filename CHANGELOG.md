@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.200.1] - 2026-12-28
+
+### Fixed
+- Lint: a project whose lint command fails without listing any findings says `failed` and why, not `clean` - in the list, the heading, the log and what agents read (`get_status` and `get_lint_results` gain a `failed` count).
+
 ## [1.200.0] - 2026-12-28
 
 ### Added

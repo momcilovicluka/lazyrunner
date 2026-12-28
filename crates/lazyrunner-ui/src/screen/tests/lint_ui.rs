@@ -12,6 +12,7 @@ use super::super::lint::{Findings, View};
 use super::super::mouse::Target;
 use super::super::screens::Screen as Shown;
 use super::super::{Overlay, follow};
+use super::magi_lint_ui::{land, shop_with};
 use super::{Screen, agent, copied, screen};
 
 /// An agent's question or action, answered.
@@ -206,6 +207,35 @@ async fn the_lint_view_shows_each_project_and_rule_with_their_findings_and_why_a
     assert_eq!(lint_view(&screen).findings, Some(Findings::Rule("no-unused-vars".into())));
     screen.press("Esc Esc");
     assert!(screen.ui.overlay.is_none(), "Esc closes it");
+}
+
+#[tokio::test]
+async fn a_project_whose_command_fails_without_findings_reads_as_failed_everywhere_never_as_clean() {
+    let mut screen = shop_with(json!({}), &["orders", "billing"], Some("orders"));
+    screen.press("r");
+    land(&mut screen).await;
+    let alone = screen.frame();
+    assert!(alone.contains("✗ orders") && !alone.contains("clean"), "{alone}");
+    assert!(alone.contains("failed - exit code 1") && alone.contains("1 failed"), "the row and the heading: {alone}");
+    screen.controller.pretend_linted("billing", Vec::new());
+    let both = screen.frame();
+    assert!(both.contains("clean · 1 failed") && both.contains("✓ billing"), "the other is clean: {both}");
+    screen.press("y");
+    assert_eq!(copied(), ["orders: failed - exit code 1"]);
+
+    let results = ask(&mut screen, "lint", json!({}));
+    assert_eq!((&results["summary"]["failed"], &results["summary"]["errors"]), (&json!(1), &json!(0)), "{results}");
+    assert_eq!(results["projects"][0]["status"], "failed", "{results}");
+    let status = ask(&mut screen, "status", json!({}));
+    assert_eq!((&status["lint"]["failed"], &status["lint"]["setup_errors"]), (&json!(1), &json!(0)), "{status}");
+
+    screen.press("Enter");
+    let open = screen.frame();
+    assert!(
+        open.contains("orders · failed") && open.contains("exit code 1") && open.contains("no-such-command"),
+        "{open}"
+    );
+    assert!(!open.contains("No findings"), "{open}");
 }
 
 #[tokio::test]

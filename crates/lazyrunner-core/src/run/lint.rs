@@ -193,6 +193,12 @@ impl LintResult {
         self.findings.len() - self.reported().count()
     }
 
+    /// Why it failed, when no error it found says so: its command's last word. Not clean, though it found nothing.
+    pub fn broke(&self) -> Option<&str> {
+        let failed = self.status == Status::Failed && self.count(Level::Error) == 0;
+        failed.then(|| self.output.last().map_or("", String::as_str))
+    }
+
     /// The status its findings and setup errors make.
     pub fn judged(mut self) -> Self {
         self.status = match () {
