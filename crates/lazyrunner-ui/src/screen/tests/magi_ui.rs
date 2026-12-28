@@ -448,7 +448,7 @@ async fn without_colours_the_red_and_the_pale_blue_still_show() {
 }
 
 /// The frame's cells, colours and all, at `size`.
-fn buffer(screen: &mut Screen, (width, height): (u16, u16)) -> Buffer {
+pub(super) fn buffer(screen: &mut Screen, (width, height): (u16, u16)) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| super::super::draw(frame, &mut screen.ui, &screen.controller)).unwrap();
     terminal.backend().buffer().clone()

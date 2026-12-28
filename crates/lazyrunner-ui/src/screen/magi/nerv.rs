@@ -34,6 +34,8 @@ pub struct Nerv {
     builds: Builds,
     /// When each app was first seen down, for an INTERNAL clock no crash says the start of.
     pub down: HashMap<String, Instant>,
+    /// What a change to the code map's picked box reaches.
+    pub spread: Option<super::screens::code_spread::Spread>,
 }
 
 /// The builds as the log has told them: the job announced, whether it said ACTIVATION, the last end told, and what

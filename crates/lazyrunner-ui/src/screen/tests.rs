@@ -7013,6 +7013,7 @@ mod magi_part2_ui;
 mod magi_phase_ui;
 mod magi_runtime_ui;
 mod magi_screens_ui;
+mod magi_spread_ui;
 mod magi_ui;
 mod migrations_languages_ui;
 mod missing_db;

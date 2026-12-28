@@ -27,6 +27,7 @@ use lazyrunner_core::run::code::{CodeMap, Kind, Link, STACK, Stack};
 
 use super::code_draw::{self, Look, MINI};
 use super::graph;
+use super::magi::screens::code_spread as spread;
 use super::mouse::Target;
 use super::seg::{Seg, aim, seg};
 use super::theme::C;
@@ -137,6 +138,7 @@ pub fn open(ui: &mut Ui, controller: &mut Controller, app: Option<String>) {
         only: None,
     };
     ui.stack_tab = super::stack::Tab::Code;
+    spread::forget(ui);
     ui.overlay = Some(Overlay::Code(Box::new(view)));
 }
 
@@ -733,7 +735,7 @@ pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, d
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     let Some(view) = view(ui) else { return false };
     let building = view.build.as_deref().and_then(|key| controller.build_run(key)).is_some_and(|run| run.running());
-    moving(ui) && (controller.reading_code() || since(ui, view) < PULSE || building)
+    moving(ui) && (controller.reading_code() || since(ui, view) < PULSE || building || spread::moving(ui))
 }
 
 /// How many of the parts are of each language that has any: `2 .NET · 1 Python`. .NET and TypeScript when no other has.
@@ -898,7 +900,8 @@ fn details(ui: &Ui, controller: &Controller, map: &CodeMap, shown: &Shown, width
     let affects = match super::magi::screens::code::forecast(ui) {
         Some(forecast) => {
             let tested = tested.replacen(", ", " · ", 1);
-            format!("{forecast}: {} {what}{}{tested}", users_all.len(), plural(users_all.len()))
+            let (reached, steps) = (spread::count(ui, users_all.len()), spread::steps(ui, &shown.parts));
+            format!("{forecast}: {reached} {what}{}{tested}{steps}", plural(users_all.len()))
         }
         None => format!("a change here affects {} {what}{}{tested}", users_all.len(), plural(users_all.len())),
     };
@@ -931,6 +934,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let Some(current) = view(ui).cloned() else { return Vec::new() };
     let map = controller.code_map();
     let shown = map.map(|map| shown(ui, map, &current));
+    if let Some((map, shown)) = map.zip(shown.as_ref()) {
+        spread::note(ui, map, shown.picked);
+    }
     let hint = " h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z \
                 zoom · r implied edges · t tests · a all projects · c cycles · b the build (w follow it · B it alone) · o \
                 open · O open in editor · y copy path · Tab health · Esc back";
@@ -972,7 +978,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         lines.push(vec![seg("  No projects found under the root or in the npm apps' folders.", C::DarkGray)]);
     }
     let map_lines = if mini {
-        code_draw::with_minimap(&drawn, &shown, (from, top), (room, map_rows))
+        let struck = |at: usize| layer.is_none() && spread::struck(ui, at);
+        code_draw::with_minimap(&drawn, &shown, (from, top), (room, map_rows), struck)
     } else {
         drawn.rows(from, room).into_iter().skip(top).take(map_rows).collect()
     };

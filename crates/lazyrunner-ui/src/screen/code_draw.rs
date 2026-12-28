@@ -19,7 +19,7 @@ use super::Ui;
 use super::code::{PULSE, Scale, Shown, View, Zoom, distances, moving, progress, since};
 use super::graph::{self, Map, Motion, Rect};
 use super::icons::{self, Icon};
-use super::magi::screens::plugs as plug;
+use super::magi::screens::{code_spread as spread, plugs as plug};
 use super::mouse::Target;
 use super::seg::{Seg, on, seg};
 use super::theme::C;
@@ -454,12 +454,15 @@ pub(super) fn drawn(
                 };
             }
             node.target = Some(Target::Item(index));
-            node
+            if marks.dim || layer.is_some() { node } else { spread::strike(ui, at, node) }
         })
         .collect();
     let (edges, motions) = edges(ui, map, shown, view, look, layer);
     let mut drawn = Map::draw(&nodes, &edges, &motions);
     super::magi::screens::code::corners(ui, &mut drawn, nodes.len());
+    if layer.is_none() {
+        spread::dress(ui, &mut drawn, &shown.parts, (&edges, shown.links.len()));
+    }
     drawn
 }
 
@@ -489,17 +492,20 @@ pub(super) fn fitting(
     (if zooming { drawn(ui, map, shown, view, look, true, layer) } else { settled }, fit)
 }
 
-/// The minimap beside the map's first rows, the map's rows `room` wide beside it and the full width under it.
+/// The minimap beside the map's first rows, the map's rows `room` wide beside it and the full width under it; a box a
+/// change has `struck` in amber.
 pub(super) fn with_minimap(
     drawn: &Map,
     shown: &Shown,
     (from, top): (usize, usize),
     (room, rows): (usize, usize),
+    struck: impl Fn(usize) -> bool,
 ) -> Vec<Vec<Seg>> {
     let narrow = room.saturating_sub(MINI.0 + 1);
     let colors = shown.parts.iter().map(|&at| match () {
         _ if Some(at) == shown.picked => C::Cyan,
         _ if shown.cycles.iter().any(|cycle| cycle.contains(&at)) => C::Red,
+        _ if struck(at) => C::DarkYellow,
         _ => C::Gray,
     });
     let boxes: Vec<(Rect, C)> = drawn.layout.boxes.iter().copied().zip(colors).collect();
