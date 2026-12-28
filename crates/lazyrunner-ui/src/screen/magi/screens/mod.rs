@@ -67,6 +67,7 @@ const FLAME: (&str, &str) = ("熱源分析", "FLAME");
 const DURATIONS: (&str, &str) = ("活動時間", "DURATIONS");
 const EVENTS: (&str, &str) = ("傍受記録", "INTERCEPT");
 const LINT: (&str, &str) = ("構文検査", "LINT");
+const PORTS: (&str, &str) = ("港湾管制", "PORTS");
 const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
 /// A level bar, the gap the SAFETY LINE leaves between bars, and its words.
 const LEVEL_BAR: &str = "┃";
@@ -175,6 +176,7 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
         (Screen::Durations, _) => DURATIONS,
         (Screen::Events, _) => EVENTS,
         (Screen::Lint, _) => LINT,
+        (Screen::Ports, _) => PORTS,
         (Screen::Timeline, _) => TIMELINE,
         (Screen::Database, _) => DATABASE,
         (Screen::Audit, _) => AUDIT,
