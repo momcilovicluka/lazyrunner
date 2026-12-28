@@ -2,3 +2,8 @@
 *.nettrace binary
 *.sh text eol=lf
 *.tape text eol=lf
+# Dependabot only finds the packages in a lockfile with LF, and rewrites a whole file it checks out with CRLF.
+Cargo.lock text eol=lf
+Cargo.toml text eol=lf
+/.github/workflows/demo.yml text eol=lf
+/examples/demo/services/pricing/requirements.txt text eol=lf

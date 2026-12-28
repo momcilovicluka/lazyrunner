@@ -5,12 +5,7 @@
 all-features = true
 
 [advisories]
-ignore = [
-    # notify-rust's Linux notifications (zbus) use these; no maintained replacement yet, nothing in them to fix.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant, unmaintained: through notify-rust on Linux, no replacement yet" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names, unmaintained: through notify-rust on Linux, no replacement yet" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, unmaintained: through notify-rust on Linux, no replacement yet" },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.9

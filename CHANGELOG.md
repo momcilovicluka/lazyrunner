@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.191.2] - 2026-12-28
+
+### Fixed
+- Newer versions of the packages lazyrunner is built with: `serde` 1.0.229 was withdrawn, `ureq` and `tokio` have fixes, and on Linux a message with an unknown field can no longer cut the notifications off (RUSTSEC-2026-0724). 34 packages fewer in all.
+
 ## [1.191.1] - 2026-12-28
 
 ### Fixed
