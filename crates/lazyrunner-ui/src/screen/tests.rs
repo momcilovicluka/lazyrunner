@@ -7005,6 +7005,7 @@ mod magi_compare_ui;
 mod magi_cut_ui;
 mod magi_database_ui;
 mod magi_defense_ui;
+mod magi_drift_ui;
 mod magi_events_ui;
 mod magi_feeds_ui;
 mod magi_jobs_ui;

@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_drift_ui.rs
+expression: middle
+---
+  K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
+ requests  endpoints  spec  heatmap    85 shown · 0 errors · avg 194 ms of the 77 with a time
+ Tab requests/endpoints · j k choose · l its requests · Enter details · v errors only · a app · s sort (total)
+ / filter · C compare every one · y copy · o log · O open in editor · c clear · Esc back
+ 位 相  · PHASE   each 30 s's p95 against its own median of the last 10 min   ─ LOCK  ┴ DRIFT  ╂ OUT
+ APP       METHOD  COUNT ERRORS     AVG     P95     MAX  ENDPOINT             LAST 10 MIN           PHASE
+ Billing   GET         2      0    3000    3000    3000  /api/reports         ··················╌╌  TOO FEW
+ Orders    GET        23      0     222     900     900  /api/orders/{id}     ──────────────···╂╂╂  位 相 差  OUT OF PHASE
+ Orders    GET        23      0     120     250     250  /api/stock/{id}      ──────────────···┴┴┴  位 相 ず れ  DRIFT
+ Billing   GET        23      0      41      45      45  /api/invoices/{id}   ──────────────···───  位 相 同 期  LOCK
+ Billing   GET         6      0      20      20      20  /api/regions         ····················  QUIET
+ Orders    GET         8      0       -       -       -  /api/me              ··········???·???·??  TIME UNKNOWN
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                 MAGI
+  U  start all                                                           :  commands   x  menu   ?  keys   ,  settings

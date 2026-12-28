@@ -539,7 +539,7 @@ pub struct Times {
 }
 
 impl Times {
-    fn of(mut times: Vec<f64>) -> Option<Self> {
+    pub fn of(mut times: Vec<f64>) -> Option<Self> {
         times.sort_by(f64::total_cmp);
         let max = *times.last()?;
         let total: f64 = times.iter().sum();
