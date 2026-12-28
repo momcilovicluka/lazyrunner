@@ -1,0 +1,48 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_lint_ui.rs
+expression: "told(screen.render(WIDE.0, WIDE.1))"
+---
+  K Stack  E Problems  H Requests  M Migrations  A Audit ⚑ 構 文 検 査  · LINT   T Tests  P Ports  D Durations  ~ Timeline  d Database
+ projects 30  rules 1    3 errors
+ j k choose · Enter its findings · r lint · f fix · s suppress · p prune · c what changed · R all · Tab the rules · / filter · y copy · Esc back
+
+    ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱
+   ╱ PART-01      ╱ ╱ PART-02      ╱ ╱ PART-03      ╱ ╱ PART-04      ╱ ╱ PART-05      ╱ ╱ PART-06      ╱ ╱ PART-07      ╱ ╱ PART-08      ╱ ╱ PART-09      ╱
+  ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱
+ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱
+    ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱
+   ╱ PART-10      ╱ ╱ PART-11      ╱ ╱ PART-12      ╱ ╱ PART-13      ╱ ╱ PART-14      ╱ ╱ PART-15      ╱ ╱ PART-16      ╱ ╱ PART-17      ╱ ╱ PART-18      ╱
+  ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱ ╱ CLEAN        ╱
+ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱ ╱──────────────╱
+ … +12 more in the list
+ ✓ part-01                       clean                                just now
+ ✓ part-02                       clean                                just now
+ ✓ part-03                       clean                                just now
+ ✓ part-04                       clean                                just now
+ ✓ part-05                       clean                                just now
+ ✓ part-06                       clean                                just now
+ ✓ part-07                       clean                                just now
+ ✓ part-08                       clean                                just now
+ ✓ part-09                       clean                                just now
+ ✓ part-10                       clean                                just now
+ ✓ part-11                       clean                                just now
+ ✓ part-12                       clean                                just now
+ ✓ part-13                       clean                                just now
+ ✓ part-14                       clean                                just now
+ ✓ part-15                       clean                                just now
+ ✓ part-16                       clean                                just now
+ ✓ part-17                       clean                                just now
+ ✓ part-18                       clean                                just now
+ ✓ part-19                       clean                                just now
+ ✓ part-20                       clean                                just now
+ ✓ part-21                       clean                                just now
+ ✓ part-22                       clean                                just now
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                                                                   MAGI
+  u  start   b  build   U  start all                                                                                       :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00 ✓ Lint: part-26 - clean
+ 12:00:00 ✓ Lint: part-27 - clean
+ 12:00:00 ✓ Lint: part-28 - clean
+ 12:00:00 ✓ Lint: part-29 - clean
+ 12:00:00 ✗ Lint: part-30 - 3 errors

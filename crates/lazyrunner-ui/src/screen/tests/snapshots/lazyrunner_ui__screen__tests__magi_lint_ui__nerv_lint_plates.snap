@@ -1,0 +1,34 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_lint_ui.rs
+expression: told(frame)
+---
+  K  E  H  M  A ⚑ 構 文 検 査  · LINT   T  P  D  ~  d
+ projects 2  rules 1    2 errors · 1 can't lint
+ j k choose · Enter its findings · r lint · f fix · s suppress · p prune · c what changed · R all
+ Tab the rules · / filter · y copy · Esc back
+
+ ╔════════════════════════════╗ ╔════════════════════════╗
+ ║ ORDERS   不 合 格  · 2 ERRORS ║ ║ PORTAL   施 錠  · LOCKED ║
+ ╚════════════════════════════╝ ╚════════════════════════╝
+
+ ✗ orders                        2 errors    0 warnings  0 fixable    just now
+ ! portal                        can't lint - why
+
+
+
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                       MAGI
+  u  start   b  build   U  start all                           :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00 ▸ Lint: portal
+ 12:00:00 ✗ Lint: portal can't lint - why
+ 12:00:00 ✗ Lint: orders - 2 errors
