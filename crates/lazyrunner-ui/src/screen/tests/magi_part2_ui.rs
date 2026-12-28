@@ -172,7 +172,7 @@ type Fixture = (&'static str, fn() -> super::Screen);
 
 #[tokio::test]
 async fn the_nerv_screens_wear_a_light_theme_s_colours() {
-    let fixtures: [Fixture; 10] = [
+    let fixtures: [Fixture; 11] = [
         ("health", health),
         ("migrations", migrations),
         ("problems", problems),
@@ -183,6 +183,7 @@ async fn the_nerv_screens_wear_a_light_theme_s_colours() {
         ("code map", super::magi_code_ui::coded),
         ("flame", super::magi_code_ui::flamed),
         ("events", super::magi_events_ui::cart),
+        ("lint", super::magi_lint_ui::linted),
     ];
     for (name, make) in fixtures {
         let mut screen = make();

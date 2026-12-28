@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::columns::fit;
 use super::icons::Icon;
+use super::magi::screens::lint as nerv;
 use super::migrations::{Confirm, Risk, SavePointYes};
 use super::screens::Screen;
 use super::seg::{Seg, aim, ellipsis, focus_row, pad, seg, wrap};
@@ -95,7 +96,7 @@ pub enum Findings {
 }
 
 /// What the view shows: its tab, the row picked on each, the findings open with the one picked, and the files that
-/// changed since they were linted, as of when it last looked.
+/// changed since they were linted, as of when it last looked; and in NERV mode the projects' slabs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct View {
     pub tab: Tab,
@@ -105,6 +106,7 @@ pub struct View {
     pub note: Option<String>,
     pub stale: BTreeSet<String>,
     pub looked: Option<Instant>,
+    pub wall: nerv::Wall,
 }
 
 impl View {
@@ -447,13 +449,16 @@ fn open_finding(ui: &mut Ui, controller: &mut Controller, which: &Findings, at: 
     with(ui, |view| view.note = Some(format!("opened {file}:{line} in the editor")));
 }
 
-/// Which files changed since they were linted, looked at again once it's been a while.
+/// Which files changed since they were linted, looked at again once it's been a while, and how the slabs stand.
 fn look(ui: &mut Ui, controller: &Controller) {
     let now = ui.now;
     let due = |view: &View| view.looked.is_none_or(|at| now.saturating_duration_since(at) >= STALE_EVERY);
     if view(ui).is_some_and(due) {
         let stale = controller.stale_lint_files();
         with(ui, |view| (view.stale, view.looked) = (stale, Some(now)));
+    }
+    if let Some(wall) = view(ui).and_then(|view| view.wall.seen(ui, controller)) {
+        with(ui, |view| view.wall = wall);
     }
 }
 
@@ -468,6 +473,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     lines.push(Vec::new());
     let note = view.note.as_ref().map_or(0, |_| NOTE_ROWS);
     let room = rows.saturating_sub(lines.len() + note).max(1);
+    let over = over(ui, controller, &view, (cells, room));
+    let room = room - over.len();
+    lines.extend(over);
     lines.extend(match &view.findings {
         Some(which) => findings_lines(ui, controller, which, &view, (cells, room)),
         None => body(ui, controller, &view, (cells, room)),
@@ -477,6 +485,15 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     }
     lines.resize(rows, Vec::new());
     lines.into_iter().map(|line| aim(fit(line, cells), mouse::Target::Box)).collect()
+}
+
+/// What NERV mode has over the list of projects.
+fn over(ui: &Ui, controller: &Controller, view: &View, size: (usize, usize)) -> Vec<Vec<Seg>> {
+    if view.findings.is_some() || view.tab != Tab::Projects {
+        return Vec::new();
+    }
+    let shown = shown(ui, controller, view);
+    nerv::over(ui, controller, &view.wall, (&shown, list_filter::kept(&shown, view.at())), size)
 }
 
 /// The tabs with how many rows each has, then the totals over every project.

@@ -107,6 +107,11 @@ impl Controller {
         self.lint.job.as_ref().map(|job| job.key.as_str())
     }
 
+    /// Whether this target waits for its turn in the run.
+    pub fn lint_waits(&self, key: &str) -> bool {
+        self.lint.queue.iter().any(|waiting| waiting == key)
+    }
+
     /// When this target began to lint, while it does.
     pub(super) fn lint_began(&self, key: &str) -> Option<Instant> {
         self.lint.job.as_ref().filter(|job| job.key == key).map(|job| job.started)
