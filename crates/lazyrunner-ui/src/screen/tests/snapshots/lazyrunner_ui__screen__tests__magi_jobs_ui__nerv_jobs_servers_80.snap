@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_jobs_ui.rs
+expression: "screen.render(NARROW.0, NARROW.1)"
+---
+─ A P P S  機 体  ────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳               ┬               ┬               ┬
+ ▸ ◆ Orders   ○┃ ■ Billing   ○ │ ■ Shop   ○ sto│ ■ Docs   ○ sto│ ■ Console   ○ s
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃               │               │               │
+               ┃               │   dev server …│   watch build…│   live · dev
+               ┃               │               │               │
+               ┃               │               │               │
+  ┌─ Background jobs  Recurring 3 · Jobs 1 · Servers 2 ──────────────────────┐
+  │  2 servers · 1 dead · ShopLocal @ localhost                              │
+  │                                                                          │
+  │ ╔══════════════════════════════════════════════════════════════════════╗ │
+  │ ║ 信 号 途 絶  · SIGNAL LOST   old:99:def · last heartbeat 15m00s ago      ║ │
+  │ ╚══════════════════════════════════════════════════════════════════════╝ │
+no│ ⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤ │
+  │                                                                          │
+po│  ● web:1234:abc                      20 workers  default, emails       … │t
+  │  ✗ old:99:def                        5 workers   default               … │
+u │ j k pick · w dashboard · Tab recurring · Esc closes                      │re
+b └──────────────────────────────────────────────────────────────────────────┘
+U starts all   ┃               │               │               │
+               ┃               │               │               │
+               ┃               │               │               │
+               ┃               │               │               │
+               ┃               │               │               │
+               ┃               │               │               │
+               ┃               │               │               │
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample MAGI
+  u  start   b  build   U  start all           :  commands   x  menu   ?  keys

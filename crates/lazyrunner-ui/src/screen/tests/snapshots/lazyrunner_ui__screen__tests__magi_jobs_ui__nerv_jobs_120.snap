@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_jobs_ui.rs
+expression: "screen.render(MIDDLE.0, MIDDLE.1)"
+---
+─ A P P S  機 体  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                       ┬                       ┬                       ┬
+ ▸ ◆ Orders   ○ stopped┃ ■ Billing   ○ stopped │ ■ Shop   ○ stopped ───│ ■ Docs   ○ stopped ───│ ■ Console   ○ stopped ─
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                       │                       │                       │
+                       ┃                       │   dev server · dev    │   watch build · watch │   live · dev
+                       ┃                       │                       │                       │
+  ┌─ Background jobs  Recurring 3 · Jobs 1 · Servers 2 ──────────────────────────────────────────────────────────────┐
+  │  3 recurring · ShopLocal @ localhost                                                                             │
+  │                                                                                                                  │
+  │  次 回 実 行  · NEXT RUN                                                                                             │
+  │  ┃ ┌─┐ ┌─╴ • ┌─┐ ┌─┐ ┃  send-digest                                                                              │
+  │  ┃ │ │ └─┐   │ │ │ │ ┃  every 15 min                                                                             │
+  │  ┃ └─┘ ╶─┘ • └─┘ └─┘ ┃                                                                                           │
+  │                                                                                                                  │
+  │  ✓ nightly-cleanup         daily at 02:00            0 2 * * *        ━━━━━•╌╌╌╌╌ in 11h 20m  1.2s · 12h 40m ago │
+  │  ✗ send-digest             every 15 min              */15 * * * *     ━━━•╌╌╌╌╌╌╌ in 5m00s    failed · 10m00s a… │
+  │  · quarterly-report        0 6 1 1,4,7,10 *                                                   never run          │
+  │ j k pick · t triggers (asks) · o log · w dashboard · Tab jobs · Esc closes                                       │
+  └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+    U  starts all      ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+                       ┃                       │                       │                       │
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                         MAGI
+  u  start   b  build   U  start all                                     :  commands   x  menu   ?  keys   ,  settings

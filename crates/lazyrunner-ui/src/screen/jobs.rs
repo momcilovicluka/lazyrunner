@@ -19,6 +19,7 @@ use lazyrunner_core::run::{Controller, cron, entries, format_age, format_duratio
 use super::columns::{chunk, linked};
 use super::icons::{self, Icon};
 use super::jobs_motion as motion;
+use super::magi::screens::jobs as nerv;
 use super::migrations::{Confirm, Risk, SavePointYes};
 use super::seg::{self, Seg, ellipsis, focus_row, pad, seg};
 use super::theme::C;
@@ -454,7 +455,12 @@ fn body(
         Tab::Jobs => snapshot.jobs.iter().map(|job| job_row(ui, controller, job, inner)).collect(),
         Tab::Servers => snapshot.servers.iter().map(|server| server_row(ui, server, inner)).collect(),
     };
-    let mut lines = vec![header(controller, snapshot, view.tab), Vec::new()];
+    let mut lines = vec![header(controller, snapshot, view.tab)];
+    lines.extend(match view.tab {
+        Tab::Recurring => nerv::next_run(ui, controller, snapshot, (inner, room)),
+        Tab::Jobs => vec![Vec::new()],
+        Tab::Servers => nerv::lost(ui, snapshot, (inner, room)),
+    });
     let tail = if view.tab == Tab::Jobs { queues(snapshot) } else { Vec::new() };
     if rows.is_empty() {
         lines.push(vec![seg(format!(" No {} jobs.", empty_word(view.tab)), C::DarkGray)]);

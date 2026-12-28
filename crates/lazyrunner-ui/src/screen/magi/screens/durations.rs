@@ -13,11 +13,11 @@ use unicode_width::UnicodeWidthStr;
 
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::super::{Overlay, Ui, line_digits, stack};
+use super::super::super::{Overlay, Ui, stack};
 use super::super::canvas::{Rgb, hue};
 use super::super::labels::Labels;
-use super::super::{letter_spaced, nerv};
-use super::{labels, pair, plate};
+use super::super::nerv;
+use super::{clock, labels, pair, plate};
 
 const DELAY: (&str, &str) = ("遅延", "DELAY");
 const OVER_LIMIT: (&str, &str) = ("限界突破", "OVER LIMIT");
@@ -26,10 +26,8 @@ const DELAYED: f64 = 0.25;
 const OVER: f64 = 1.0;
 /// The plate's gap before it.
 const GAP: usize = 1;
-/// The clock's frame, and what it says beside it.
-const FRAME: &str = "┃";
+/// What the clock says beside it.
 const USUAL: &str = "USUAL";
-const SECONDS_IN: (u64, u64) = (60, 3600);
 const ELAPSED: (&str, &str) = ("経過時間", "ELAPSED");
 /// The hundredths a live readout adds while it moves.
 const HUNDREDTHS: f64 = 100.0;
@@ -120,39 +118,19 @@ pub fn slowed(labels: Labels, change: Option<f64>) -> Seg {
     seg(format!("{}{said}{}", " ".repeat(GAP), " ".repeat(pad)), color)
 }
 
-/// `seconds` as a clock reads it: `mm:ss`, or `h:mm:ss` from an hour.
-fn clock_face(seconds: f64) -> String {
-    let whole = seconds.round().max(0.0) as u64;
-    let (minute, hour) = SECONDS_IN;
-    match whole >= hour {
-        true => format!("{}:{:02}:{:02}", whole / hour, whole % hour / minute, whole % minute),
-        false => format!("{:02}:{:02}", whole / minute, whole % minute),
-    }
-}
-
 /// Whether `room` rows of details have place for a big clock, with something `under_way` or without.
 pub fn roomy(room: usize, under_way: bool) -> bool {
     room >= if under_way { ROOMY.0 } else { ROOMY.1 }
 }
 
-/// `face` in the clock's frame and the usual beside it: in line digits when it's `big`, else spaced out in a row.
+/// `face` on the clock and the usual beside it: in line digits when it's `big`, else in a row.
 fn framed(ui: &Ui, face: &str, ink: Style, usual: Option<f64>, big: bool) -> Vec<Vec<Seg>> {
-    let frame = || styled(FRAME, nerv::style(ui, hue::accent(), false));
-    let dim = nerv::style(ui, hue::accent_dim(), true);
-    let usual = usual.map_or("–".to_string(), clock_face);
-    if !big {
-        let face = styled(format!("  {}  ", letter_spaced(face)), ink);
-        return vec![vec![seg(" ", C::Gray), frame(), face, frame(), styled(format!("  {USUAL} {usual}"), dim)]];
+    let said = |text: String| styled(text, nerv::style(ui, hue::accent_dim(), true));
+    let usual = usual.map_or("–".to_string(), clock::face);
+    match big {
+        true => clock::big(ui, ("", face), ink, [String::new(), USUAL.to_string(), usual].map(said)),
+        false => vec![clock::small(ui, ("", face), ink, said(format!("{USUAL} {usual}")))],
     }
-    let beside = [String::new(), USUAL.to_string(), usual];
-    line_digits::face(face)
-        .into_iter()
-        .zip(beside)
-        .map(|(row, said)| {
-            let digits = styled(format!(" {row} "), ink);
-            vec![seg(" ", C::Gray), frame(), digits, frame(), styled(format!("  {said}"), dim)]
-        })
-        .collect()
 }
 
 /// The picked item's last run on the INTERNAL clock (red when it failed), `big` or not, and its usual; under it its
@@ -166,7 +144,7 @@ pub fn clock(
 ) -> Option<Vec<Vec<Seg>>> {
     labels(ui)?;
     let ink = nerv::style(ui, if ok { hue::bright() } else { hue::bad() }, false);
-    let mut rows = framed(ui, &clock_face(last), ink, usual, big);
+    let mut rows = framed(ui, &clock::face(last), ink, usual, big);
     rows.push(vec![
         seg(" ", C::Gray),
         seg(if trend.is_empty() { "–".into() } else { trend }, color),
@@ -178,9 +156,8 @@ pub fn clock(
 /// What a live readout shows after `seconds`: to the hundredth while it `moves` - but not in line digits from an hour
 /// on, where they'd have no room.
 fn live_face(seconds: f64, moves: bool, big: bool) -> String {
-    let whole = clock_face(seconds.floor());
-    let (_, hour) = SECONDS_IN;
-    match moves && !(big && seconds >= hour as f64) {
+    let whole = clock::face(seconds.floor());
+    match moves && !(big && seconds >= clock::HOUR as f64) {
         true => format!("{whole}:{:02}", (seconds.fract() * HUNDREDTHS) as u64),
         false => whole,
     }
@@ -232,13 +209,6 @@ pub fn moving(ui: &Ui, controller: &Controller) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_clock_reads_minutes_and_seconds_then_hours() {
-        assert_eq!(clock_face(55.0), "00:55");
-        assert_eq!(clock_face(125.4), "02:05");
-        assert_eq!(clock_face(3725.0), "1:02:05");
-    }
 
     #[test]
     fn past_its_usual_it_races_and_past_double_it_is_in_danger() {

@@ -1,0 +1,42 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_jobs_ui.rs
+expression: far
+---
+─ A P P S  機 体  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┳                                 ┬                                 ┬                                 ┬
+ ▸ ◆ Orders  :47201  ○ stopped ━━┃ ■ Billing  :47202  ○ stopped ───│ ■ Shop  :47301  ○ stopped ──────│ ■ Docs   ○ stopped ─────────────│ ■ Console  :47303  ○ stopped ────
+╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱┃                                 │                                 │                                 │
+                                 ┃                                 │   dev server · dev              │   watch build · watch           │   live · dev
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                 ┌─ Background jobs  Recurring 2 · Jobs 1 · Servers 2 ──────────────────────────────────────────────────────────────────────────────────┐
+                 │  2 recurring · ShopLocal @ localhost                                                                                                 │
+                 │                                                                                                                                      │
+                 │  次 回 実 行  · NEXT RUN                                                                                                                 │
+                ◆│  ┃        ┌─┐ ╶─┐ • ╶─┐ ┌─┐ •   ╷ ┌─┐ ┃  nightly-cleanup                                                                             │
+                 │  ┃ 4 DAYS │ │ ╶─┤   ┌─┘ │ │     │ │ │ ┃  daily at 02:00                                                                              │
+        not start│  ┃        └─┘ ╶─┘ • └─╴ └─┘ •   ╵ └─┘ ┃                                                                                              │
+                 │                                                                                                                                      │
+        port 4720│  ✓ nightly-cleanup         daily at 02:00            0 2 * * *        ━━━━━━━━━•╌ in 4d 3h    1.2s · 12h 40m ago                     │ed yet
+                 │  · quarterly-report        0 6 1 1,4,7,10 *                                                   never run                              │
+         u  start│ j k pick · t triggers (asks) · o log · w dashboard · Tab jobs · Esc closes                                                           │3 · free
+         b  build└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+         U  starts all           ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+                                 ┃                                 │                                 │                                 │
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                                           MAGI
+  u  start   b  build   U  start all                                                                                       :  commands   x  menu   ?  keys   ,  settings

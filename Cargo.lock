@@ -1284,7 +1284,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lazyrunner"
-version = "1.198.0"
+version = "1.199.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "lazyrunner-core"
-version = "1.198.0"
+version = "1.199.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -1327,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "lazyrunner-ui"
-version = "1.198.0"
+version = "1.199.0"
 dependencies = [
  "anyhow",
  "arboard",
