@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.205.1] - 2026-12-28
+
+### Fixed
+- Starting Claude Code, or any agent with lazyrunner's tools, no longer takes your keys before it does anything: it asks for the list of tools as it connects, and that looked like a call the agent made. Follow mode now starts with its first tool call (#128, thanks @ognjen004028).
+
 ## [1.205.0] - 2026-12-28
 
 ### Changed
