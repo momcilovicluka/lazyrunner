@@ -16,6 +16,7 @@ use super::compare_all::{Item, Run, Stage, View, endpoints, place, said, slower,
 use super::compare_paint::{over, which};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
+use super::magi::screens::phase as nerv;
 use super::mouse::Target;
 use super::requests::{app_name, cut, status_color, took};
 use super::seg::{self, Seg, aim, eighths, focus_row, pad, seg};
@@ -81,7 +82,7 @@ fn apps(controller: &Controller, keys: &[String]) -> String {
 pub fn animating(ui: &Ui) -> bool {
     let (Some(Overlay::CompareAll(_)), Some(run)) = (&ui.overlay, &ui.compare_all.run) else { return false };
     let going = run.now.ending.is_none() && super::stack::moving(ui);
-    going || run.landed.iter().any(|landed| into(ui, *landed, LIT).is_some())
+    going || run.landed.iter().any(|landed| into(ui, *landed, LIT).is_some()) || nerv::growing(ui, run)
 }
 
 fn listed(
@@ -91,26 +92,33 @@ fn listed(
     view: &mut View,
     (width, rows): (usize, usize),
 ) -> Vec<Vec<Seg>> {
-    let columns = Columns::of(width);
+    let items = run.items(view.all);
+    let at = place(run, view);
+    let plot = nerv::Beside::of(ui, run, &items, (width, rows));
+    let list = plot.as_ref().map_or(width, |plot| plot.list);
+    let columns = Columns::of(list);
     let mut out = if rows < TIGHT_ROWS {
         // On a screen of a few rows the list matters most.
         vec![if run.now.ending.is_some() { title(ui, controller, run) } else { progress(ui, run, width) }]
     } else {
-        over_list(ui, controller, run, &columns, (width, rows))
+        over_list(ui, controller, (run, &items, at), &columns, (width, rows))
     };
-    let items = run.items(view.all);
-    let at = place(run, view);
     let foot = at.map(|at| in_full(run, items[at], width)).unwrap_or_default();
     let foot = if out.len() + LIST_LEAST + foot.len() <= rows { foot } else { Vec::new() };
-    let height = rows.saturating_sub(out.len() + foot.len());
-    let (lines, picked) = lines(ui, controller, (run, &items, at), &columns, width);
+    let room = rows.saturating_sub(out.len() + foot.len());
+    let (lines, picked) = lines(ui, controller, (run, &items, at), &columns, list);
+    let height = room - plot.as_ref().map_or(0, |plot| plot.under(&items, lines.len(), room));
     if let Some(picked) = picked {
         // What stands over the first one is seen with it.
         let wanted = if at == Some(0) { 0 } else { view.top };
         view.top = wanted.max((picked + 1).saturating_sub(height)).min(picked);
     }
     view.top = view.top.min(lines.len().saturating_sub(height));
-    out.extend(lines.into_iter().skip(view.top).take(height));
+    let shown = lines.into_iter().skip(view.top).take(height).collect();
+    out.extend(match &plot {
+        Some(plot) => plot.draw(ui, (run, &items, at), shown, (view.top, room)),
+        None => shown,
+    });
     out.resize(rows.saturating_sub(foot.len()), Vec::new());
     out.extend(foot);
     out
@@ -120,29 +128,41 @@ fn listed(
 fn over_list(
     ui: &Ui,
     controller: &Controller,
-    run: &Run,
+    (run, items, picked): (&Run, &[Item], Option<usize>),
     columns: &Columns,
     (width, rows): (usize, usize),
 ) -> Vec<Vec<Seg>> {
-    let mut out = vec![title(ui, controller, run), progress(ui, run, width)];
+    let told = progress(ui, run, width);
+    let mut out = nerv::heading(ui, run, (names(ui, controller, run), told.clone()), width)
+        .unwrap_or_else(|| vec![title(ui, controller, run), told]);
     out.extend(viewbar::keys(if run.now.ending.is_some() { HINT } else { GOING_HINT }, width));
     let notes = notes(controller, run).into_iter();
     let notes = notes.flat_map(|text| seg::wrap(&[seg(format!(" ▲ {text}"), C::Yellow)], width, 3, NOTE_ROWS));
     out.extend(notes.take(rows.saturating_sub(out.len() + 1 + LIST_LEAST)));
+    let room = rows.saturating_sub(out.len() + 1 + LIST_LEAST + FOOT_ROWS);
+    out.extend(nerv::band(ui, (run, items, picked), (width, rows, room)));
     out.push(columns.head(controller, run));
     out
 }
 
 fn title(ui: &Ui, controller: &Controller, run: &Run) -> Vec<Seg> {
+    let mut row = names(ui, controller, run);
+    row.push(seg(format!("   {}", verdict(run)), C::Gray));
+    row
+}
+
+/// The view's name, and the two worktrees on either side of the seam.
+fn names(ui: &Ui, controller: &Controller, run: &Run) -> Vec<Seg> {
     let icon = icons::icon(ui.nerd, Icon::Compare);
-    vec![
-        seg(format!(" {icon} Every endpoint  "), C::White),
-        seg(controller.worktree_name(&controller.root), worktrees::color(&controller.root)),
-        seg(" ▌", worktrees::color(&controller.root)),
-        seg("▐ ", worktrees::color(&run.there.root)),
-        seg(run.there.name.clone(), worktrees::color(&run.there.root)),
-        seg(format!("   {}", verdict(run)), C::Gray),
-    ]
+    let (here, there) = (worktrees::color(&controller.root), worktrees::color(&run.there.root));
+    let (name, seam) = match nerv::name(ui) {
+        Some([name, seam]) => (name, vec![seam]),
+        None => (seg(format!(" {icon} Every endpoint  "), C::White), vec![seg(" ▌", here), seg("▐ ", there)]),
+    };
+    let mut row = vec![name, seg(controller.worktree_name(&controller.root), here)];
+    row.extend(seam);
+    row.push(seg(run.there.name.clone(), there));
+    row
 }
 
 /// How far it is, as a bar while it goes on.
@@ -151,7 +171,8 @@ fn progress(ui: &Ui, run: &Run, width: usize) -> Vec<Seg> {
     let seconds = run.now.elapsed.as_secs_f64();
     match run.now.ending {
         None => {
-            let bar = eighths(done as f64 / all.max(1) as f64, BAR_CELLS.min(width / 3));
+            let (share, cells) = (done as f64 / all.max(1) as f64, BAR_CELLS.min(width / 3));
+            let bar = nerv::gauge(ui, share, cells).unwrap_or_else(|| eighths(share, cells));
             vec![
                 seg(format!(" {} ", spinner(ui)), C::Cyan),
                 seg(bar, C::Cyan),
@@ -264,7 +285,7 @@ impl Columns {
 }
 
 /// A line's mark, and its colour once it's settled.
-fn look(rank: Option<Rank>) -> (&'static str, C) {
+pub fn look(rank: Option<Rank>) -> (&'static str, C) {
     match rank {
         Some(Rank::Status | Rank::Failed) => ("✗", C::Red),
         Some(Rank::Differs) => ("~", C::Yellow),

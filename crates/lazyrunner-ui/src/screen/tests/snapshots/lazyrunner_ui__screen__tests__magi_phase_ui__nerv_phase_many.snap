@@ -1,0 +1,44 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_phase_ui.rs
+expression: "screen.render(LARGE.0, LARGE.1)"
+---
+  K Stack  E Problems ⇄ 通 信 記 録  · REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ 位 相 差  · PHASE   main ║ sample-fix   60 endpoints compared in 1.4 s                                                                            ╔════════════════════════╗
+ 60 differ                                                                                                                                      ║  位 相 差  OUT OF PHASE   ║
+ IN PHASE 0/60                                                                                                                                  ╚════════════════════════╝
+ j k choose · Enter in full · v all of them · . again · C another worktree · y copy · Esc back
+ ▲ Billing's endpoints aren't compared: Billing isn't running here - start it to compare
+   ENDPOINT                    APP         main          sample-fix
+ ~ /api/things/00              Orders      200  20 ms    200  10 ms    1 difference: $.total               ─────────────────────┐
+ ~ /api/things/01              Orders      200  20 ms    200  20 ms    1 difference: $.total               ─────────────────────┼─────────┐
+ ~ /api/things/02              Orders      200  20 ms    200  30 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┐
+ ~ /api/things/03              Orders      200  20 ms    200  40 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┐
+ ~ /api/things/04              Orders      200  20 ms    200  50 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┐
+ ~ /api/things/05              Orders      200  20 ms    200  60 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┼──┐
+ ~ /api/things/06              Orders      200  20 ms    200  10 ms    1 difference: $.total               ─────────────────────┤         │     │   │  │  │
+ ~ /api/things/07              Orders      200  20 ms    200  20 ms    1 difference: $.total               ─────────────────────┼─────────┤     │   │  │  │
+ ~ /api/things/08              Orders      200  20 ms    200  30 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┤   │  │  │
+ ~ /api/things/09              Orders      200  20 ms    200  40 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┤  │  │
+ ~ /api/things/10              Orders      200  20 ms    200  50 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┤  │
+ ~ /api/things/11              Orders      200  20 ms    200  60 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┼──┤
+ ~ /api/things/12              Orders      200  20 ms    200  10 ms    1 difference: $.total               ─────────────────────┤         │     │   │  │  │
+ ~ /api/things/13              Orders      200  20 ms    200  20 ms    1 difference: $.total               ─────────────────────┼─────────┤     │   │  │  │
+ ~ /api/things/14              Orders      200  20 ms    200  30 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┤   │  │  │
+ ~ /api/things/15              Orders      200  20 ms    200  40 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┤  │  │
+ ~ /api/things/16              Orders      200  20 ms    200  50 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┤  │
+ ~ /api/things/17              Orders      200  20 ms    200  60 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┼──┤
+ ~ /api/things/18              Orders      200  20 ms    200  10 ms    1 difference: $.total               ─────────────────────┤         │     │   │  │  │
+ ~ /api/things/19              Orders      200  20 ms    200  20 ms    1 difference: $.total               ─────────────────────┼─────────┤     │   │  │  │
+ ~ /api/things/20              Orders      200  20 ms    200  30 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┤   │  │  │
+ ~ /api/things/21              Orders      200  20 ms    200  40 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┤  │  │
+ ~ /api/things/22              Orders      200  20 ms    200  50 ms    1 difference: $.total               ─────────────────────┼─────────┼─────┼───┼──┤  │
+                                                                                                           ─┬─────────┬─────────╂─────────╫─────┴───╂──┴──┴───┬─────────┬─
+                                                                                                            8×        4×        2×        ±0        2×        4×        8×
+                                                                                                           ◀ LONGER HERE                                    LONGER THERE ▶
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ GET /api/things/00   1 difference: $.total
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                                                      MAGI
+  s  stop   S  stop all                                                                                                    :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing 5 endpoints with sample-fix…

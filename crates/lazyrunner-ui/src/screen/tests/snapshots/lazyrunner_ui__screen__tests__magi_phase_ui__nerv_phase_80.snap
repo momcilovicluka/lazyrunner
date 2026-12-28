@@ -1,0 +1,24 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_phase_ui.rs
+expression: small
+---
+  K  E ⇄ 通 信 記 録  · REQUESTS   M  A  I  T  P  D  ~  d
+ 位 相 差  · PHASE   main ║ sample-fix   5 endpoints compared in 1.4 s
+ 2 differ · 1 didn't answer · 1 slower here · 1 the same
+ IN PHASE 2/4   WORST 40.0× SLOWER HERE   LOST 1   位 相 差  OUT OF PHASE
+ j k choose · Enter in full · v all of them · . again · C another worktree
+ y copy · Esc back
+ ▲ Billing's endpoints aren't compared: Billing isn't running here - start it to
+   compare
+   ENDPOINT                      main sam…
+ ✗ /api/customers                500  200  another status
+ ✗ /api/products                 200  —    no answer from sample-fix: connecti…
+ ~ /api/orders/{id}              200  200  3 differences, $.items[id=4].total …
+ ▲ /api/stock/{id}               200  200  the same, 40.0× slower here
+────────────────────────────────────────────────────────────────────────────────
+ GET /api/customers?page=2   another status
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1                      MAGI
+  s  stop   S  stop all          :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing 5 endpoints with sample-fix…

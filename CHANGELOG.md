@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.195.0] - 2026-12-28
+
+### Added
+- With the three old computers awake, comparing every endpoint shows how far apart the two worktrees are: a line for each, bent to how much longer it took on one side.
+
 ## [1.194.0] - 2026-12-28
 
 ### Added
