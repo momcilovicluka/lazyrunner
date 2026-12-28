@@ -531,7 +531,7 @@ fn database_view(ui: &mut Ui, controller: &mut Controller, args: &Value) {
             found.map(|at| (group, at))
         })
     };
-    let found = ["name", "from", "database"].iter().find_map(|field| args[*field].as_str().and_then(&named));
+    let found = ["name", "from", "database"].iter().find_map(|field| args[*field].as_str().and_then(named));
     if let Some((group, at)) = found {
         (picker.group, picker.index, picker.filter) = (group, at, String::new());
         ui.motion.flash(Spot::Clicked(Target::Item(at)), ui.now);

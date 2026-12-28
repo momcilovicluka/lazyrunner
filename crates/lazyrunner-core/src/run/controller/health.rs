@@ -58,7 +58,7 @@ impl Controller {
             Metric::P95 => self.served_last_minute(&app.key).p95_ms,
             Metric::Errors => {
                 let minute = self.served_last_minute(&app.key);
-                (minute.count >= FEWEST_REQUESTS).then(|| minute.failed as f64 / minute.count as f64)
+                (minute.count >= FEWEST_REQUESTS).then_some(minute.failed as f64 / minute.count as f64)
             }
             Metric::Memory => state.memory_mb.map(f64::from),
             Metric::Cpu => state.cpu.map(f64::from),
@@ -225,7 +225,7 @@ impl Controller {
             }
             let key = self.apps[index].key.clone();
             let minute = self.served_last_minute(&key);
-            let errors = (minute.count > 0).then(|| minute.failed as f64 / minute.count as f64);
+            let errors = (minute.count > 0).then_some(minute.failed as f64 / minute.count as f64);
             self.health.sample(&key, minute.p95_ms, errors, now);
         }
     }

@@ -14,6 +14,7 @@ use serde_json::json;
 
 use super::super::Overlay;
 use super::super::migrations::{Risk, SavePointYes};
+use super::super::theme::C;
 use super::super::worktree_new::{self as new, Field};
 use super::{Screen, screen};
 
@@ -223,7 +224,7 @@ async fn below_the_disk_floor_the_free_space_is_amber_and_a_new_worktree_is_refu
     assert!(frame.contains("9.0 GB free on this volume - below diskFloorGb (15 GB)"), "{frame}");
     let (buffer, _) = screen.cells();
     let amber = color_of(&buffer, "below diskFloorGb");
-    assert_eq!(amber, color_of(&buffer, "●3"), "amber, as the changed files are");
+    assert_eq!(Some(amber), screen.ui.theme.style(C::Yellow, None).fg, "amber");
     screen.press("n");
     typed(&mut screen, "feature/new");
     screen.press("Enter");

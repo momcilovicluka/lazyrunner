@@ -34,7 +34,7 @@
 <text x="89.6" y="133.7" fill="#6c7086" textLength="302.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> · 5 errors · 2 warnings · 3 fixable</text>
 <rect x="14.0" y="156.0" width="25.2" height="18" fill="#cba6f7"/>
 <rect x="39.2" y="156.0" width="1402.8" height="18" fill="#cba6f7"/>
-<text x="14.0" y="169.7" fill="#f38ba8" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✗ </text>
+<text x="14.0" y="169.7" fill="#8f0f32" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✗ </text>
 <text x="39.2" y="169.7" fill="#1e1e2e" textLength="1402.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">web/shop/libs/checkout/src/address-form.ts:3:10   unused-imports/no-unused-impo…  'Country' is defined but never used. (fixable)                                       </text>
 <text x="14.0" y="187.7" fill="#f38ba8" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> ✗ </text>
 <text x="39.2" y="187.7" fill="#ffffff" textLength="420.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">web/shop/libs/checkout/src/address-form.ts:57:9   </text>

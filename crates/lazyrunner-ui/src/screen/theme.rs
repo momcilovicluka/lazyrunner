@@ -121,9 +121,22 @@ impl Theme {
         Some((channel(0)?, channel(2)?, channel(4)?))
     }
 
+    /// `color` as it reads on the selection bar, when its own shade there doesn't: the same hue, darker or lighter.
+    fn on_bar(&self, color: C) -> Option<(u8, u8, u8)> {
+        let bar = self.bg.get(&C::FocusBack).and_then(|code| sgr(code).bg).and_then(color_rgb)?;
+        let shade = self.rgb(color)?;
+        let readable = super::readable::on(shade, bar, self.rgb(C::FocusText)?);
+        (readable != shade).then_some(readable)
+    }
+
     /// Text in `fg`, on `bg` when given (reverse video when the theme has no colour for it, as with NO_COLOR).
     pub fn style(&self, fg: C, bg: Option<C>) -> Style {
         let mut style = self.fg.get(&fg).map_or_else(|| Style::new().fg(Color::Reset), |code| sgr(code));
+        if bg == Some(C::FocusBack)
+            && let Some((r, g, b)) = self.on_bar(fg)
+        {
+            style = style.fg(Color::Rgb(r, g, b));
+        }
         if let Some(bg) = bg {
             match self.bg.get(&bg) {
                 Some(code) => style = style.patch(sgr(code)),
@@ -490,6 +503,31 @@ mod tests {
         let tokyo = themes.iter().find(|theme| theme.id == "tokyo-night").unwrap();
         assert_eq!(tokyo.style(C::Red, None), Style::new().fg(Color::Rgb(0xf7, 0x76, 0x8e)));
         assert_eq!(tokyo.terminal.as_ref().and_then(|t| t.1.as_deref()), Some("#1a1b26"));
+    }
+
+    #[test]
+    fn every_colour_reads_on_the_selection_bar_in_every_theme_as_well_as_its_text_does() {
+        use super::super::readable::{ENOUGH, contrast};
+        for theme in load(None).0 {
+            let bar = theme.style(C::FocusText, Some(C::FocusBack)).bg.and_then(color_rgb).unwrap();
+            let on_bar = |color: C| theme.style(color, Some(C::FocusBack)).fg.and_then(color_rgb).unwrap();
+            assert_eq!(Some(on_bar(C::FocusText)), theme.rgb(C::FocusText), "{}: its text stays", theme.id);
+            let least = contrast(on_bar(C::FocusText), bar).min(ENOUGH);
+            for (name, color) in PALETTE {
+                let shown = contrast(on_bar(color), bar);
+                assert!(shown >= least, "{}: {name} on the bar is {shown:.1} to 1, under {least:.1}", theme.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_red_on_the_selection_bar_stays_red_and_one_off_it_stays_the_themes() {
+        let (themes, _) = load(None);
+        let mocha = themes.iter().find(|theme| theme.id == "catppuccin-mocha").unwrap();
+        let Some(Color::Rgb(r, g, b)) = mocha.style(C::Red, Some(C::FocusBack)).fg else { panic!("a colour") };
+        assert!(r > 2 * g.max(b), "still red: {r} {g} {b}");
+        assert_eq!(mocha.style(C::Red, None).fg.and_then(color_rgb), mocha.rgb(C::Red));
+        assert_eq!(mocha.style(C::Red, Some(C::Black)).fg.and_then(color_rgb), mocha.rgb(C::Red));
     }
 
     #[test]

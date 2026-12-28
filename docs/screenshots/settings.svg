@@ -19,9 +19,9 @@
 <rect x="795.2" y="120.0" width="646.8" height="18" fill="#cba6f7"/>
 <text x="14.0" y="133.7" fill="#cdd6f4" textLength="184.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   Startup            </text>
 <text x="198.8" y="133.7" fill="#6c7086" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
-<text x="215.6" y="133.7" fill="#f9e2af" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">●</text>
+<text x="215.6" y="133.7" fill="#5b4107" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">●</text>
 <text x="224.0" y="133.7" fill="#1e1e2e" textLength="462.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Theme                 catppuccin-mocha                </text>
-<text x="686.0" y="133.7" fill="#94e2d5" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">every project</text>
+<text x="686.0" y="133.7" fill="#154e44" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">every project</text>
 <text x="795.2" y="133.7" fill="#1e1e2e" textLength="646.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> (default: default)                                                          </text>
 <text x="14.0" y="151.7" fill="#cdd6f4" textLength="184.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">   Running            </text>
 <text x="198.8" y="151.7" fill="#6c7086" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>

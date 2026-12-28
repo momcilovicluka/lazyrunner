@@ -228,7 +228,7 @@ pub fn compare(before: &Summary, after: &Summary) -> Comparison {
         .into_iter()
         .filter_map(|measure| {
             let (before, after) = (measure.of(before)?, measure.of(after)?);
-            let percent = (before != 0.0).then(|| (after - before) / before * 100.0);
+            let percent = (before != 0.0).then_some((after - before) / before * 100.0);
             Some(Change { measure, before, after, percent, verdict: measure.verdict(before, after) })
         })
         .collect();

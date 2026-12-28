@@ -59,9 +59,9 @@
 <rect x="257.6" y="192.0" width="436.8" height="18" fill="#cba6f7"/>
 <rect x="694.4" y="192.0" width="16.8" height="18" fill="#cba6f7"/>
 <text x="14.0" y="205.7" fill="#1e1e2e" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> 09:41:05.725 </text>
-<text x="131.6" y="205.7" fill="#f38ba8" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ERR </text>
-<text x="165.2" y="205.7" fill="#89dceb" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Billing    </text>
-<text x="257.6" y="205.7" fill="#f38ba8" textLength="436.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Charge for order 1042 failed: no currency on invoice</text>
+<text x="131.6" y="205.7" fill="#8f0f32" textLength="33.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ERR </text>
+<text x="165.2" y="205.7" fill="#0e4853" textLength="92.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Billing    </text>
+<text x="257.6" y="205.7" fill="#8f0f32" textLength="436.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Charge for order 1042 failed: no currency on invoice</text>
 <text x="694.4" y="205.7" fill="#1e1e2e" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> …</text>
 <text x="711.2" y="205.7" fill="#cba6f7" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="728.0" y="205.7" fill="#89dceb" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">RequestPath  </text>

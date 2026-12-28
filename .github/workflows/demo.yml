@@ -53,6 +53,7 @@ jobs:
           . .venv/bin/activate
           pip install -q -r requirements.txt
           python -m pytest -q
+          pip-audit --progress-spinner off || echo "pip-audit found something (or could not ask)"
           alembic upgrade head
           alembic downgrade -1
           alembic upgrade head

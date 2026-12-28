@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.191.1] - 2026-12-28
+
+### Fixed
+- The selected row's colours read in every theme: a red status, a yellow warning or a green pass keeps its hue on the selection bar, darker or lighter where it used to vanish (Events, Requests, Tests, Migrations, Lint, the audit and every other list).
+- A stack's frames no longer count as errors by a word in them: `errors.py` in a Python traceback's path, or an `ErrorHandler` in a Java one, made one exception several errors and problems.
+
 ## [1.191.0] - 2026-12-25
 
 ### Added

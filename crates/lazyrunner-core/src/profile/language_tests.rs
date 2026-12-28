@@ -2,13 +2,16 @@
 //! language's preset - loaded, checked and described as one, with everything it sets itself still winning.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use super::load::resolve;
 use super::*;
 use crate::apptypes;
+use crate::output::Hue;
 use crate::profiletools::{SCHEMA, problems, schema_errors};
+use crate::run::app::AppState;
 use crate::testing::{TempDir, write};
 
 const LANGUAGES: [&str; 4] = [apptypes::PYTHON, apptypes::GO, apptypes::RUST, apptypes::JAVA];
@@ -67,6 +70,44 @@ fn with(mut app: Value, fields: &Value) -> Value {
         app[name] = value.clone();
     }
     app
+}
+
+/// What the lines of a language's app are coloured, and how many errors they count as.
+fn read(language: &str, lines: &[&str]) -> (Vec<Hue>, u64) {
+    let temp = TempDir::new("language-lines");
+    let repo = shop(&temp);
+    let app = load(&temp, &repo, &[typed(language)]).unwrap().apps.remove(0);
+    let mut state = AppState::new(language);
+    for line in lines {
+        state.receive(&app, line, Instant::now());
+    }
+    let mut hues: Vec<Hue> = state.output.newest_first(0).filter_map(|line| line.hue).collect();
+    hues.reverse();
+    (hues, state.errors)
+}
+
+#[test]
+fn a_stack_counts_by_its_exception_not_by_the_words_in_its_frames() {
+    let (red, gray) = (Hue::Red, Hue::Gray);
+    let python = [
+        ("ERROR:    Exception in ASGI application", red),
+        ("Traceback (most recent call last):", gray),
+        ("  File \"/app/.venv/starlette/middleware/errors.py\", line 164, in __call__", gray),
+        ("    raise error", gray),
+        ("  File \"/app/main.py\", line 50, in quote", gray),
+        ("ValueError: a price of 0.00 can't be quoted", red),
+        ("    error: indented, but of no stack", red),
+    ];
+    let java = [
+        ("java.lang.IllegalStateException: no price rule", red),
+        ("\tat com.shop.ErrorHandler.handle(ErrorHandler.java:42)", gray),
+        ("[ERROR] Failed to execute goal", red),
+    ];
+    for (language, printed) in [(apptypes::PYTHON, &python[..]), (apptypes::JAVA, &java[..])] {
+        let (lines, expected): (Vec<&str>, Vec<Hue>) = printed.iter().copied().unzip();
+        let errors = expected.iter().filter(|&&hue| hue == red).count() as u64;
+        assert_eq!(read(language, &lines), (expected, errors), "{language}");
+    }
 }
 
 #[test]
