@@ -7004,6 +7004,7 @@ mod magi_code_ui;
 mod magi_cut_ui;
 mod magi_database_ui;
 mod magi_defense_ui;
+mod magi_events_ui;
 mod magi_feeds_ui;
 mod magi_nerv_ui;
 mod magi_part2_ui;

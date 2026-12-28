@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_events_ui.rs
+expression: narrow
+---
+  K  E  H ≣ 傍 受 記 録  · INTERCEPT   M  A  I  T  P  D  ~  d
+ events    12 shown · 0 errors · 0 warnings   [request t1]
+ j k choose · Enter details · v level · a app
+ / filter (Name=value, Name~part, Name!=value, words) · f follow its request
+ r its request in H · ] [ a property · y copy · g G newest / oldest · Esc back
+
+ one request · 12 events · 12 apps · 11 ms
+              A01 A02 A03 A04 A05 +7  ─┐ next event, no proven call
+        +0 ms ●───┐                   INF a01        passing it on
+        +1 ms     ●───┐               INF a02        passing it on
+        +2 ms         ●───┐           INF a03        passing it on
+        +3 ms             ●───┐       INF a04        passing it on
+        +4 ms                 ●───┐   INF a05        passing it on
+        +5 ms                     ○   INF a06        passing it on
+        +6 ms                     ○   INF a07        passing it on
+        +7 ms                     ○   INF a08        passing it on
+        +8 ms                     ○   INF a09        passing it on
+        +9 ms                     ○   INF a10        passing it on
+       +10 ms                     ○   INF a11        passing it on
+       +11 ms                     ○   INF a12        passing it on
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost        MAGI
+  u  start   b  build   U  start all       :  commands   ?  keys   ,  settings

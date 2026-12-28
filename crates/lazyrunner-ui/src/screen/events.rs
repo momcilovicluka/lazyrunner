@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::columns::{fit, hue_color};
 use super::icons::Icon;
+use super::magi::screens::events as nerv;
 use super::mouse::Target;
 use super::seg::{Seg, aim, focus_row, on, pad, seg, wrap};
 use super::theme::C;
@@ -38,6 +39,9 @@ const PAGE: usize = 10;
 const LEVELS: [EventLevel; 3] = [EventLevel::Information, EventLevel::Warning, EventLevel::Error];
 const APP_CELLS: usize = 10;
 const TIME_CELLS: usize = 12;
+/// The cells a row's time takes with those either side, and its level's.
+const WHEN_CELLS: usize = TIME_CELLS + 2;
+const BADGE_CELLS: usize = 4;
 const CLOCK: &str = "%H:%M:%S%.3f";
 /// The details go beside the list on a screen this wide, under it on a narrower one; and their share of either.
 const BESIDE: usize = 110;
@@ -62,8 +66,9 @@ struct Read {
     numbers: Vec<u64>,
     errors: usize,
     warnings: usize,
-    /// When the followed request's first event came, passing or not.
+    /// When the followed request's first event came, passing or not, and its way through the apps.
     first: Option<Timestamp>,
+    trail: nerv::Trail,
 }
 
 /// What the screen shows: what narrows the events, the event picked (none: the first row, whichever it is - never while
@@ -75,6 +80,8 @@ pub struct View {
     pub picked: Option<u64>,
     pub details: bool,
     pub property: Option<usize>,
+    /// A followed request's path being drawn, in NERV mode.
+    pub drawing: nerv::Drawing,
     read: Read,
 }
 
@@ -97,10 +104,11 @@ impl View {
             return;
         }
         let mut passing = self.narrowed.of(events, 0);
-        let first = self.narrowed.followed.clone().and_then(|followed| {
-            let whole = Narrowed { followed: Some(followed), ..Narrowed::default() };
-            whole.of(events, 0).first().map(|(_, event)| event.at)
+        let whole = self.narrowed.followed.clone().map_or_else(Vec::new, |followed| {
+            Narrowed { followed: Some(followed), ..Narrowed::default() }.of(events, 0)
         });
+        let first = whole.first().map(|(_, event)| event.at);
+        let trail = nerv::Trail::of(&passing, &whole);
         let count = |levels: &[EventLevel]| passing.iter().filter(|(_, event)| levels.contains(&event.level)).count();
         let (errors, warnings) = (count(&[EventLevel::Error, EventLevel::Fatal]), count(&[EventLevel::Warning]));
         if self.narrowed.followed.is_none() {
@@ -108,7 +116,7 @@ impl View {
         }
         let numbers = passing.into_iter().map(|(number, _)| number).collect();
         let (narrowed, newest) = (self.narrowed.clone(), events.newest());
-        self.read = Read { narrowed, newest, numbers, errors, warnings, first };
+        self.read = Read { narrowed, newest, numbers, errors, warnings, first, trail };
     }
 
     /// The picked event's row: the first while none is picked, or the one picked no longer passes.
@@ -381,21 +389,23 @@ fn shortened(value: &Value, most: usize) -> Value {
     }
 }
 
-fn level_color(level: EventLevel) -> C {
+pub(super) fn level_color(level: EventLevel) -> C {
     match level {
         EventLevel::Information => C::Cyan,
         level => hue_color(level.hues().0),
     }
 }
 
-fn app_name(controller: &Controller, key: &str) -> String {
+pub(super) fn app_name(controller: &Controller, key: &str) -> String {
     controller.apps.iter().find(|app| app.key == key).map_or_else(|| key.to_string(), |app| app.name.clone())
 }
 
 pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     let cursor = ui.cursor().to_string();
+    let now = ui.now;
     let Some(view) = view_mut(ui) else { return Vec::new() };
     view.refresh(controller);
+    view.drawing.note(view.narrowed.followed.as_ref(), &view.read.trail, now);
     let view = view.clone();
     let mut lines = vec![header(&view, controller, ui.nerd, &cursor)];
     lines.extend(viewbar::keys(if view.property.is_some() { PROPERTY_KEYS } else { KEYS }, cells));
@@ -454,22 +464,34 @@ fn list(ui: &mut Ui, controller: &Controller, view: &View, (cells, room): (usize
         let why = if controller.logs.events.newest() == 0 { NONE_YET } else { NONE_PASS };
         return wrap(&[seg(format!(" {why}"), C::DarkGray)], cells, 1, room);
     }
+    let trail = &view.read.trail;
+    let lanes = nerv::lanes(ui, controller, trail, (cells, room, WHEN_CELLS + BADGE_CELLS + APP_CELLS + 1));
+    let heading = lanes.as_ref().map_or_else(Vec::new, |lanes| lanes.heading(ui, WHEN_CELLS, (cells, room)));
+    let room = room - heading.len();
     let index = view.index();
     let bar = ui.motion.bar_of(BAR, index, ui.now);
     let start = view.narrowed.followed.as_ref().and(view.read.first);
     let top = index.saturating_sub(room / 2).min(numbers.len().saturating_sub(room));
-    let shown = numbers.iter().enumerate().skip(top).take(room);
-    shown
-        .filter_map(|(at, number)| Some((at, controller.logs.events.at(*number)?)))
-        .map(|(at, event)| {
-            let row = event_row(controller, event, start, cells);
-            aim(if at == bar { focus_row(fit(row, cells), cells) } else { fit(row, cells) }, Target::Item(at))
-        })
-        .collect()
+    let drawn = nerv::drawn(ui, &view.drawing, &numbers[top..numbers.len().min(top + room)]);
+    let shown = numbers.iter().enumerate().skip(top).zip(drawn);
+    let rows = shown.filter_map(|((at, number), drawn)| {
+        let event = controller.logs.events.at(*number)?;
+        let way = lanes.as_ref().map(|lanes| lanes.row(ui, at, drawn, at == bar));
+        let row = fit(event_row(ui, controller, event, (start, way), cells), cells);
+        Some(aim(if at == bar { focus_row(row, cells) } else { row }, Target::Item(at)))
+    });
+    heading.into_iter().chain(rows).collect()
 }
 
-/// `09:41:07.123 ERR Orders     Order 7 failed`; a followed request's by how long after its first they came.
-fn event_row(controller: &Controller, event: &LogEvent, start: Option<Timestamp>, cells: usize) -> Vec<Seg> {
+/// `09:41:07.123 ERR Orders     Order 7 failed`; a followed request's by how long after its first they came, with its
+/// `way` through the apps in NERV mode.
+fn event_row(
+    ui: &Ui,
+    controller: &Controller,
+    event: &LogEvent,
+    (start, way): (Option<Timestamp>, Option<Vec<Seg>>),
+    cells: usize,
+) -> Vec<Seg> {
     let when = match start {
         Some(start) => {
             format!("{:>TIME_CELLS$}", format!("+{} ms", event.at.duration_since(start).as_millis()))
@@ -478,13 +500,17 @@ fn event_row(controller: &Controller, event: &LogEvent, start: Option<Timestamp>
     };
     let more = if event.exception.is_some() || event.message.trim_end().contains('\n') { " …" } else { "" };
     let body = if event.level == EventLevel::Information { C::Gray } else { level_color(event.level) };
-    vec![
-        seg(format!(" {when} "), C::DarkGray),
-        seg(format!("{} ", event.level.badge()), level_color(event.level)),
+    let plated = if way.is_some() { None } else { nerv::badge(ui, event.level) };
+    let badge = plated.unwrap_or_else(|| seg(format!("{} ", event.level.badge()), level_color(event.level)));
+    let mut row = vec![seg(format!(" {when} "), C::DarkGray)];
+    row.extend(way.into_iter().flatten());
+    row.extend([
+        badge,
         seg(format!("{} ", pad(&app_name(controller, &event.app), APP_CELLS)), C::DarkCyan),
         seg(plain(event.first_line(), cells), body),
         seg(more, C::DarkGray),
-    ]
+    ]);
+    row
 }
 
 /// The picked event in full: when, its level and app, its message, its properties - the picked one lit and in sight -

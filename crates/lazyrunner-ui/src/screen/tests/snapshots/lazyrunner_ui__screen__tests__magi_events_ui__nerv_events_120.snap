@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_events_ui.rs
+expression: "screen.render(MIDDLE.0, MIDDLE.1)"
+---
+  K  E  H ≣ 傍 受 記 録  · INTERCEPT   M  A  I  T  P  D  ~  d
+ events    7 shown · 2 errors · 1 warning   [request t1]
+ j k choose · Enter details · v level · a app · / filter (Name=value, Name~part, Name!=value, words)
+ f follow its request · r its request in H · ] [ a property · y copy · g G newest / oldest · Esc back
+
+ one request · 7 events · 3 apps · 201 ms
+              SHOP     ORDERS   BILLING  ─┐ the next event shown came from another app - not proof of a call
+        +0 ms ●────────┐                 INF Shop       GET /cart/7
+        +4 ms          ●                 INF Orders     Loading order 43
+       +11 ms          ●────────┐        INF Orders     Asking for invoice 7
+       +13 ms          ┊        ●        INF Billing    GET /api/invoices/7
+       +52 ms          ┊        ●        WRN Billing    Retry 1 of 3
+      +198 ms          ┌────────╳        ERR Billing    Timeout expired
+      +201 ms          ╳                 ERR Orders     Billing answered 500
+
+
+
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                 MAGI
+  u  start   b  build   U  start all                                               :  commands   ?  keys   ,  settings
