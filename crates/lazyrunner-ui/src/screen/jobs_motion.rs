@@ -99,7 +99,7 @@ fn moving(ui: &Ui) -> bool {
 /// How far into a motion that began `at` it is now, 0 to 1, while it lasts `length` and motion runs.
 pub(super) fn into(ui: &Ui, at: Option<Instant>, length: Duration) -> Option<f64> {
     let since = ui.now.saturating_duration_since(at?);
-    (moving(ui) && since < length).then(|| since.as_secs_f64() / length.as_secs_f64())
+    (moving(ui) && since < length).then_some(since.as_secs_f64() / length.as_secs_f64())
 }
 
 /// Each tick: what changed since the last read noted - a recurring job fired or succeeded, a job failed, the failed
