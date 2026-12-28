@@ -14,7 +14,7 @@ use lazyrunner_core::run::requests::{Endpoint, endpoints, slowest_first};
 
 use super::health_draw::{self, Chart, Condition, NEAR};
 use super::icons::{self, Icon};
-use super::magi::screens::health as nerv;
+use super::magi::screens::{health as nerv, health_runtime as nerv_runtime};
 use super::mouse::Target;
 use super::seg::{Seg, aim, gauge, on, seg, width};
 use super::theme::C;
@@ -543,7 +543,8 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
     lines.extend(chart_rows(ui, controller, index, inner));
     lines.push(state_line(ui, controller, index));
     let [top_left, top_right, bottom_left, bottom_right] = nerv::corners(ui);
-    let mut rows = vec![vec![paint(format!("{top_left}{}{top_right}", "─".repeat(CARD - 2)))]];
+    let top = nerv_runtime::edge(ui, controller, index, CARD - 2);
+    let mut rows = vec![vec![paint(format!("{top_left}{top}{top_right}"))]];
     for line in lines {
         let mut row = vec![paint("│ ".into())];
         row.extend(super::columns::fit(line, inner));

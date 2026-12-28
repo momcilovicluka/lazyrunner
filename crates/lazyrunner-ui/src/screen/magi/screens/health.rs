@@ -13,7 +13,7 @@ use super::super::super::theme::C;
 use super::super::canvas::{hue, mix};
 use super::super::labels::Labels;
 use super::super::nerv;
-use super::{labels, map, pair};
+use super::{health_runtime, labels, map, pair};
 
 const UNIT: &str = "UNIT · ";
 const LOCKED: &str = "LCL PLANT · LOCKED";
@@ -26,17 +26,17 @@ const RESERVE: (&str, &str) = ("予備電力", "RESERVE ENERGY REMAINING");
 const BORDER: &str = "╂";
 const BORDER_LINE: &str = "BORDER LINE";
 const LIFE: (&str, &str) = ("生命", "LIFE");
-/// The LIFE bars: their rows, each this share of a target (to half as much again), the SAFETY LINE at the target; the first bar's
-/// cells in and each one's after the last; the metrics' names under them, in `Metric::ALL`'s order (the runtime's
-/// aren't among them).
+/// The LIFE bars: their rows, each this share of a target (to half as much again), the SAFETY LINE at the target; the
+/// first bar's cells in and each one's after the last; the metrics' names under them, in `Metric::ALL`'s order (the
+/// runtime's, [`health_runtime::life`], come after them).
 const LIFE_ROWS: usize = 3;
 const LIFE_STEP: f64 = 0.5;
 const TARGET: f64 = 1.0;
 const LIFE_SPACING: (usize, usize) = (2, 4);
 const SHORT_NAMES: [&str; 5] = ["p95", "5xx", "mem", "cpu", "grw"];
 /// A gauge's filled segment and its empty one; the empty cells it was drawn with.
-const FILLED: &str = "┃";
-const EMPTY: &str = "╎";
+pub const FILLED: &str = "┃";
+pub const EMPTY: &str = "╎";
 const SHADE: &str = "░";
 /// A card's corners: round, and cut.
 const ROUND: [&str; 4] = ["╭", "╮", "╰", "╯"];
@@ -92,21 +92,27 @@ fn bordered(ui: &Ui, line: Vec<Seg>, border: Option<f64>) -> Vec<Seg> {
 }
 
 /// App `index`'s targets as LIFE level bars - each reading a share of its target, the SAFETY LINE at the target - the
-/// metrics named under them beside LIFE; none outside NERV mode.
+/// metrics named under them beside LIFE, a .NET app's runtime's after the rest; none outside NERV mode.
 pub fn life(ui: &Ui, controller: &Controller, index: usize) -> Vec<Vec<Seg>> {
     let Some(labels) = labels(ui) else { return Vec::new() };
     let health = &controller.apps[index].health;
     let share = |metric: Metric| {
         controller.reading(index, metric).map_or(0.0, |(value, _)| value / metric.target(health).max(f64::EPSILON))
     };
-    let shares: Vec<f64> = Metric::ALL.into_iter().filter(|metric| !metric.runtime()).map(share).collect();
     let (lead, every) = LIFE_SPACING;
-    let names: String = SHORT_NAMES.iter().map(|name| format!("{name:<every$}")).collect();
+    let machine = Metric::ALL.into_iter().filter(|metric| !metric.runtime()).map(|metric| (share(metric), every));
+    let named = SHORT_NAMES.iter().map(|&name| (name, every));
+    let runtime = health_runtime::life(controller, index);
+    let names: String = named
+        .chain(runtime.iter().map(|&(name, _, cells)| (name, cells)))
+        .map(|(name, cells)| format!("{name:<cells$}"))
+        .collect();
+    let shares: Vec<(f64, usize)> = machine.chain(runtime.iter().map(|&(_, share, cells)| (share, cells))).collect();
     let named = vec![
         styled(format!("{}{names}", " ".repeat(lead - 1)), nerv::style(ui, hue::accent_dim(), false)),
         styled(pair(labels, LIFE), nerv::style(ui, hue::accent(), true)),
     ];
-    let bars = super::level_bars(ui, &shares, (LIFE_ROWS, LIFE_STEP, TARGET), LIFE_SPACING);
+    let bars = super::spaced_bars(ui, &shares, (LIFE_ROWS, LIFE_STEP, TARGET), lead);
     [bars, vec![named]].concat()
 }
 

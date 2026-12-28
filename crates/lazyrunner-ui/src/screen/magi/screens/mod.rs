@@ -15,6 +15,7 @@ pub mod durations;
 pub mod faults;
 pub mod flame;
 pub mod health;
+pub mod health_runtime;
 pub mod map;
 pub mod migrations;
 pub mod palette;
@@ -94,11 +95,17 @@ pub fn plate_lines(ui: &Ui, lines: &[impl AsRef<str>], color: super::canvas::Rgb
 
 /// Level bars, one for each of `shares`, `rows` high and each row `step` of a share, the `╌` SAFETY LINE on the row
 /// that reaches `safe` and a bar past it red; the first bar `lead` cells in, each `every` cells after the last.
-pub fn level_bars(
+pub fn level_bars(ui: &Ui, shares: &[f64], scale: (usize, f64, f64), (lead, every): (usize, usize)) -> Vec<Vec<Seg>> {
+    let bars: Vec<(f64, usize)> = shares.iter().map(|&share| (share, every)).collect();
+    spaced_bars(ui, &bars, scale, lead)
+}
+
+/// [`level_bars`], each with the cells it takes: the bar, and the gap to the next.
+pub fn spaced_bars(
     ui: &Ui,
-    shares: &[f64],
+    bars: &[(f64, usize)],
     (rows, step, safe): (usize, f64, f64),
-    (lead, every): (usize, usize),
+    lead: usize,
 ) -> Vec<Vec<Seg>> {
     let ink = |share: f64| nerv::style(ui, if share > safe { hue::bad() } else { hue::good() }, false);
     let dim = nerv::style(ui, hue::accent_dim(), false);
@@ -106,7 +113,7 @@ pub fn level_bars(
         let reach = row as f64 * step;
         let safety = (reach - safe).abs() < f64::EPSILON;
         let gap = if safety { SAFETY_GAP } else { " " };
-        let bars = shares.iter().flat_map(|&share| {
+        let bars = bars.iter().flat_map(|&(share, every)| {
             let bar = if share >= reach { styled(LEVEL_BAR, ink(share)) } else { styled(gap, dim) };
             [bar, styled(gap.repeat(every.saturating_sub(1)), dim)]
         });
