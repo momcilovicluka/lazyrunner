@@ -19,6 +19,7 @@ use super::columns::{chunk, fit, spinner};
 use super::compare_suites::{Ending, Has, Listed, Run, Stage, View, listed, verdict};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
+use super::magi::screens::{phase, phase_pair as nerv};
 use super::mouse::Target;
 use super::seg::{self, Seg, aim, eighths, ellipsis, focus_row, seg};
 use super::suites::end_of;
@@ -108,7 +109,7 @@ fn watching(
         over.shown.get_or_insert(ui.now);
     }
     let tight = rows < ROOMY_ROWS;
-    let mut out = vec![title(ui, run)];
+    let mut out = heading(ui, run, (width, rows)).unwrap_or_else(|| vec![title(ui, run)]);
     let Some(over) = &run.over else {
         out.extend(viewbar::keys(RUNNING_HINT, width));
         out.extend(progress(ui, controller, run, width));
@@ -158,6 +159,27 @@ fn side_color(run: &Run, side: Side) -> C {
     }
 }
 
+/// The title's rows in NERV mode: the names, the suite, how many of its tests are in phase and what differs.
+fn heading(ui: &Ui, run: &Run, size: (usize, usize)) -> Option<Vec<Vec<Seg>>> {
+    let [name, seam] = phase::name(ui)?;
+    let side = |side: Side| seg(run.name(side).to_string(), side_color(run, side));
+    let names = vec![name, side(Side::Here), seam, side(Side::There)];
+    let what = vec![seg(format!(" {}", run.suite), C::White)];
+    let (found, shown) = (run.found(), run.over.as_ref().and_then(|over| over.shown));
+    let phase = match run.over.as_ref().map(|over| &over.ending) {
+        None => Some(phase::Phase::Measuring),
+        Some(Ending::Compared(found)) => Some(nerv::of_runs(found)),
+        Some(Ending::Failed(_)) => Some(phase::Phase::Undecided),
+        Some(Ending::Stopped) => None,
+    };
+    let mut how = found.and_then(|found| nerv::in_phase(ui, found)).unwrap_or_default();
+    how.extend(found.map(|found| {
+        let color = if found.same() { C::Green } else { C::Yellow };
+        seg(format!("   {}", verdict(found)), color)
+    }));
+    nerv::heading(ui, [names, what, how], (phase, shown), size)
+}
+
 fn title(ui: &Ui, run: &Run) -> Vec<Seg> {
     let (here, there) = (side_color(run, Side::Here), side_color(run, Side::There));
     let mut row = vec![
@@ -193,7 +215,8 @@ fn progress(ui: &Ui, controller: &Controller, run: &Run, width: usize) -> Vec<Ve
             Some(Doing::Waiting(what)) => row.push(seg(format!("… {what}"), C::Yellow)),
             Some(Doing::Testing(Some((done, total)))) if total > 0 => {
                 row.push(seg(format!("{spin} testing  "), C::Cyan));
-                row.push(seg(eighths(f64::from(done) / f64::from(total), bar), color));
+                let share = f64::from(done) / f64::from(total);
+                row.push(seg(phase::gauge(ui, share, bar).unwrap_or_else(|| eighths(share, bar)), color));
                 row.push(seg(format!(" {done}/{total}"), C::Gray));
             }
             Some(Doing::Testing(_)) => row.push(seg(format!("{spin} testing…"), C::Cyan)),
@@ -357,7 +380,8 @@ fn side_by_side(
     let left = width.saturating_sub(SEAM_CELLS) / 2;
     let right = width.saturating_sub(left + SEAM_CELLS);
     let [here, there] = test.results();
-    let seam = [seg(SEAM[0], side_color(run, Side::Here)), seg(SEAM[1], side_color(run, Side::There))];
+    let seam = nerv::seam(ui, false)
+        .unwrap_or_else(|| [seg(SEAM[0], side_color(run, Side::Here)), seg(SEAM[1], side_color(run, Side::There))]);
     let joined = |mine: Vec<Seg>, theirs: Vec<Seg>| {
         let mut row = fit(mine, left);
         row.extend(seam.clone());

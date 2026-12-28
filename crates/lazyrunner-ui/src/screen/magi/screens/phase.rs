@@ -43,7 +43,7 @@ const PLATE_GAP: usize = 2;
 
 /// How the endpoints compare as a whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Phase {
+pub enum Phase {
     Measuring,
     /// An endpoint answers otherwise, or not at all.
     Out,
@@ -56,7 +56,7 @@ enum Phase {
 
 impl Phase {
     /// Of `ranks`, while more may come (`going`) or once it's over; none when nothing was compared.
-    fn of(ranks: &[Rank], going: bool) -> Option<Self> {
+    pub fn of(ranks: &[Rank], going: bool) -> Option<Self> {
         let any = |of: &[Rank]| ranks.iter().any(|rank| of.contains(rank));
         match () {
             () if any(&[Rank::Status, Rank::Failed, Rank::Differs]) => Some(Self::Out),
@@ -68,7 +68,7 @@ impl Phase {
         }
     }
 
-    fn words(self) -> (&'static str, &'static str) {
+    pub fn words(self) -> (&'static str, &'static str) {
         match self {
             Self::Measuring => ("測定中", "MEASURING"),
             Self::Out => ("位相差", "OUT OF PHASE"),
@@ -78,7 +78,7 @@ impl Phase {
         }
     }
 
-    fn color(self) -> Rgb {
+    pub fn color(self) -> Rgb {
         match self {
             Self::Measuring => hue::accent(),
             Self::Out => hue::bad(),
@@ -100,15 +100,16 @@ fn in_phase(ranks: &[Rank]) -> (usize, usize) {
     (same, count(|rank| !matches!(rank, Rank::Failed | Rank::Refused)))
 }
 
-/// The slowest endpoint against the other side's, of those that count as slower: how many times, and where.
-fn worst(run: &Run) -> Option<(f64, Side)> {
+/// The slowest endpoint against the other side's, of those that count as slower: both times, the slow one first, and
+/// where.
+fn worst(run: &Run) -> Option<(f64, f64, Side)> {
     let times = run.now.rows.iter().filter_map(|row| {
         let State::Done(answers) = &row.state else { return None };
         let (here, there) = answers.ms;
         let side = slower(row)?;
-        Some((if side == Side::Here { ratio(here, there) } else { ratio(there, here) }, side))
+        Some(if side == Side::Here { (here, there, side) } else { (there, here, side) })
     });
-    times.max_by(|one, other| one.0.total_cmp(&other.0))
+    times.max_by(|one, other| ratio(one.0, one.1).total_cmp(&ratio(other.0, other.1)))
 }
 
 /// Its name in NERV mode, and the seam between the two worktrees' names.
@@ -134,20 +135,29 @@ pub fn heading(ui: &Ui, run: &Run, (names, told): (Vec<Seg>, Vec<Seg>), width: u
         vec![[names, vec![seg("  ", C::Gray)], told].concat(), vec![seg(format!(" {}", verdict(run)), C::Gray)]];
     rows.push(figures(ui, run, &ranks));
     let Some(phase) = Phase::of(&ranks, run.now.ending.is_none()) else { return Some(rows) };
-    let words = plate(labels, phase.words());
+    Some(plated(ui, rows, (&plate(labels, phase.words()), phase.color()), width))
+}
+
+/// A heading's three `rows` with a plate of `words` at their right where all of them fit beside it, else with its words
+/// after the last.
+pub fn plated(ui: &Ui, mut rows: Vec<Vec<Seg>>, (words, ink): (&str, Rgb), width: usize) -> Vec<Vec<Seg>> {
     let left = width.saturating_sub(PLATE_CELLS + PLATE_GAP);
     if rows.iter().any(|row| seg::width(row) > left) {
-        rows[2].push(styled(format!("   {words}"), nerv::style(ui, phase.color(), true)));
-        return Some(rows);
+        rows.last_mut().into_iter().for_each(|row| row.push(styled(format!("   {words}"), nerv::style(ui, ink, true))));
+        return rows;
     }
     let centred = format!("{}{words}", " ".repeat((PLATE_CELLS - 2).saturating_sub(words.width()) / 2));
-    let boxed = plate_box(ui, &centred, phase.color(), PLATE_CELLS);
     let beside = |(mut row, plate): (Vec<Seg>, Vec<Seg>)| {
         row.push(seg(" ".repeat(width.saturating_sub(PLATE_CELLS + seg::width(&row))), C::Gray));
         row.extend(plate);
         row
     };
-    Some(rows.into_iter().zip(boxed).map(beside).collect())
+    rows.into_iter().zip(plate_box(ui, &centred, ink, PLATE_CELLS)).map(beside).collect()
+}
+
+/// `40.0× SLOWER HERE`.
+pub fn slower_words(slow: f64, fast: f64, side: Side) -> String {
+    format!("{:.1}× SLOWER {}", ratio(slow, fast), if side == Side::Here { "HERE" } else { "THERE" })
 }
 
 /// `IN PHASE 4/6   WORST 40.0× SLOWER HERE   LOST 1`.
@@ -156,9 +166,8 @@ fn figures(ui: &Ui, run: &Run, ranks: &[Rank]) -> Vec<Seg> {
     let (same, compared) = in_phase(ranks);
     let share = if compared == 0 { "–".into() } else { format!("{same}/{compared}") };
     let mut row = vec![name(" IN PHASE "), seg(share, C::White)];
-    if let Some((times, side)) = worst(run) {
-        let place = if side == Side::Here { "HERE" } else { "THERE" };
-        row.extend([name("   WORST "), seg(format!("{times:.1}× SLOWER {place}"), C::Yellow)]);
+    if let Some((slow, fast, side)) = worst(run) {
+        row.extend([name("   WORST "), seg(slower_words(slow, fast, side), C::Yellow)]);
     }
     let lost = run.count(Rank::Failed);
     if lost > 0 {

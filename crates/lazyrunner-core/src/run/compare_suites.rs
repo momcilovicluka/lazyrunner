@@ -69,6 +69,13 @@ impl SuiteComparison {
     pub fn same(&self) -> bool {
         self.flipped.is_empty() && self.only.is_empty() && self.timed.is_empty()
     }
+
+    /// How many tests came out the same in both, and how many both have.
+    pub fn in_both(&self) -> (usize, usize) {
+        let here = self.here.passed + self.here.failed + self.here.skipped;
+        let both = here - self.only.iter().filter(|only| only.side == Side::Here).count();
+        (both - self.flipped.len() - self.skipped_in_one, both)
+    }
 }
 
 /// Compares a suite's results in this worktree with the other's, both of a whole run. Tests are matched by name; of
@@ -205,6 +212,17 @@ mod tests {
         assert_eq!((found.fail_in_both, found.skipped_in_one), (1, 1));
         assert_eq!(found.here, Counts { passed: 1, failed: 2, skipped: 1 });
         assert_eq!(found.there, Counts { passed: 2, failed: 2, skipped: 0 });
+    }
+
+    #[test]
+    fn those_with_the_same_result_are_counted_out_of_those_both_have() {
+        let here = [passed("a"), failed("b"), failed("c"), skipped("d"), skipped("e"), passed("only here")];
+        let there = [passed("a"), passed("b"), failed("c"), passed("d"), skipped("e"), failed("only there")];
+        assert_eq!(compare(&here, &there).in_both(), (3, 5), "a, c and e - not b, which flipped, nor d");
+        assert_eq!(compare(&here, &here).in_both(), (6, 6));
+        assert_eq!(compare(&here, &[]).in_both(), (0, 0), "none in both");
+        let cases = [passed("Cart.Adds(1)"), failed("Cart.Adds(1)")];
+        assert_eq!(compare(&cases, &cases[..1]).in_both(), (1, 1), "cases with one name");
     }
 
     #[test]
