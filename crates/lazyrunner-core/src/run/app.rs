@@ -114,6 +114,8 @@ pub struct AppState {
     pub flash_until: Option<Instant>,
     /// The level of the last ASP.NET log entry: its indented lines take its colour.
     last_level: String,
+    /// The newest line is a command app's stack: a frame, or the code under one.
+    on_stack: bool,
     /// The line before was a request log entry's header (its message comes next).
     request_header: bool,
     /// The RequestId of the entry being printed, from its scope line (an app that logs scopes).
@@ -240,6 +242,7 @@ impl AppState {
             requests: 0,
             flash_until: None,
             last_level: "info".into(),
+            on_stack: false,
             request_header: false,
             scope: None,
             scoped: std::collections::VecDeque::new(),
@@ -289,7 +292,7 @@ impl AppState {
         let average = |values: &mut dyn Iterator<Item = &f32>| f64::from(values.copied().sum::<f32>() / 5.0);
         let old = average(&mut history.iter().take(5));
         let new = average(&mut history.iter().rev().take(5));
-        (old > 0.0).then(|| new / old - 1.0)
+        (old > 0.0).then_some(new / old - 1.0)
     }
 
     /// Opens the column's log file. The previous run's becomes `<key>.prev.log` - when it has anything in it, so
@@ -533,13 +536,25 @@ impl AppState {
         at.and_then(|at| self.scoped.remove(at)).map(|(_, numbers)| numbers).unwrap_or_default()
     }
 
+    /// Whether a command app's line is part of a stack: an indented frame, or what's indented after one (its code).
+    fn follows_stack(&mut self, text: &str) -> bool {
+        let is_frame = || self.patterns.frames.as_ref().is_some_and(|frames| frames.is_match(text));
+        self.on_stack = INDENTED.is_match(text) && (self.on_stack || is_frame());
+        self.on_stack
+    }
+
     fn hue_of(&mut self, app: &App, text: &str) -> Hue {
+        let on_stack = self.follows_stack(text);
         if app.command().is_some() {
             if self.patterns.errors.iter().any(|error| error.is_match(text)) {
                 return Hue::Red;
             }
             if self.patterns.warnings.iter().any(|warning| warning.is_match(text)) {
                 return Hue::Yellow;
+            }
+            // `errors.py` in a frame's path, or `raise error` under it, is no error of its own: the exception line is.
+            if on_stack {
+                return Hue::Gray;
             }
         }
         // ASP.NET's console logger: "info: Category[id]", then indented lines of the same entry.
@@ -578,6 +593,7 @@ impl AppState {
         self.warnings = 0;
         self.requests = 0;
         self.request_header = false;
+        self.on_stack = false;
         self.scope = None;
         self.scoped.clear();
         self.in_flight.clear();
