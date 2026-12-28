@@ -6,6 +6,7 @@ use lazyrunner_core::run::heatmap::{Cell, Metric};
 use ratatui::style::{Color, Style};
 
 use super::heatmap_motion::{developed, fading, flaring, waving};
+use super::magi::screens::heatmap as nerv;
 use super::seg::{Seg, on, seg, styled};
 use super::theme::C;
 use super::{Ui, stack};
@@ -92,15 +93,17 @@ fn background(ui: &Ui) -> Rgb {
 /// The ramp's colour at `heat`; none when the theme leaves its colours to the terminal.
 pub fn ramp(ui: &Ui, metric: Metric, heat: f64) -> Option<Rgb> {
     let hottest = ui.theme.rgb(hue(metric))?;
-    Some(mix(background(ui), hottest, COOLEST + (1.0 - COOLEST) * heat))
+    let coolest = nerv::coolest(ui).unwrap_or(COOLEST);
+    Some(mix(background(ui), hottest, coolest + (1.0 - coolest) * heat))
 }
 
 /// A cell of the legend: a shade in its colour.
 pub fn sample(ui: &Ui, metric: Metric, level: usize) -> Seg {
     let heat = (level as f64 + 0.5) / SHADES.len() as f64;
+    let shade = nerv::weight(ui, SHADES[level]);
     match ramp(ui, metric, heat) {
-        Some(rgb) => styled(SHADES[level], Style::new().fg(color(rgb))),
-        None => seg(SHADES[level], hue(metric)),
+        Some(rgb) => styled(shade, Style::new().fg(color(rgb))),
+        None => seg(shade, hue(metric)),
     }
 }
 
@@ -135,7 +138,7 @@ pub fn cell(ui: &Ui, spot: &Spot, metric: Metric, found: Option<&Cell>) -> Seg {
         Some(cell) => look(ui, spot, metric, cell),
         None => (" ", None, C::Gray),
     };
-    let text = glyph.repeat(spot.wide);
+    let text = nerv::text(ui, glyph, spot.wide);
     if spot.place == spot.cursor {
         return on(text, C::FocusText, C::FocusBack);
     }

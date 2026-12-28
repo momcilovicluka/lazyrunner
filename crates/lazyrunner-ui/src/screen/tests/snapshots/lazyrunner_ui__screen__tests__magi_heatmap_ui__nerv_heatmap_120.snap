@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_heatmap_ui.rs
+expression: frame
+---
+  K  E ⇄ 負 荷 分 布  · LOAD FIELD   M  A  I  T  P  D  ~  d
+ requests  endpoints  spec  heatmap    36 shown · 3 errors · avg 288 ms
+ Tab requests · h j k l move · Enter the cell's requests · v shows (p95 ms) · s sort (busiest) · + - zoom (10 s) · a app
+ / filter · y copy as a table · o log · O open in editor · c clear · Esc back
+ p95 ms · 10 s a column · the last 10 minutes   ┊ <50  │ <200  ┃ <1000  ║ slower
+                                                              09:32       09:34       09:36       09:38       09:40
+                                                           ─────────────────────────────⎇ BRANCH ├────────▸──┤ ALERT !─
+ Orders   GET    /api/orders/{id}                           │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ ┊ ║ ║ ║ ║ ║ ║
+ Billing  GET    /api/invoices/{id}                                                                                │││
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ╔═ 負 荷  LOAD 4/4 ═════════════════════════════════════════════════════════════════════════════════════════════════════╗
+ ║ GET /api/orders/{id} · Orders · 09:41:20–09:41:30 · 1 request · p50 1200 ms · p95 1200 ms · 0 5xx                   ║
+ ╚═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                 MAGI
+  u  start   b  build   U  start all                                     :  commands   x  menu   ?  keys   ,  settings

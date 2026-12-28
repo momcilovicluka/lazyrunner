@@ -18,25 +18,25 @@ use super::{Screen, agent, screen};
 
 const WIDE: (u16, u16) = (160, 26);
 /// The sample's clock: the grid's last column starts at 09:41:20.
-const NOW: (i8, i8, i8) = (9, 41, 27);
+pub(super) const NOW: (i8, i8, i8) = (9, 41, 27);
 
-fn at((hour, minute, second): (i8, i8, i8)) -> Timestamp {
+pub(super) fn at((hour, minute, second): (i8, i8, i8)) -> Timestamp {
     let day = jiff::civil::date(2026, 10, 22).at(hour, minute, second, 0);
     day.to_zoned_datetime(jiff::tz::TimeZone::system()).unwrap().timestamp()
 }
 
-fn serve(screen: &mut Screen, app: &str, path: &str, (status, ms): (u16, f64), when: Timestamp) {
+pub(super) fn serve(screen: &mut Screen, app: &str, path: &str, (status, ms): (u16, f64), when: Timestamp) {
     let request = Finished { method: "GET".into(), path: path.into(), status, ms: Some(ms), ..Finished::default() };
     screen.controller.requests.add(app, request, when.to_zoned_datetime(jiff::tz::TimeZone::system()));
 }
 
-fn note(screen: &mut Screen, kind: Kind, app: Option<&str>, text: &str, when: Timestamp, seen: Instant) {
+pub(super) fn note(screen: &mut Screen, kind: Kind, app: Option<&str>, text: &str, when: Timestamp, seen: Instant) {
     let moment = Moment { at: when, seen, kind, app: app.map(str::to_string), text: text.into() };
     screen.controller.moments.items.push_back(moment);
 }
 
 /// Orders serving steadily, slower after its restart, and Billing failing as an alert fires; the tab open.
-fn served() -> Screen {
+pub(super) fn served() -> Screen {
     served_with(json!({}))
 }
 
