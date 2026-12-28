@@ -66,6 +66,7 @@ pub mod keymap;
 pub mod keymap_presets;
 pub mod keys;
 pub mod launch;
+pub mod line_digits;
 pub mod link_card;
 pub mod links;
 pub mod lint;
