@@ -1,12 +1,13 @@
 //! The stack map (`K`) in NERV mode, as 作戦行動予想図 · OPERATION MAP: a faint `┼` grid where nothing is drawn, the
 //! apps as units with cut corners saying their EVA power ([`eva`](super::super::eva)) - the picked one with a
 //! crosshair on its edges - the edges with calls in double lines carrying `◆` packets, a failing one crossed `╳` before
-//! its arrow, and the calls under it headed 補給線 · SUPPLY LINES.
+//! its arrow, a crashed app's own cut ([`cut`](super::super::super::graph::Map::cut)) - and the calls under it headed
+//! 補給線 · SUPPLY LINES.
 
 use lazyrunner_core::run::Controller;
 
 use super::super::super::Ui;
-use super::super::super::graph::{Map, Motion};
+use super::super::super::graph::{Edge, Map, Motion};
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
 use super::super::canvas::hue;
@@ -25,11 +26,24 @@ const CORNERS: [&str; 4] = ["╱", "╲", "╲", "╱"];
 pub const PACKET: &str = "◆";
 const FAILING: &str = "╳";
 
-/// The edges of the map in NERV mode: the ones with calls (drawn double) and the failing ones.
+/// The edges of the map in NERV mode: the ones with calls (drawn double) and the failing ones; and the crashed apps,
+/// whose edges are cut.
 #[derive(Debug, Default)]
 pub struct Lines {
     pub live: Vec<(usize, usize)>,
     pub failing: Vec<(usize, usize)>,
+    pub down: Vec<usize>,
+}
+
+/// The apps that crashed, in NERV mode - on their internal battery or berserk; one stopped by hand isn't.
+pub fn down(ui: &Ui, controller: &Controller) -> Vec<usize> {
+    if labels(ui).is_none() {
+        return Vec::new();
+    }
+    let since = |index: usize| ui.magi.nerv.down.get(&controller.states[index].key).copied();
+    let power = |index: usize| eva::power(controller, index, ui.now, since(index));
+    let crashed = |index: &usize| matches!(power(*index), Some(Power::Internal(_) | Power::Berserk));
+    (0..controller.apps.len()).filter(crashed).collect()
 }
 
 /// An app's state on its unit in NERV mode: its power's words and colour, while it has one.
@@ -50,21 +64,26 @@ pub fn name(ui: &Ui, name: &str) -> String {
     if labels(ui).is_some() { name.to_uppercase() } else { name.to_string() }
 }
 
-/// The calls' motions with packets for dots, in NERV mode.
-pub fn packets(ui: &Ui, motions: Vec<Motion>) -> Vec<Motion> {
+/// The calls' motions with packets for dots, in NERV mode; none on the edges of the apps `down`, which are cut.
+pub fn packets(ui: &Ui, motions: Vec<Motion>, edges: &[Edge], down: &[usize]) -> Vec<Motion> {
     if labels(ui).is_none() {
         return motions;
     }
     let dot = Motion::default().glyph;
     motions
         .into_iter()
-        .map(|motion| if motion.glyph == dot { Motion { glyph: PACKET, ..motion } } else { motion })
+        .zip(edges)
+        .map(|(motion, edge)| match motion {
+            motion if down.contains(&edge.from) || down.contains(&edge.to) => Motion { dot: None, ..motion },
+            motion if motion.glyph == dot => Motion { glyph: PACKET, ..motion },
+            motion => motion,
+        })
         .collect()
 }
 
 /// The map in NERV's look: the grid, the units' corners cut, the picked one's crosshair, the edges with calls double,
-/// the failing ones crossed.
-pub fn dress(ui: &Ui, map: &mut Map, (units, picked): (usize, usize), lines: &Lines) {
+/// the failing ones crossed, a crashed app's cut.
+pub fn dress(ui: &Ui, map: &mut Map, (units, picked): (usize, usize), (edges, lines): (&[Edge], &Lines)) {
     if labels(ui).is_none() {
         return;
     }
@@ -76,9 +95,11 @@ pub fn dress(ui: &Ui, map: &mut Map, (units, picked): (usize, usize), lines: &Li
     for ends in &lines.live {
         map.double(*ends);
     }
-    for ends in &lines.failing {
+    let is_cut = |(from, to): &(usize, usize)| lines.down.contains(from) || lines.down.contains(to);
+    for ends in lines.failing.iter().filter(|ends| !is_cut(ends)) {
         map.before_arrow(*ends, FAILING, C::Red);
     }
+    map.cut(edges, &lines.down, C::Red);
 }
 
 /// The calls' heading in NERV mode.

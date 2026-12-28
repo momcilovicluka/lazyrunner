@@ -1,0 +1,37 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_cut_ui.rs
+expression: "screen.render(MIDDLE.0, MIDDLE.1)"
+---
+ ⋈ 作 戦 行 動 予 想 図  · OPERATION MAP   E  H  M  A  I  T  P  D  ~  d
+ Map  Code  Health    5 apps · 2 edges · 0.1 calls/s · 1 failing
+ h j k l choose an app · Enter its column · c its code · Tab the code map · H M A I T P its screens · p profile it
+ f faults on its calls · F take them all away · Esc back
+
+  ╱───────────────────╲   ┼   ╱─────────────┼────────────╲┼       ┼   ╱───────────────────────────────╲
+  │ ■ SHOP            │       │ ◆ ORDERS                 │            │ ■ BILLING                     │
+  │ ○ stopped  :47301 │┄╴ ╳ ╶▶┼ ✗ INTERNAL 05:00  :47201 ┼ ╳ 3/min═══▶│ ◌ 主 電 源  · MAIN POWER  :47202 │
+  ╲───────────────────╱       ╲─────────────┼────────────╱            ╲───────────────────────────────╱
+  ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  ╱───────────╲
+  │ ■ DOCS    │
+  │ ○ stopped │
+  ╲───────────╱   ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+
+  ╱───────────────────╲
+  │ ■ CONSOLE         │
+  │ ○ stopped  :47303 │   ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  ╲───────────────────╱
+
+
+
+ 補 給 線  · SUPPLY LINES · the last minute
+   Shop → Orders      dependsOn · no call seen yet
+   Orders → Billing      3/min   p95 48 ms   1 failed
+
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ✗ something failed - see the log   ⎇ main   DB ShopLocal @ localhost   /work/sample                  MAGI
+  r  restart   y  copy   o  log   /  search   S  stop all                :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)
+ 12:00:00 ✗ Orders exited unexpectedly (code 1) - see its column
