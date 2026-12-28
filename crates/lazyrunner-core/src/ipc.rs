@@ -56,7 +56,7 @@ pub async fn serve(listener: Listener, requests: mpsc::UnboundedSender<Request>)
 }
 
 async fn handle(connection: Stream, requests: mpsc::UnboundedSender<Request>) -> io::Result<()> {
-    let (reader, mut writer) = connection.split();
+    let (reader, mut writer) = (&connection, &connection);
     let mut lines = BufReader::new(reader).lines();
     while let Some(line) = lines.next_line().await? {
         let (stream, mut more) = mpsc::unbounded_channel();
@@ -93,7 +93,7 @@ async fn handle(connection: Stream, requests: mpsc::UnboundedSender<Request>) ->
 /// Sends one request to the lazyrunner listening on `name` and returns its answer.
 pub async fn request(name: &str, body: &Value) -> io::Result<Value> {
     let connection = Stream::connect(socket_name(name)?).await?;
-    let (reader, mut writer) = connection.split();
+    let (reader, mut writer) = (&connection, &connection);
     writer.write_all(format!("{body}\n").as_bytes()).await?;
     let mut lines = BufReader::new(reader).lines();
     let line = lines.next_line().await?.ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "no answer"))?;
@@ -104,7 +104,7 @@ pub async fn request(name: &str, body: &Value) -> io::Result<Value> {
 /// streaming answer - until `line` says stop (false), the stream ends or lazyrunner goes.
 pub async fn stream(name: &str, body: &Value, mut line: impl FnMut(Value) -> bool) -> io::Result<()> {
     let connection = Stream::connect(socket_name(name)?).await?;
-    let (reader, mut writer) = connection.split();
+    let (reader, mut writer) = (&connection, &connection);
     writer.write_all(format!("{body}\n").as_bytes()).await?;
     let mut lines = BufReader::new(reader).lines();
     while let Some(text) = lines.next_line().await? {
