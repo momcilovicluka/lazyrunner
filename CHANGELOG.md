@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.205.2] - 2026-12-28
+
+### Fixed
+- The port map (`P`) no longer loses its last ports on a short screen without a word: the table follows the picked port and says how many more there are above and below.
+- A long name in the requests' Endpoints tab ends in `…` instead of losing its last three characters at the edge.
+
 ## [1.205.1] - 2026-12-28
 
 ### Fixed
