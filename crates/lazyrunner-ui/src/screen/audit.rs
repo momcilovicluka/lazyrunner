@@ -960,9 +960,8 @@ struct Layout {
     right: usize,
     table_width: usize,
     height: usize,
-    /// NERV mode's name for the apps pane, and the strand running down the edge while a scan runs.
+    /// NERV mode's name for the apps pane.
     units: Option<&'static str>,
-    strand: Option<Vec<Seg>>,
 }
 
 /// The whole view: the header, the keys (or the question before an install, or the filter being typed), the panes'
@@ -1069,7 +1068,6 @@ fn layout(ui: &Ui, controller: &Controller, view_width: usize, rows: usize) -> O
         table_width,
         height,
         units: super::magi::screens::audit::units(ui),
-        strand: super::magi::screens::audit::strand(ui, controller),
     })
 }
 
@@ -1087,7 +1085,6 @@ fn compose(drawn: Layout, view_width: usize) -> Vec<Vec<Seg>> {
         table_width,
         height,
         units,
-        strand,
         ..
     } = drawn;
     let right_rows: Vec<Vec<Seg>> = if beside {
@@ -1116,10 +1113,6 @@ fn compose(drawn: Layout, view_width: usize) -> Vec<Vec<Seg>> {
         line.push(seg(" │ ", C::DarkGray));
         line.extend(fit(right_rows.get(row).cloned().unwrap_or_default(), right));
         out.push(line);
-    }
-    for (line, base) in out.iter_mut().zip(strand.into_iter().flatten()) {
-        *line = fit(std::mem::take(line), view_width.saturating_sub(2));
-        line.push(base);
     }
     out
 }

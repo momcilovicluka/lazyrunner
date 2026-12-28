@@ -1,8 +1,9 @@
 //! The flame chart (`Alt+p`) in NERV mode, as a heat analysis: while dotnet-trace samples, the column's title a
 //! 捕捉 CAPTURE sight with an ellipse pulsing each second; each frame keeps its namespace's colour, segmented by a faint
 //! `┊` every 5% of the CPU after its name, one over half the CPU in itself marked 過熱 OVERHEAT and, comparing, how
-//! much slower (`▲`) or faster (`▼`) it got at its right end; the top frames' self time as level bars over a `╌` SAFETY LINE; and comparing, the two
-//! captures' totals at either end of a contour band drifting across the top.
+//! much slower (`▲`) or faster (`▼`) it got at its right end; the top frames' self time as level bars over a `╌` SAFETY
+//! LINE; and comparing, the two captures' totals, and over the chart a contour that rises where a frame got slower and
+//! falls where it got faster.
 
 use unicode_width::UnicodeWidthStr;
 
@@ -10,7 +11,7 @@ use lazyrunner_core::run::Controller;
 
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::super::{Overlay, Ui, stack};
+use super::super::super::{Ui, stack};
 use super::super::canvas::hue;
 use super::super::nerv;
 use super::{labels, plate};
@@ -30,10 +31,11 @@ const LEVELS: usize = 5;
 const LEVEL: f64 = 0.1;
 /// The first level bar's cells in, and each one's after the last.
 const SPACING: (usize, usize) = (2, 2);
-/// The contour band's braille, low to high, and how many cells a second it drifts.
-const CONTOUR: [char; 4] = ['⣀', '⠤', '⠒', '⠉'];
-const DRIFT: f64 = 6.0;
-const CONTOUR_SPAN: f64 = 3.0;
+/// The contour, from much faster over the same to much slower, and what says so.
+const CONTOUR: [&str; 5] = ["⣀", "⠤", "─", "⠒", "⠉"];
+const MEANS: &str = "   ⠉ slower  ⣀ faster  ─ the same";
+/// A change of fewer milliseconds than this is none.
+const LEAST: f64 = 1.0;
 
 /// The column's title while its app is sampled: the sight, the ellipse lit every other second (lit throughout with
 /// reduced motion), then how long is left.
@@ -101,28 +103,33 @@ pub fn levels(ui: &Ui, shares: &[f64]) -> Option<Vec<Vec<Seg>>> {
     Some(super::level_bars(ui, shares, (LEVELS, LEVEL, SAFE), SPACING))
 }
 
-/// Comparing, the band across the top: this capture's total at the left, the one before's at the right, a contour
-/// drifting between (still with reduced motion).
-pub fn band(ui: &Ui, (now, before): (f64, f64), cells: usize) -> Option<Vec<Seg>> {
+/// Comparing, the two captures' totals, this one's and the one before's, and how to read the contour.
+pub fn band(ui: &Ui, (now, before): (f64, f64)) -> Option<Vec<Seg>> {
     labels(ui)?;
-    let (left, right) = (format!(" + {now:.0} ms "), format!(" − {before:.0} ms"));
-    let room = cells.saturating_sub(left.width() + right.width());
-    let drift = if stack::moving(ui) { ui.seconds() * DRIFT } else { 0.0 };
-    let contour: String = (0..room)
-        .map(|at| {
-            let height = ((at as f64 + drift) / CONTOUR_SPAN).sin() * 0.5 + 0.5;
-            CONTOUR[((height * CONTOUR.len() as f64) as usize).min(CONTOUR.len() - 1)]
-        })
-        .collect();
     Some(vec![
-        styled(left, nerv::style(ui, hue::bad(), true)),
-        styled(contour, nerv::style(ui, hue::calm_dim(), false)),
-        styled(right, nerv::style(ui, hue::good(), true)),
+        styled(format!(" + {now:.0} ms "), nerv::style(ui, hue::bad(), true)),
+        styled(format!(" − {before:.0} ms"), nerv::style(ui, hue::good(), true)),
+        styled(MEANS, nerv::style(ui, hue::accent_dim(), false)),
     ])
 }
 
-/// Whether the heat analysis moves this frame: the capture's ellipse while sampling, the contour while comparing.
+/// Comparing, the contour over the chart: over each of its cells, how the frame on the CPU there changed (`changes`, in
+/// ms) - all the way up or down from `most` on.
+pub fn contour(ui: &Ui, changes: &[f64], most: f64) -> Option<Vec<Seg>> {
+    labels(ui)?;
+    let level = |change: f64| match change {
+        change if change >= most.max(LEAST) => (CONTOUR[4], hue::bad()),
+        change if change >= LEAST => (CONTOUR[3], hue::bad()),
+        change if change <= -most.max(LEAST) => (CONTOUR[0], hue::good()),
+        change if change <= -LEAST => (CONTOUR[1], hue::good()),
+        _ => (CONTOUR[2], hue::accent_dim()),
+    };
+    let levels: Vec<_> = changes.iter().map(|change| level(*change)).collect();
+    let runs = levels.chunk_by(|a, b| a == b);
+    Some(runs.map(|run| styled(run[0].0.repeat(run.len()), nerv::style(ui, run[0].1, false))).collect())
+}
+
+/// Whether the heat analysis moves this frame: the capture's ellipse while sampling.
 pub fn moving(ui: &Ui, controller: &Controller) -> bool {
-    let comparing = matches!(&ui.overlay, Some(Overlay::Flame(view)) if view.compare);
-    labels(ui).is_some() && stack::moving(ui) && (comparing || controller.profiling.is_some())
+    labels(ui).is_some() && stack::moving(ui) && controller.profiling.is_some()
 }

@@ -1,15 +1,14 @@
 //! The audit (`A`) in NERV mode, as an Angel scan: each severity a pattern - 青 (blue, a confirmed Angel) for high and
 //! critical, 橙 (orange, unconfirmed) for moderate and unknown - and an outdated-only package 旧式 · OUTDATED; a vulnerable
 //! package's details open with a `BLOOD TYPE` card, a clean one reads パターン · NONE; a fixed one 目標沈黙 · TARGET
-//! SILENCED; while it scans, 解析中 · ANALYZING with a strand of bases running down the right edge; the apps are the
-//! SIGMA UNITS, the worst one a POLLUTED AREA.
+//! SILENCED; while it scans, 解析中 · ANALYZING; the apps are the SIGMA UNITS, the worst one a POLLUTED AREA.
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::audit::Severity;
 
+use super::super::super::Ui;
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::super::{Ui, stack};
 use super::super::canvas::hue;
 use super::super::nerv;
 use super::{labels, pair, plate_lines};
@@ -26,10 +25,6 @@ const BLOOD_BLUE: &str = "BLOOD TYPE : BLUE";
 const BLOOD_ORANGE: &str = "BLOOD TYPE : ORANGE";
 const SIGMA: &str = "SIGMA UNITS";
 const POLLUTED: &str = "POLLUTED AREA";
-/// The strand the scan reads, how many rows of it run down the edge, and how many bases a second pass.
-const STRAND: &[u8] = b"GATTACACGTTAGCCATGCAATCGGTCA";
-const STRAND_ROWS: usize = 6;
-const BASES_A_SECOND: f64 = 8.0;
 
 /// A severity as a pattern, after a space: 青 for high and critical (critical bold), 橙 for moderate and unknown.
 pub fn severity(ui: &Ui, severity: Severity) -> Option<Seg> {
@@ -95,22 +90,4 @@ pub fn polluted(ui: &Ui, controller: &Controller) -> Option<(usize, Vec<Seg>)> {
     let apps = controller.audit_apps().len();
     let at = (0..apps).filter(|at| worst(*at) >= Some(Severity::High)).max_by_key(|at| (worst(*at), apps - at))?;
     Some((at, vec![styled(format!("     {POLLUTED}"), nerv::style(ui, hue::bad(), true))]))
-}
-
-/// The strand's bases down the right edge while a scan runs: one a row, read on as the scan goes (still with reduced
-/// motion).
-pub fn strand(ui: &Ui, controller: &Controller) -> Option<Vec<Seg>> {
-    labels(ui)?;
-    if controller.auditing().is_empty() {
-        return None;
-    }
-    let read = if stack::moving(ui) { (ui.seconds() * BASES_A_SECOND) as usize } else { 0 };
-    let ink = nerv::style(ui, hue::accent_dim(), false);
-    let bases = (0..STRAND_ROWS).map(|row| char::from(STRAND[(row + read) % STRAND.len()]));
-    Some(bases.map(|base| styled(format!(" {base}"), ink)).collect())
-}
-
-/// Whether the strand runs this frame.
-pub fn moving(ui: &Ui, controller: &Controller) -> bool {
-    labels(ui).is_some() && stack::moving(ui) && !controller.auditing().is_empty()
 }

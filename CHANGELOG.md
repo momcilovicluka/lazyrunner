@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.204.0] - 2026-12-28
+
+### Changed
+- The three old computers show only what they know: the flame chart's contour rises where a comparison got slower and falls where it got faster, and nothing is made up beside an audit's scan any more.
+
 ## [1.203.0] - 2026-12-28
 
 ### Added

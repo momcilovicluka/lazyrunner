@@ -248,15 +248,32 @@ fn pulsing(ui: &Ui, view: &View) -> bool {
     super::stack::moving(ui) && elapsed >= PULSE_FROM && elapsed < PULSE_FROM + PULSE
 }
 
+/// Where the zoomed frame starts and how wide it is: the chart's width, once it glided there.
+fn glide(ui: &Ui, view: &View, cells: usize) -> (f64, f64) {
+    let full = cells as f64;
+    match view.zoomed.and_then(|(since, x, width)| Some((progress(ui, since, GLIDE)?, x, width))) {
+        Some((t, x, width)) => (x * (1.0 - t), width + (full - width) * t),
+        None => (0.0, full),
+    }
+}
+
+/// Comparing in NERV mode, the contour over the chart: over each cell, how the frame on the CPU there - the deepest,
+/// even one the chart has no room for - changed in itself.
+fn contour(ui: &Ui, controller: &Controller, view: &View, profile: &Profile, cells: usize) -> Option<Vec<Seg>> {
+    let changes = changes(controller, view)?;
+    let mut over = vec![0.0; cells];
+    for bar in layout_from(profile, view.zoom, usize::MAX, glide(ui, view, cells)) {
+        let change = changes.get(profile.name(bar.node)).copied().unwrap_or(0.0);
+        over.iter_mut().skip(bar.x).take(bar.width).for_each(|cell| *cell = change);
+    }
+    super::magi::screens::flame::contour(ui, &over, profile.total() * CHANGED)
+}
+
 /// The chart's rows, the deepest on top, the zoomed frame at the bottom: blooming upward as it opens, the zoomed frame
 /// gliding to the full width.
 fn chart(ui: &Ui, controller: &Controller, view: &View, profile: &Profile, size: (usize, usize)) -> Vec<Vec<Seg>> {
     let (cells, room) = size;
-    let full = (0.0, cells as f64);
-    let at = match view.zoomed.and_then(|(since, x, width)| Some((progress(ui, since, GLIDE)?, x, width))) {
-        Some((t, x, width)) => (x * (1.0 - t), width + (full.1 - width) * t),
-        None => full,
-    };
+    let at = glide(ui, view, cells);
     let bloomed = if super::stack::moving(ui) {
         (ui.now.saturating_duration_since(view.opened + super::motion::REVEAL).as_millis() / BLOOM_STEP.as_millis())
             as usize
@@ -421,16 +438,21 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let kept = controller.profiles_of(&current.app);
     let before = current.capture.checked_sub(1).and_then(|at| kept.get(at)).filter(|_| current.compare);
     if let Some(band) =
-        before.and_then(|before| super::magi::screens::flame::band(ui, (profile.total(), before.total()), cells))
+        before.and_then(|before| super::magi::screens::flame::band(ui, (profile.total(), before.total())))
     {
         lines.push(band);
     }
-    lines.push(Vec::new());
     let side = cells >= SIDE_FROM;
     let chart_cells = if side { cells.saturating_sub(SIDE + 2) } else { cells.saturating_sub(1) };
+    let contour = contour(ui, controller, &current, profile, chart_cells);
+    let above = lines.len() + 1;
+    if contour.is_none() {
+        lines.push(Vec::new());
+    }
     let below = if side { 2 } else { TOP + 3 };
-    let room = rows.saturating_sub(lines.len() + below).max(LEAST_CHART);
-    let drawn = chart(ui, controller, &current, profile, (chart_cells, room));
+    let room = rows.saturating_sub(above + below).max(LEAST_CHART);
+    let chart = chart(ui, controller, &current, profile, (chart_cells, room));
+    let drawn: Vec<Vec<Seg>> = contour.into_iter().chain(chart).collect();
     let top_lines = top(ui, controller, &current, profile);
     let height = drawn.len().max(if side { top_lines.len() } else { 0 });
     for row in 0..height {
