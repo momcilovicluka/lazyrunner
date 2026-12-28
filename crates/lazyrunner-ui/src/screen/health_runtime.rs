@@ -18,6 +18,7 @@ use lazyrunner_core::run::runtime::{Counters, Reach, Runtime};
 use super::Ui;
 use super::icons::{self, Icon};
 use super::jobs_motion::{into, mixed, phase, tint};
+use super::magi::screens::health_runtime as nerv;
 use super::motion::ease;
 use super::seg::{Seg, cells, eighths, seg, width};
 use super::theme::C;
@@ -101,7 +102,7 @@ fn overshoot(t: f64) -> f64 {
 }
 
 /// Whether app `index`'s thread pool starves against its target.
-fn starving(controller: &Controller, index: usize) -> bool {
+pub fn starving(controller: &Controller, index: usize) -> bool {
     let app = &controller.apps[index];
     controller.runtime_of(&app.key).is_some_and(|runtime| runtime.starving(Metric::Starvation.target(&app.health)))
 }
@@ -220,14 +221,14 @@ fn heap_row(
     };
     let gc =
         controller.reading(index, Metric::Gc).map_or(C::Gray, |(value, target)| super::health::tone(value, target));
-    let row = vec![
-        seg(HEAP_LABEL, C::DarkGray),
-        bar,
+    let mut row = vec![seg(HEAP_LABEL, C::DarkGray)];
+    row.extend(nerv::segments(ui, bar));
+    row.extend([
         seg("▏", C::DarkGray),
         seg(format!(" {:>4.0} MB", latest.heap_mb), C::Gray),
         seg("  gc ", C::DarkGray),
         seg(format!("{:.0}%", latest.gc_percent), gc),
-    ];
+    ]);
     let Some(t) = seen.and_then(|seen| into(ui, seen.collected[0], SPARK)) else { return row };
     let tip = ((share * HEAP_CELLS as f64) as usize).min(HEAP_CELLS - 1);
     put(row, HEAP_LABEL.chars().count() + tip, mixed(ui, GEN0.into(), (C::Yellow, C::DarkGray), t))
@@ -250,7 +251,8 @@ fn pool_row(
     let rate = latest.exceptions_per_second();
     let target = Metric::Exceptions.target(&controller.apps[index].health);
     row.push(seg(format!("{rate:.0}/s "), super::health::tone(rate, target)));
-    row.push(seg(sparkline(&runtime.series(Counters::exceptions_per_second), target), C::DarkRed));
+    let bars = sparkline(&runtime.series(Counters::exceptions_per_second), target);
+    row.push(seg(nerv::sparkline(ui, bars, &LEVELS), C::DarkRed));
     row.extend(arc(ui, seen));
     let Some(t) = seen.and_then(|seen| into(ui, seen.drained.map(|(at, _)| at), WASH)) else { return row };
     let front = ((width(&row) + WASH_BAND) as f64 * ease(t)).round() as usize;

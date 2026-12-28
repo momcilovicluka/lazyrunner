@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.192.0] - 2026-12-28
+
+### Added
+- While the three old computers are awake, a .NET app's heap, threads, garbage collection and exceptions are signs of life too, and a card says so when its threads starve.
+
 ## [1.191.2] - 2026-12-28
 
 ### Fixed
