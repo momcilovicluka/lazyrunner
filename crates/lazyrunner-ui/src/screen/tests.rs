@@ -6998,6 +6998,7 @@ mod keys_ui;
 mod language_calls_ui;
 mod lint_ui;
 mod magi_audit_ui;
+mod magi_burst_ui;
 mod magi_clock_ui;
 mod magi_code_ui;
 mod magi_cut_ui;

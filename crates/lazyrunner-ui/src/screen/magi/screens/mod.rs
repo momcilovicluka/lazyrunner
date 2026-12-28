@@ -4,11 +4,13 @@
 //! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
 //! signal ([`crashes`]), the database as the data banks ([`database`]), the audit as an Angel scan ([`audit`]), the
 //! faults as an experiment ([`faults`]), the code map as a schematic ([`code`]), the flame chart as a heat analysis
-//! ([`flame`]), the endpoints compared as a phase plot ([`phase`]) and the palette as a SOUND ONLY monolith
-//! ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title, a band, plates, a frame - and
-//! every figure, row and key stays.
+//! ([`flame`]), the endpoints compared as a phase plot ([`phase`]), a burst as an output test ([`burst`]) and the
+//! palette as a SOUND ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title,
+//! a band, plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
+pub mod burst;
+pub mod burst_chart;
 pub mod code;
 pub mod crashes;
 pub mod database;

@@ -276,7 +276,7 @@ fn speed(p95: &Change, other: &str) -> String {
 }
 
 /// A figure in words: whole, or to a tenth when it's small and not whole.
-fn said(value: f64) -> String {
+pub fn said(value: f64) -> String {
     let tenth = format!("{value:.1}");
     if value < FEW && !tenth.ends_with(".0") { tenth } else { format!("{value:.0}") }
 }
