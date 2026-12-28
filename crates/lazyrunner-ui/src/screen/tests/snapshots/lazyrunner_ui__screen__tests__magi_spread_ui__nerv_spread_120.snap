@@ -1,0 +1,33 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_spread_ui.rs
+expression: "screen.render(MIDDLE.0, MIDDLE.1)"
+---
+ ⋈ 系 統 図  · CODE MAP   E  H  M  A  I  T  P  D  ~  d
+ Map  Code  Health    4 .NET · 3 TypeScript projects · 1 cycle · 1 rule break
+ h j k l choose · Enter inside · Backspace out · / search · g its graph · f focus (+ - how far) · z Z zoom
+ r implied edges · t tests · a all projects · c cycles · b the build (w follow it · B it alone) · o open
+ O open in editor · y copy path · Tab health · Esc back
+ 2 implied edges hidden (r)
+L ╱─┤ +1 ├───────╲
+A │ ■ Orders.Api │────╮
+Y ╲──────────────╱    │                        ╱─┤ +1 ├────────╲
+E                     ╰─┬─────────────────────▶│ ■ Orders.Core │──╮
+R ╱┄┤ +2 ├┄┄┄┄┄┄┄┄┄╲    │                      ╲───────────────╱  │
+2 ┆ ■ Orders.Tests ┆────╯                                         │                           ╱─────────────────╲
+  ╲┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╱                                              ╰───✗ 違 反  · RULE BREAK────▶│ ■ Shared.Kernel │
+                                                                      │                       ╲─────────────────╱
+  ╱─┤ +2 ├─╲                                   ╱─┤ +1 ├─╲             │
+  │ ▲ shop │┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┬─✗ 循 環  · CYCLE──▶│ ▲ data │───────────┬─╯                       ╱─+2───╲
+  ╲────────╱                │                  ╲────────╱           ╰────✗ 循 環  · CYCLE──────▶│ ▲ ui │─────────────╮
+                            │                                                                 ╲──────╱             │
+                            │                                                                                      │
+                            ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+
+ Shared.Kernel   library · depends on 0 (0 in all) · used by 3 (6 in all)
+ 被 害 予 測  · DAMAGE FORECAST: 6 projects · 1 test project · 2 steps · src/Shared.Kernel/Shared.Kernel.csproj
+   ← used by Orders.Api, Orders.Core, data
+ ✗ Orders.Core → Shared.Kernel: layers: Orders.Core must not reference Shared.Kernel
+─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                                         MAGI
+  u  start   U  start all                                                :  commands   x  menu   ?  keys   ,  settings

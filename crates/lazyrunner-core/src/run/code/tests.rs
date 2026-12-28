@@ -181,3 +181,33 @@ fn a_cycle_is_parts_that_all_reach_each_other() {
     cycles.iter_mut().for_each(|cycle| cycle.sort_unstable());
     assert_eq!(cycles, [vec![0, 1, 2]]);
 }
+
+#[test]
+fn a_change_spreads_a_link_at_a_time_reaching_each_part_once_and_all_it_affects() {
+    let part = |id: usize, inside: Option<&str>| Part {
+        id: id.to_string(),
+        name: id.to_string(),
+        kind: Kind::Library,
+        stack: Stack::Dotnet,
+        path: PathBuf::new(),
+        inside: inside.map(str::to_string),
+        app: None,
+        framework: None,
+        files: 0,
+        packages: 0,
+        modules: 0,
+        tags: Vec::new(),
+    };
+    let link = |(from, to): (usize, usize)| Link { from, to, lazy: false, implicit: false };
+    // 1 and 2 use 0, 3 uses both and 0's far users 4 and 5 use each other; 6 is on another level, 7 on its own.
+    let links = [(1, 0), (2, 0), (3, 1), (3, 2), (4, 3), (4, 5), (5, 4), (0, 5), (6, 0)];
+    let parts = (0..8).map(|id| part(id, (id == 6).then_some(STACK))).collect();
+    let map = CodeMap { parts, links: links.into_iter().map(link).collect(), ..CodeMap::default() };
+    assert_eq!(map.waves(0), [vec![1, 2], vec![3], vec![4], vec![5]], "round the cycle, back to 0 no more");
+    assert!(map.waves(7).is_empty());
+    for at in 0..map.parts.len() {
+        let mut all = map.waves(at).concat();
+        all.sort_unstable();
+        assert_eq!(all, map.reach(at, false, true), "part {at}: the same parts");
+    }
+}

@@ -233,6 +233,24 @@ impl CodeMap {
         seen.into_iter().collect()
     }
 
+    /// What a change to a part reaches, a link further each time: what depends on it directly, then what depends on
+    /// those - each part once, on its nearest step; together all [`reach`](Self::reach) finds that way.
+    pub fn waves(&self, from: usize) -> Vec<Vec<usize>> {
+        let level = self.parts[from].inside.as_deref();
+        let on_level = |at: usize| self.parts[at].inside.as_deref() == level;
+        let outside = level.is_some_and(|level| level != STACK);
+        let mut seen = BTreeSet::from([from]);
+        let mut front = BTreeSet::from([from]);
+        let mut waves = Vec::new();
+        while !front.is_empty() {
+            let using = self.links.iter().filter(|link| front.contains(&link.to)).map(|link| link.from);
+            let wave: Vec<usize> = using.filter(|&at| (on_level(at) || outside) && seen.insert(at)).collect();
+            front = wave.iter().copied().filter(|&at| on_level(at)).collect();
+            waves.extend((!wave.is_empty()).then_some(wave));
+        }
+        waves
+    }
+
     /// The shortest way from one part to another along the links: the parts on it, both ends included.
     pub fn way(&self, from: usize, to: usize) -> Option<Vec<usize>> {
         let mut before: HashMap<usize, usize> = HashMap::new();

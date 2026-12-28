@@ -41,7 +41,7 @@ impl Map {
     }
 
     /// `path`'s cells in `color`, but for its label's and those in `kept`.
-    fn paint(&mut self, path: &[At], kept: &HashSet<At>, color: C) {
+    pub(super) fn paint(&mut self, path: &[At], kept: &HashSet<At>, color: C) {
         for &(x, y) in path.iter().filter(|at| !kept.contains(at)) {
             if let Some(cell) = self.cell(x, y).filter(|cell| cell.mask != 0) {
                 cell.color = color;

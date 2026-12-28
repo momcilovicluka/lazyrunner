@@ -6,6 +6,7 @@
 //! target. No line runs behind a box.
 
 mod cut;
+mod flow;
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
