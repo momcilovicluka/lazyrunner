@@ -2,16 +2,17 @@
 //! problems as a contamination alert ([`problems`]), the stack map as an operation map ([`map`]), the health as life
 //! support ([`health`]), the migrations as TERMINAL DOGMA ([`migrations`]), the durations as operation time
 //! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
-//! signal ([`crashes`]), the database as the data banks ([`database`]), the audit as an Angel scan ([`audit`]), the
-//! faults as an experiment ([`faults`]), the events as an intercept ([`events`]), lint as a wall of slabs ([`lint`]),
-//! the code map as a schematic ([`code`]), the flame chart as a heat analysis ([`flame`]), the endpoints compared as a
-//! phase plot ([`phase`]), a burst as an output test ([`burst`]) and the palette as a SOUND ONLY monolith
-//! ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title, a band, plates, a frame - and
-//! every figure, row and key stays.
+//! signal ([`crashes`]), the background jobs' next run on the big clock ([`jobs`]), the database as the data banks
+//! ([`database`]), the audit as an Angel scan ([`audit`]), the faults as an experiment ([`faults`]), the events as an
+//! intercept ([`events`]), lint as a wall of slabs ([`lint`]), the flame chart as a heat analysis ([`flame`]), the
+//! code map as a schematic ([`code`]), the endpoints compared as a phase plot ([`phase`]), a burst as an output test
+//! ([`burst`]) and the palette as a SOUND ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They
+//! only add - a title, a band, plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
 pub mod burst;
 pub mod burst_chart;
+pub mod clock;
 pub mod code;
 pub mod crashes;
 pub mod database;
@@ -21,6 +22,7 @@ pub mod faults;
 pub mod flame;
 pub mod health;
 pub mod health_runtime;
+pub mod jobs;
 pub mod lint;
 pub mod map;
 pub mod migrations;

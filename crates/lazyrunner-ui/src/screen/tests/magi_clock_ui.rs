@@ -20,7 +20,7 @@ const SMALL: (u16, u16) = (80, 24);
 const TALL: (u16, u16) = (80, 50);
 
 /// Whether `frame` shows `clock` in line digits, its frame's side right after them.
-fn reads(frame: &str, clock: &str) -> bool {
+pub(super) fn reads(frame: &str, clock: &str) -> bool {
     line_digits::face(clock).iter().all(|row| frame.contains(&format!("┃ {row} ┃")))
 }
 

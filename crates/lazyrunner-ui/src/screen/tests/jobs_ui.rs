@@ -97,7 +97,7 @@ fn snapshot() -> Snapshot {
 
 /// A screen whose first app runs Hangfire on SQL Server - with a dashboard at `dashboard` - and whose jobs were just
 /// read; no read is ever started (one is "under way"), and SQL answers nothing.
-fn with_jobs(label: &str, dashboard: Option<&str>) -> (Screen, TempDir) {
+pub(super) fn with_jobs(label: &str, dashboard: Option<&str>) -> (Screen, TempDir) {
     let temp = TempDir::new(label);
     let mut screen = screen(label, json!({}));
     screen.controller.use_sql(Arc::new(Silent), Arc::new(Silent), temp.join("secrets.json"));
