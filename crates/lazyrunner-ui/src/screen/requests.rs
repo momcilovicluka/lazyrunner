@@ -31,7 +31,7 @@ const VERY_SLOW_MS: f64 = 3000.0;
 const APP_CELLS: usize = 8;
 /// What the rows take besides the path (requests) and the endpoint (endpoints).
 const REQUEST_FIXED: usize = 46;
-const ENDPOINT_FIXED: usize = 54;
+const ENDPOINT_FIXED: usize = 57;
 const SORTS: [&str; 2] = ["time", "slowest"];
 /// The details panel takes at least this many columns; on a screen too narrow for it the selected request fits the
 /// last row.

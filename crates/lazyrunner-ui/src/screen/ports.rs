@@ -3,7 +3,8 @@
 //! occupancy strip gives every port at a glance, a cell each in the table's order, and a status line says what's
 //! wrong; then the table - port, app, the process holding it (PID and command line), its state (`●` free, `◐` its own
 //! app, `×` something else, `∅` a range Windows reserved), for how long, who held it over the last minute (with room),
-//! and what to do about it - the conflicts first. The ranges Windows reserved are listed under it.
+//! and what to do about it - the conflicts first; on a short screen it follows the picked port and counts the rest. The
+//! ranges Windows reserved are listed under it.
 //!
 //! `!` stops what holds the picked port (after a yes) - the row dims and a spinner runs until the port is free - `Enter`
 //! goes to its app's column, `w` opens it in the browser, `r` reads the ports again and `y` copies what frees the
@@ -15,6 +16,7 @@
 //! pulses twice; one being asked about pulses until the answer; a freed port wipes out who held it while `● freed`
 //! draws in, then flashes green. The header's chip lights up once as it appears.
 
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use lazyrunner_core::output::Hue;
@@ -633,6 +635,27 @@ fn status(ui: &Ui, controller: &Controller, state: &View) -> Vec<Seg> {
     line
 }
 
+/// The table's rows in view of `count`, in `room` lines with the `picked` one among them; when they don't all fit, a
+/// line is left to say how many more there are.
+fn in_view(count: usize, picked: usize, room: usize) -> Range<usize> {
+    if count <= room {
+        return 0..count;
+    }
+    let height = room.saturating_sub(1).max(1);
+    let top = picked.saturating_sub(height / 2).min(count - height);
+    top..top + height
+}
+
+/// How many of `count` rows are above and below those in view; none when all are.
+fn more(count: usize, view: &Range<usize>) -> Option<Vec<Seg>> {
+    let said: Vec<String> = [(view.start, "above"), (count - view.end, "below")]
+        .into_iter()
+        .filter(|(rows, _)| *rows > 0)
+        .map(|(rows, side)| format!("{rows} more {side}"))
+        .collect();
+    (!said.is_empty()).then(|| vec![seg(format!("  … {}", said.join(" · ")), C::DarkGray)])
+}
+
 /// `line` across the whole view, in it (a click there keeps it open) unless it's a row's.
 fn across(line: Vec<Seg>, cells: usize) -> Vec<Seg> {
     let target = line.iter().find_map(|part| part.target).unwrap_or(Target::Box);
@@ -660,13 +683,16 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     if list.is_empty() {
         lines.push(vec![seg("  no app has a port in this checkout", C::Gray)]);
     }
-    for (at, row) in list.iter().enumerate().take(arrived(ui, state.opened, list.len())) {
+    let view = in_view(list.len(), index, rows.saturating_sub(lines.len()));
+    let coming = arrived(ui, state.opened, list.len()).min(view.len());
+    for (at, row) in list.iter().enumerate().skip(view.start).take(coming) {
         let mut line = aim(port_row(ui, controller, &state, row, at == index, &columns), Target::Item(at));
         if at == bar {
             light(&mut line);
         }
         lines.push(line);
     }
+    lines.extend(more(list.len(), &view));
     lines.extend(bands(controller, rows.saturating_sub(lines.len())));
     lines.resize(rows, Vec::new());
     lines.into_iter().map(|line| across(line, cells)).collect()
@@ -682,6 +708,19 @@ mod tests {
         assert_eq!(age(Duration::from_secs(200)), "3m");
         assert_eq!(age(Duration::from_secs(7300)), "2h");
         assert_eq!(age(Duration::from_secs(90000)), "1d");
+    }
+
+    #[test]
+    fn the_picked_row_stays_in_view_whatever_the_room() {
+        assert_eq!((in_view(0, 0, 5), in_view(5, 4, 5)), (0..0, 0..5), "all of them fit");
+        assert_eq!((in_view(20, 0, 6), in_view(20, 10, 6), in_view(20, 19, 6)), (0..5, 8..13, 15..20));
+        for room in 0..25 {
+            for picked in 0..20 {
+                let view = in_view(20, picked, room);
+                assert!(view.contains(&picked) && view.end <= 20, "{picked} in {room}: {view:?}");
+                assert_eq!(more(20, &view).is_none(), room >= 20);
+            }
+        }
     }
 
     #[test]

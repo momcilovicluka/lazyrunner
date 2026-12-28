@@ -7,36 +7,36 @@ expression: orders
  Tab requests/endpoints · j k choose · l its requests · Enter details · v errors only · a app · s sort (total) · / filter · C compare every one · y copy · o log
  O open in editor · c clear · Esc back
  位 相  · PHASE   each 30 s's p95 against the endpoint's own median of the last 10 min, nothing stored   ─ LOCK  ┴ DRIFT from 2×  ╂ OUT OF PHASE from 4×
- APP       METHOD  COUNT ERRORS     AVG     P95     MAX  ENDPOINT           │ GET /api/orders/{id}
- Billing ╌ GET         2      0    3000    3000    3000  /api/reports       │ Orders · 23 requests · 0 errors (0%)
- Orders  ╂ GET        23      0     222     900     900  /api/orders/{id}   │ avg 222 · p50 120 · p95 900 · max 900 ms
- Orders  ┴ GET        23      0     120     250     250  /api/stock/{id}    │ ▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂███  latest
- Billing ─ GET        23      0      41      45      45  /api/invoices/{id} │ ──────────────···╂╂╂  位 相 差  OUT OF PHASE
- Billing · GET         6      0      20      20      20  /api/regions       │ its own median of the last 10 min: 120 ms (23 requests)
- Orders  ? GET         8      0       -       -       -  /api/me            │ statuses  200 ×23
-                                                                            │
-                                                                            │ Slowest
-                                                                            │       900 ms  09:41:05  /api/orders/42
-                                                                            │       900 ms  09:40:45  /api/orders/42
-                                                                            │       900 ms  09:40:25  /api/orders/42
-                                                                            │       120 ms  09:38:15  /api/orders/42
-                                                                            │       120 ms  09:37:55  /api/orders/42
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
-                                                                            │
+ APP       METHOD  COUNT ERRORS     AVG     P95     MAX  ENDPOINT            │ GET /api/orders/{id}
+ Billing ╌ GET         2      0    3000    3000    3000  /api/reports        │ Orders · 23 requests · 0 errors (0%)
+ Orders  ╂ GET        23      0     222     900     900  /api/orders/{id}    │ avg 222 · p50 120 · p95 900 · max 900 ms
+ Orders  ┴ GET        23      0     120     250     250  /api/stock/{id}     │ ▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂███  latest
+ Billing ─ GET        23      0      41      45      45  /api/invoices/{id}  │ ──────────────···╂╂╂  位 相 差  OUT OF PHASE
+ Billing · GET         6      0      20      20      20  /api/regions        │ its own median of the last 10 min: 120 ms (23 requests)
+ Orders  ? GET         8      0       -       -       -  /api/me             │ statuses  200 ×23
+                                                                             │
+                                                                             │ Slowest
+                                                                             │       900 ms  09:41:05  /api/orders/42
+                                                                             │       900 ms  09:40:45  /api/orders/42
+                                                                             │       900 ms  09:40:25  /api/orders/42
+                                                                             │       120 ms  09:38:15  /api/orders/42
+                                                                             │       120 ms  09:37:55  /api/orders/42
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
+                                                                             │
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                                                                   MAGI
   U  start all                                                                                                             :  commands   x  menu   ?  keys   ,  settings
