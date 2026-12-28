@@ -7000,6 +7000,7 @@ mod lint_ui;
 mod magi_audit_ui;
 mod magi_clock_ui;
 mod magi_code_ui;
+mod magi_cut_ui;
 mod magi_database_ui;
 mod magi_defense_ui;
 mod magi_feeds_ui;

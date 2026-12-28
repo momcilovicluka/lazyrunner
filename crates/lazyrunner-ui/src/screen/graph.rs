@@ -5,6 +5,8 @@
 //! target's) when no box is in the way, else down beside its source, along a row under the boxes and up beside its
 //! target. No line runs behind a box.
 
+mod cut;
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 

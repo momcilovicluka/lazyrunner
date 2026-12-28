@@ -444,7 +444,7 @@ fn model(
     let mut edges = Vec::new();
     let mut motions = Vec::new();
     let mut kept = Vec::new();
-    let mut lines = nerv::Lines::default();
+    let mut lines = nerv::Lines { down: nerv::down(ui, controller), ..nerv::Lines::default() };
     for edge in figures.iter().cloned() {
         let (Some(from), Some(to)) = (at(&edge.from), at(&edge.to)) else { continue };
         let (color, label) = look(&edge);
@@ -511,7 +511,8 @@ fn model(
             motions.push(motion(ui, opened, &traffic, dots, &format!("{key}>database")));
         }
     }
-    Model { nodes, edges, motion: nerv::packets(ui, motions), figures: kept, lines }
+    let motion = nerv::packets(ui, motions, &edges, &lines.down);
+    Model { nodes, edges, motion, figures: kept, lines }
 }
 
 /// h j k l choose a box, Enter goes to its app's column, Esc / q / K close; false for a key it doesn't use.
@@ -708,7 +709,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let (model, mut map) = fitting(ui, controller, (picked, opened), &edges, (room, map_rows), &mut dots);
     ui.stack_dots = dots;
     let picked = picked.min(model.nodes.len().saturating_sub(1));
-    nerv::dress(ui, &mut map, (model.nodes.len(), picked), &model.lines);
+    nerv::dress(ui, &mut map, (model.nodes.len(), picked), (&model.edges, &model.lines));
     super::dive::dress(ui, &mut map);
     let from = map.layout.boxes.get(picked).map_or(0, |at| (at.x + at.w + MARGIN).saturating_sub(room));
     let mut lines = vec![header(ui.nerd, controller, &model.figures, (width, super::dive::heading(ui)))];

@@ -212,7 +212,7 @@ async fn a_new_problem_marches_the_border_line_for_a_moment() {
     assert!(!magi::animating(&screen.ui, &screen.controller), "then still");
 }
 
-fn map() -> Screen {
+pub(super) fn map() -> Screen {
     use lazyrunner_core::run::calls::Call;
     let mut screen = screen("nerv-map", json!({}));
     let now = Instant::now();

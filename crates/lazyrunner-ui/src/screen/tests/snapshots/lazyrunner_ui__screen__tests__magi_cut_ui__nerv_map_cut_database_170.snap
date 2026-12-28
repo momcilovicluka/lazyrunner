@@ -1,0 +1,46 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_cut_ui.rs
+expression: frame
+---
+ ⋈ 作 戦 行 動 予 想 図  · OPERATION MAP   E Problems  H Requests  M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ Map  Code  Health    5 apps · 4 edges · 0.1 calls/s · 1 failing
+ h j k l choose an app · Enter its column · c its code · Tab the code map · H M A I T P its screens · p profile it · f faults on its calls · F take them all away
+ Esc back
+
+  ╱──────────────────────╲┼      ╱──────────────┼──────────────╲  ┼       ┼   ╱───────────────────────────────────────╲   ┼       ┼       ┼       ┼       ┼
+  │  ■ SHOP              │       │  ◆ ORDERS                   │══╗           │  ■ BILLING                            │         ╱────────────────────────────╲
+  │  ○ stopped · :47301  │       │  ✗ INTERNAL 05:00 · :47201  │  ║           │  ◌ 主 電 源  · MAIN POWER · :47202 · 5s  │  ╭─────▶│  DB ShopLocal @ localhost  │
+  │  not running         │┄╴ ╳ ╶▶┼  not running                ┼──┴─┬3/min ╳ ▶│  not running                          │──┼─────▶│  no commands (1 min)       │
+  │  no calls (1 min)    │┼      │  no requests (1 min)        │  ┼ │     ┼   │  no requests (1 min)                  │  │┼     ╲────────────────────────────╱
+  │  no errors           │       │  no errors                  │    │         │  no errors                            │  │
+  ╲──────────────────────╱       ╲──────────────┼──────────────╱    │         ╲───────────────────────────────────────╱  │
+                                                                    ╰──╴ ╳ ╶─────────────────────────────────────────────╯
+  ╱────────────────────╲  ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  │  ■ DOCS            │
+  │  ○ stopped         │
+  │  not running       │
+  │  no calls (1 min)  │  ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  │  no errors         │
+  ╲────────────────────╱
+
+  ╱──────────────────────╲┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  │  ■ CONSOLE           │
+  │  ○ stopped · :47303  │
+  │  not running         │
+  │  no calls (1 min)    │┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼       ┼
+  │  no errors           │
+  ╲──────────────────────╱
+
+
+ 補 給 線  · SUPPLY LINES · the last minute
+   Shop → Orders                     dependsOn · no call seen yet
+   Orders → Billing                     3/min   p95 48 ms   1 failed
+   Orders → ShopLocal @ localhost    no commands   database commands
+   Billing → ShopLocal @ localhost   no commands   database commands
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ✗ something failed - see the log   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                    MAGI
+  r  restart   y  copy   o  log   /  search   S  stop all                                                                  :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Starting Orders + Billing
+ 12:00:00 ✓ Orders is up (3.2 s)
+ 12:00:00 ✗ Orders exited unexpectedly (code 1) - see its column
