@@ -7008,6 +7008,7 @@ mod magi_defense_ui;
 mod magi_drift_ui;
 mod magi_events_ui;
 mod magi_feeds_ui;
+mod magi_heatmap_ui;
 mod magi_jobs_ui;
 mod magi_lint_ui;
 mod magi_nerv_ui;

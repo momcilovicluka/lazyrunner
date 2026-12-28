@@ -17,6 +17,7 @@ use unicode_width::UnicodeWidthStr;
 use super::heatmap_motion::{self as motion, Motion};
 use super::heatmap_paint::{self as paint, CLEAN, Spot, UNKNOWN};
 use super::icons::{self, Icon};
+use super::magi::screens::heatmap as nerv;
 use super::mouse::Target;
 use super::requests::{self, Tab, Totals, View};
 use super::seg::{Seg, focus_row, pad, seg};
@@ -38,6 +39,8 @@ const METHOD_CELLS: usize = 6;
 const ENDPOINT_LEAST: usize = 12;
 /// The rows under the grid: the cursor's cell, and what happened then.
 const FOOT: usize = 2;
+/// The space between what the legend says of the grid and of its shades.
+const LEGEND_GAP: &str = "   ";
 /// The times on the axis: the seconds between two of them, the first that leaves them room, and the space between.
 const TICKS: [i64; 12] = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
 const TICK_GAP: usize = 2;
@@ -369,7 +372,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, height: usize) -
     let totals = Totals { count: grid.count, errors: grid.errors, timed: grid.timed, ms: grid.total_ms };
     let mut out = vec![requests::header(ui.nerd, view, controller, totals, width, ui.cursor())];
     out.extend(super::viewbar::keys(&hint(&ui.heatmap), width));
-    out.push(legend(ui, &grid));
+    out.push(legend(ui, &grid, width));
     if grid.rows.is_empty() {
         out.push(Vec::new());
         out.extend(nothing(view, controller, &grid.span));
@@ -378,12 +381,19 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, height: usize) -
     }
     out.extend(axis(ui, controller, &grid.span, room));
     let picked = cursor(&ui.heatmap, &grid);
-    let shown = height.saturating_sub(out.len() + FOOT);
+    let foot = FOOT + nerv::plate_rows(ui, height.saturating_sub(out.len() + FOOT), grid.rows.len());
+    let shown = height.saturating_sub(out.len() + foot);
     let top = scrolled(ui.heatmap.top, picked.0, shown, grid.rows.len());
     ui.heatmap.top = top;
     out.extend(cells(ui, controller, &grid, picked, (room, top, shown)));
-    out.resize(height.saturating_sub(FOOT), Vec::new());
-    out.push(cell_line(controller, &grid, picked, width));
+    out.resize(height.saturating_sub(foot), Vec::new());
+    if foot > FOOT {
+        let said = cell_line(controller, &grid, picked, nerv::plate_room(width));
+        let cell = grid.rows.get(picked.0).and_then(|row| row.cells[picked.1].as_ref());
+        out.extend(nerv::cell_plate(ui, said, (ui.heatmap.metric, cell, grid.busiest), width));
+    } else {
+        out.push(cell_line(controller, &grid, picked, width));
+    }
     out.push(then_line(ui, controller, &grid, picked.1, width));
     out
 }
@@ -415,14 +425,26 @@ fn last(span: &Span) -> String {
 }
 
 /// What the cells show, how long a column is, and what each shade means.
-fn legend(ui: &Ui, grid: &Grid) -> Vec<Seg> {
+fn legend(ui: &Ui, grid: &Grid, width: usize) -> Vec<Seg> {
+    let about = format!(" {} · {} s a column", ui.heatmap.metric.title(), grid.span.seconds);
+    let covers = format!(" · {}", last(&grid.span));
+    let shades = shades(ui, grid);
+    let cells = about.width() + covers.width() + LEGEND_GAP.len() + super::seg::width(&shades);
+    let covers = if nerv::shortens(ui, cells, width) { String::new() } else { covers };
+    [vec![seg(format!("{about}{covers}{LEGEND_GAP}"), C::Gray)], shades].concat()
+}
+
+/// What each shade means.
+fn shades(ui: &Ui, grid: &Grid) -> Vec<Seg> {
     let metric = ui.heatmap.metric;
-    let about = format!(" {} · {} s a column · {}   ", metric.title(), grid.span.seconds, last(&grid.span));
-    let mut out = vec![seg(about, C::Gray)];
-    let says: [String; 4] = match metric {
-        Metric::P95 => ["<50", "<200", "<1000", "slower"].map(String::from),
-        Metric::Errors => ["<10", "<25", "<50", "more"].map(String::from),
-        Metric::Count => [String::new(), String::new(), String::new(), format!("{} at most", grid.busiest)],
+    let mut out = Vec::new();
+    let said = |says: [&str; 4]| says.map(|says| Some(says.to_string()));
+    let says = match metric {
+        Metric::P95 => said(["<50", "<200", "<1000", "slower"]),
+        Metric::Errors => said(["<10", "<25", "<50", "more"]),
+        Metric::Count => {
+            nerv::counts(ui, grid.busiest).unwrap_or_else(|| said(["", "", "", &format!("{} at most", grid.busiest)]))
+        }
     };
     if metric == Metric::Errors {
         out.push(seg(format!("{CLEAN} none  "), C::DarkGray));
@@ -430,7 +452,7 @@ fn legend(ui: &Ui, grid: &Grid) -> Vec<Seg> {
     if metric == Metric::P95 && grid.timed < grid.count {
         out.push(seg(format!("{UNKNOWN} not logged  "), C::DarkGray));
     }
-    for (level, says) in says.into_iter().enumerate() {
+    for (level, says) in says.into_iter().enumerate().filter_map(|(level, says)| Some((level, says?))) {
         out.push(paint::sample(ui, metric, level));
         out.push(seg(if says.is_empty() { " ".to_string() } else { format!(" {says}  ") }, C::DarkGray));
     }
@@ -455,34 +477,52 @@ fn moments(controller: &Controller, span: Span, place: usize) -> impl Iterator<I
     controller.moments.items.iter().filter(move |moment| span.place(moment.at.as_millisecond()) == Some(place))
 }
 
-/// The time axis over the grid: the times, and under them what happened, each a mark in its column (the most telling
-/// one where there are more); one that just came drops onto it.
-fn axis(ui: &Ui, controller: &Controller, span: &Span, room: Room) -> [Vec<Seg>; 2] {
-    let mut marks: Vec<Option<&Moment>> = vec![None; span.columns];
+/// The most telling moment of each column, the newest of those, and how many more came in it.
+fn marks<'a>(controller: &'a Controller, span: &Span) -> Vec<Option<(&'a Moment, usize)>> {
+    let mut marks: Vec<Option<(&Moment, usize)>> = vec![None; span.columns];
     for moment in &controller.moments.items {
         let Some(place) = span.place(moment.at.as_millisecond()) else { continue };
-        if marks[place].is_none_or(|had| moment.kind >= had.kind) {
-            marks[place] = Some(moment);
-        }
+        marks[place] = Some(match marks[place] {
+            Some((had, more)) if moment.kind < had.kind => (had, more + 1),
+            Some((_, more)) => (moment, more + 1),
+            None => (moment, 0),
+        });
     }
+    marks
+}
+
+/// The time axis over the grid: the times, and under them what happened, each a mark in its column (the most telling
+/// one where there are more), tagged in NERV mode; one that just came drops onto it.
+fn axis(ui: &Ui, controller: &Controller, span: &Span, room: Room) -> [Vec<Seg>; 2] {
+    let marks = marks(controller, span);
+    let tagged: Vec<Option<nerv::Mark>> = marks
+        .iter()
+        .map(|marked| marked.map(|(at, more)| nerv::Mark { kind: at.kind, color: mark(ui.nerd, at.kind).1, more }))
+        .collect();
+    let tags = nerv::tags(ui, &tagged, room.wide);
     let margin = || seg(" ".repeat(room.name + 1), C::DarkGray);
     let (mut times, mut line) = (vec![margin()], vec![margin()]);
     let written = tick_text(span, room.wide);
-    for (place, moment) in marks.iter().enumerate() {
+    for (place, moment) in marks.iter().map(|marked| marked.map(|(moment, _)| moment)).enumerate() {
         let falling = moment.is_some_and(|moment| motion::above(ui, moment.seen));
         let blank: String = written[place * room.wide..(place + 1) * room.wide].iter().collect();
         let marked = moment.map(|moment| {
             let (glyph, color) = mark(ui.nerd, moment.kind);
             seg(pad(glyph, room.wide), color)
         });
-        let bare = || seg(AXIS.repeat(room.wide), C::DarkGray);
+        let bare = || match tags.get(place * room.wide..(place + 1) * room.wide) {
+            Some(tag) => {
+                tag.iter().map(|cell| cell.map_or(seg(AXIS, C::DarkGray), |(c, color)| seg(c, color))).collect()
+            }
+            None => vec![seg(AXIS.repeat(room.wide), C::DarkGray)],
+        };
         let (above, on) = match marked {
             Some(marked) if falling => (marked, bare()),
-            Some(marked) => (seg(blank, C::DarkGray), marked),
+            Some(marked) => (seg(blank, C::DarkGray), vec![marked]),
             None => (seg(blank, C::DarkGray), bare()),
         };
         times.push(above);
-        line.push(on);
+        line.extend(on);
     }
     [times, line]
 }

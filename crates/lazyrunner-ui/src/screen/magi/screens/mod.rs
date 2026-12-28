@@ -5,11 +5,11 @@
 //! signal ([`crashes`]), the background jobs' next run on the big clock ([`jobs`]), the database as the data banks
 //! ([`database`]), the audit as an Angel scan ([`audit`]), the faults as an experiment ([`faults`]), the events as an
 //! intercept ([`events`]), lint as a wall of slabs ([`lint`]), the code map as a schematic ([`code`]) a change spreads
-//! over ([`code_spread`]), the flame chart as a heat analysis ([`flame`]), the endpoints compared as a phase plot
-//! ([`phase`]), one request or a suite with its plate ([`phase_pair`]), each endpoint held against its own median
-//! ([`drift`]), a burst as an output test ([`burst`]) and the palette as a SOUND ONLY monolith ([`palette`]); a screen
-//! change switches feeds ([`feed`]). They only add - a title, a band, plates, a frame - and every figure, row and key
-//! stays.
+//! over ([`code_spread`]), the flame chart as a heat analysis ([`flame`]), the heat map as a load field ([`heatmap`]),
+//! the endpoints compared as a phase plot ([`phase`]), one request or a suite with its plate ([`phase_pair`]), each
+//! endpoint held against its own median ([`drift`]), a burst as an output test ([`burst`]) and the palette as a SOUND
+//! ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title, a band, plates, a
+//! frame - and every figure, row and key stays.
 
 pub mod audit;
 pub mod burst;
@@ -26,6 +26,7 @@ pub mod faults;
 pub mod flame;
 pub mod health;
 pub mod health_runtime;
+pub mod heatmap;
 pub mod jobs;
 pub mod lint;
 pub mod map;
@@ -55,6 +56,7 @@ use super::nerv;
 
 /// The screens' names in the bar.
 const REQUESTS: (&str, &str) = ("通信記録", "REQUESTS");
+const LOAD_FIELD: (&str, &str) = ("負荷分布", "LOAD FIELD");
 const PROBLEMS: (&str, &str) = ("汚染警報", "PROBLEMS");
 const MAP: (&str, &str) = ("作戦行動予想図", "OPERATION MAP");
 const HEALTH: (&str, &str) = ("生命維持", "LIFE SUPPORT");
@@ -163,6 +165,7 @@ pub fn feed(ui: &Ui, body: Vec<Vec<Seg>>, t: f64, cells: usize) -> Vec<Vec<Seg>>
 pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
     let labels = labels(ui)?;
     let name = match (screen, &ui.overlay) {
+        (Screen::Requests, _) if super::super::heatmap::is_open(ui) => LOAD_FIELD,
         (Screen::Requests, _) => REQUESTS,
         (Screen::Problems, _) => PROBLEMS,
         (Screen::Stack, Some(Overlay::Stack { .. })) => MAP,
