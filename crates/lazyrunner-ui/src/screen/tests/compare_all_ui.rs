@@ -30,7 +30,7 @@ const MORE: [(&str, &str, &str); 6] = [
 ];
 
 /// The requests open with more endpoints served, on the endpoints.
-fn endpoints(label: &str, settings: Value) -> Screen {
+pub(super) fn endpoints(label: &str, settings: Value) -> Screen {
     let mut screen = opened_with(label, "up", settings);
     let at = screen.controller.requests.items[0].at.clone();
     for (method, path, content) in MORE {
@@ -49,7 +49,7 @@ fn view(screen: &Screen) -> &View {
     }
 }
 
-fn run(screen: &mut Screen) -> &mut Run {
+pub(super) fn run(screen: &mut Screen) -> &mut Run {
     screen.ui.compare_all.run.as_mut().expect("the endpoints compared")
 }
 
@@ -60,12 +60,12 @@ fn picked(screen: &mut Screen) -> String {
     run.request(item).endpoint.clone()
 }
 
-fn same(ms: (f64, f64)) -> Answers {
+pub(super) fn same(ms: (f64, f64)) -> Answers {
     Answers { statuses: (200, 200), ms, counted: 0, ignored: 0, first: None, cut: false, refused: false }
 }
 
 /// It's over, with these answers: what isn't in `answered` is the same.
-fn answered(screen: &mut Screen, answered: &[(&str, Progress)]) {
+pub(super) fn answered(screen: &mut Screen, answered: &[(&str, Progress)]) {
     let now = screen.ui.now;
     let run = run(screen);
     run.now.ending = Some(Ending::Complete);
@@ -77,7 +77,7 @@ fn answered(screen: &mut Screen, answered: &[(&str, Progress)]) {
     run.landed.fill(Some(now));
 }
 
-fn mixed(screen: &mut Screen) {
+pub(super) fn mixed(screen: &mut Screen) {
     let differs = Answers { counted: 3, ignored: 1, first: Some("$.items[id=4].total".into()), ..same((12.0, 14.0)) };
     let failure = Failure { here: Some(200), why: "connection refused".into() };
     let of = Progress::Done;

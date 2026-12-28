@@ -214,6 +214,11 @@ pub fn verdict(run: &Run) -> String {
     if said.is_empty() { "none compared yet".into() } else { said.join(" · ") }
 }
 
+/// How many times as long as the `fast` one the `slow` one took (ms): under a ms is as good as one.
+pub fn ratio(slow: f64, fast: f64) -> f64 {
+    slow / fast.max(1.0)
+}
+
 /// What a row says of its endpoint: how the two answers compare.
 pub fn said(row: &Row, there: &str) -> String {
     let answers = match &row.state {
@@ -224,7 +229,7 @@ pub fn said(row: &Row, there: &str) -> String {
         }
         Progress::Done(answers) => answers,
     };
-    let times = |slow: f64, fast: f64| format!("{:.1}×", slow / fast.max(1.0));
+    let times = |slow: f64, fast: f64| format!("{:.1}×", ratio(slow, fast));
     let (here, other) = answers.ms;
     let differences = match (answers.counted, &answers.first) {
         (1, Some(first)) => format!("1 difference: {first}"),

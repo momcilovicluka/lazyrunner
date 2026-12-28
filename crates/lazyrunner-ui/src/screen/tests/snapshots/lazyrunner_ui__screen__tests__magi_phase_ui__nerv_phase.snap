@@ -1,0 +1,44 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_phase_ui.rs
+expression: frame
+---
+  K Stack  E Problems ⇄ 通 信 記 録  · REQUESTS   M Migrations  A Audit  I Lint  T Tests  P Ports  D Durations  ~ Timeline  d Database
+ 位 相 差  · PHASE   main ║ sample-fix   5 endpoints compared in 1.4 s                                                                             ╔════════════════════════╗
+ 2 differ · 1 didn't answer · 1 slower here · 1 the same                                                                                        ║  位 相 差  OUT OF PHASE   ║
+ IN PHASE 2/4   WORST 40.0× SLOWER HERE   LOST 1                                                                                                ╚════════════════════════╝
+ j k choose · Enter in full · v all of them · . again · C another worktree · y copy · Esc back
+ ▲ Billing's endpoints aren't compared: Billing isn't running here - start it to compare
+   ENDPOINT                    APP         main          sample-fix
+ ✗ /api/customers              Orders      500  31 ms    200  12 ms    another status                      ─────────────────┐
+ ✗ /api/products               Orders      200           —             no answer from sample-fix: connec…  ───╳             │
+ ~ /api/orders/{id}            Orders      200  12 ms    200  14 ms    3 differences, $.items[id=4].tota…  ─────────────────┼───────────────┐
+ ▲ /api/stock/{id}             Orders      200  480 ms   200  12 ms    the same, 40.0× slower here         ◀                │               │
+ ✓ /api/me                     Orders      200  9 ms     200  11 ms    the same                            ─────────────────┼───────────────┼┐
+ ─ Other methods may change data: Enter asks, then compares that one                                                        │               ││
+   DELETE /api/orders/{id}     Orders                                                                      ─┬─────────┬─────┴───┰─────────╥─┴┴──────┰─────────┬─────────┬─
+   POST /api/orders            Orders                                                                       8×        4×        2×        ±0        2×        4×        8×
+ ─ Not compared                                                                                            ◀ LONGER HERE                                    LONGER THERE ▶
+   /api/reports/export         Orders      a download
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ GET /api/customers?page=2   another status
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ⠋ starting (0/1 up)… ▱   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                                                                      MAGI
+  s  stop   S  stop all                                                                                                    :  commands   x  menu   ?  keys   ,  settings
+
+ 12:00:00   Δ Comparing 5 endpoints with sample-fix…
