@@ -468,11 +468,10 @@ impl Controller {
                 self.lint.said.push(error.message.clone());
                 Some((format!("✗ Lint: {name} can't lint - {} ({})", error.message, error.hint), Hue::Red))
             }
-            (Status::Failed, _) if result.findings.is_empty() => {
-                let why = result.output.last().cloned().unwrap_or_default();
-                Some((format!("✗ Lint: {name} failed - {why}"), Hue::Red))
-            }
-            (Status::Failed, _) => Some((format!("✗ Lint: {name} - {found}"), Hue::Red)),
+            (Status::Failed, _) => match result.broke() {
+                Some(why) => Some((format!("✗ Lint: {name} failed - {why}"), Hue::Red)),
+                None => Some((format!("✗ Lint: {name} - {found}"), Hue::Red)),
+            },
             _ if result.count(Level::Warning) > 0 => Some((format!("Lint: {name} - {found}"), Hue::Yellow)),
             _ => Some((format!("✓ Lint: {name} - {found}"), Hue::Green)),
         };
@@ -486,7 +485,7 @@ impl Controller {
     }
 
     /// Every target of the run has landed: its slot goes back, and a run of several says what it found in one line
-    /// (`▸ Lint finished in 1m 14s · 15 projects · 1312 errors · 1104 fixable · 2 can't lint`).
+    /// (`▸ Lint finished in 1m 14s · 15 projects · 1312 errors · 1104 fixable · 1 failed · 2 can't lint`).
     fn lint_done(&mut self) {
         let Some(started) = self.lint.started.take() else { return };
         let seconds = (self.now)().saturating_duration_since(started).as_secs_f64();
@@ -501,14 +500,17 @@ impl Controller {
         let fixable = sum(&LintResult::fixable);
         let suppressed = sum(&LintResult::suppressed);
         let stuck = ran.iter().filter(|result| result.status == Status::SetupError).count();
+        let broke = ran.iter().filter(|result| result.broke().is_some()).count();
+        let linted = ran.len() > broke + stuck;
         let failed = ran.iter().any(|result| result.status != Status::Passed);
         let state = if failed { RunState::Failed } else { RunState::Passed };
         self.gate_done(Op::Lint, state);
         if keys.len() > 1 {
             let found = lint::summary(errors, warnings, fixable) + &lint::suppressed_too(suppressed);
-            let stuck = if stuck > 0 { format!(" · {stuck} can't lint") } else { String::new() };
-            let took = format_duration(seconds);
-            let text = format!("▸ Lint finished in {took} · {} projects · {found}{stuck}", keys.len());
+            let said =
+                [(linted, found), (broke > 0, format!("{broke} failed")), (stuck > 0, format!("{stuck} can't lint"))];
+            let said: String = said.iter().filter(|(on, _)| *on).map(|(_, said)| format!(" · {said}")).collect();
+            let text = format!("▸ Lint finished in {} · {} projects{said}", format_duration(seconds), keys.len());
             self.add_log(text, if failed { Hue::Red } else { Hue::Green });
         }
         self.announce(json!({
@@ -519,6 +521,7 @@ impl Controller {
             "warnings": warnings,
             "suppressed": suppressed,
             "new": errors,
+            "failed": broke,
             "setup_errors": stuck,
             "duration_ms": super::events::millis(seconds),
         }));
@@ -599,8 +602,8 @@ mod tests {
     use crate::testing::{TempDir, sample_profile, sample_repo, write};
 
     /// A lint run writes ESLint's JSON (an error `--fix` clears and a warning), except for `broken`, which prints why
-    /// it can't, and `cached`, which writes nothing unless it skips Nx's cache. A .NET solution's fix writes `P.cs` and
-    /// reports `S.cs` too, which it can't fix.
+    /// it can't, `crashing`, which only fails, and `cached`, which writes nothing unless it skips Nx's cache. A .NET
+    /// solution's fix writes `P.cs` and reports `S.cs` too, which it can't fix.
     struct Scripts;
 
     fn shell(script: &str, dir: &Path) -> Spec {
@@ -664,6 +667,7 @@ mod tests {
                     std::fs::write(dir.join("said.txt"), said)?;
                     format!("{show} said.txt&& exit 1")
                 }
+                "crashing" => "echo boom&& exit 1".into(),
                 "cached" if !how.skip_cache => "echo [existing outputs match the cache, left as is]".into(),
                 _ => {
                     let file = dir.join("src").join("app.ts").display().to_string().replace('\\', "\\\\");
@@ -864,6 +868,36 @@ mod tests {
         controller.lint.targets.clear();
         let kept = controller.lint_setup_errors();
         assert_eq!(kept[0].1, ["broken"], "said after a restart too, before the targets are found");
+    }
+
+    #[tokio::test]
+    async fn a_command_that_only_fails_is_counted_as_failed_beside_what_the_others_found() {
+        let temp = TempDir::new("lint-crash");
+        let (mut controller, mut events) = controller(&temp);
+        let dir = controller.root.clone();
+        let command = |key: &str| Target {
+            key: key.into(),
+            name: "crashing".into(),
+            app: String::new(),
+            linter: Linter::Command { dir: dir.clone(), run: vec!["lint".into()] },
+            env: Vec::new(),
+        };
+        controller.lint.targets.extend([command("one"), command("two")]);
+
+        controller.run_lint(&["one".into(), "two".into()], How::default());
+        run_until(&mut controller, &mut events).await;
+        let said = log(&controller);
+        assert_eq!(controller.lint_results()["one"].broke(), Some("exit code 1"), "{said}");
+        assert!(said.contains("✗ Lint: crashing failed - exit code 1"), "{said}");
+        assert!(said.contains("· 2 projects · 2 failed") && !said.contains("clean"), "{said}");
+        let announced = controller.announced.last().cloned().unwrap_or_default();
+        assert_eq!((&announced["failed"], &announced["state"]), (&json!(2), &json!("failed")), "{announced}");
+
+        controller.run_lint(&["one".into(), "eslint:portal".into(), "eslint:broken".into()], How::default());
+        run_until(&mut controller, &mut events).await;
+        let said = log(&controller);
+        assert!(said.contains("1 error · 1 warning · 1 fixable · 1 failed · 1 can't lint"), "{said}");
+        assert_eq!(controller.lint_results()["eslint:portal"].broke(), None, "its findings say why");
     }
 
     #[tokio::test]

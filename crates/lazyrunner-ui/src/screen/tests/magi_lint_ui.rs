@@ -30,7 +30,7 @@ const GONE: &str = "portal";
 
 /// The shop as folders that lint, each with a command of its own - one that passes at once, but `fails` - and `portal`
 /// gone; Lint open on them.
-fn shop_with(config: Value, names: &[&str], fails: Option<&str>) -> Screen {
+pub(super) fn shop_with(config: Value, names: &[&str], fails: Option<&str>) -> Screen {
     let mut screen = screen("nerv-lint", config);
     let repo = screen.temp.join("repo");
     let entry = |name: &&str| {
@@ -83,7 +83,7 @@ pub(super) fn linted() -> Screen {
 }
 
 /// Hands the screen what its lint run does up to the end of the project linting.
-async fn land(screen: &mut Screen) {
+pub(super) async fn land(screen: &mut Screen) {
     loop {
         let event = tokio::time::timeout(Duration::from_secs(30), screen.events.recv()).await.unwrap().unwrap();
         let ended = matches!(&event, Event::Exited { tag: Tag::Lint { .. }, .. });
