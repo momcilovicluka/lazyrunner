@@ -9,6 +9,7 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::divergence::{self, Divergence};
 use unicode_width::UnicodeWidthStr;
 
+use super::line_digits;
 use super::seg::{Seg, seg};
 use super::theme::C;
 use super::{Overlay, Ui};
@@ -19,20 +20,6 @@ pub const NAME: &str = "Divergence meter";
 const TITLE: &str = "WORLD LINE";
 const NONE: &str = "no world line here: not a git checkout, or no main line to measure from";
 const KEYS: &str = "Esc closes";
-/// A digit as three rows of three cells, 0 to 9.
-const DIGITS: [[&str; 3]; 10] = [
-    ["┌─┐", "│ │", "└─┘"],
-    ["  ╷", "  │", "  ╵"],
-    ["╶─┐", "┌─┘", "└─╴"],
-    ["╶─┐", "╶─┤", "╶─┘"],
-    ["╷ ╷", "└─┤", "  ╵"],
-    ["┌─╴", "└─┐", "╶─┘"],
-    ["┌─╴", "├─┐", "└─┘"],
-    ["╶─┐", "  │", "  ╵"],
-    ["┌─┐", "├─┤", "└─┘"],
-    ["┌─┐", "└─┤", "╶─┘"],
-];
-const POINT: [&str; 3] = [" ", " ", "•"];
 /// A tube's glass round its digit.
 const GLASS_TOP: (&str, &str, &str) = ("╭", "─", "╮");
 const GLASS_BOTTOM: (&str, &str, &str) = ("╰", "─", "╯");
@@ -94,12 +81,12 @@ fn said(reading: &Divergence) -> String {
 
 /// The tubes, five rows: the glass, the digit's three rows, the glass.
 fn tubes(ui: &Ui, reading: &str, opened: Instant) -> Vec<Vec<Seg>> {
-    let faces: Vec<(bool, [&str; 3])> = reading
+    let faces: Vec<(bool, [&str; line_digits::ROWS])> = reading
         .chars()
         .enumerate()
         .map(|(at, c)| match c.to_digit(10) {
-            Some(digit) => (true, DIGITS[shown_digit(ui, opened, at, digit as usize)]),
-            None => (false, POINT),
+            Some(digit) => (true, line_digits::digit(shown_digit(ui, opened, at, digit as usize))),
+            None => (false, line_digits::POINT),
         })
         .collect();
     let glass = |(left, across, right): (&str, &str, &str), digit: bool, cells: usize| {
@@ -127,7 +114,7 @@ fn shown_digit(ui: &Ui, opened: Instant, at: usize, digit: usize) -> usize {
         return digit;
     }
     let flicks = ui.now.saturating_duration_since(opened).as_millis() / FLICKER;
-    (usize::try_from(flicks).unwrap_or_default() + at * 3) % DIGITS.len()
+    (usize::try_from(flicks).unwrap_or_default() + at * 3) % line_digits::COUNT
 }
 
 /// `block` in the middle of `cells` by `rows`, its lines starting together.
@@ -143,14 +130,4 @@ fn centred(block: Vec<Vec<Seg>>, cells: usize, rows: usize) -> Vec<Vec<Seg>> {
     }));
     lines.resize(rows, Vec::new());
     lines
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_digit_is_three_cells_wide() {
-        assert!(DIGITS.iter().flatten().all(|row| row.width() == 3));
-    }
 }

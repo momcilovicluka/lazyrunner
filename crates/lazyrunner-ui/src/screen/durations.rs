@@ -464,13 +464,16 @@ fn details(
     let since = controller.under_way(kind, &item.key);
     let usual = since.and_then(|_| trend(&item.runs)).and_then(|trend| trend.usual);
     if let Some(since) = since {
-        out.extend(nerv::elapsed(ui, since, usual).unwrap_or_else(|| vec![running(ui.now, since, usual)]));
+        let big = nerv::roomy(room, true);
+        out.extend(nerv::elapsed(ui, since, usual, big).unwrap_or_else(|| vec![running(ui.now, since, usual)]));
     }
     if let Some(trend) = trend(&item.runs) {
         let usual = trend.usual.map_or("–".to_string(), format_duration);
         let (text, color) = change(Some(&trend), ui.nerd);
         let runs = item.runs.len();
-        if let Some(clock) = nerv::clock(ui, (trend.last, trend.last_ok), trend.usual, (text.clone(), color), runs) {
+        let big = since.is_none() && nerv::roomy(room, false);
+        let run = (trend.last, trend.last_ok, big);
+        if let Some(clock) = nerv::clock(ui, run, trend.usual, (text.clone(), color), runs) {
             out.extend(clock);
         } else {
             out.push(vec![

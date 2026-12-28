@@ -1,19 +1,20 @@
 //! The durations (`D`) in NERV mode, as 活動時間 · OPERATION TIME: each group headed in both languages (起動 · Builds,
 //! 発進 · Starts, 補給 · npm ci …), a row that slowed down plated 遅延 DELAY past a quarter and 限界突破 OVER LIMIT
-//! past double, and the picked one's last time read off an INTERNAL clock - its digits spaced out in a `┃ ┃` frame,
-//! its usual, trend and runs beside it; whatever is under way counting up live on 経過時間 · ELAPSED against its
-//! usual, red once past it.
+//! past double, and the picked one's last time read off an INTERNAL clock - three rows of line digits in a `┃ ┃`
+//! frame (spaced out in one on a short screen), its usual, trend and runs beside it; whatever is under way counting up
+//! live on 経過時間 · ELAPSED, over a strip that fills from NORMAL through RACING past its usual to DANGER past double.
 
 use std::time::Instant;
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::history::Kind;
+use ratatui::style::Style;
 use unicode_width::UnicodeWidthStr;
 
 use super::super::super::seg::{Seg, seg, styled};
 use super::super::super::theme::C;
-use super::super::super::{Overlay, Ui, stack};
-use super::super::canvas::hue;
+use super::super::super::{Overlay, Ui, line_digits, stack};
+use super::super::canvas::{Rgb, hue};
 use super::super::labels::Labels;
 use super::super::{letter_spaced, nerv};
 use super::{labels, pair, plate};
@@ -32,6 +33,52 @@ const SECONDS_IN: (u64, u64) = (60, 3600);
 const ELAPSED: (&str, &str) = ("経過時間", "ELAPSED");
 /// The hundredths a live readout adds while it moves.
 const HUNDREDTHS: f64 = 100.0;
+/// The fewest rows of details a big clock leaves the whole chart and two runs in: with something under way, and with
+/// only its last run.
+const ROOMY: (usize, usize) = (21, 18);
+/// The strip's cells between two tempos, one filled and one not.
+const STRETCH: usize = 6;
+const PASSED: &str = "━";
+const AHEAD: &str = "╌";
+
+/// How something under way does against its usual.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tempo {
+    Normal,
+    /// Past its usual.
+    Racing,
+    /// Past double.
+    Danger,
+}
+
+impl Tempo {
+    const ALL: [Self; 3] = [Self::Normal, Self::Racing, Self::Danger];
+
+    /// After `share` of its usual.
+    fn at(share: f64) -> Self {
+        match share {
+            share if share > 1.0 + OVER => Self::Danger,
+            share if share > 1.0 => Self::Racing,
+            _ => Self::Normal,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "NORMAL",
+            Self::Racing => "RACING",
+            Self::Danger => "DANGER",
+        }
+    }
+
+    fn ink(self) -> Rgb {
+        match self {
+            Self::Normal => hue::pale(),
+            Self::Racing => hue::busy(),
+            Self::Danger => hue::bad(),
+        }
+    }
+}
 
 /// The groups' names in Japanese.
 fn japanese(kind: Kind) -> &'static str {
@@ -83,56 +130,95 @@ fn clock_face(seconds: f64) -> String {
     }
 }
 
-/// The picked item's last run on the INTERNAL clock (red when it failed) and its usual; under it its trend and its
-/// runs.
+/// Whether `room` rows of details have place for a big clock, with something `under_way` or without.
+pub fn roomy(room: usize, under_way: bool) -> bool {
+    room >= if under_way { ROOMY.0 } else { ROOMY.1 }
+}
+
+/// `face` in the clock's frame and the usual beside it: in line digits when it's `big`, else spaced out in a row.
+fn framed(ui: &Ui, face: &str, ink: Style, usual: Option<f64>, big: bool) -> Vec<Vec<Seg>> {
+    let frame = || styled(FRAME, nerv::style(ui, hue::accent(), false));
+    let dim = nerv::style(ui, hue::accent_dim(), true);
+    let usual = usual.map_or("–".to_string(), clock_face);
+    if !big {
+        let face = styled(format!("  {}  ", letter_spaced(face)), ink);
+        return vec![vec![seg(" ", C::Gray), frame(), face, frame(), styled(format!("  {USUAL} {usual}"), dim)]];
+    }
+    let beside = [String::new(), USUAL.to_string(), usual];
+    line_digits::face(face)
+        .into_iter()
+        .zip(beside)
+        .map(|(row, said)| {
+            let digits = styled(format!(" {row} "), ink);
+            vec![seg(" ", C::Gray), frame(), digits, frame(), styled(format!("  {said}"), dim)]
+        })
+        .collect()
+}
+
+/// The picked item's last run on the INTERNAL clock (red when it failed), `big` or not, and its usual; under it its
+/// trend and its runs.
 pub fn clock(
     ui: &Ui,
-    (last, ok): (f64, bool),
+    (last, ok, big): (f64, bool, bool),
     usual: Option<f64>,
     (trend, color): (String, C),
     runs: usize,
 ) -> Option<Vec<Vec<Seg>>> {
     labels(ui)?;
-    let frame = nerv::style(ui, hue::accent(), false);
-    let usual = usual.map_or("–".to_string(), clock_face);
-    Some(vec![
-        vec![
-            seg(" ", C::Gray),
-            styled(FRAME, frame),
-            seg(format!("  {}  ", letter_spaced(&clock_face(last))), if ok { C::White } else { C::Red }),
-            styled(FRAME, frame),
-            styled(format!("  {USUAL} {usual}"), nerv::style(ui, hue::accent_dim(), true)),
-        ],
-        vec![
-            seg(" ", C::Gray),
-            seg(if trend.is_empty() { "–".into() } else { trend }, color),
-            seg(format!(" · {runs} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray),
-        ],
-    ])
+    let ink = nerv::style(ui, if ok { hue::bright() } else { hue::bad() }, false);
+    let mut rows = framed(ui, &clock_face(last), ink, usual, big);
+    rows.push(vec![
+        seg(" ", C::Gray),
+        seg(if trend.is_empty() { "–".into() } else { trend }, color),
+        seg(format!(" · {runs} run{}", if runs == 1 { "" } else { "s" }), C::DarkGray),
+    ]);
+    Some(rows)
 }
 
-/// What's under way since `since`, live: ELAPSED over its time so far in the clock's frame - to the
-/// hundredth while motion is on - against its usual, red once past it; none outside NERV mode.
-pub fn elapsed(ui: &Ui, since: Instant, usual: Option<f64>) -> Option<Vec<Vec<Seg>>> {
+/// What a live readout shows after `seconds`: to the hundredth while it `moves` - but not in line digits from an hour
+/// on, where they'd have no room.
+fn live_face(seconds: f64, moves: bool, big: bool) -> String {
+    let whole = clock_face(seconds.floor());
+    let (_, hour) = SECONDS_IN;
+    match moves && !(big && seconds >= hour as f64) {
+        true => format!("{whole}:{:02}", (seconds.fract() * HUNDREDTHS) as u64),
+        false => whole,
+    }
+}
+
+/// What's under way since `since`, live: ELAPSED over its time so far in the clock's frame against its usual, in its
+/// tempo's colour, and when `big` the strip under it; none outside NERV mode.
+pub fn elapsed(ui: &Ui, since: Instant, usual: Option<f64>, big: bool) -> Option<Vec<Vec<Seg>>> {
     let labels = labels(ui)?;
-    let seconds = ui.now.saturating_duration_since(since).as_secs_f64();
-    let ink = nerv::style(ui, if usual.is_some_and(|usual| seconds > usual) { hue::bad() } else { hue::pale() }, true);
-    let face = match stack::moving(ui) {
-        true => format!("{}:{:02}", clock_face(seconds.floor()), (seconds.fract() * HUNDREDTHS) as u64),
-        false => clock_face(seconds.floor()),
-    };
-    let frame = nerv::style(ui, hue::accent(), false);
-    let usual = usual.map_or("–".to_string(), clock_face);
-    Some(vec![
-        vec![styled(format!(" {}", pair(labels, ELAPSED)), nerv::style(ui, hue::accent(), true))],
-        vec![
-            seg(" ", C::Gray),
-            styled(FRAME, frame),
-            styled(format!("  {}  ", letter_spaced(&face)), ink),
-            styled(FRAME, frame),
-            styled(format!("  {USUAL} {usual}"), nerv::style(ui, hue::accent_dim(), true)),
-        ],
-    ])
+    let moves = stack::moving(ui);
+    let passed = ui.now.saturating_duration_since(since).as_secs_f64();
+    let seconds = if moves { passed } else { passed.floor() };
+    let share = usual.filter(|usual| *usual > 0.0).map(|usual| seconds / usual);
+    let ink = nerv::style(ui, Tempo::at(share.unwrap_or_default()).ink(), true);
+    let mut rows = vec![vec![styled(format!(" {}", pair(labels, ELAPSED)), nerv::style(ui, hue::accent(), true))]];
+    rows.extend(framed(ui, &live_face(seconds, moves, big), ink, usual, big));
+    rows.extend(share.filter(|_| big).map(|share| strip(ui, share)));
+    Some(rows)
+}
+
+/// The tempos in a row, the one `share` of the usual is at in brackets, the way to the next filling as it nears.
+fn strip(ui: &Ui, share: f64) -> Vec<Seg> {
+    let now = Tempo::at(share);
+    let dim = nerv::style(ui, hue::accent_dim(), false);
+    let mut row = vec![seg(" ", C::Gray)];
+    for (at, tempo) in Tempo::ALL.into_iter().enumerate() {
+        if at > 0 {
+            let through = (share - (at - 1) as f64).clamp(0.0, 1.0);
+            let passed = (through * STRETCH as f64) as usize;
+            row.push(styled(PASSED.repeat(passed), nerv::style(ui, now.ink(), false)));
+            row.push(styled(AHEAD.repeat(STRETCH - passed), dim));
+        }
+        row.push(match tempo == now {
+            true => styled(format!("[ {} ]", tempo.name()), nerv::style(ui, tempo.ink(), true)),
+            false => styled(format!("  {}  ", tempo.name()), dim),
+        });
+    }
+    row
 }
 
 /// Whether a live readout counts this frame: the durations open while something they time is under way.
@@ -152,6 +238,21 @@ mod tests {
         assert_eq!(clock_face(55.0), "00:55");
         assert_eq!(clock_face(125.4), "02:05");
         assert_eq!(clock_face(3725.0), "1:02:05");
+    }
+
+    #[test]
+    fn past_its_usual_it_races_and_past_double_it_is_in_danger() {
+        assert_eq!([0.0, 1.0].map(Tempo::at), [Tempo::Normal; 2]);
+        assert_eq!([1.01, 2.0].map(Tempo::at), [Tempo::Racing; 2]);
+        assert_eq!(Tempo::at(2.01), Tempo::Danger);
+    }
+
+    #[test]
+    fn a_live_face_counts_hundredths_while_it_moves_but_not_big_ones_past_an_hour() {
+        assert_eq!(live_face(125.5, true, true), "02:05:50");
+        assert_eq!(live_face(125.75, false, true), "02:05", "still: whole seconds, never ahead");
+        assert_eq!(live_face(3725.5, true, true), "1:02:05");
+        assert_eq!(live_face(3725.5, true, false), "1:02:05:50");
     }
 
     #[test]

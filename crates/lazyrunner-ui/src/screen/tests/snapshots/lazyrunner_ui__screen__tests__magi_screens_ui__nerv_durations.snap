@@ -8,12 +8,14 @@ expression: masked(frame)
  y copy the row · Esc closes · usual = median of the earlier successful runs · red = failed
 
 ▾ 起 動  · Builds (2) last    usual                               │  API · Builds
-  Api     ▁▁▁▇     2m05s      10s  ▲ +1150% 限 界 突 破  OVER LIMIT │  ┃  0 2 : 0 5  ┃  USUAL 00:10
-  Orders  ▅▅▇▆▇      55s      39s  ▲ +41%   遅 延  DELAY          │  ▲ +1150% · 4 runs
-▾ 発 進  · Starts (1) last    usual                               │
-  Orders  ▇▆▇▇        9s       9s  ≈                            │  2m05s the slowest
-▾ 補 給  · npm ci (1) last    usual                               │        █
-  Shop    ▇        1m01s        –                               │        █
+  Api     ▁▁▁▇     2m05s      10s  ▲ +1150% 限 界 突 破  OVER LIMIT │  ┃ ┌─┐ ╶─┐ • ┌─┐ ┌─╴ ┃
+  Orders  ▅▅▇▆▇      55s      39s  ▲ +41%   遅 延  DELAY          │  ┃ │ │ ┌─┘   │ │ └─┐ ┃  USUAL
+▾ 発 進  · Starts (1) last    usual                               │  ┃ └─┘ └─╴ • └─┘ ╶─┘ ┃  00:10
+  Orders  ▇▆▇▇        9s       9s  ≈                            │  ▲ +1150% · 4 runs
+▾ 補 給  · npm ci (1) last    usual                               │
+  Shop    ▇        1m01s        –                               │  2m05s the slowest
+                                                                │        █
+                                                                │        █
                                                                 │        █
                                                                 │        █
                                                                 │        █
@@ -22,8 +24,6 @@ expression: masked(frame)
                                                                 │
                                                                 │  RUNS
                                                                 │  dd Mon hh:mm    2m05s  ✓
-                                                                │  dd Mon hh:mm      10s  ✓
-                                                                │  dd Mon hh:mm      10s  ✓
                                                                 │  dd Mon hh:mm      10s  ✓
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample                               MAGI
