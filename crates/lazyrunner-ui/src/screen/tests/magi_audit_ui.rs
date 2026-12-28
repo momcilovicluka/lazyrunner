@@ -1,5 +1,5 @@
 //! The audit as an Angel scan and the faults as an experiment, in NERV mode: the patterns, the BLOOD TYPE card, the
-//! SIGMA UNITS with their POLLUTED AREA, the strand while a scan runs, TARGET SILENCED; the faults' plates, BERSERK
+//! SIGMA UNITS with their POLLUTED AREA, ANALYZING while a scan runs, TARGET SILENCED; the faults' plates, BERSERK
 //! chaos and the stripes while any is set - only while NERV mode is on, every figure kept, English alone when asked.
 
 use lazyrunner_core::profile::AppKind;
@@ -8,7 +8,7 @@ use lazyrunner_core::run::audit::{Advisory, Fix, Package, Severity};
 use serde_json::json;
 
 use super::super::Overlay;
-use super::super::magi::{self, labels::Labels};
+use super::super::magi::labels::Labels;
 use super::magi_screens_ui::{both, nerv, no_new_pixels, shown};
 use super::{Screen, screen};
 
@@ -84,7 +84,7 @@ async fn the_audit_is_an_angel_scan_only_in_nerv_mode() {
 }
 
 #[tokio::test]
-async fn a_scan_reads_a_strand_down_the_edge_every_frame_but_never_with_reduced_motion() {
+async fn a_scan_says_analyzing_and_shows_nothing_it_does_not_know() {
     let mut screen = audited();
     let key = screen.controller.apps[0].key.clone();
     screen.controller.pretend_auditing(&key);
@@ -94,16 +94,12 @@ async fn a_scan_reads_a_strand_down_the_edge_every_frame_but_never_with_reduced_
     nerv(&mut screen, true);
     let frame = screen.frame();
     assert!(frame.contains(&shown("解析中 · ANALYZING")), "{frame}");
-    let edge: String = frame.lines().skip(1).take(6).filter_map(|line| line.trim_end().chars().last()).collect();
-    assert_eq!(edge, "GATTAC", "the strand down the right edge: {frame}");
+    let edges = |frame: &str| -> Vec<String> {
+        let edge = |line: &str| line.chars().rev().take(2).collect::<String>().trim().to_string();
+        frame.lines().skip(2).take(6).map(edge).collect()
+    };
+    assert_eq!(edges(&plain), edges(&frame), "no made-up strand down the edge: {frame}");
     no_new_pixels(&plain, &frame);
-    screen.ui.motion.enabled = true;
-    assert!(magi::animating(&screen.ui, &screen.controller));
-    let first = screen.frame();
-    screen.ui.now += std::time::Duration::from_millis(250);
-    assert_ne!(first, screen.frame(), "the strand reads on");
-    screen.ui.reduced_motion = true;
-    assert!(!magi::animating(&screen.ui, &screen.controller));
 }
 
 #[tokio::test]

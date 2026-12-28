@@ -95,13 +95,59 @@ async fn the_flame_chart_is_a_heat_analysis_only_in_nerv_mode() {
         assert!(compared.contains(&shown(said)), "{said}: {compared}");
     }
     insta::assert_snapshot!("nerv_flame_compared", compared);
+}
+
+/// The contour's row: the one right over the chart's top frames, as wide as the chart.
+fn contour(frame: &str, cells: usize) -> String {
+    let lines: Vec<&str> = frame.lines().collect();
+    let top = lines.iter().position(|line| line.contains("Program.Main")).expect("the chart") - 2;
+    lines[top].chars().take(cells).collect()
+}
+
+#[tokio::test]
+async fn the_contour_rises_over_a_frame_that_got_slower_and_falls_over_a_faster_one() {
+    let mut screen = flamed();
+    nerv(&mut screen, true);
+    screen.press("c");
+    let chart = 102;
+    let frame = screen.render(150, 40);
+    let expected = format!("{}{}", "⠉".repeat(92), "⣀".repeat(10));
+    assert_eq!(contour(&frame, chart), expected, "Quote.Total +300 ms, Rules.Tax −100 ms: {frame}");
+    assert!(frame.contains("⠉ slower  ⣀ faster  ─ the same"), "{frame}");
+    screen.press("k k l Enter");
+    let zoomed = screen.render(150, 40);
+    assert!(zoomed.lines().any(|line| line.starts_with(&"⣀".repeat(chart))), "Rules.Tax alone: {zoomed}");
+    nerv(&mut screen, false);
+    assert!(!screen.render(150, 40).contains("⣀⣀"), "none outside NERV mode");
+}
+
+#[tokio::test]
+async fn a_contour_over_what_did_not_change_is_flat_and_never_moves_by_itself() {
+    let mut screen = flamed();
+    let kept = vec![capture("2026-11-12T12:00:00+01:00", 900, 100), capture("2026-11-12T12:05:00+01:00", 920, 100)];
+    screen.controller.profiles.insert("orders".into(), kept);
+    nerv(&mut screen, true);
+    screen.press("c");
+    let frame = screen.render(150, 40);
+    let flat = contour(&frame, 102);
+    assert!(flat.starts_with("⠒⠒⠒") && flat.ends_with("───"), "a little slower, and the same: {frame}");
     screen.ui.motion.enabled = true;
-    assert!(magi::animating(&screen.ui, &screen.controller), "the contour drifts");
+    screen.ui.now += Duration::from_secs(5);
     let first = screen.render(150, 40);
+    assert!(!magi::animating(&screen.ui, &screen.controller), "nothing drifts");
     screen.ui.now += Duration::from_millis(500);
-    assert_ne!(first, screen.render(150, 40), "every frame");
-    screen.ui.reduced_motion = true;
-    assert!(!magi::animating(&screen.ui, &screen.controller), "but never with reduced motion");
+    assert_eq!(first, screen.render(150, 40));
+}
+
+#[tokio::test]
+async fn at_eighty_columns_the_contour_has_the_chart_s_width_and_both_totals_stay() {
+    let mut screen = flamed();
+    nerv(&mut screen, true);
+    screen.press("c");
+    let frame = screen.render(80, 40);
+    assert_eq!(contour(&frame, 79).chars().filter(|c| "⠉⣀".contains(*c)).count(), 79, "{frame}");
+    assert!(frame.contains(" + 1000 ms ") && frame.contains(" − 800 ms"), "{frame}");
+    insta::assert_snapshot!("nerv_flame_compared_80", frame);
 }
 
 #[tokio::test]

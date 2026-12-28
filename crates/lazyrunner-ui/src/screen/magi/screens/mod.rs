@@ -190,7 +190,6 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     requests::moving(ui, controller)
         || problems::moving(ui)
         || crashes::moving(ui)
-        || audit::moving(ui, controller)
         || flame::moving(ui, controller)
         || durations::moving(ui, controller)
         || recorder::moving(ui, controller)
