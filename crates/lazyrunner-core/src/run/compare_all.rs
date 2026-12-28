@@ -129,6 +129,16 @@ impl Answers {
     }
 }
 
+/// How one request's two answers rank, as an endpoint's do among all of them.
+pub fn rank(comparison: &Comparison) -> Rank {
+    Answers::of(comparison).rank()
+}
+
+/// Which of one request's two answers was slower, by the same margin as there.
+pub fn slower(comparison: &Comparison) -> Option<Side> {
+    Answers::of(comparison).slower()
+}
+
 /// How an endpoint compares, the worst first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rank {

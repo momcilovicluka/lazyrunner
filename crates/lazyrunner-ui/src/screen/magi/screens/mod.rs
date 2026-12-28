@@ -6,9 +6,9 @@
 //! ([`database`]), the audit as an Angel scan ([`audit`]), the faults as an experiment ([`faults`]), the events as an
 //! intercept ([`events`]), lint as a wall of slabs ([`lint`]), the code map as a schematic ([`code`]) a change spreads
 //! over ([`code_spread`]), the flame chart as a heat analysis ([`flame`]), the endpoints compared as a phase plot
-//! ([`phase`]), a burst as an output test ([`burst`]) and the palette as a SOUND ONLY monolith ([`palette`]); a screen
-//! change switches feeds ([`feed`]). They only add - a title, a band, plates, a frame - and every figure, row and key
-//! stays.
+//! ([`phase`]), one request or a suite with its plate ([`phase_pair`]), a burst as an output test ([`burst`]) and the
+//! palette as a SOUND ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title,
+//! a band, plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
 pub mod burst;
@@ -30,6 +30,7 @@ pub mod map;
 pub mod migrations;
 pub mod palette;
 pub mod phase;
+pub mod phase_pair;
 mod phase_plot;
 pub mod plugs;
 pub mod ports;

@@ -76,7 +76,7 @@ fn opened_with(label: &str, others: &[&str], shared: bool) -> Screen {
     screen
 }
 
-fn opened(label: &str) -> Screen {
+pub(super) fn opened(label: &str) -> Screen {
     opened_with(label, &[FIX], false)
 }
 
@@ -89,7 +89,7 @@ fn registry(screen: &Screen, change: impl FnOnce(&mut Vec<Value>)) {
 }
 
 /// The other worktree's lazyrunner, answering on a channel of this test's own.
-fn answering(screen: &mut Screen, script: Script) -> OtherSide {
+pub(super) fn answering(screen: &mut Screen, script: Script) -> OtherSide {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let channel = format!("compare-suites-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     registry(screen, |list| {
@@ -100,7 +100,7 @@ fn answering(screen: &mut Screen, script: Script) -> OtherSide {
     OtherSide::open(&channel, script)
 }
 
-fn test(name: &str, outcome: Outcome, ms: f64) -> TestResult {
+pub(super) fn test(name: &str, outcome: Outcome, ms: f64) -> TestResult {
     let failed = outcome == Outcome::Failed;
     TestResult {
         name: format!("Orders.Tests.{name}"),
@@ -174,7 +174,7 @@ fn view(screen: &Screen) -> &View {
 }
 
 /// Orders.Tests compared, both runs over.
-fn compared(label: &str) -> (Screen, OtherSide) {
+pub(super) fn compared(label: &str) -> (Screen, OtherSide) {
     let mut screen = opened(label);
     let other = answering(&mut screen, Script::default());
     screen.press("C");

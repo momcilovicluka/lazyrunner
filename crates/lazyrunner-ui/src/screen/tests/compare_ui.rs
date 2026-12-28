@@ -56,25 +56,25 @@ pub(super) fn opened_with(label: &str, state: &str, settings: Value) -> Screen {
     screen
 }
 
-fn view(screen: &mut Screen) -> &mut View {
+pub(super) fn view(screen: &mut Screen) -> &mut View {
     match &mut screen.ui.overlay {
         Some(Overlay::Compare(view)) => view,
         _ => panic!("the comparison isn't open"),
     }
 }
 
-fn reply(status: u16, ms: f64, body: &Value) -> Reply {
+pub(super) fn reply(status: u16, ms: f64, body: &Value) -> Reply {
     Reply { status, ms, headers: Vec::new(), body: body.to_string().into_bytes(), cut: false }
 }
 
 /// The comparison shown as if both had just answered.
-fn answered(screen: &mut Screen, here: Reply, there: Reply) {
+pub(super) fn answered(screen: &mut Screen, here: Reply, there: Reply) {
     let now = screen.ui.now;
     let rules = Rules { ignore: vec![Pattern::parse("$.version").unwrap()], ..Rules::default() };
     view(screen).stage = Stage::Done(Box::new(Answers::of(Comparison::of(here, there, &rules))), now);
 }
 
-fn orders(screen: &mut Screen) {
+pub(super) fn orders(screen: &mut Screen) {
     let here = json!({ "id": 42, "total": 12.5, "version": 3, "placedAt": "2026-10-22T09:41:07Z",
         "lines": [{ "id": 1, "qty": 2 }, { "id": 2, "qty": 1 }], "discount": 5 });
     let there = json!({ "id": 42, "total": 15, "version": 4, "placedAt": "2026-10-22T09:41:08Z",

@@ -17,6 +17,7 @@ use super::columns::fit;
 use super::compare::{self, Stage, View, ending, mark, verdict};
 use super::icons::{self, Icon};
 use super::jobs_motion::into;
+use super::magi::screens::{phase, phase_pair as nerv};
 use super::motion::ease;
 use super::mouse::Target;
 use super::requests::{ms, status_color};
@@ -144,7 +145,8 @@ fn question(ui: &Ui, controller: &Controller, view: &View, width: usize, rows: u
 fn answers(ui: &Ui, controller: &Controller, view: &mut View, (width, rows): (usize, usize)) -> Vec<Vec<Seg>> {
     let here = (controller.worktree_name(&controller.root), worktrees::color(&controller.root));
     let there = (view.other().name.clone(), worktrees::color(&view.other().root));
-    let mut out = vec![title(ui, view, (&here, &there))];
+    let sides = (&here, &there);
+    let mut out = heading(ui, view, sides, (width, rows)).unwrap_or_else(|| vec![title(ui, view, sides)]);
     out.extend(viewbar::keys(HINT, width));
     let (answers, at) = match &view.stage {
         Stage::Done(answers, at) => (answers, *at),
@@ -162,7 +164,8 @@ fn answers(ui: &Ui, controller: &Controller, view: &mut View, (width, rows): (us
     out.extend(notes(view, comparison));
     out.extend(race(ui, comparison, at, (&here, &there), width));
     let left = width.saturating_sub(SEAM_CELLS) / 2;
-    let halves = Halves { left, right: width.saturating_sub(left + SEAM_CELLS), colors: (here.1, there.1) };
+    let right = width.saturating_sub(left + SEAM_CELLS);
+    let halves = Halves { left, right, seams: [false, true].map(|lit| seam(ui, (here.1, there.1), lit)) };
     let picked = comparison.differences.get(view.index).filter(|_| !view.raw);
     let foot = picked.map(|picked| in_full(picked, (&here, &there), width));
     let foot = foot.filter(|foot| out.len() + foot.len() < rows).unwrap_or_default();
@@ -197,6 +200,34 @@ pub fn animating(ui: &Ui) -> bool {
         Stage::Sending(_) => super::stack::moving(ui),
         _ => false,
     }
+}
+
+/// The seam between the halves; `lit` where the sweep passes it.
+fn seam(ui: &Ui, colors: (C, C), lit: bool) -> [Seg; 2] {
+    let (mine, theirs) = if lit { (C::Green, C::Green) } else { colors };
+    nerv::seam(ui, lit).unwrap_or_else(|| [seg(SEAM[0], mine), seg(SEAM[1], theirs)])
+}
+
+/// The title's rows in NERV mode: the names, what was sent, and how the answers compare once the halves meet.
+fn heading(ui: &Ui, view: &View, (here, there): (&Side, &Side), size: (usize, usize)) -> Option<Vec<Vec<Seg>>> {
+    let [name, seam] = phase::name(ui)?;
+    let names = vec![name, seg(here.0.clone(), here.1), seam, seg(there.0.clone(), there.1)];
+    let what = vec![
+        seg(format!(" {} {}", view.request.method, view.request.path), C::White),
+        seg(format!(" · {}", view.app), C::DarkGray),
+    ];
+    let (how, verdict) = match &view.stage {
+        Stage::Done(answers, at) => {
+            let comparison = &answers.comparison;
+            let color = if comparison.same() { C::Green } else { C::Yellow };
+            let mut how = vec![seg(format!(" {}", verdict(comparison)), color)];
+            how.extend(nerv::times(ui, comparison));
+            (how, (Some(nerv::of_answers(comparison)), Some(*at + zipping(ui))))
+        }
+        Stage::Failed(_) => (Vec::new(), (Some(phase::Phase::Undecided), None)),
+        _ => (Vec::new(), (Some(phase::Phase::Measuring), None)),
+    };
+    nerv::heading(ui, [names, what, how], verdict, size)
 }
 
 fn title(ui: &Ui, view: &View, (here, there): (&Side, &Side)) -> Vec<Seg> {
@@ -263,7 +294,7 @@ fn race(ui: &Ui, comparison: &Comparison, at: Instant, (here, there): (&Side, &S
     let flashing = run >= 1.0 && into(ui, Some(at), RACE + EXTRA).is_some();
     let bar = |(name, color): &Side, reply: &Reply| {
         let share = (reply.ms / longest).min(run);
-        let text = seg::eighths(share, room);
+        let text = nerv::bar(ui, share, room).unwrap_or_else(|| seg::eighths(share, room));
         let faster = reply.ms < longest && run * longest >= reply.ms;
         let mut row = vec![
             seg(format!(" {} ", ellipsis(name, names)), *color),
@@ -286,11 +317,11 @@ fn race(ui: &Ui, comparison: &Comparison, at: Instant, (here, there): (&Side, &S
     vec![bar(here, &comparison.here), bar(there, &comparison.there)]
 }
 
-/// The two halves' cells, and the worktrees' colours the seam has.
+/// The two halves' cells, and the seam between them, as it is and lit.
 struct Halves {
     left: usize,
     right: usize,
-    colors: (C, C),
+    seams: [[Seg; 2]; 2],
 }
 
 impl Halves {
@@ -300,8 +331,7 @@ impl Halves {
         let (gone, late) = ((self.left as f64 * away) as usize, (self.right as f64 * away) as usize);
         let mut row = cells(&left, gone, self.left);
         row.push(seg(" ".repeat(self.left.saturating_sub(seg::width(&row))), C::Gray));
-        let (mine, theirs) = if lit { (C::Green, C::Green) } else { self.colors };
-        row.extend([seg(SEAM[0], mine), seg(SEAM[1], theirs)]);
+        row.extend(self.seams[usize::from(lit)].clone());
         row.push(seg(" ".repeat(late), C::Gray));
         row.extend(cells(&right, 0, self.right.saturating_sub(late)));
         row
