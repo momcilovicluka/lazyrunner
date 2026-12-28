@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::{Channel, NOT_ANSWERING, Server, WAIT_POLL, progress};
+use super::{Asker, Channel, NOT_ANSWERING, Server, WAIT_POLL, progress};
 
 /// How long one call waits for it.
 const LONGEST: Duration = Duration::from_secs(120);
@@ -27,7 +27,7 @@ impl<C: Channel> Server<C> {
         let deadline = Instant::now() + LONGEST;
         let mut polls = 0u64;
         loop {
-            let doing = match self.ask_agent("compare_result", asked.clone(), true).await {
+            let doing = match self.ask_agent("compare_result", asked.clone(), Asker::Poll).await {
                 Ok(answer) if answer["running"] == true => answer["doing"].clone(),
                 Ok(answer) => return Ok(answer),
                 Err(why) if why == NOT_ANSWERING => json!(why),

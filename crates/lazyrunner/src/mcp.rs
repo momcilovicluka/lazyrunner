@@ -50,6 +50,8 @@ const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 const WAIT_POLL: Duration = Duration::from_millis(500);
 /// The envelope's field of wait's polls, and `get_test_results`' run when none is asked for: the caller's own.
 const POLL: &str = "poll";
+/// The envelope's field that, false, asks the screen not to follow a request.
+const FOLLOW: &str = "follow";
 const MINE: &str = "mine";
 const WAIT_DEFAULT_SECS: u64 = 120;
 const WAIT_MAX_SECS: u64 = 600;
@@ -148,6 +150,17 @@ impl Channel for ControlChannel {
             Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "no answer")),
         }
     }
+}
+
+/// Who a request to the open lazyrunner is for.
+#[derive(Clone, Copy)]
+enum Asker {
+    /// The agent, calling a tool: follow mode follows it.
+    Agent,
+    /// A wait asking again and again: it isn't followed and doesn't fill the agent's call history.
+    Poll,
+    /// This server itself, before the agent did anything: it isn't followed (#128).
+    Server,
 }
 
 pub struct Server<C> {
@@ -333,19 +346,21 @@ impl<C: Channel> Server<C> {
 
     /// Asks the open lazyrunner; its refusal (or its absence) is the error.
     async fn agent(&self, op: &str, args: Value) -> Result<Value, String> {
-        self.ask_agent(op, args, false).await
+        self.ask_agent(op, args, Asker::Agent).await
     }
 
-    /// The agent request `op`; `poll`: one of wait's, which doesn't fill the agent's call history.
-    async fn ask_agent(&self, op: &str, args: Value, poll: bool) -> Result<Value, String> {
+    /// The agent request `op`, for `asker`.
+    async fn ask_agent(&self, op: &str, args: Value, asker: Asker) -> Result<Value, String> {
         let client = self.client.lock().map(|client| client.clone()).unwrap_or_default();
         let folder = self.folder();
         let mut body = json!({ "agent": { "v": PROTOCOL, "op": op, "args": args, "client": client, "repo": folder } });
         if let Some(label) = &self.label {
             body["agent"][AGENT_LABEL] = json!(label);
         }
-        if poll {
-            body["agent"][POLL] = json!(true);
+        match asker {
+            Asker::Agent => {}
+            Asker::Poll => body["agent"][POLL] = json!(true),
+            Asker::Server => body["agent"][FOLLOW] = json!(false),
         }
         let answer = self.channel.ask(folder, body).await.map_err(|error| unreachable(&error))?;
         if answer["ok"] == true {
@@ -365,7 +380,8 @@ impl<C: Channel> Server<C> {
 
     async fn tools(&self) -> Vec<Value> {
         // The apps in the description, not as an enum: it would be stale once lazyrunner opens another project.
-        let keys: Vec<String> = match self.agent("status", json!({})).await {
+        // A client lists the tools as it connects: that alone doesn't take the user's keys (#128).
+        let keys: Vec<String> = match self.ask_agent("status", json!({}), Asker::Server).await {
             Ok(status) => status["apps"]
                 .as_array()
                 .into_iter()
@@ -514,7 +530,7 @@ impl<C: Channel> Server<C> {
         let mut polls = 0u64;
         let mut mine = None;
         loop {
-            let status = match self.ask_agent("status", json!({}), true).await {
+            let status = match self.ask_agent("status", json!({}), Asker::Poll).await {
                 Ok(status) => Some(status),
                 Err(why) if why == NOT_ANSWERING => None,
                 Err(why) => return Err(why),
@@ -926,6 +942,17 @@ mod tests {
         assert_eq!(asked["agent"]["v"], PROTOCOL);
         assert_eq!(asked["agent"]["client"], "claude-code");
         assert_eq!(asked["agent"]["repo"], "C:/work/shop");
+    }
+
+    /// A client lists the tools as it connects, before its agent does anything (#128).
+    #[tokio::test]
+    async fn listing_the_tools_asks_not_to_be_followed_and_a_call_does_not() {
+        let server = server(|_, _| open(status(None, None)));
+        let last = || server.channel.asked.lock().unwrap().last().cloned().unwrap()["agent"].clone();
+        ask(&server, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
+        assert_eq!((&last()["op"], &last()["follow"]), (&json!("status"), &json!(false)));
+        ask(&server, call(2, "get_status", json!({}))).await;
+        assert_eq!((&last()["op"], &last()["follow"]), (&json!("status"), &Value::Null));
     }
 
     #[tokio::test]
