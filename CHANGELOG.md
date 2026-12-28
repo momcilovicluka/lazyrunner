@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.197.0] - 2026-12-28
+
+### Added
+- The three old computers listen in: a followed request runs through the apps, a lane for each, from its first event to its last.
+
 ## [1.196.0] - 2026-12-28
 
 ### Added

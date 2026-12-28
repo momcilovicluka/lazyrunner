@@ -3,10 +3,10 @@
 //! support ([`health`]), the migrations as TERMINAL DOGMA ([`migrations`]), the durations as operation time
 //! ([`durations`]), the ports as a honeycomb ([`ports`]), the timeline as a forecast ([`timeline`]), a crash as a lost
 //! signal ([`crashes`]), the database as the data banks ([`database`]), the audit as an Angel scan ([`audit`]), the
-//! faults as an experiment ([`faults`]), the code map as a schematic ([`code`]), the flame chart as a heat analysis
-//! ([`flame`]), the endpoints compared as a phase plot ([`phase`]), a burst as an output test ([`burst`]) and the
-//! palette as a SOUND ONLY monolith ([`palette`]); a screen change switches feeds ([`feed`]). They only add - a title,
-//! a band, plates, a frame - and every figure, row and key stays.
+//! faults as an experiment ([`faults`]), the events as an intercept ([`events`]), the code map as a schematic
+//! ([`code`]), the flame chart as a heat analysis ([`flame`]), the endpoints compared as a phase plot ([`phase`]), a
+//! burst as an output test ([`burst`]) and the palette as a SOUND ONLY monolith ([`palette`]); a screen change
+//! switches feeds ([`feed`]). They only add - a title, a band, plates, a frame - and every figure, row and key stays.
 
 pub mod audit;
 pub mod burst;
@@ -15,6 +15,7 @@ pub mod code;
 pub mod crashes;
 pub mod database;
 pub mod durations;
+pub mod events;
 pub mod faults;
 pub mod flame;
 pub mod health;
@@ -53,6 +54,7 @@ const AUDIT: (&str, &str) = ("使徒識別", "AUDIT");
 const CODE: (&str, &str) = ("系統図", "CODE MAP");
 const FLAME: (&str, &str) = ("熱源分析", "FLAME");
 const DURATIONS: (&str, &str) = ("活動時間", "DURATIONS");
+const EVENTS: (&str, &str) = ("傍受記録", "INTERCEPT");
 const TIMELINE: (&str, &str) = ("予想図", "TIMELINE");
 /// A level bar, the gap the SAFETY LINE leaves between bars, and its words.
 const LEVEL_BAR: &str = "┃";
@@ -158,6 +160,7 @@ pub fn title(ui: &Ui, screen: Screen) -> Option<String> {
         (Screen::Stack, Some(Overlay::Code(_))) => CODE,
         (Screen::Stack, Some(Overlay::Flame(_))) => FLAME,
         (Screen::Durations, _) => DURATIONS,
+        (Screen::Events, _) => EVENTS,
         (Screen::Timeline, _) => TIMELINE,
         (Screen::Database, _) => DATABASE,
         (Screen::Audit, _) => AUDIT,
@@ -177,4 +180,5 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
         || flame::moving(ui, controller)
         || durations::moving(ui, controller)
         || recorder::moving(ui, controller)
+        || events::moving(ui)
 }

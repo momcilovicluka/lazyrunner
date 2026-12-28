@@ -1,0 +1,30 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/magi_events_ui.rs
+expression: masked(frame)
+---
+  K  E  H ≣ 傍 受 記 録  · INTERCEPT   M  A  I  T  P  D  ~  d
+ events    7 shown · 2 errors · 1 warning
+ j k choose · Enter details · v level · a app · / filter (Name=value, Name~part, Name!=value, words)
+ f follow its request · r its request in H · ] [ a property · y copy · g G newest / oldest · Esc back
+
+ hh:mm:ss.201 危 険  ERR Orders     Billing answered 500
+ hh:mm:ss.198 危 険  ERR Billing    Timeout expired
+ hh:mm:ss.052 注 意  WRN Billing    Retry 1 of 3
+ hh:mm:ss.013      INF Billing    GET /api/invoices/7
+ hh:mm:ss.011      INF Orders     Asking for invoice 7
+ hh:mm:ss.004      INF Orders     Loading order 43
+ hh:mm:ss.000      INF Shop       GET /cart/7
+
+
+
+
+
+
+
+
+
+
+
+─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   ↶ 1/1   DB ShopLocal @ localhost   /work/sample                       MAGI
+  u  start   b  build   U  start all                                     :  commands   ?  keys   ,  settings
