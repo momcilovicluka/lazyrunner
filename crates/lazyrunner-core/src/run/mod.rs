@@ -54,6 +54,7 @@ pub mod dependencies;
 pub mod diagnostics;
 pub mod diff;
 pub mod divergence;
+pub mod drift;
 pub mod engine;
 pub mod entries;
 pub mod event_filter;

@@ -81,6 +81,8 @@ pub struct Magi {
     /// Screen B's arms: their slots, their windows, where they were drawn.
     pub arms: Arms,
     cache: Cache,
+    /// The endpoints' drifts, worked out once a request or a stretch.
+    drift: screens::drift::Cache,
 }
 
 /// What a frame needn't work out again: the facts and the board while their fingerprint stays, screen A's geometry

@@ -128,11 +128,14 @@ fn call(lazyrunner: &Lazyrunner, root: &Path, arguments: &Value) -> String {
         ("initialize", json!({ "protocolVersion": "2025-06-18", "clientInfo": { "name": "e2e-agent" } })),
         ("tools/call", json!({ "name": "compare", "arguments": arguments })),
     ];
+    let lines = BufReader::new(mcp.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let mut answers = lines.map(|line| serde_json::from_str::<Value>(&line).unwrap());
+    let mut answer = None;
     for (id, (method, params)) in calls.into_iter().enumerate() {
         writeln!(stdin, "{}", json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).unwrap();
+        // One at a time, as clients do: the server answers side by side, so a call sent along would have no name yet.
+        answer = answers.find(|answer| answer["id"] == id);
     }
-    let lines = BufReader::new(mcp.stdout.take().unwrap()).lines().map_while(Result::ok);
-    let answer = lines.map(|line| serde_json::from_str::<Value>(&line).unwrap()).find(|answer| answer["id"] == 1);
     drop(stdin);
     let _ = mcp.wait();
     let answer = answer.expect("an answer")["result"]["content"][0]["text"].clone();

@@ -16,7 +16,7 @@ use unicode_width::UnicodeWidthStr;
 use super::columns::{contains_ignore_case, fit, line_color};
 use super::icons::{self, Icon};
 use super::magi::labels::Labels;
-use super::magi::screens::{self as nerv_screens, requests as nerv};
+use super::magi::screens::{self as nerv_screens, drift, requests as nerv};
 use super::mouse::Target;
 use super::seg::{Seg, aim, focus_row, on, pad, seg, take_cells};
 use super::theme::C;
@@ -57,6 +57,8 @@ const ACCESS_LINE: &str = "From its app's access line, which says no more: not w
 /// What a request's details say of one read from its app's structured events.
 const FROM_EVENTS: &str = " · from its events";
 const SPARKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+/// The endpoints' names' title.
+const ENDPOINT: &str = "ENDPOINT";
 const ENDPOINT_SORTS: [&str; 5] = ["total", "avg", "max", "count", "errors"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -845,6 +847,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let Some(Overlay::Requests(view)) = &ui.overlay else { return Vec::new() };
     let keys = super::viewbar::keys(&hint(view, controller), width);
     let (band, labels) = (nerv::band(ui, controller, (width, rows)), nerv_screens::labels(ui));
+    let drift = drift::look(ui, controller, rows);
+    let band = drift.as_ref().map_or(band, |look| vec![look.legend(width)]);
     let Some(Overlay::Requests(view)) = &mut ui.overlay else { return Vec::new() };
     let list = shown(view, controller);
     if !view.follow && view.selected != 0 {
@@ -912,9 +916,9 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         Tab::Endpoints => {
             let summed = summed(view, controller);
             view.index = view.index.min(summed.len().saturating_sub(1));
-            let left = endpoint_rows(view, controller, &summed, list_width, height + 1);
+            let left = endpoint_rows(view, controller, &summed, (list_width, height + 1), drift.as_ref());
             if side {
-                let right = endpoint_details(view, controller, summed.get(view.index), panel.0, panel.1);
+                let right = endpoint_details(view, controller, summed.get(view.index), panel, drift.as_ref());
                 out.extend(beside(left, right, list_width, panel));
             } else {
                 out.extend(left);
@@ -975,7 +979,7 @@ fn wrap(text: &str, cells: usize, most: usize) -> Vec<String> {
 }
 
 /// `text` in lines of at most `cells`, broken between words.
-fn words(text: &str, cells: usize) -> Vec<String> {
+pub(super) fn words(text: &str, cells: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {
         let line = lines.last_mut().expect("a line");
@@ -1186,8 +1190,8 @@ fn endpoint_details(
     view: &View,
     controller: &Controller,
     endpoint: Option<&Endpoint>,
-    width: usize,
-    height: usize,
+    (width, height): (usize, usize),
+    drift: Option<&drift::Look>,
 ) -> Vec<Vec<Seg>> {
     let Some(endpoint) = endpoint else { return vec![vec![seg("No endpoint selected.", C::DarkGray)]] };
     let all = shown(&View { sort: 0, ..view.clone() }, controller);
@@ -1207,6 +1211,7 @@ fn endpoint_details(
         seg(format!("{} errors ({share}%)", endpoint.errors), if endpoint.errors > 0 { C::Red } else { C::DarkGray }),
     ]);
     lines.extend(endpoint_times(endpoint, &requests, width));
+    lines.extend(drift.into_iter().flat_map(|look| look.details(endpoint, width)));
     let mut statuses: Vec<(u16, usize)> = Vec::new();
     for request in &requests {
         match statuses.iter_mut().find(|(status, _)| *status == request.status) {
@@ -1445,15 +1450,20 @@ fn endpoint_rows(
     view: &View,
     controller: &Controller,
     list: &[Endpoint],
-    width: usize,
-    height: usize,
+    (width, height): (usize, usize),
+    drift: Option<&drift::Look>,
 ) -> Vec<Vec<Seg>> {
     let name_cells = width.saturating_sub(ENDPOINT_FIXED).max(10);
+    let longest = list.iter().map(|endpoint| endpoint.endpoint.width()).chain([ENDPOINT.len()]).max();
     let title = format!(
-        " {:<8}  {:<6} {:>6} {:>6} {:>7} {:>7} {:>7}  {}",
-        "APP", "METHOD", "COUNT", "ERRORS", "AVG", "P95", "MAX", "ENDPOINT"
+        " {:<8}  {:<6} {:>6} {:>6} {:>7} {:>7} {:>7}  ",
+        "APP", "METHOD", "COUNT", "ERRORS", "AVG", "P95", "MAX"
     );
-    let mut out = vec![vec![seg(title, C::DarkCyan)]];
+    let room = width.saturating_sub(title.width());
+    let column = drift.map(|look| look.column(longest.unwrap_or_default(), room));
+    let mut title = vec![seg(title, C::DarkCyan)];
+    title.extend(column.as_ref().map_or_else(|| vec![seg(ENDPOINT, C::DarkCyan)], |column| column.title(ENDPOINT)));
+    let mut out = vec![title];
     if list.is_empty() {
         out.push(vec![seg("  No requests yet.", C::DarkGray)]);
     }
@@ -1463,13 +1473,17 @@ fn endpoint_rows(
         let name = cut(&endpoint.endpoint, name_cells);
         let (count, errors) = (format!(" {:>6}", endpoint.count), format!(" {:>6}", endpoint.errors));
         let times = endpoint.times.map_or([None; 3], |times| [times.avg, times.p95, times.max].map(Some));
+        let gap = column.as_ref().and_then(|column| column.mark(endpoint));
         let mut row = vec![
-            seg(format!(" {app}  {:<6}", endpoint.method), C::DarkGray),
+            seg(format!(" {app}"), C::DarkGray),
+            gap.unwrap_or_else(|| seg("  ", C::DarkGray)),
+            seg(format!("{:<6}", endpoint.method), C::DarkGray),
             seg(count, C::Gray),
             seg(errors, if endpoint.errors > 0 { C::Red } else { C::DarkGray }),
         ];
         row.extend(times.iter().map(|time| seg(format!(" {:>7}", cell(*time)), cell_color(*time))));
         row.push(seg(format!("  {name}"), C::Gray));
+        row.extend(column.iter().flat_map(|column| column.cells(endpoint, &name)));
         let row = if index == view.index { focus_row(row, width) } else { row };
         out.push(aim(row, Target::Item(index)));
     }
