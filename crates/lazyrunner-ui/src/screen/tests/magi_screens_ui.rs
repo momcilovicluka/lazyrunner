@@ -445,8 +445,9 @@ fn ports() -> Screen {
 async fn the_ports_lie_in_a_honeycomb_under_a_blockade() {
     let mut screen = ports();
     let (plain, frame, narrow) = both(&mut screen);
-    assert!(!plain.contains("BLOCKADE") && plain.contains("a cell per port"), "{plain}");
-    for said in ["港湾封鎖 BLOCKADE", "╱────╲", "╲────╱", "a hex per port"] {
+    assert!(!plain.contains("BLOCKADE") && !plain.contains('港') && plain.contains("a cell per port"), "{plain}");
+    for said in ["港湾管制 · PORTS", "港湾封鎖 BLOCKADE", "╱────╲", "╲────╱", "a hex per port"]
+    {
         assert!(frame.contains(&shown(said)), "{said}: {frame}");
     }
     assert!(frame.contains("node.exe (PID 4120)") && frame.contains("1 conflict"), "every row stays: {frame}");
@@ -454,6 +455,9 @@ async fn the_ports_lie_in_a_honeycomb_under_a_blockade() {
     assert!(short.contains("a cell per port") && !short.contains("a hex per port"), "too short for hexes: {short}");
     insta::assert_snapshot!("nerv_ports", masked(frame));
     insta::assert_snapshot!("nerv_ports_80", masked(narrow));
+    screen.ui.magi.labels = Some(Labels { english: true });
+    let english = screen.frame();
+    assert!(english.contains("PORTS") && english.contains("BLOCKADE") && !english.contains('港'), "{english}");
 }
 
 /// Billing's POST bracketing two lines, an Orders line among them, an error after, and a quiet half minute before.

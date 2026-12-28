@@ -1,7 +1,8 @@
-//! The ports (`P`) in NERV mode: the occupancy strip a honeycomb, a hex a port in the table's order - its number in
-//! it, its state's mark under that - mint while free, orange while its own app holds it, red while something else does,
-//! dim and crossed `╳` where Windows reserved it; filling left to right as the view opens, a hex flashing as its port
-//! changes; and while one is in the way the header says 港湾封鎖 BLOCKADE.
+//! The ports (`P`) in NERV mode, as 港湾管制 · PORTS: the occupancy strip a honeycomb, a hex a port in the table's
+//! order, side by side so it reads as the table does - its number in it, its state's mark under that - mint while free,
+//! orange while its own app holds it, red while something else does, dim and crossed `╳` where Windows reserved it;
+//! filling left to right as the view opens, a hex flashing as its port changes; and while one is in the way the header
+//! says 港湾封鎖 BLOCKADE.
 
 use lazyrunner_core::run::ports::Holding;
 use ratatui::style::Style;
