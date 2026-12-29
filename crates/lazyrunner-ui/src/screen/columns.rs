@@ -319,6 +319,9 @@ fn pane(
         aim(title(ui, controller, index, cells), Target::Title(index)),
         aim(info(ui, controller, index, cells), Target::Title(index)),
     ];
+    if super::select::holds(ui, index) {
+        ui.motion.jump_scroll(index); // what's selected stays where it is as lines come
+    }
     let scroll = ui.motion.scroll(index, controller.states[index].scroll, ui.now);
     let output = body(ui, controller, index, cells, rows.saturating_sub(2), scroll, found, base);
     let output = super::session::faded(ui, &controller.states[index].key, output);
@@ -1110,16 +1113,29 @@ fn body(
                 Some(start)
             })
             .collect();
+        let whole = text;
         for (text, &start) in chunks.iter().zip(&starts).rev() {
+            let length = text.len();
             if result.len() >= rows {
                 break;
             }
             let mut segs = if line_links.is_empty() {
                 let text = if back.is_some() { pad(text, room) } else { text.clone() };
-                vec![Seg { text, fg: color, bg: back, style: None, target: None, underline: false, strike: false }]
+                vec![Seg {
+                    text,
+                    fg: color,
+                    bg: back,
+                    style: None,
+                    target: None,
+                    underline: false,
+                    strike: false,
+                    source: None,
+                }]
             } else {
                 linked(text, start, &line_links, &ids, color, index)
             };
+            let from = line.text.len() - whole.len() + start;
+            segs = super::select::sourced(segs, number, from, from + length);
             if let Some(globe) = &globe {
                 segs.insert(0, seg(if start == 0 { globe.clone() } else { " ".repeat(globe_room) }, color));
             }
@@ -1168,6 +1184,7 @@ fn body(
     }
     result.reverse();
     super::parsed::reveal(ui, index, &mut result);
+    super::select::paint(ui, index, &mut result);
     if rail > 0 {
         super::rail::add(ui, state, index, &list, search, diff.as_ref(), &mut result, scroll, rail);
         super::rail::preview(ui, state, index, &mut result, cells, rail);

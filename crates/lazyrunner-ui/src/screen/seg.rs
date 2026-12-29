@@ -8,6 +8,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use super::mouse::{Hit, Target};
+use super::select::Source;
 use super::theme::{C, Theme};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub struct Seg {
     pub underline: bool,
     /// Struck through: a row on its way out.
     pub strike: bool,
+    /// The output it was drawn from, for what the mouse selects.
+    pub source: Option<Source>,
 }
 
 impl Seg {
@@ -33,7 +36,7 @@ impl Seg {
 }
 
 pub fn seg(text: impl Into<String>, fg: C) -> Seg {
-    Seg { text: text.into(), fg, bg: None, style: None, target: None, underline: false, strike: false }
+    Seg { text: text.into(), fg, bg: None, style: None, target: None, underline: false, strike: false, source: None }
 }
 
 /// A key as keycaps: each part of it (", f", "i c") a pill, a space between them.
@@ -49,12 +52,30 @@ pub fn keycaps(key: &str, fg: C, bg: C) -> Vec<Seg> {
 }
 
 pub fn on(text: impl Into<String>, fg: C, bg: C) -> Seg {
-    Seg { text: text.into(), fg, bg: Some(bg), style: None, target: None, underline: false, strike: false }
+    Seg {
+        text: text.into(),
+        fg,
+        bg: Some(bg),
+        style: None,
+        target: None,
+        underline: false,
+        strike: false,
+        source: None,
+    }
 }
 
 /// Text in a style of its own, whatever theme is showing.
 pub fn styled(text: impl Into<String>, style: Style) -> Seg {
-    Seg { text: text.into(), fg: C::Gray, bg: None, style: Some(style), target: None, underline: false, strike: false }
+    Seg {
+        text: text.into(),
+        fg: C::Gray,
+        bg: None,
+        style: Some(style),
+        target: None,
+        underline: false,
+        strike: false,
+        source: None,
+    }
 }
 
 /// The row's segments that have no target yet get this one.
@@ -141,24 +162,35 @@ pub fn take_cells(text: &str, cells: usize) -> String {
 
 /// `segs` with the cells `from..to` drawn in `fg` on `bg`: a band, sweeping across a row, say.
 pub fn band(segs: Vec<Seg>, from: usize, to: usize, fg: C, bg: C) -> Vec<Seg> {
-    let mut out = Vec::new();
     let mut at = 0;
-    for seg in segs {
-        let mut part = String::new();
-        let mut lit = None;
-        for grapheme in seg.text.graphemes(true) {
-            let inside = (from..to).contains(&at);
-            if lit.is_some_and(|was| was != inside) {
-                out.push(banded(&seg, std::mem::take(&mut part), lit == Some(true), fg, bg));
-            }
-            lit = Some(inside);
-            part.push_str(grapheme);
-            at += grapheme.width();
+    let mut inside = |_: usize, grapheme: &str| {
+        let inside = (from..to).contains(&at);
+        at += grapheme.width();
+        inside
+    };
+    segs.iter().flat_map(|part| lit(part, &mut inside, (fg, bg))).collect()
+}
+
+/// `part` with its characters that are `inside` - by their first byte in it, and themselves - in `colors` (a foreground
+/// and a background).
+pub fn lit(part: &Seg, mut inside: impl FnMut(usize, &str) -> bool, (fg, bg): (C, C)) -> Vec<Seg> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut was = None;
+    let piece = |from: usize, to: usize, lit: bool| {
+        let source = part.source.map(|source| source.later(from));
+        let plain = Seg { text: part.text[from..to].to_string(), source, ..part.clone() };
+        if lit { Seg { fg, bg: Some(bg), style: None, ..plain } } else { plain }
+    };
+    for (at, grapheme) in part.text.grapheme_indices(true) {
+        let now = inside(at, grapheme);
+        if let Some(was) = was.filter(|was| *was != now) {
+            out.push(piece(from, at, was));
+            from = at;
         }
-        if !part.is_empty() {
-            out.push(banded(&seg, part, lit == Some(true), fg, bg));
-        }
+        was = Some(now);
     }
+    out.extend(was.map(|was| piece(from, part.text.len(), was)));
     out
 }
 
@@ -168,15 +200,18 @@ pub fn cells(segs: &[Seg], from: usize, to: usize) -> Vec<Seg> {
     let mut at = 0;
     for part in segs {
         let mut text = String::new();
+        let mut skipped = 0;
         for grapheme in part.text.graphemes(true) {
             let cells = grapheme.width();
             if at >= from && at + cells <= to {
                 text.push_str(grapheme);
+            } else if text.is_empty() {
+                skipped += grapheme.len();
             }
             at += cells;
         }
         if !text.is_empty() {
-            out.push(Seg { text, ..part.clone() });
+            out.push(Seg { text, source: part.source.map(|source| source.later(skipped)), ..part.clone() });
         }
     }
     out
@@ -243,10 +278,6 @@ pub fn fill(text: &str, share: f64, left: (C, C), right: (C, C)) -> Vec<Seg> {
         None => segs.push(on(rest, right.0, right.1)),
     }
     segs.into_iter().filter(|part| !part.text.is_empty()).collect()
-}
-
-fn banded(seg: &Seg, text: String, lit: bool, fg: C, bg: C) -> Seg {
-    if lit { Seg { text, fg, bg: Some(bg), style: None, ..seg.clone() } } else { Seg { text, ..seg.clone() } }
 }
 
 /// A segment on the selection bar: on `C::FocusBack`, its plain text (grey, dim or white) in `C::FocusText`; one on
@@ -361,10 +392,13 @@ pub fn draw(
     }
     let mut cx = x;
     for seg in segs {
-        if cx >= right || seg.text.is_empty() {
-            if cx >= right {
-                break;
-            }
+        if cx >= right {
+            break;
+        }
+        if seg.text.is_empty() {
+            // An empty line of the output has no cell, but it can be selected.
+            let empty = seg.target.filter(|_| seg.source.is_some());
+            hits.extend(empty.map(|target| Hit { x: cx, y, width: 0, target, source: seg.source }));
             continue;
         }
         let mut style = seg.style.unwrap_or_else(|| theme.style(seg.fg, seg.bg));
@@ -386,7 +420,7 @@ pub fn draw(
         }
         let (next, _) = buf.set_stringn(cx, y, &seg.text, usize::from(right - cx), style);
         if let Some(target) = seg.target {
-            hits.push(Hit { x: cx, y, width: next.saturating_sub(cx), target });
+            hits.push(Hit { x: cx, y, width: next.saturating_sub(cx), target, source: seg.source });
         }
         cx = next;
     }

@@ -7105,6 +7105,7 @@ mod magi_ui;
 mod migrations_languages_ui;
 mod missing_db;
 mod ports_ui;
+mod select_ui;
 mod settings_reach_ui;
 mod settings_ui;
 mod sources_ui;

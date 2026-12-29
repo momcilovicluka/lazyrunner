@@ -110,6 +110,7 @@ pub fn toggle(ui: &mut Ui, controller: &mut Controller) {
 }
 
 fn start(ui: &mut Ui, controller: &mut Controller) {
+    super::select::cancel(ui, controller);
     ui.follow.on = true;
     ui.follow.declined = false;
     let scrolls = controller.states.iter().map(|state| state.scroll).collect();

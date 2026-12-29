@@ -138,6 +138,10 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         ui.exit = Some(Exit::Quit);
         return;
     }
+    if name == "Escape" && super::select::dragging(ui) {
+        super::select::cancel(ui, controller);
+        return;
+    }
     if ui.follow.on {
         if ui.keymap.first(&id_of(&Run::Follow), "F").is_some_and(|follow| follow == name) {
             super::follow::toggle(ui, controller);

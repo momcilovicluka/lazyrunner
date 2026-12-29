@@ -543,8 +543,14 @@ it alone: Windows Terminal opens the URLs it finds itself on Ctrl+click, row by 
 file's path may be relative to its app's folder (an Angular app's `libs/...`) or to the repo. The wheel scrolls the column under the
 pointer, whichever has the focus. In the menus, the command palette and the database and theme pickers a click picks
 an item and a double click runs it; a click outside a box closes it. What the
-pointer is over lights up, and what you click shows pressed for a moment. While the mouse is on, the terminal leaves text selection to
-lazyrunner, which has none: `,` then `m` turns it off (in Windows Terminal, Shift + drag selects either way).
+pointer is over lights up, and what you click shows pressed for a moment.
+
+**A drag over a column's text copies it** as you let go: just that text, without the borders, the columns beside it or
+the gutter, and a wrapped line in one piece. The column holds still while you select, however fast it prints, and
+follows its newest line again after; a drag past its top or bottom scrolls it (so does the wheel), and `Esc` lets go
+without copying. In a parsed column you get the log's own lines, folded stack frames too, and a repeated entry (`×12`)
+once. Elsewhere on the screen, or for the terminal's own selection, `,` then `m` turns the mouse off (in Windows
+Terminal, Shift + drag selects either way).
 
 ### Motion
 

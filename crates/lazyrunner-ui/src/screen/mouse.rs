@@ -1,5 +1,5 @@
 //! The mouse (`, m` turns it off, so the terminal selects text again): a click focuses a column (a double click on
-//! its title zooms it), the wheel scrolls the output under the pointer, a click picks a list item and a double click
+//! its title zooms it), a drag over its text copies it (`select`), the wheel scrolls the output under the pointer, a click picks a list item and a double click
 //! runs it, a click outside a box closes it, a click on a check's `FIX` tag in the startup doctor runs its fix, and a
 //! setting in the panel toggles on a click.
 //!
@@ -14,6 +14,7 @@ use lazyrunner_core::output::Hue;
 use lazyrunner_core::run::Controller;
 
 use super::actions::Run;
+use super::select::{self, Source};
 use super::{Overlay, Ui, keys};
 
 /// Two clicks on the same cell within this long are a double click.
@@ -93,6 +94,8 @@ pub struct Hit {
     pub y: u16,
     pub width: u16,
     pub target: Target,
+    /// The output drawn there, for a selection.
+    pub source: Option<Source>,
 }
 
 impl Hit {
@@ -101,13 +104,14 @@ impl Hit {
     }
 }
 
-/// The mouse events lazyrunner acts on: clicks, the wheel, moves (for what the pointer is over) and drags (along a
-/// rail); releases are dropped before anything redraws.
+/// The mouse events lazyrunner acts on: clicks, the wheel, moves (for what the pointer is over), drags (along a rail,
+/// or over a column's text) and the button's release, which ends one.
 pub fn wanted(event: &MouseEvent) -> bool {
     matches!(
         event.kind,
         MouseEventKind::Down(MouseButton::Left)
             | MouseEventKind::Drag(MouseButton::Left)
+            | MouseEventKind::Up(MouseButton::Left)
             | MouseEventKind::ScrollUp
             | MouseEventKind::ScrollDown
             | MouseEventKind::Moved
@@ -131,6 +135,9 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, event: MouseEvent) -> bo
     let target = target_at(ui, x, y);
     ui.pending_g = None;
     match event.kind {
+        // The button came up out of the terminal's sight: a drag ends as on its release.
+        MouseEventKind::Moved if select::dragging(ui) => return select::release(ui, controller),
+        MouseEventKind::Up(MouseButton::Left) => return select::release(ui, controller),
         // Only a move onto something else redraws.
         MouseEventKind::Moved => return std::mem::replace(&mut ui.hover, target) != target,
         MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
@@ -146,9 +153,14 @@ pub fn handle(ui: &mut Ui, controller: &mut Controller, event: MouseEvent) -> bo
             let boxes = (ui.overlay.is_some(), ui.picker.is_some());
             let modified = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
             click(ui, controller, target, double, modified);
+            select::press(ui, controller, target, (x, y), modified);
             if (ui.overlay.is_some(), ui.picker.is_some()) != boxes {
                 ui.last_click = None; // a box opened or closed: the next click is on what is there now
             }
+        }
+        // A drag over a column's text selects it.
+        MouseEventKind::Drag(MouseButton::Left) if ui.selection.is_some() => {
+            return select::drag(ui, controller, (x, y));
         }
         // A drag along a rail scrolls the column as it goes (the line the pointer is on previews).
         MouseEventKind::Drag(MouseButton::Left) => {

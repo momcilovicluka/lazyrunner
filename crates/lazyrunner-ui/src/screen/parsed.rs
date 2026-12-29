@@ -115,12 +115,12 @@ fn message_number(state: &AppState, entry: &Entry) -> u64 {
 }
 
 /// The lines under an entry's first row: the rest of it but its message.
-fn detail_lines<'a>(state: &'a AppState, entry: &Entry) -> Vec<&'a OutputLine> {
+fn detail_lines<'a>(state: &'a AppState, entry: &Entry) -> Vec<(u64, &'a OutputLine)> {
     let message = message_number(state, entry);
     let output = &state.output;
     (entry.first + 1..=entry.last)
         .filter(|number| *number != message)
-        .filter_map(|number| output.position_of(number).and_then(|at| output.at(at)))
+        .filter_map(|number| Some((number, output.at(output.position_of(number)?)?)))
         .collect()
 }
 
@@ -191,7 +191,7 @@ impl Drawing<'_, '_> {
                 None => wiping.map_or(details.len(), |left| ((1.0 - left) * details.len() as f64).ceil() as usize),
             };
             let revealed = revealed.min(details.len());
-            rows.extend(details.iter().take(revealed).map(|line| self.detail(line, entry, "│")));
+            rows.extend(details.iter().take(revealed).map(|line| self.detail(*line, entry, "│")));
             let left = details.len() - revealed;
             if left > 0 {
                 rows.push(self.fold_row(entry, left, entry.frames > 0, "╰"));
@@ -204,11 +204,11 @@ impl Drawing<'_, '_> {
             return rows;
         }
         if entry.frames > 0 && entry.folds() {
-            let (frames, others): (Vec<&OutputLine>, Vec<&OutputLine>) =
-                details.iter().partition(|line| entries::is_frame(&line.text));
-            let shown_details: Vec<&OutputLine> = others.into_iter().take(FOLDED_DETAILS).collect();
-            let own = frames.iter().find(|line| self.own_frame(line)).copied();
-            rows.extend(shown_details.iter().map(|line| self.detail(line, entry, " ")));
+            let (frames, others): (Vec<_>, Vec<_>) =
+                details.iter().copied().partition(|(_, line)| entries::is_frame(&line.text));
+            let shown_details: Vec<(u64, &OutputLine)> = others.into_iter().take(FOLDED_DETAILS).collect();
+            let own = frames.into_iter().find(|(_, line)| self.own_frame(line));
+            rows.extend(shown_details.iter().map(|line| self.detail(*line, entry, " ")));
             rows.extend(own.map(|line| self.detail(line, entry, " ")));
             let hidden = details.len() - shown_details.len() - usize::from(own.is_some());
             if hidden > 0 {
@@ -255,7 +255,8 @@ impl Drawing<'_, '_> {
         }
         let suffix = self.suffix(entry, open);
         let room = cells.saturating_sub(seg::width(&row) + seg::width(&suffix));
-        row.extend(self.message(item, entry, room));
+        let message = self.message(item, entry, room);
+        row.extend(super::select::from_message(message, state, entry));
         row.extend(suffix);
         row
     }
@@ -395,7 +396,7 @@ impl Drawing<'_, '_> {
 
     /// A line under an entry: in its level's colour - a library's frame dimmed - its links clickable, after the
     /// bracket's `edge`.
-    fn detail(&mut self, line: &OutputLine, entry: &Entry, edge: &str) -> Vec<Seg> {
+    fn detail(&mut self, (number, line): (u64, &OutputLine), entry: &Entry, edge: &str) -> Vec<Seg> {
         let color = if links::library_frame(&line.text, self.state.frames())
             || (entries::is_frame(&line.text) && !self.own_frame(line))
         {
@@ -418,7 +419,9 @@ impl Drawing<'_, '_> {
             })
             .collect();
         let mut row = vec![seg(edge, level_color(entry.level)), seg(" ".repeat(BADGE_CELLS), C::Gray)];
-        row.extend(columns::linked(text, 0, &line_links, &ids, color, self.index));
+        let from = line.text.len() - line.text.trim_start().len();
+        let linked = columns::linked(text, 0, &line_links, &ids, color, self.index);
+        row.extend(super::select::sourced(linked, number, from, from + text.len()));
         row
     }
 
