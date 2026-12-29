@@ -383,7 +383,8 @@ pub fn health(controller: &Controller) -> Value {
             let app = &controller.apps[index];
             let reading = |metric: Metric| match controller.reading(index, metric) {
                 Some((value, target)) => {
-                    json!({ "value": metric.say(value), "target": metric.say(target), "over": value > target })
+                    let over = controller.judged(index, metric).is_some_and(|(value, target)| value > target);
+                    json!({ "value": metric.say(value), "target": metric.say(target), "over": over })
                 }
                 None => Value::Null,
             };

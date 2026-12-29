@@ -125,6 +125,12 @@ pub enum Condition {
     Stopped,
 }
 
+/// Whether a reading is near its target, or over it. A thread pool's queue never is: it's a problem only once the pool
+/// starves.
+fn near(metric: Metric, (value, target): (f64, f64)) -> bool {
+    metric != Metric::Starvation && value > target * NEAR
+}
+
 pub fn condition(controller: &Controller, index: usize) -> Condition {
     let state = &controller.states[index];
     let key = &controller.apps[index].key;
@@ -135,10 +141,8 @@ pub fn condition(controller: &Controller, index: usize) -> Condition {
     if !state.is_up() {
         return Condition::Stopped;
     }
-    let near = Metric::ALL
-        .iter()
-        .filter(|&&metric| metric != Metric::Starvation)
-        .any(|&metric| controller.reading(index, metric).is_some_and(|(value, target)| value > target * NEAR));
+    let near =
+        Metric::ALL.iter().any(|&metric| controller.reading(index, metric).is_some_and(|read| near(metric, read)));
     if controller.health.of(key).next().is_some() || near { Condition::Warning } else { Condition::Healthy }
 }
 
@@ -292,11 +296,10 @@ pub fn panel(
     lines.push(vec![seg(format!(" {:<14}{:>10}{:>10}", "", "target", "now"), C::DarkGray)]);
     for metric in Metric::ALL.into_iter().filter(|metric| app.is_dotnet() || !metric.runtime()) {
         let target = metric.target(&app.health);
+        let over = controller.judged(index, metric).is_some_and(|(value, target)| value > target);
         let (now_said, mark) = match controller.reading(index, metric) {
-            Some((value, _)) if value > target => {
-                (metric.say(value), nerv::stamp(labels, true).unwrap_or(seg(" ✗", C::Red)))
-            }
-            Some((value, _)) if value > target * NEAR => (metric.say(value), seg(" △", C::Yellow)),
+            Some((value, _)) if over => (metric.say(value), nerv::stamp(labels, true).unwrap_or(seg(" ✗", C::Red))),
+            Some(read) if near(metric, read) => (metric.say(read.0), seg(" △", C::Yellow)),
             Some((value, _)) => (metric.say(value), nerv::stamp(labels, false).unwrap_or(seg(" ✓", C::Green))),
             None => ("-".to_string(), seg("", C::Gray)),
         };
