@@ -45,7 +45,7 @@ pub fn describe(
     for app in &running.apps {
         if let Some(new) = now.app(&app.key)
             && active.contains(&app.key.as_str())
-            && (new.name != app.name || !super::services::runs_as(new, app))
+            && (new.name != app.name || !super::services::runs_as(new, app) || new.wait_for != app.wait_for)
         {
             changes.push(format!("~ {}", new.name));
         }

@@ -465,7 +465,7 @@ fn to_app(app: &Value) -> App {
         AppKind::Command(_) => Vec::new(),
         _ => list(field(app, "tests")).into_iter().map(text).collect(),
     };
-    let depends_on = list(field(app, "dependsOn")).into_iter().map(text).collect();
+    let keys = |name: &str| list(field(app, name)).into_iter().map(text).collect();
     let env = field(app, "env")
         .as_object()
         .map(|vars| vars.iter().filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string()))).collect())
@@ -487,7 +487,8 @@ fn to_app(app: &Value) -> App {
         tests,
         migrations,
         env,
-        depends_on,
+        depends_on: keys("dependsOn"),
+        wait_for: keys(super::WAIT_FOR),
         health,
         restart_on_crash: text(field(app, "restart")) == super::RESTART_ON_CRASH,
         log_file: optional("logFile"),

@@ -132,6 +132,9 @@ impl Controller {
         if !self.migration_jobs.is_empty() {
             return Some("dotnet ef is running".into());
         }
+        if !self.held.is_empty() {
+            return Some(format!("{} waits to start", self.names(&self.held_keys())));
+        }
         if self.start_waits_for_engine() {
             return Some("a start is waiting for the container engine".into());
         }

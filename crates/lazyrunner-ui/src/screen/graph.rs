@@ -52,18 +52,20 @@ const DOT: &str = "•";
 const ARROW: &str = "▶";
 
 /// How an edge is drawn this frame: how much of it is in (0 to 1), a dot of a colour that has moved this many cells
-/// along it (around and around) drawn as `glyph`, and a colour over its own.
+/// along it (around and around) drawn as `glyph`, a colour over its own, and how much of it is filled in another colour
+/// from its target's end (0 to 1), its line solid there.
 #[derive(Clone, Copy, Debug)]
 pub struct Motion {
     pub shown: f64,
     pub dot: Option<(f64, C)>,
     pub color: Option<C>,
     pub glyph: &'static str,
+    pub fill: Option<(f64, C)>,
 }
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { shown: 1.0, dot: None, color: None, glyph: DOT }
+        Self { shown: 1.0, dot: None, color: None, glyph: DOT, fill: None }
     }
 }
 
@@ -524,6 +526,14 @@ impl Map {
         if shown < path.len() {
             return;
         }
+        if let Some((filled, color)) = motion.fill {
+            let cells = (filled.clamp(0.0, 1.0) * path.len() as f64).round() as usize;
+            for (x, y) in &path[path.len() - cells..] {
+                if let Some(cell) = self.cell(*x, *y) {
+                    (cell.dashed, cell.color) = (false, color);
+                }
+            }
+        }
         if let Some((moved, dot)) = motion.dot {
             let at = (moved.max(0.0) as usize) % path.len().saturating_sub(1).max(1);
             if let Some(cell) = self.cell(path[at].0, path[at].1) {
@@ -876,6 +886,20 @@ mod tests {
         let quiet = Map::draw(&nodes, &[Edge { quiet: true, ..edge(0, 1, "") }], &[]);
         assert_eq!(quiet.layout.columns, [0, 1]);
         assert!(!text(&quiet).contains('▶'), "\n{}", text(&quiet));
+    }
+
+    #[test]
+    fn a_dashed_edge_fills_from_its_targets_end() {
+        let nodes = [node("A"), node("B")];
+        let line = |filled: f64| {
+            let motion = Motion { fill: Some((filled, C::Yellow)), ..Motion::default() };
+            let drawn = text(&Map::draw(&nodes, &[Edge { dashed: true, ..edge(0, 1, "") }], &[motion]));
+            drawn.lines().nth(1).unwrap_or_default().to_string()
+        };
+        assert!(!line(0.0).contains('─') && line(0.0).contains('┄'), "{}", line(0.0));
+        let half = line(0.5);
+        assert!(half.find('┄') < half.find('─') && half.contains("─▶"), "{half}");
+        assert!(!line(1.0).contains('┄'), "{}", line(1.0));
     }
 
     #[test]

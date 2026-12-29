@@ -568,12 +568,16 @@ impl Checklist {
     fn resumed_up(&mut self, controller: &Controller, now: Instant) -> bool {
         let Some(coming) = &mut self.session.coming else { return true };
         let up = |key: &String| controller.is_running(key) && !controller.getting_ready().contains(key);
-        let settled = |key: &String| up(key) || (controller.building.is_none() && !controller.is_running(key));
+        let settled = |key: &String| {
+            up(key) || (controller.building.is_none() && !controller.is_running(key) && !controller.is_held(key))
+        };
         coming.up = coming.keys.iter().filter(|key| up(key)).count();
         for (key, (_, rising)) in coming.keys.iter().zip(coming.apps.iter_mut()) {
             *rising = match () {
                 () if up(key) => Rising::Up,
-                () if controller.is_running(key) || controller.building.is_some() => Rising::Starting,
+                () if controller.is_running(key) || controller.is_held(key) || controller.building.is_some() => {
+                    Rising::Starting
+                }
                 () => Rising::Down,
             };
         }

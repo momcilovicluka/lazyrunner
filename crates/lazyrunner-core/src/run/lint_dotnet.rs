@@ -144,6 +144,7 @@ mod tests {
             migrations: None,
             env: Vec::new(),
             depends_on: Vec::new(),
+            wait_for: Vec::new(),
             health: Health::default(),
             restart_on_crash: false,
             log_file: None,

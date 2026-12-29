@@ -249,6 +249,7 @@ pub(super) fn app(project_id: &str, services: Vec<Service>) -> Option<App> {
         migrations: None,
         env: project_env(project_id),
         depends_on: Vec::new(),
+        wait_for: Vec::new(),
         health: super::Health::default(),
         restart_on_crash: false,
         log_file: None,

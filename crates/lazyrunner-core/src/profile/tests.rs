@@ -200,6 +200,21 @@ fn broken_profiles_get_one_clear_message_naming_the_field() {
             true,
         ),
         (
+            "a waitFor on no app",
+            Box::new(|d| d["apps"][0]["waitFor"] = json!(["nope"])),
+            "orders.waitFor: 'nope' isn't an app's key",
+            true,
+        ),
+        (
+            "apps that wait for each other",
+            Box::new(|d| {
+                d["apps"][0]["waitFor"] = json!(["billing"]);
+                d["apps"][1]["waitFor"] = json!(["Orders"]);
+            }),
+            "waitFor: orders → billing → orders wait for each other",
+            true,
+        ),
+        (
             "a dependsOn on itself",
             Box::new(|d| d["apps"][0]["dependsOn"] = json!(["orders"])),
             "orders.dependsOn names the app itself",

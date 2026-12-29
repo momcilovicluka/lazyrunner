@@ -19,6 +19,9 @@ pub mod outgoing;
 pub mod pasted;
 pub mod preset;
 pub mod services;
+
+/// An app's key for the apps that are up before it starts.
+pub const WAIT_FOR: &str = "waitFor";
 pub mod sources;
 pub mod tested;
 #[cfg(test)]
@@ -270,6 +273,8 @@ pub struct App {
     pub env: Vec<(String, String)>,
     /// The apps it calls (`"dependsOn"`), by key: the stack map draws them before a call is seen.
     pub depends_on: Vec<String>,
+    /// The apps that are up before it starts (`"waitFor"`), by key.
+    pub wait_for: Vec<String>,
     /// What the Health tab holds it to and what its probe asks for (`"health"`), the defaults when it says nothing.
     pub health: Health,
     /// It starts again by itself after a crash (`"restart": "onCrash"`, #99).

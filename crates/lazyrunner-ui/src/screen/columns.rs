@@ -109,7 +109,7 @@ pub fn tone(ui: &Ui, controller: &Controller, index: usize) -> C {
     if still && state.flash_until.is_some_and(|until| ui.now < until) {
         return C::Red;
     }
-    if tool(controller, &state.key).is_some() {
+    if tool(controller, &state.key).is_some() || controller.is_held(&state.key) {
         return C::Yellow;
     }
     match state.status {
@@ -131,7 +131,7 @@ pub fn border(controller: &Controller, index: usize) -> C {
     if !alerts.is_empty() {
         return C::Yellow;
     }
-    if tool(controller, &state.key).is_some() {
+    if tool(controller, &state.key).is_some() || controller.is_held(&state.key) {
         return C::DarkYellow;
     }
     match state.status {
@@ -541,6 +541,10 @@ fn status(ui: &mut Ui, controller: &Controller, index: usize) -> Vec<Seg> {
         let reload = icons::icon(ui.nerd, Icon::Reload);
         return vec![seg(format!("{reload} change noticed {bar}rebuilding in {:.1}s", left.as_secs_f64()), C::Yellow)];
     }
+    if let Some(waits) = controller.waiting_for(&key) {
+        let dot = if animated && tick % 6 >= 3 { "○" } else { "◌" };
+        return vec![seg(format!("{dot} waiting for {waits}"), C::DarkYellow)];
+    }
     match &state.status {
         Status::Running if state.is_up() => {
             let up = format!("  up in {}", format_duration(state.up_after.unwrap_or_default()));
@@ -908,6 +912,7 @@ fn empty_hint(
         let exited = icons::icon(ui.nerd, Icon::Exited);
         let line = match &state.status {
             Status::Stopped => said(match state.started_wall {
+                _ if controller.is_held(&state.key) => "it starts once what it waits for is up".to_string(),
                 None => "not started yet".to_string(),
                 Some(at) => {
                     let at = jiff::ZonedDateTime::try_from(at).map(|at| at.strftime("%H:%M").to_string());

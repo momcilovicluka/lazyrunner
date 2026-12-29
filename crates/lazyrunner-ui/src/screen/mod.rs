@@ -1191,6 +1191,7 @@ impl Ui {
             || controller.tests_active()
             || controller.migrations_active()
             || controller.celebrate.is_some()
+            || !controller.held_keys().is_empty()
             || controller.rebuild_pending()
             || columns::checking(controller)
             || suites::spinning(self, controller)

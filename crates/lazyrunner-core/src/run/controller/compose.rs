@@ -45,6 +45,12 @@ impl Default for OnPath {
 }
 
 impl Composed {
+    /// A run's services as if polled: for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pretend(&mut self, key: &str, generation: u64, services: Vec<Service>) {
+        self.services.insert(key.into(), (generation, services));
+    }
+
     /// The stops still running (those done are let go).
     fn stops_running(&mut self) -> Vec<String> {
         self.stopping.retain_mut(|(_, child)| matches!(child.try_wait(), Ok(None)));

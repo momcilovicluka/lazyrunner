@@ -75,6 +75,7 @@ impl Controller {
 
     fn adopt_app(&mut self, key: &str, owner: &Owner, from: String) {
         let Some(index) = self.index(key) else { return };
+        self.unhold(&[key.to_string()]);
         let now = (self.now)();
         let log = self.apps[index].log_file.as_ref().map(|file| tail_from(self.root.join(file)));
         self.remember_run(index);

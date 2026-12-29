@@ -44,7 +44,7 @@ pub struct DbWork {
     /// A pinned save point's rewind, on a restart.
     pub pinned: bool,
     pub stopped: Vec<String>,
-    then_start: Option<(Option<Vec<String>>, bool)>,
+    pub(super) then_start: Option<(Option<Vec<String>>, bool)>,
     /// A new save point's id and label.
     pub made: Option<(String, String)>,
     /// A copy's, backup's, export's or import's progress as it reports it.

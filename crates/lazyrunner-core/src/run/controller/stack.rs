@@ -158,7 +158,7 @@ impl Controller {
         })
     }
 
-    /// Who calls whom: declared first (`dependsOn`, then the apps' config), then as the calls came.
+    /// Who calls whom: declared first (`dependsOn`, `waitFor`, then the apps' config), then as the calls came.
     pub fn stack_edges(&self) -> Vec<Edge> {
         let moved = self.apps.iter().map(|app| (app.key.clone(), self.port(&app.key)));
         let own = self.apps.iter().map(|app| (app.key.clone(), self.base_port(&app.key)));
@@ -169,8 +169,11 @@ impl Controller {
             .apps
             .iter()
             .flat_map(|app| {
-                let to = app.depends_on.iter().filter_map(|to| key_of(to));
-                to.map(|to| (app.key.clone(), to.clone(), "dependsOn".to_string()))
+                let to = |keys: &'_ [String], place: &str| {
+                    let to = keys.iter().filter_map(|to| key_of(to));
+                    to.map(|to| (app.key.clone(), to.clone(), place.to_string())).collect::<Vec<_>>()
+                };
+                [to(&app.depends_on, "dependsOn"), to(&app.wait_for, crate::profile::WAIT_FOR)].concat()
             })
             .collect();
         declared.extend(self.configured_calls.iter().cloned());

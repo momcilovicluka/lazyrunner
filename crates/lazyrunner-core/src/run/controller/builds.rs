@@ -64,6 +64,7 @@ impl Controller {
             self.add_log(text, Hue::DarkGray);
             return;
         }
+        self.unhold(&keys);
         let running: Vec<String> = keys.iter().filter(|key| self.is_running(key)).cloned().collect();
         if !running.is_empty() {
             let names = self.names(&running);
@@ -108,10 +109,8 @@ impl Controller {
             self.build_only_done();
             return;
         }
-        let apis = std::mem::take(&mut self.built);
-        for key in &apis {
-            self.start_app(key);
-        }
+        let (apis, with) = (std::mem::take(&mut self.built), self.start_keys.clone());
+        let apis = self.start_in_order(&apis, &[], &with);
         if !apis.is_empty() {
             let names = self.names(&apis);
             self.add_log(format!("Starting {names}"), Hue::Cyan);
