@@ -178,6 +178,7 @@ fn item(
         target: None,
         underline: false,
         strike: false,
+        source: None,
     };
     let icon = match controller.apps.get(ui.focus).filter(|_| action.focused) {
         Some(app) => icons::app(ui.nerd, app, controller.framework(&app.key)).to_string(),

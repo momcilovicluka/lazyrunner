@@ -95,6 +95,9 @@ pub struct AppState {
     pub taken_over: Option<Instant>,
     pub output: Output,
     pub scroll: usize,
+    /// While text in it is being selected it stays put as lines come, also from its newest line: how far back they took
+    /// it since it was there. Scrolled any further or less, it isn't at its newest line any more (`let_go`).
+    pub held: Option<usize>,
     /// Which of its lines the column shows (`f`), kept for the app between runs.
     pub filter: LevelFilter,
     /// The kinds of its lines the column leaves out (`Alt+h`), kept for the app between runs.
@@ -233,6 +236,7 @@ impl AppState {
             taken_over: None,
             output: Output::new(MAX_PANE_LINES),
             scroll: 0,
+            held: None,
             filter: LevelFilter::All,
             hidden: Vec::new(),
             view: ColumnView::Raw,
@@ -349,15 +353,36 @@ impl AppState {
 
     /// A line in the column (and its log file).
     pub fn add_line(&mut self, text: &str, hue: Hue, now: Instant) {
-        // A scrolled-back view stays put: it moves by the rows the line adds - none when its filter hides it, or when it
+        // A scrolled-back view, or one held, stays put: it moves by the rows the line adds - none when its filter hides it, or when it
         // goes on an entry a parsed view has - and back by those of an entry it makes one the column leaves out.
-        let before = (self.scroll > 0).then(|| self.changing_from()).map(|from| (from, self.rows_since(from)));
+        if self.scroll == 0 {
+            self.held = self.held.and(Some(0));
+        }
+        let at_newest = self.held == Some(self.scroll);
+        let before = (self.scroll > 0 || self.held.is_some())
+            .then(|| self.changing_from())
+            .map(|from| (from, self.rows_since(from)));
         self.output.push_hued(text, Some(hue), now);
         if let Some((from, before)) = before {
             let added = self.rows_since(from) as isize - before as isize;
             self.scroll = self.scroll.saturating_add_signed(added).min(self.output.len().saturating_sub(1));
         }
+        if at_newest {
+            self.held = Some(self.scroll);
+        }
         self.log_line(text);
+    }
+
+    /// Its text is being selected: it stays put.
+    pub fn hold(&mut self) {
+        self.held = Some(0);
+    }
+
+    /// The selection is over: it follows its newest line again, unless it was scrolled away from it.
+    pub fn let_go(&mut self) {
+        if self.held.take() == Some(self.scroll) {
+            self.scroll = 0;
+        }
     }
 
     /// A line for the log file only.

@@ -220,7 +220,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                     dirty = true;
                     urgent = true;
                 }
-                // Releases are dropped here (drags but along a rail); a move redraws only when the pointer gets onto something else.
+                // Other buttons are dropped here; a move redraws only when the pointer gets onto something else.
                 Some(Ok(Event::Mouse(event))) if screen::mouse::wanted(&event) => {
                     ui.now = Instant::now();
                     if screen::mouse::handle(&mut ui, &mut controller, event) {
@@ -278,6 +278,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 last_frame = now;
                 update_checklist(&mut ui, &mut controller, &mut still_checking);
                 screen::spinner::refresh(&mut ui, &mut controller);
+                screen::select::step(&mut ui, &mut controller);
                 let dump_due = options.frame_dump.is_some() && last_dump.is_none_or(|at| now - at >= FRAME_DUMP_EVERY);
                 let text = surface.render(&mut |frame| {
                     screen::draw(frame, &mut ui, &controller);

@@ -104,6 +104,7 @@ pub mod screen_keys;
 pub mod screens;
 pub mod seen;
 pub mod seg;
+pub mod select;
 pub mod session;
 pub mod settings_change;
 pub mod settings_diff;
@@ -716,6 +717,8 @@ pub struct Ui {
     /// Shows a file in the file manager (a diagnostics zip); tests swap it for one that only records.
     pub revealer: fn(&std::path::Path) -> bool,
     pub last_click: Option<(Instant, u16, u16)>,
+    /// The text the mouse is selecting in a column.
+    pub selection: Option<select::Selection>,
     /// A plain click on a link that needs Alt said so (once).
     pub link_hint_shown: bool,
     /// What the mouse pointer is over (the tests view marks it).
@@ -884,6 +887,7 @@ impl Ui {
             launcher: links::launch,
             revealer: links::reveal,
             last_click: None,
+            selection: None,
             link_hint_shown: false,
             hover: None,
             behind: None,
@@ -1168,6 +1172,7 @@ impl Ui {
             || coverage::animating(self, controller)
             || migrations_rail::animating(self, controller)
             || columns::animating(self, controller)
+            || select::animating(self)
             || task_chips::animating(self, controller)
             // The startup doctor's counts and countdown, the theme picker's preview, the about box's rainbow logo.
             || (!self.reduced_motion

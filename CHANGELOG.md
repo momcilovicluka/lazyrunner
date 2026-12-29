@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.210.0] - 2026-12-29
+
+### Added
+- Select text with the mouse: a drag over a column's output copies it as you let go - just that text, without the borders, the columns beside it or the gutter, and a wrapped line in one piece. The column holds still while you select and follows its newest line again after; a drag past its top or bottom scrolls it, and `Esc` lets go without copying. A parsed column gives the log's own lines, folded stack frames too.
+
 ## [1.209.0] - 2026-12-29
 
 ### Added
