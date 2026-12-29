@@ -83,13 +83,7 @@ fn links() -> Vec<Link> {
         link("e", Icon::Releases, "Releases", "every version, on GitHub", page("/releases")),
         link("l", Icon::License, "License", "source-available; free to use, at work too", page("/blob/main/LICENSE")),
         link("b", Icon::Bug, "Report a bug", "the bug form, this version filled in", page(&bug)),
-        link(
-            "z",
-            Icon::Zip,
-            "Diagnostics zip",
-            "versions, logs and the screen, to attach",
-            Does::Run(Run::Diagnostics),
-        ),
+        link("z", Icon::Zip, "Diagnostics zip", "versions, states and its log, to attach", Does::Run(Run::Diagnostics)),
         link("v", Icon::Camera, "Snapshot of this run", "a read-only page to hand on", Does::Run(Run::Snapshot)),
         link(
             "f",

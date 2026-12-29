@@ -102,6 +102,7 @@ pub mod save_points;
 pub mod save_rail;
 pub mod screen_keys;
 pub mod screens;
+mod scrub;
 pub mod seen;
 pub mod seg;
 pub mod session;
@@ -551,7 +552,7 @@ pub struct Ui {
     pub jumps: jumps::Jumps,
     /// Follow mode (F): the screen follows an agent, your keys rest.
     pub follow: follow::Follow,
-    /// When the user last pressed a key: an agent's press_keys waits while they type in a prompt.
+    /// When the user last pressed a key, clicked or scrolled: an agent's press_keys waits while they type in a prompt.
     pub user_key_at: Option<std::time::Instant>,
     /// The key held down: its repeats act only when they move.
     pub held: held::Held,
@@ -751,6 +752,10 @@ pub struct Ui {
     pub exit: Option<Exit>,
     /// An installed lazyrunner version to switch to once nothing is in the way (the apps are handed over to it).
     pub switch_to: Option<String>,
+    /// What keeps it from switching, as the log said it last.
+    pub switch_waits: Option<String>,
+    /// The version this process installed that lazyrunner already saw to (it switches to it, or said how).
+    pub update_noticed: Option<String>,
     /// What's new since the last version this machine ran (shown once, in the checklist).
     pub whats_new: Vec<changelog::Entry>,
     /// Opens a link or a file (the default app); tests swap it for one that only records.
@@ -905,6 +910,8 @@ impl Ui {
             user_themes,
             exit: None,
             switch_to: None,
+            switch_waits: None,
+            update_noticed: None,
             whats_new: Vec::new(),
             opener: status::open,
             machine_memory: lazyrunner_core::metrics::machine_memory_mb,

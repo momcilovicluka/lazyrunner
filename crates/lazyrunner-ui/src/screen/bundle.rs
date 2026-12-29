@@ -1,58 +1,39 @@
-//! `, A z`: the diagnostics zip, ready to attach to a bug report - lazyrunner's and the tools' versions, the apps and
-//! their states, the settings and the project profile with their secrets masked, each app's recent output and
-//! lazyrunner's log (passwords in connection strings, a URL's user:password and bearer tokens masked), and the screen
-//! as a picture in the theme's colours. Written in the background (the tools take a moment to say their versions)
-//! into the project's state folder; the log says where. The startup checklist's report (`c`) shares its about and
-//! its masking.
+//! `, A z`: the diagnostics zip, ready to attach to a public bug report: lazyrunner's and the tools' versions, what
+//! lazyrunner was doing (its update, its screen, the other lazyrunners open), the apps' kinds and states, and
+//! lazyrunner's log. Nothing of the project: its names, paths, queries and addresses are taken out ([`super::scrub`]),
+//! the settings and the profile keep only their shape, and the apps' output and the picture of the screen stay out.
+//! Written in the background (the tools take a moment to say their versions) into the project's state folder; the log
+//! says where. The startup checklist's report (`c`) is here too, and the screen as a picture, for the snapshot.
 
 use std::io::Write as _;
 use std::path::Path;
 
 use lazyrunner_core::changelog::VERSION;
+use lazyrunner_core::config::Toggle;
 use lazyrunner_core::output::Hue;
 use lazyrunner_core::profile::{AppKind, services};
 use lazyrunner_core::run::checks::Status;
-use lazyrunner_core::run::secrets::{SECRET_WORDS, mask_text};
-use lazyrunner_core::run::{Controller, checks};
+use lazyrunner_core::run::secrets::mask_text;
+use lazyrunner_core::run::{Controller, checks, instances};
 use lazyrunner_core::{apptypes, links};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Ui;
 use super::checklist::Checklist;
+use super::scrub::{self, Scrub};
 use crate::svg;
 
 const FOLDER: &str = "diagnostics";
 /// The log's line for a zip written: these around its path.
 pub const WRITTEN: &str = "Diagnostics zip: ";
-pub const SHARE: &str = " - look over its logs before you share it";
-/// An app's output lines in the report, the newest.
-const OUTPUT_LINES: usize = 1000;
-const MASK: &str = "***";
-/// Settings and profile keys whose values are masked.
+pub const SHARE: &str = " - look over its log before you share it";
+/// What isn't in it, said in it: whoever reads it knows to ask.
+const LEFT_OUT: &str = "Left out: the project's names, paths, queries and addresses, the apps' output and the picture of \
+                        the screen. If the problem shows only there, add the few lines that show it by hand.";
 /// The screen's size when the terminal doesn't say.
 const SCREEN: (u16, u16) = (160, 45);
-
-/// Settings or a profile with their secrets masked: the values of secret-sounding keys, and secrets inside strings.
-fn mask(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(key, value)| {
-                    let lower = key.to_lowercase();
-                    let secret = SECRET_WORDS.iter().any(|word| lower.contains(word));
-                    let masked =
-                        if secret && !value.is_object() && !value.is_array() { json!(MASK) } else { mask(value) };
-                    (key.clone(), masked)
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.iter().map(mask).collect()),
-        Value::String(text) => Value::String(mask_text(text)),
-        other => other.clone(),
-    }
-}
 
 fn pretty(value: &Value) -> Vec<u8> {
     serde_json::to_vec_pretty(value).unwrap_or_default()
@@ -78,6 +59,49 @@ pub(super) fn about(ui: &Ui, controller: &Controller, size: (u16, u16)) -> Strin
             state.status.name(),
             state.errors,
             state.warnings
+        ));
+    }
+    lines.join("\n")
+}
+
+/// What lazyrunner was doing, for the zip: nothing in it names the project.
+fn doing(ui: &Ui, controller: &Controller, size: (u16, u16)) -> String {
+    let on = |on: bool| if on { "on" } else { "off" };
+    let screen = match (&ui.overlay, &ui.behind, &ui.picker) {
+        (_, _, Some(_)) => "database".to_string(),
+        (Some(open), Some(behind), _) => format!("{}, over {}", open.kind(), behind.kind()),
+        (Some(open), None, _) | (None, Some(open), _) => open.kind().to_string(),
+        (None, None, None) => "the columns".to_string(),
+    };
+    let own = std::process::id();
+    let others: Vec<String> = instances::read(&controller.paths().state_dir)
+        .into_iter()
+        .filter(|other| other.pid != own)
+        .map(|other| format!("v{}{}", other.version, if other.headless { " (headless)" } else { "" }))
+        .collect();
+    let mut lines = vec![
+        format!("lazyrunner {VERSION} ({} {})", std::env::consts::OS, std::env::consts::ARCH),
+        format!("open for: {} s", ui.now.saturating_duration_since(ui.started).as_secs()),
+        format!("terminal: {}x{}  ·  theme: {}  ·  nerd icons: {}", size.0, size.1, ui.theme.id, ui.nerd),
+        format!("auto-update: {}", on(controller.setting(Toggle::AutoUpdate))),
+        format!("update: {}", crate::project_run::update_state(ui, controller)),
+        format!("screen: {screen}  ·  following an agent: {}", on(ui.follow.on)),
+        format!("other lazyrunners open: {}", if others.is_empty() { "none".into() } else { others.join(", ") }),
+        format!("database: {}", if controller.db_label.is_some() { "one in use" } else { "none" }),
+        String::new(),
+        "apps:".to_string(),
+    ];
+    for (index, (app, state)) in controller.apps.iter().zip(&controller.states).enumerate() {
+        let language = apptypes::language(app).map_or(String::new(), |language| format!(", {language}"));
+        lines.push(format!(
+            "  app {} ({}{language}): {}{}, {} errors, {} warnings, {} lines",
+            index + 1,
+            app.traits().name,
+            state.status.name(),
+            if state.is_up() { ", up" } else { "" },
+            state.errors,
+            state.warnings,
+            state.output.len()
         ));
     }
     lines.join("\n")
@@ -147,25 +171,16 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
-/// `, b`: gathers the report, then writes it in the background; the log says where it went.
+/// `, A z`: gathers the report, then writes it in the background; the log says where it went.
 pub fn write(ui: &mut Ui, controller: &mut Controller) {
     let size = crossterm::terminal::size().unwrap_or(SCREEN);
-    let mut files: Vec<(String, Vec<u8>)> = vec![
-        ("screen.svg".into(), screen(ui, controller, size).into_bytes()),
-        ("settings.json".into(), pretty(&mask(&controller.config))),
-    ];
     let profile = lazyrunner_core::json::read(&controller.project.path).unwrap_or(Value::Null);
-    files.push(("profile.json".into(), pretty(&mask(&profile))));
-    for (app, state) in controller.apps.iter().zip(&controller.states) {
-        let mut lines: Vec<String> =
-            state.output.newest_first(0).take(OUTPUT_LINES).map(|line| mask_text(&line.text)).collect();
-        lines.reverse();
-        files.push((format!("output/{}.log", app.key), (lines.join("\n") + "\n").into_bytes()));
-    }
-    let log: Vec<String> =
-        controller.log.iter().map(|entry| format!("{} {}", entry.time, mask_text(&entry.text))).collect();
-    files.push(("lazyrunner.log".into(), (log.join("\n") + "\n").into_bytes()));
-    let about = about(ui, controller, size);
+    let mut files: Vec<(String, Vec<u8>)> = vec![
+        ("settings.json".into(), pretty(&scrub::settings(&controller.config))),
+        ("profile.json".into(), pretty(&scrub::profile(&profile))),
+        ("lazyrunner.log".into(), Scrub::new(controller).log(controller).into_bytes()),
+    ];
+    let about = doing(ui, controller, size);
     let stamp = jiff::ZonedDateTime::now().strftime(lazyrunner_core::time::STAMP);
     let path = controller.state_folder().join(FOLDER).join(format!("lazyrunner-diagnostics-{stamp}.zip"));
     let (send, receive) = std::sync::mpsc::channel();
@@ -176,7 +191,10 @@ pub fn write(ui: &mut Ui, controller: &mut Controller) {
             .into_iter()
             .map(|(tool, version)| format!("  {tool}: {}", version.unwrap_or_else(|| "not found".into())))
             .collect();
-        files.insert(0, ("about.txt".into(), format!("{about}\n\ntools:\n{}\n", tools.join("\n")).into_bytes()));
+        files.insert(
+            0,
+            ("about.txt".into(), format!("{about}\n\ntools:\n{}\n\n{LEFT_OUT}\n", tools.join("\n")).into_bytes()),
+        );
         let said = match zip(&path, &files) {
             Ok(()) => (Hue::Green, format!("{WRITTEN}{}{SHARE}", path.display())),
             Err(error) => (Hue::Red, format!("✗ Couldn't write the diagnostics zip: {error}")),
@@ -223,17 +241,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn secrets_are_masked_in_settings_profiles_and_lines() {
+    fn secrets_are_masked_in_lines() {
         let line =
             "Server=sql;Database=Shop;User Id=sa;Password=hunter2;  https://bob:pa55@feed.example/  Bearer abc.def";
         assert_eq!(
             mask_text(line),
             "Server=sql;Database=Shop;User Id=sa;Password=***;  https://bob:***@feed.example/  Bearer ***"
-        );
-        let settings = json!({ "githubToken": "ghx", "editor": "code", "env": { "API_KEY": "k", "Db": "Pwd=x;" } });
-        assert_eq!(
-            mask(&settings),
-            json!({ "githubToken": "***", "editor": "code", "env": { "API_KEY": "***", "Db": "Pwd=***;" } })
         );
     }
 }

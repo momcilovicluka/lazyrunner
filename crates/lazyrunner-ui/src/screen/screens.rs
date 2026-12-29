@@ -148,6 +148,22 @@ impl Screen {
     }
 }
 
+/// Whether `overlay` is a screen that comes back as it was when lazyrunner reopens, with nothing asked or going on in
+/// it: a comparison, a burst or a profile wouldn't.
+pub fn comes_back(overlay: &Overlay) -> bool {
+    match overlay {
+        Overlay::Compare(_)
+        | Overlay::CompareAll(_)
+        | Overlay::CompareSuites(_)
+        | Overlay::Burst(_)
+        | Overlay::Flame(_)
+        | Overlay::Audit { confirm: true, .. }
+        | Overlay::Audit { batch: true, .. }
+        | Overlay::Ports { confirm: true, .. } => false,
+        other => Screen::of(Some(other)).is_some(),
+    }
+}
+
 /// The bar over `open`: each screen with its key - just the keys when the names don't fit - the open one lit, each a
 /// click away; the events only where the profile has the apps send them.
 pub fn bar(ui: &Ui, controller: &Controller, open: Screen, cells: usize) -> Vec<Seg> {

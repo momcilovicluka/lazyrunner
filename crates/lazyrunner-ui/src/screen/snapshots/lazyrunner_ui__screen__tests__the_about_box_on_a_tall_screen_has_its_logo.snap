@@ -26,7 +26,7 @@ expression: "screen.render(SIZE.0, 44)"
    b  builds it │    e  ⇩  Releases              every version, on GitHub                   │
    U  starts all│    l  §  License               source-available; free to use, at work too │
                 │    b  ⚑  Report a bug          the bug form, this version filled in       │
-                │    z  ▤  Diagnostics zip       versions, logs and the screen, to attach   │
+                │    z  ▤  Diagnostics zip       versions, states and its log, to attach    │
                 │    v  ◉  Snapshot of this run  a read-only page to hand on                │
                 │    f  ☼  Suggest a feature     the feature form, for your idea            │
                 │    s  ⑂  Source                the code, on GitHub                        │

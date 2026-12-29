@@ -4604,33 +4604,90 @@ async fn ctrl_o_jumps_back_to_where_you_were_and_alt_right_forward_again() {
     assert!(screen.controller.log.iter().any(|entry| entry.text.starts_with("Skipped a place")), "the gone one");
 }
 
-#[tokio::test]
-async fn the_diagnostics_zip_holds_versions_settings_the_profile_logs_and_the_screen_with_secrets_masked() {
+/// What `, A z` writes: each file's name and text, and the line the log says about it.
+fn diagnostics(screen: &mut Screen) -> (Vec<(String, String)>, Hue, String) {
     use std::io::Read as _;
-    let mut screen = screen("diagnostics", json!({ "githubToken": "gh-s3cret" }));
-    let at = screen.ui.now - Duration::from_secs(5);
-    screen.controller.states[0].add_line("Connecting: Server=sql;Database=Shop;Password=hunter2;", Hue::Gray, at);
     screen.press(", A z");
     let said = screen.ui.replays.pop().expect("writing in the background").recv_timeout(Duration::from_secs(60));
     let (hue, line) = said.expect("it finishes");
     assert_eq!(hue, Hue::Green, "{line}");
-    let path = line.trim_start_matches("Diagnostics zip: ").split(" - ").next().unwrap_or_default().to_string();
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).expect("the zip")).expect("a zip");
-    let mut read = |name: &str| {
-        let mut text = String::new();
-        zip.by_name(name).unwrap_or_else(|_| panic!("{name} in it")).read_to_string(&mut text).expect("text");
-        text
-    };
-    assert!(read("about.txt").contains(&format!("lazyrunner {}", lazyrunner_core::changelog::VERSION)));
-    let settings = read("settings.json");
-    assert!(settings.contains("\"githubToken\": \"***\"") && !settings.contains("gh-s3cret"), "{settings}");
-    let orders = read("output/orders.log");
-    assert!(orders.contains("Password=***;") && !orders.contains("hunter2"), "{orders}");
-    assert!(
-        read("screen.svg").starts_with("<svg")
-            && !read("profile.json").is_empty()
-            && !read("lazyrunner.log").is_empty()
-    );
+    let path = crate::screen::bundle::written(&line).expect("where it is");
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).expect("the zip")).expect("a zip");
+    let files = (0..zip.len())
+        .map(|index| {
+            let mut file = zip.by_index(index).expect("a file");
+            let mut text = String::new();
+            file.read_to_string(&mut text).expect("text");
+            (file.name().expect("a name").into_owned(), text)
+        })
+        .collect();
+    (files, hue, line)
+}
+
+#[tokio::test]
+async fn the_diagnostics_zip_holds_nothing_of_the_project() {
+    let config = json!({
+        "githubToken": "gh-s3cret",
+        "editor": r"C:\Tools\Acme\edit.exe",
+        "databaseSwitched": { "AcmeProd @ sql.acme.example": "2026-11-24" },
+    });
+    let mut screen = screen("diagnostics-private", config);
+    screen.controller.branch = "feature/acme-merger".into();
+    screen.controller.db_label = Some("AcmeProd @ sql.acme.example".into());
+    screen.controller.root = PathBuf::from(r"D:\Acme\Rocket");
+    let at = screen.ui.now - Duration::from_secs(5);
+    screen.controller.states[0].add_line("Merging Acme with Umbrella for 4M", Hue::Gray, at);
+    let app = screen.controller.apps[0].name.clone();
+    for (line, hue) in [
+        ("▸ claude-code · Rocket: queries AcmeProd (read-only): SELECT Email FROM Users", Hue::Magenta),
+        ("    MergerPlan.cs(10,26): error CS0234: 'Umbrella' does not exist", Hue::Red),
+        (r"✗ Couldn't read D:\Acme\Rocket\plan.json: Password=hunter2;", Hue::Red),
+        ("✗ Acme.Billing.UnitTests - 1 failed, see https://acme.example/builds/7", Hue::Red),
+        ("Switched to feature/acme-merger, on AcmeProd, told jo@acme.example", Hue::Cyan),
+        ("Switching to lazyrunner v1.209.0 - the apps keep running", Hue::Cyan),
+    ] {
+        screen.controller.add_log(line, hue);
+    }
+    screen.controller.add_log(format!("● {app} is listening on :5000 - up in 7s"), Hue::Green);
+    let (files, ..) = diagnostics(&mut screen);
+    for (name, text) in &files {
+        let lower = text.to_lowercase();
+        for secret in ["acme", "rocket", "umbrella", "merger", "hunter2", "s3cret", "select", "orders", "billing"] {
+            assert!(!lower.contains(secret), "{name} says {secret}: {text}");
+        }
+    }
+    let log = &files.iter().find(|(name, _)| name == "lazyrunner.log").expect("the log").1;
+    assert!(log.contains("Switching to lazyrunner v1.209.0 - the apps keep running"), "what matters is left: {log}");
+    assert!(log.contains("● <app 1> is listening on :5000 - up in 7s"), "{log}");
+    assert!(log.contains("▸ claude-code: queries …"), "{log}");
+}
+
+#[tokio::test]
+async fn the_diagnostics_zip_says_what_lazyrunner_was_doing() {
+    let mut screen = screen("diagnostics", json!({ "autoUpdate": true }));
+    screen.controller.states[0].status = lazyrunner_core::run::app::Status::Running;
+    screen.ui.switch_to = Some("9.9.9".into());
+    screen.press("T");
+    let (files, hue, line) = diagnostics(&mut screen);
+    let path = crate::screen::bundle::written(&line).expect("where it is").to_string();
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["about.txt", "settings.json", "profile.json", "lazyrunner.log"]);
+    let read = |name: &str| &files.iter().find(|(each, _)| each == name).expect("in it").1;
+    let about = read("about.txt");
+    let version = format!("lazyrunner {}", lazyrunner_core::changelog::VERSION);
+    for said in [
+        version.as_str(),
+        "auto-update: on",
+        "update: v9.9.9 installed, switching to it - waits for a quiet moment",
+        "screen: tests",
+        "app 1 (dotnet): running",
+        "Left out:",
+        "git: ",
+    ] {
+        assert!(about.contains(said), "{said}: {about}");
+    }
+    assert!(read("settings.json").contains("\"autoUpdate\": true"), "{}", read("settings.json"));
+    assert!(read("profile.json").contains("\"type\": \"dotnet\""), "{}", read("profile.json"));
 
     screen.controller.add_log(line.clone(), hue);
     screen.frame();
@@ -7110,6 +7167,7 @@ mod settings_ui;
 mod sources_ui;
 mod suites_languages_ui;
 mod theme_keep_ui;
+mod update_switch_ui;
 mod worktree_db_ui;
 mod worktree_new_ui;
 mod worktrees_ui;

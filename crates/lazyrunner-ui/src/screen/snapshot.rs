@@ -1,7 +1,7 @@
 //! `, A v` (#106): a snapshot of this run to hand a teammate or an agent - one self-contained HTML file in the project's
 //! state folder, its path copied: each app's state, port, errors and last error, the last 5 minutes' requests and
 //! slowest endpoints, the tests' failures and their likely causes, Health's alerts, the stack map, what's on screen and
-//! the screen itself as a picture - masked as the diagnostics zip masks. Read-only: nothing in it changes anything and
+//! the screen itself as a picture - secrets in it masked. Read-only: nothing in it changes anything and
 //! it never updates itself; the JSON it holds is what `get_view` answers for `snapshot`. The last few are kept.
 //!
 //! It moves (not with reduced motion): the screen dims for a moment as it's taken, as a camera's flash; the panel says
@@ -41,7 +41,7 @@ const SCREEN: (u16, u16) = (160, 45);
 /// The shutter's dimming, and how long the panel says a snapshot was taken.
 const SHUTTER: Duration = Duration::from_millis(150);
 const SAID: Duration = Duration::from_secs(4);
-const LEFT_OUT: &str = "Masked as the diagnostics zip masks: passwords in connection strings, a URL's user:password and \
+const LEFT_OUT: &str = "Masked: passwords in connection strings, a URL's user:password and \
                         bearer tokens; no environment values, no logs but each app's last error.";
 
 /// This run as the snapshot holds it, masked.
