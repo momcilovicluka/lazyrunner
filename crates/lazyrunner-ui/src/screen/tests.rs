@@ -5951,6 +5951,11 @@ async fn the_health_tab_holds_each_app_to_its_targets_and_says_its_alerts() {
     {
         assert!(frame.contains(said), "{said}: {frame}");
     }
+    let wide = screen.render(170, 44);
+    let names: Vec<String> = screen.controller.apps.iter().map(|app| app.name.clone()).collect();
+    let row = wide.lines().find(|line| line.contains("◆ Orders")).unwrap_or_default();
+    assert!(names[..3].iter().all(|name| row.contains(name.as_str())), "three cards in a row: {wide}");
+    assert!(names.iter().all(|name| wide.contains(&format!(" {name} "))), "no app is cut off: {wide}");
     screen.press("v");
     assert!(screen.render(130, 40).contains("memory · last 60 s · ┄ 2048 MB"), "v: the cards chart memory");
     screen.controller.health.note("Orders memory 3000 MB, over its 2048 MB target for 1m00s", false);

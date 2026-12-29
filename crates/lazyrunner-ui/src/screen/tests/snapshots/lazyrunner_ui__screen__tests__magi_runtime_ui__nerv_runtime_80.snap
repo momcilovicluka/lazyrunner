@@ -12,19 +12,19 @@ expression: "screen.render(NARROW.0, NARROW.1)"
  cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88
          ■ Orders  ■ Billing    予 備 電 力  · RESERVE ENERGY REMAINING
 
- ╱──────────────────────────────────────╲
- │ UNIT · ORDERS               EXTERNAL │
- │ cpu 12%   mem 1300 MB                │
- │ p95 -  5xx -  0.0 req/s              │
- │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%   │
- │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶      │
- │                                      │
- │         cpu · no samples yet         │
- │                                      │
- │ cpu · last 60 s · v another          │
- │ OPEN · ✓ within its targets          │
- ╲──────────────────────────────────────╱
- ╱──────────────────────────────────────╲
+ ╱─────────────────────────────────────╲ ╱─────────────────────────────────────╲
+ │ UNIT · ORDERS              EXTERNAL │ │ UNIT · BILLING             EXTERNAL │
+ │ cpu 12%   mem 1300 MB               │ │ cpu -   mem -                       │
+ │ p95 -  5xx -  0.0 req/s             │ │ p95 -  5xx -  0.0 req/s             │
+ │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%  │ │ ⚙ pid 4242 refuses                  │
+ │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶     │ │ another user's or an admin's        │
+ │                                     │ │                                     │
+ │        cpu · no samples yet         │ │        cpu · no samples yet         │
+ │                                     │ │                                     │
+ │ cpu · last 60 s · v another         │ │ cpu · last 60 s · v another         │
+ │ OPEN · ✓ within its targets         │ │ OPEN · ✓ within its targets         │
+ ╲─────────────────────────────────────╱ ╲─────────────────────────────────────╱
+ ╱─────────────────────────────────────╲ ╱─────────────────────────────────────╲
 ─ L O G S  記 録  ────────────────────────────────────────────────────────────────
  lazyrunner   ● all up (2)   ⎇ main   DB ShopLocal @ localhost             MAGI
   r  restart   w  open   /  search   S  stop all         :  commands   x  menu

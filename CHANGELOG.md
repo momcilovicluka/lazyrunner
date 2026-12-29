@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.208.0] - 2026-12-29
+
+### Changed
+- The Health tab's cards share the whole width: as many side by side as fit, and no empty strip beside them. On a 170 column screen a third card fits in each row, a narrow terminal shows two, and with only a few apps their cards and charts get wider.
+
 ## [1.207.0] - 2026-12-29
 
 ### Added

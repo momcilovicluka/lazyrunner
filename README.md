@@ -1672,7 +1672,8 @@ localhost, which counts them (`3 answered`).
 **The Health tab** (`K`, then `Tab` from the Code tab): is the stack well? Its header says it in a line - `● 3
 healthy · △ 1 warning · ✗ 0 failing`, and the stack's last minute: `p95 42 ms · 12.4 req/s · 0.3% 5xx` - and under it
 the stack's share of the machine: its memory and its CPU, a bar each with a segment per app in its colour and the rest
-free (`2.9 GB of 16 GB · 13 GB free`, `12% of the machine · 88% headroom`). Then a card per app, in the profile's order:
+free (`2.9 GB of 16 GB · 13 GB free`, `12% of the machine · 88% headroom`). Then a card per app, in the profile's order,
+as many side by side as fit and sharing the whole width:
 its probe (`● up 12 ms`, not responding, starting, stopped), its CPU and memory, its p95 latency, 5xx rate and requests
 a second over the last minute (the apps whose requests are logged) - each against its target, `△` near it and
 `▲` over it - and a chart of its last minute, a filled braille area with the target dotted across and what's over it

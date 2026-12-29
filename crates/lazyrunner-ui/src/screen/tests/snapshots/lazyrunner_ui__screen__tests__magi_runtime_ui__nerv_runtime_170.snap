@@ -10,20 +10,20 @@ expression: frame
  cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88% headroom
          ■ Orders  ■ Billing    予 備 電 力  · RESERVE ENERGY REMAINING
 
- ╱──────────────────────────────────────╲ ╱──────────────────────────────────────╲                                           目 標  · TARGETS · Orders
- │ UNIT · ORDERS               EXTERNAL │ │ UNIT · BILLING              EXTERNAL │                                                             target       now
- │ cpu 12%   mem 1300 MB                │ │ cpu -   mem -                        │                                           p95              1000 ms         -
- │ p95 -  5xx -  0.0 req/s              │ │ p95 -  5xx -  0.0 req/s              │                                           5xx                 5.0%         -
- │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%   │ │ ⚙ pid 4242 refuses                   │                                           memory           2048 MB   1300 MB 承 認
- │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶      │ │ another user's or an admin's         │                                           cpu                  90%       12% 承 認
- │                                      │ │                                      │                                           memory growth       +20%         -
- │         cpu · no samples yet         │ │         cpu · no samples yet         │                                           thread pool     0 queued  0 queued 承 認
- │                                      │ │                                      │                                           time in gc           20%        3% 承 認
- │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │                                           heap growth         +20%         -
- │ OPEN · ✓ within its targets          │ │ OPEN · ✓ within its targets          │                                           exceptions        10.0/s     4.0/s 承 認
- ╲──────────────────────────────────────╱ ╲──────────────────────────────────────╱
+ ╱──────────────────────────────────────╲ ╱──────────────────────────────────────╲ ╱─────────────────────────────────────╲   目 標  · TARGETS · Orders
+ │ UNIT · ORDERS               EXTERNAL │ │ UNIT · BILLING              EXTERNAL │ │ UNIT · SHOP               ○ stopped │                     target       now
+ │ cpu 12%   mem 1300 MB                │ │ cpu -   mem -                        │ │ cpu -   mem -                       │   p95              1000 ms         -
+ │ p95 -  5xx -  0.0 req/s              │ │ p95 -  5xx -  0.0 req/s              │ │ no requests logged (not a .NET API) │   5xx                 5.0%         -
+ │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%   │ │ ⚙ pid 4242 refuses                   │ │ no .NET runtime to read             │   memory           2048 MB   1300 MB 承 認
+ │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶      │ │ another user's or an admin's         │ │                                     │   cpu                  90%       12% 承 認
+ │                                      │ │                                      │ │                                     │   memory growth       +20%         -
+ │         cpu · no samples yet         │ │         cpu · no samples yet         │ │         LCL PLANT · LOCKED          │   thread pool     0 queued  0 queued 承 認
+ │                                      │ │                                      │ │                                     │   time in gc           20%        3% 承 認
+ │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another         │   heap growth         +20%         -
+ │ OPEN · ✓ within its targets          │ │ OPEN · ✓ within its targets          │ │ not running                         │   exceptions        10.0/s     4.0/s 承 認
+ ╲──────────────────────────────────────╱ ╲──────────────────────────────────────╱ ╲─────────────────────────────────────╱
  ╱──────────────────────────────────────╲ ╱──────────────────────────────────────╲                                           警 告  · WARNING
- │ UNIT · SHOP                ○ stopped │ │ UNIT · DOCS                ○ stopped │                                           none
+ │ UNIT · DOCS                ○ stopped │ │ UNIT · CONSOLE             ○ stopped │                                           none
  │ cpu -   mem -                        │ │ cpu -   mem -                        │
  │ no requests logged (not a .NET API)  │ │ no requests logged (not a .NET API)  │                                           SLOWEST ENDPOINTS · 5 min
  │ no .NET runtime to read              │ │ no .NET runtime to read              │                                           none in the last 5 minutes
@@ -34,9 +34,9 @@ expression: frame
  │ cpu · last 60 s · v another          │ │ cpu · last 60 s · v another          │
  │ not running                          │ │ not running                          │                                           ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ SAFETY LINE
  ╲──────────────────────────────────────╱ ╲──────────────────────────────────────╱                                                    ┃
- ╱──────────────────────────────────────╲                                                                                    p95 5xx mem cpu grw tp gc hp ex 生 命  · LIFE
- │ UNIT · CONSOLE             ○ stopped │
- │ cpu -   mem -                        │
+                                                                                                                             p95 5xx mem cpu grw tp gc hp ex 生 命  · LIFE
+
+ SLOWEST ENDPOINTS · p95 over the last 5 minutes, ┊ its app's target
 ─ L O G S  記 録  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ● all up (2)   ⎇ main   DB ShopLocal @ localhost   /work/sample                                                                                        MAGI
   r  restart   w  open   /  search   S  stop all                                                                                         :  commands   x  menu   ?  keys
