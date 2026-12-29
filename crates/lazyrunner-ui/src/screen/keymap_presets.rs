@@ -62,6 +62,7 @@ const MINIMAL: Bindings = &[
     ("git", &["Alt+g"]),
     ("search", &["f"]),
     ("level-filter", &["Alt+f"]),
+    ("hidden-lines", &[]),
     ("jump-back", &["Alt+a"]),
     ("jump-forward", &["Alt+s"]),
     ("mark", &[]),

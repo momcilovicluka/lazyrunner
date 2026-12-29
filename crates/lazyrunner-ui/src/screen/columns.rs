@@ -956,6 +956,9 @@ fn empty_hint(
         }
         (false, None) => vec![format!("No {noun}"), "f shows all".into()],
         (true, Some(search)) => vec!["Nothing matches".into(), format!("/{}", search.query), "Esc shows all".into()],
+        (true, None) if !state.hidden.is_empty() => {
+            vec!["Every line is hidden".into(), format!("{} lists them", super::hidden_lines::key_said(ui))]
+        }
         (true, None) => Vec::new(),
     };
     lines.into_iter().map(said).collect()
@@ -994,7 +997,9 @@ fn body(
     let list = shown_lines(state, search);
     let searching = search.is_some_and(|search| search.filter);
     // A filtered column (f, or a search that filters) says on its top row what it hides.
-    let filtered = state.filter != LevelFilter::All || searching;
+    let hidden = total - list.iter().map(|item| item.entry.map_or(1, |entry| entry.lines() as usize)).sum::<usize>();
+    let left_out = super::hidden_lines::note(state).filter(|_| hidden > 0);
+    let filtered = state.filter != LevelFilter::All || searching || left_out.is_some();
     let diff = super::diff::view(ui, state);
     let shown = list.len();
     let listed = diff.as_ref().map_or(0, |diff| 1 + diff.fixed_rows());
@@ -1168,7 +1173,6 @@ fn body(
         super::rail::preview(ui, state, index, &mut result, cells, rail);
     }
     if filtered {
-        let hidden = total - shown;
         let lines = if hidden == 1 { "line" } else { "lines" };
         let level = state.filter != LevelFilter::All;
         let mut what = Vec::new();
@@ -1178,13 +1182,19 @@ fn body(
         if let Some(search) = search.filter(|_| searching) {
             what.push(format!("{} /{} and a line either side", icons::icon(ui.nerd, Icon::Search), search.query));
         }
-        let undo = match (level, searching) {
-            (true, true) => "f, Esc show all",
-            (false, true) => "Esc shows all",
-            _ => "f shows all",
+        let lists = super::hidden_lines::key_said(ui);
+        let undo = [(level, "f"), (left_out.is_some(), lists.as_str()), (searching, "Esc")];
+        let undo: Vec<&str> = undo.into_iter().filter_map(|(on, key)| on.then_some(key)).collect();
+        let undo = match undo.as_slice() {
+            [key] if left_out.is_some() => format!("{key} lists them"),
+            [key] => format!("{key} shows all"),
+            keys => format!("{} show all", keys.join(", ")),
         };
-        let note = format!(" {} · {hidden} {lines} hidden - {undo}", what.join(" · "));
-        result.insert(0, fit(vec![seg(note, C::DarkCyan)], column));
+        let opens = left_out.is_some();
+        what.extend(left_out);
+        let note = seg(format!(" {} · {hidden} {lines} hidden - {undo}", what.join(" · ")), C::DarkCyan);
+        let note = if opens { note.at(Target::HiddenLines(index)) } else { note };
+        result.insert(0, fit(vec![note], column));
     }
     if let Some(diff) = &diff {
         let mut top = vec![super::diff::summary(ui, state, diff, column)];
@@ -1295,21 +1305,13 @@ impl Shown<'_> {
     }
 }
 
-/// The lines a column shows, oldest first: those its level filter (f) lets through, and while its search filters
-/// (Tab), only the matches among them, with a line either side.
+/// The lines a column shows, oldest first: those its level filter (f) lets through that aren't of a kind it leaves
+/// out (Alt+h), and while its search filters (Tab), only the matches among them, with a line either side.
 pub fn shown_lines<'a>(state: &'a AppState, search: Option<&super::Search>) -> Vec<Shown<'a>> {
     if state.view == ColumnView::Parsed {
         return super::parsed::shown(state, search);
     }
-    let total = state.output.len();
-    let mut kept: Vec<(usize, &OutputLine)> = state
-        .output
-        .newest_first(0)
-        .enumerate()
-        .filter(|(_, line)| state.filter.admits(line))
-        .map(|(back, line)| (total - 1 - back, line))
-        .collect();
-    kept.reverse();
+    let kept = state.column_lines();
     let filtering = search.filter(|search| search.filter && !search.query.is_empty() && search.key == state.key);
     let Some(search) = filtering else {
         return kept

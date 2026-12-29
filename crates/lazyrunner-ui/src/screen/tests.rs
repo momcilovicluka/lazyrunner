@@ -7074,6 +7074,7 @@ mod event_requests_ui;
 mod events_ui;
 mod folds_ui;
 mod heatmap_ui;
+mod hidden_lines_ui;
 mod hidden_ui;
 mod jobs_ui;
 mod keymap_ui;

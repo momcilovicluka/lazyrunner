@@ -3,6 +3,17 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.209.0] - 2026-12-29
+
+### Added
+- Hide lines like this: `Alt+h` lists the focused column's kinds of lines, the loudest first, on the one at its bottom or the search match. `Enter` hides every line like it, `Space` several, `a` shows them all again; times, durations, ports and ids don't tell lines apart, and an entry goes with its header. Errors, exceptions and answers that failed (`responded 503`) always show. The column's top row says what it leaves out - a click lists it - and it's kept for the app between runs. The log file, the counts, the timeline and agents still have every line.
+
+### Changed
+- In the parsed view, an answer that failed no longer counts as a repeat (`×N`) of one that went well.
+
+### Fixed
+- `n` and `N` in the diff mode (`Alt+d`) no longer get stuck on a new line the column's filter (`f`) hides: they go on to the next one that shows.
+
 ## [1.208.1] - 2026-12-29
 
 ### Fixed

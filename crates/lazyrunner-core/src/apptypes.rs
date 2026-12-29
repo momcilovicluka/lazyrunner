@@ -167,7 +167,7 @@ const ENABLED: &str = "enabled";
 const LAUNCH_PROFILE: &str = "launchProfile";
 const RESTART: &str = "restart";
 
-fn app_setting<'a>(config: &'a Value, key: &str, setting: &str) -> &'a Value {
+pub(crate) fn app_setting<'a>(config: &'a Value, key: &str, setting: &str) -> &'a Value {
     field_ci(field(config, "apps"), key).map_or(&Value::Null, |app| field(app, setting))
 }
 

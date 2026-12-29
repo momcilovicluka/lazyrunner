@@ -64,6 +64,7 @@ pub enum Run {
     /// `, A v`: a read-only snapshot of this run to hand on (#106).
     Snapshot,
     LevelFilter,
+    HiddenLines,
     /// v: the focused column raw or parsed (#27).
     ParsedView,
     Mark,
@@ -445,6 +446,15 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             "Filter the focused column by level",
             "errors, warnings and errors, info and up, all",
             Run::LevelFilter,
+        )
+        .safe()
+        .focused(),
+        action(
+            "View",
+            "Alt+h",
+            "Hide lines like this in the focused column",
+            "the bottom one, or the search match; lists the hidden",
+            Run::HiddenLines,
         )
         .safe()
         .focused(),

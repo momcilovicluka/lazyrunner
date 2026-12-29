@@ -320,12 +320,16 @@ pub fn step(ui: &mut Ui, controller: &mut Controller, older: bool) {
     let index = ui.focus;
     let Some(state) = controller.states.get(index) else { return };
     let Some(view) = view(ui, state) else { return };
-    let targets = view.targets();
+    let shown = columns::shown_lines(state, None);
+    // Not one its filter (f) or its hidden lines (Alt+h) leave out: there's nowhere to go for it.
+    let on_show = |number: &u64| {
+        state.output.position_of(*number).is_some_and(|position| shown.iter().any(|item| item.holds(state, position)))
+    };
+    let targets: Vec<u64> = view.targets().into_iter().filter(on_show).collect();
     let (Some(&first), Some(&last)) = (targets.first(), targets.last()) else {
         controller.add_log("Nothing new since the last run to step through.", Hue::DarkGray);
         return;
     };
-    let shown = columns::shown_lines(state, None);
     let bottom = shown.len().saturating_sub(1 + state.scroll);
     let from = view.at.unwrap_or_else(|| {
         let number = shown.get(bottom).map_or(0, |item| state.output.number_at(item.position));

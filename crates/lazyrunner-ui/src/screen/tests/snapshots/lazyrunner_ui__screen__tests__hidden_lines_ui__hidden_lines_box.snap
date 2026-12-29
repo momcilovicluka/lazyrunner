@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/hidden_lines_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders  :47201  ○ stopped ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+
+
+
+
+
+
+
+
+
+     ┌─ Orders · hide lines like this ──────────────────────────────────────────────────────────────────────────────────────┐
+     │               3× INF Orders.Api.Poller Polled 41 orders in 9 ms                                                      │
+     │               2× WRN Orders.Api.Cache Cache is cold                                                                  │
+     │                                                                                                                      │
+     │  Errors, exceptions and failed answers always show.                                                                  │
+     │  What's hidden stays in the log file and the timeline (~), and agents still read it.                                 │
+     │ j k pick · Enter hides it and closes · Space hides or shows · a shows all · Esc closes                               │
+     └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+
+info: Orders.Api.Poller[0]
+      Polled 3 orders in 12 ms
+warn: Orders.Api.Cache[2] Cache is cold
+info: Orders.Api.Poller[0]
+      Polled 3 orders in 12 ms
+warn: Orders.Api.Cache[2] Cache is cold
+fail: Orders.Api.Payments[1] Payment gateway timed out
+info: Orders.Api.Poller[0]
+      Polled 41 orders in 9 ms
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   /  search   U  start all                         :  commands   x  menu   ?  keys   ,  settings   q  quit

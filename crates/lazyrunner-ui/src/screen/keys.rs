@@ -20,6 +20,8 @@ use super::{Exit, Overlay, Picker, Search, Ui};
 
 /// The letter that with Alt opens the background jobs (#120).
 const JOBS_KEY: &str = "j";
+/// `Alt+h`, without its Alt: which lines a column hides.
+const HIDE_KEY: &str = "h";
 /// gg: the second g has to follow within this time.
 const CHORD: Duration = Duration::from_millis(600);
 const DEFAULT_WIDTH: f64 = 33.0;
@@ -117,8 +119,8 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         {
             format!("Alt+{name}")
         }
-        // Alt+j opens the background jobs (#120), but where a list moves with it it still moves.
-        name if name == JOBS_KEY
+        // Alt+j opens the background jobs (#120) and Alt+h hides lines, but where a list moves with one it still moves.
+        name if matches!(name.as_str(), JOBS_KEY | HIDE_KEY)
             && key.modifiers == KeyModifiers::ALT
             && !prompt(ui)
             && !matches!(ui.overlay, Some(Overlay::AllSettings(_))) =>
@@ -574,6 +576,7 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
         Some(Overlay::Sheet { .. }) => super::sheet::key(ui, controller, name, key),
         Some(Overlay::Launch { .. }) => super::launch::key(ui, controller, name),
         Some(Overlay::LogLevels { .. }) => super::log_levels::key(ui, controller, name),
+        Some(Overlay::HiddenLines(_)) => super::hidden_lines::key(ui, controller, name),
         Some(Overlay::Repeats { .. }) => super::repeat::history_key(ui, controller, name),
         Some(Overlay::ShareQr { .. }) => super::share::key(ui, controller, name),
         Some(Overlay::Crashes { .. }) => super::crashes::key(ui, controller, name),
@@ -965,6 +968,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::Sheet => super::sheet::open(ui, controller),
         Run::Launch => super::launch::open(ui, controller),
         Run::LogLevels => super::log_levels::open(ui, controller),
+        Run::HiddenLines => super::hidden_lines::open(ui, controller),
         Run::BranchChanges => super::branch_changes::open(ui),
         Run::Worktrees => super::worktrees::open(ui, controller),
         Run::Jobs => super::jobs::open(ui, controller),
