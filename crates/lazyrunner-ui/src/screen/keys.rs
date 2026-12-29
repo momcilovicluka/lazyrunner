@@ -23,7 +23,7 @@ const JOBS_KEY: &str = "j";
 /// `Alt+h`, without its Alt: which lines a column hides.
 const HIDE_KEY: &str = "h";
 /// gg: the second g has to follow within this time.
-const CHORD: Duration = Duration::from_millis(600);
+pub(crate) const CHORD: Duration = Duration::from_millis(600);
 const DEFAULT_WIDTH: f64 = 33.0;
 const PICKER_PAGE: usize = 10;
 

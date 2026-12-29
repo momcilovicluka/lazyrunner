@@ -35,6 +35,8 @@ const BAR_MIN_HOLD: Duration = Duration::from_secs(5);
 pub const SETTLE: Duration = Duration::from_millis(300);
 /// Once nothing blocks the start any more, it starts after this.
 const COUNTDOWN: Duration = Duration::from_secs(3);
+/// How long it stays up once it installed an update, before lazyrunner reopens on it.
+const REOPEN_HOLD: Duration = Duration::from_millis(1500);
 /// Checks that finish together tick up the header's counts this far apart.
 const TICK: Duration = Duration::from_millis(40);
 /// A finished check's mark is bright this long as it lands.
@@ -194,7 +196,11 @@ pub struct Checklist {
     pub start_after: bool,
     /// The lazyrunner version this checklist installed (it reopens on it).
     pub updated_to: Option<String>,
+    /// Nothing that runs would have to restart for that version: it closes by itself, opened by hand too.
+    apps_carry_on: bool,
     installed_before: Option<String>,
+    /// The version this process installed; tests swap it for one that makes one up.
+    installed: fn() -> Option<String>,
     phase: Phase,
     results: Receiver<(usize, Message)>,
     /// Per check: may it finish after the checklist closes; is it done.
@@ -280,7 +286,9 @@ impl Checklist {
             retried: false,
             start_after,
             updated_to: None,
+            apps_carry_on: false,
             installed_before: update::installed(),
+            installed: update::installed,
             phase: Phase::Checking,
             results,
             background,
@@ -761,7 +769,7 @@ impl Checklist {
     pub fn can_retry(&self) -> bool {
         matches!(self.phase, Phase::Holding { .. })
             && self.continuing.is_empty()
-            && (self.manual || self.updated_to.is_none())
+            && !self.reopens()
             && self.items.iter().any(|item| matches!(item.status, Status::Warn | Status::Fail))
     }
 
@@ -915,16 +923,17 @@ impl Checklist {
             if problems.is_empty() {
                 controller.add_log("✓ Startup checklist: all good", Hue::Green);
             }
+            let troubled = !problems.is_empty();
             self.finished.get_or_insert(now);
-            self.updated_to = update::installed().filter(|version| self.installed_before.as_ref() != Some(version));
+            self.notice_update(controller);
             // Linger a moment: longer when something needs a look or there is news; any key continues.
-            let hold = if self.updated_to.is_some() && !self.manual {
-                1.5
+            let hold = if self.reopens() {
+                REOPEN_HOLD.as_secs_f64()
             } else if self.manual {
                 60.0
             } else if !self.news.is_empty() {
                 20.0
-            } else if !problems.is_empty() {
+            } else if troubled {
                 8.0
             } else {
                 ALL_GOOD_HOLD
@@ -934,6 +943,12 @@ impl Checklist {
             // Opened by hand, or after r: what can be retried stays up until a key, never closing under the next r.
             if (self.manual || self.retried) && self.can_retry() {
                 self.phase = Phase::Holding { from: now, until: None };
+            }
+        }
+        if self.updated_to.is_none() && self.session.coming.is_none() {
+            self.notice_update(controller); // f on lazyrunner's row installed it, or it came in during the hold
+            if self.reopens() {
+                self.phase = Phase::Holding { from: now, until: Some(now + REOPEN_HOLD) };
             }
         }
         self.steer_hold(now);
@@ -953,7 +968,7 @@ impl Checklist {
         });
         let retry = if self.can_retry() { format!(" · {}", self.retry_hint()) } else { String::new() };
         let seconds = until.map_or(0, |until| until.saturating_duration_since(now).as_secs_f64().ceil() as u64);
-        self.footer = if let Some(version) = self.updated_to.as_ref().filter(|_| !self.manual) {
+        self.footer = if let Some(version) = self.updated_to.as_ref().filter(|_| self.reopens()) {
             format!("v{version} installed - reopening lazyrunner…")
         } else if self.fixing() {
             self.fixing_footer()
@@ -975,6 +990,18 @@ impl Checklist {
         false
     }
 
+    /// Takes the version this process installed since the checklist opened, if it did.
+    fn notice_update(&mut self, controller: &Controller) {
+        self.updated_to = (self.installed)().filter(|version| self.installed_before.as_ref() != Some(version));
+        self.apps_carry_on = cfg!(windows) || !controller.states.iter().any(|state| state.is_running());
+    }
+
+    /// Whether it closes by itself for the version it installed: always at startup; opened by hand, unless the
+    /// running apps would restart for it.
+    fn reopens(&self) -> bool {
+        self.updated_to.is_some() && (!self.manual || self.apps_carry_on)
+    }
+
     /// Whether the apps start once it closes (and not a new version of lazyrunner).
     fn starts(&self) -> bool {
         self.start_after && !self.manual && self.updated_to.is_none()
@@ -986,10 +1013,14 @@ impl Checklist {
         let blocking =
             (0..self.items.len()).any(|index| self.is_problem(index) && self.items[index].status == Status::Fail);
         let fixing = self.fixing();
-        let starts = self.starts();
+        let (starts, reopens) = (self.starts(), self.reopens());
         let Phase::Holding { from, until, .. } = &mut self.phase else { return };
         if fixing {
             *until = None;
+        } else if reopens {
+            if until.is_none() {
+                (*from, *until) = (now, Some(now + REOPEN_HOLD)); // a fix had held it
+            }
         } else if starts && blocking {
             (*until, self.touched, self.countdown) = (None, true, None);
         } else if starts && self.touched && !self.held {
@@ -1134,7 +1165,9 @@ impl Checklist {
             retried: false,
             start_after: false,
             updated_to: None,
+            apps_carry_on: false,
             installed_before: None,
+            installed: update::installed,
             phase: Phase::Checking,
             results,
             background: vec![false; items_len],
@@ -1492,5 +1525,41 @@ mod tests {
         list.skip = true;
         assert!(list.update(Instant::now(), &mut controller));
         assert!(list.items.iter().all(|item| item.status == Status::Skip));
+    }
+
+    /// A checklist opened by hand over running apps: a warning to look at, and the update it installed.
+    fn installed_by_hand(label: &str) -> (lazyrunner_core::testing::TempDir, Controller, Checklist) {
+        let (temp, controller) = crate::screen::tests::controller(label);
+        let update = Item { name: "lazyrunner".into(), status: Status::Ok, detail: "updated v1 → v9.9.9".into() };
+        let audit = Item { name: "Vulnerabilities".into(), status: Status::Warn, detail: "7 high".into() };
+        let mut list = Checklist::fixed(vec![update, audit], Vec::new(), "checking…");
+        list.manual = true;
+        list.installed = || Some("9.9.9".into());
+        (temp, controller, list)
+    }
+
+    #[test]
+    fn opened_by_hand_it_closes_for_the_update_it_installed_though_something_warned() {
+        let (_temp, mut controller, mut list) = installed_by_hand("checklist-hand-update");
+        let now = Instant::now();
+        assert!(!list.update(now, &mut controller), "a moment to read it");
+        assert_eq!(list.footer, "v9.9.9 installed - reopening lazyrunner…");
+        assert!(!list.can_retry(), "a new version is about to open");
+        assert!(list.update(now + Duration::from_secs(2), &mut controller), "it closes by itself, no key needed");
+        assert_eq!(list.updated_to.as_deref(), Some("9.9.9"));
+    }
+
+    #[test]
+    fn an_update_installed_by_a_fix_closes_it_once_no_fix_runs() {
+        let (_temp, mut controller, mut list) = installed_by_hand("checklist-fix-update");
+        list.installed = || None;
+        let now = Instant::now();
+        assert!(!list.update(now, &mut controller));
+        assert_eq!(list.updated_to, None);
+        list.touched = true; // f on lazyrunner's row: the update is tried again, and works this time
+        list.installed = || Some("9.9.9".into());
+        assert!(!list.update(now, &mut controller), "a moment to read it");
+        assert_eq!(list.updated_to.as_deref(), Some("9.9.9"));
+        assert!(list.update(now + Duration::from_secs(2), &mut controller));
     }
 }

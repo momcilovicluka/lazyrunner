@@ -43,6 +43,8 @@ use crate::theme::{ColorMode, downsample};
 const LEAST_AUTO_FRAME_RATE: u32 = 60;
 const MIN_GAP: Duration = Duration::from_millis(2);
 const TICK: Duration = Duration::from_millis(250);
+/// An installed update opens over a full-screen view once no key was pressed for this long.
+const QUIET: Duration = Duration::from_secs(3);
 /// The control request that opens the settings editor on a field (`lazyrunner settings`, #115), and its field.
 pub const SETTINGS_ACTION: &str = "settings";
 pub const FIELD: &str = "field";
@@ -223,6 +225,9 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 // Other buttons are dropped here; a move redraws only when the pointer gets onto something else.
                 Some(Ok(Event::Mouse(event))) if screen::mouse::wanted(&event) => {
                     ui.now = Instant::now();
+                    if !matches!(event.kind, crossterm::event::MouseEventKind::Moved) {
+                        ui.user_key_at = Some(ui.now); // a click or the wheel: someone is using it
+                    }
                     if screen::mouse::handle(&mut ui, &mut controller, event) {
                         dirty = true;
                         // A click shows at once; the wheel's notches wait for the next frame slot.
@@ -341,6 +346,7 @@ pub async fn run_project(surface: &mut dyn Surface, run: ProjectRun, options: Pr
                 for panic in crate::panics::take() {
                     controller.add_log(format!("✗ Internal error in {panic} - lazyrunner carries on"), Hue::Red);
                 }
+                notice_update(&mut ui, &mut controller, update::installed());
                 switch_when_idle(&mut ui, &mut controller);
                 if controller.headless_ended().is_some() {
                     ui.exit = Some(Exit::Quit);
@@ -549,6 +555,7 @@ fn update_checklist(ui: &mut Ui, controller: &mut Controller, still_checking: &m
 /// After an update lazyrunner reopens on the new binary. At startup nothing runs yet, so it reopens right away (and
 /// starts the apps if it was going to). Later (, then r) running apps would be stopped, so that waits for , then p.
 fn after_update(ui: &mut Ui, controller: &mut Controller, version: &str, manual: bool, start: bool) {
+    ui.update_noticed = Some(version.to_string());
     let busy = controller.building.is_some()
         || controller.npm_ci.is_some()
         || controller.states.iter().any(|state| state.is_running());
@@ -570,26 +577,97 @@ fn after_update(ui: &mut Ui, controller: &mut Controller, version: &str, manual:
     screen::keys::reopen(ui, controller, root, start && !manual, &format!("lazyrunner v{version} installed"));
 }
 
-/// An installed update waiting for a quiet moment (no build, npm ci, overlay, picker or search being typed): then
-/// lazyrunner switches to it, and the new version takes the running apps over.
-fn switch_when_idle(ui: &mut Ui, controller: &mut Controller) {
-    let Some(version) = ui.switch_to.clone() else { return };
-    let typing = ui.search.as_ref().is_some_and(|search| search.typing);
-    let waiting = ui.busy.is_some() || ui.deferred.is_some() || ui.pending_g.is_some();
-    let away = ui.away.is_some();
-    if controller.handover_blocked().is_some()
-        || ui.overlay.is_some()
-        || ui.picker.is_some()
-        || typing
-        || waiting
-        || away
-    {
-        return;
+/// What keeps lazyrunner from switching to an installed update.
+enum InTheWay {
+    /// Gone in a moment by itself: a key just pressed, an action about to run.
+    AMoment,
+    /// Until this ends or is closed.
+    This(String),
+}
+
+/// What is in the way of switching to an update: work the next lazyrunner couldn't take over, or what's open on the
+/// screen. A full-screen view isn't once no key was pressed for a moment: it comes back with the session - and may
+/// stay open for hours.
+fn in_the_way(ui: &Ui, controller: &Controller) -> Option<InTheWay> {
+    let this = |what: &str| Some(InTheWay::This(what.to_string()));
+    if let Some(why) = controller.handover_blocked() {
+        return Some(InTheWay::This(why));
     }
-    ui.switch_to = None;
+    if controller.lint_active() {
+        return this("lint is running");
+    }
+    if !controller.auditing().is_empty() || controller.audit_installing().is_some() {
+        return this("the audit is running");
+    }
+    if let Some(tool) = &ui.away {
+        return Some(InTheWay::This(format!("{tool} is open")));
+    }
+    let since = |at: Instant| ui.now.saturating_duration_since(at);
+    if ui.busy.is_some() || ui.deferred.is_some() || ui.pending_g.is_some_and(|at| since(at) < screen::keys::CHORD) {
+        return Some(InTheWay::AMoment);
+    }
+    if screen::keys::prompt(ui) {
+        return this("you're typing");
+    }
+    if ui.picker.is_some() {
+        return this("the database screen is open");
+    }
+    let overlay = ui.overlay.as_ref().or(ui.behind.as_ref())?; // behind: back with the next frame
+    if !screen::screens::comes_back(overlay) {
+        return Some(InTheWay::This(format!("the {} box is open", overlay.kind().replace('_', " "))));
+    }
+    ui.user_key_at.is_some_and(|at| since(at) < QUIET).then_some(InTheWay::AMoment)
+}
+
+/// An installed update waiting for a quiet moment: then lazyrunner switches to it, and the new version takes the
+/// running apps over. What it waits for is said in the log, once.
+pub(crate) fn switch_when_idle(ui: &mut Ui, controller: &mut Controller) {
+    let Some(version) = ui.switch_to.clone() else { return };
+    match in_the_way(ui, controller) {
+        Some(InTheWay::AMoment) => return,
+        Some(InTheWay::This(why)) => {
+            if ui.switch_waits.as_ref() != Some(&why) {
+                controller.add_log(
+                    format!(
+                        "lazyrunner v{version} is installed - it opens by itself once nothing is in the way ({why})"
+                    ),
+                    Hue::Cyan,
+                );
+                ui.switch_waits = Some(why);
+            }
+            return;
+        }
+        None => {}
+    }
+    (ui.switch_to, ui.switch_waits) = (None, None);
     controller.add_log(format!("Switching to lazyrunner v{version} - the apps keep running"), Hue::Cyan);
     let root = controller.root.clone();
     screen::keys::reopen(ui, controller, root, false, &format!("lazyrunner v{version} installed"));
+}
+
+/// Where an installed update stands, for the diagnostics: what lazyrunner still waits for before it switches.
+pub(crate) fn update_state(ui: &Ui, controller: &Controller) -> String {
+    let Some(version) = ui.switch_to.clone().or_else(update::installed) else { return "none installed".into() };
+    let waits = match in_the_way(ui, controller) {
+        Some(InTheWay::This(why)) => format!("waits: {why}"),
+        Some(InTheWay::AMoment) => "waits for a quiet moment".into(),
+        None => "nothing in the way".into(),
+    };
+    let planned = if ui.switch_to.is_some() { "switching to it" } else { "not switching to it" };
+    format!("v{version} installed, {planned} - {waits}")
+}
+
+/// An update this process `installed` that nothing saw to - the checklist was closed before its download was done,
+/// say - is switched to as any other.
+pub(crate) fn notice_update(ui: &mut Ui, controller: &mut Controller, installed: Option<String>) {
+    let Some(version) = installed.filter(|version| ui.update_noticed.as_ref() != Some(version)) else { return };
+    if ui.exit.is_some() || matches!(ui.overlay, Some(Overlay::Checklist(_))) {
+        return; // the checklist sees to its own
+    }
+    let hands_over = cfg!(windows) && controller.states.iter().any(|state| state.is_running());
+    if hands_over || in_the_way(ui, controller).is_none() {
+        after_update(ui, controller, &version, true, false);
+    }
 }
 
 /// Whether reopening on `root` hands the running apps over instead of stopping them: on Windows, for this same
@@ -658,7 +736,10 @@ fn poll_still_checking(still_checking: &mut Option<StillChecking>, ui: &mut Ui, 
     *still_checking = None;
     match updated_to {
         // Not mid-typing or in a menu: it switches once nothing is in the way.
-        Some(version) if cfg!(windows) => ui.switch_to = Some(version),
+        Some(version) if cfg!(windows) => {
+            ui.update_noticed = Some(version.clone());
+            ui.switch_to = Some(version);
+        }
         Some(version) => after_update(ui, controller, &version, true, false),
         None => {}
     }
