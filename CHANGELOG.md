@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.208.1] - 2026-12-29
+
+### Fixed
+- The Health tab no longer marks a .NET app's thread pool `✗` for any queued work item: only while the pool starves, as its alerts judge it. The queue is still shown, and `get_health` says `over` by the same rule.
+
 ## [1.208.0] - 2026-12-29
 
 ### Changed

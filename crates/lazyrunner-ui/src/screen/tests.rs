@@ -6062,6 +6062,7 @@ async fn the_health_tab_reads_a_dotnet_apps_runtime_and_says_when_its_thread_poo
     let frame = screen.render(130, 44);
     insta::assert_snapshot!("health_thread_pool_starving", frame);
     assert!(frame.contains("thread pool starves · p profile it"), "Enter: the pool's chart: {frame}");
+    assert!(frame.contains("0 queued 54 queued ✗"), "over its target only now: {frame}");
 
     screen.press(",");
     let frame = screen.render(130, 44);
@@ -6082,6 +6083,7 @@ async fn the_health_tab_reads_a_dotnet_apps_runtime_and_says_when_its_thread_poo
     assert!(status["result"]["apps"][2].get("runtime").is_none(), "Shop isn't .NET: {status}");
     let health = agent(&mut screen, "health", json!({}), None);
     assert_eq!(health["result"]["apps"][0]["threadPool"]["value"], "54 queued", "{health}");
+    assert_eq!(health["result"]["apps"][0]["threadPool"]["over"], true, "{health}");
     assert_eq!(health["result"]["apps"][0]["exceptions"]["target"], "5.0/s", "{health}");
 
     screen.press("K");
@@ -6090,6 +6092,29 @@ async fn the_health_tab_reads_a_dotnet_apps_runtime_and_says_when_its_thread_poo
     screen.render(130, 44);
     assert!(super::health::animating(&screen.ui, &screen.controller), "beads piling up, the border throbbing");
     (screen.ui.motion.enabled, screen.ui.reduced_motion) = (false, true);
+}
+
+/// A few queued work items are over no target, whatever it is: the panel and an agent judge a queue as its alerts do.
+#[tokio::test]
+async fn a_passing_thread_pool_queue_is_not_over_its_target() {
+    use lazyrunner_core::run::runtime::Reach;
+    let mut screen = screen("queue", json!({}));
+    screen.running();
+    screen.press("K Tab Tab");
+    let queued: Vec<_> = runtime_seconds(usize::MAX)
+        .into_iter()
+        .map(|second| lazyrunner_core::run::runtime::Counters { queue: 3.0, ..second })
+        .collect();
+    screen.controller.pretend_runtime("orders", Reach::Reading(4100), &queued);
+    for target in [0, 2] {
+        screen.controller.apps[0].health.thread_pool_queue = target;
+        let frame = screen.render(130, 44);
+        assert!(frame.contains(&format!("{target} queued  3 queued ✓")), "a passing queue is no problem: {frame}");
+        assert!(frame.contains("✗ 0 failing"), "{frame}");
+        let health = agent(&mut screen, "health", json!({}), None);
+        let pool = &health["result"]["apps"][0]["threadPool"];
+        assert_eq!((&pool["value"], &pool["over"]), (&json!("3 queued"), &json!(false)), "nor to an agent: {health}");
+    }
 }
 
 /// Every screen starts with the bar of screens: another screen's key, or a click on its name, goes there - on the app

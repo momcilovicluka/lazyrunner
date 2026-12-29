@@ -74,7 +74,7 @@ impl Controller {
 
     /// App `index`'s reading of `metric` as the alerts judge it: a queue is over its target only while the thread
     /// pool starves.
-    fn judged(&self, index: usize, metric: Metric) -> Option<(f64, f64)> {
+    pub fn judged(&self, index: usize, metric: Metric) -> Option<(f64, f64)> {
         let reading = self.reading(index, metric);
         if metric != Metric::Starvation {
             return reading;

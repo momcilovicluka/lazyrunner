@@ -1679,7 +1679,8 @@ a second over the last minute (the apps whose requests are logged) - each agains
 `▲` over it - and a chart of its last minute, a filled braille area with the target dotted across and what's over it
 red; `v` switches what the cards chart (CPU, memory, p95, 5xx, requests a second, then a .NET app's time in GC, heap,
 thread pool queue and exceptions a second), the same on every card, so their spikes line up, drawing in from the left. A card's border says how it is: red failing, amber warning. Beside the cards (under them when it's
-narrow), the picked app's panel: its targets against its readings (`✓` `△` `✗`), its slowest endpoints of the last five
+narrow), the picked app's panel: its targets against its readings (`✓` `△` `✗`; a
+thread pool's queue only while the pool starves), its slowest endpoints of the last five
 minutes with their errors, its alerts, and its last profile (`p` profiles it, #83). At the bottom, the log of recent
 alerts and recoveries with their times. The pointer on a chart says that moment's reading (`memory 1.8 GB of 2048 MB
 · 24 s ago`). `,` edits the picked app's targets in its panel - `j` `k` choose one, type a number, `Enter` saves it -
