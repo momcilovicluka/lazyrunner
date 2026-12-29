@@ -20,8 +20,8 @@ use super::seg::{Seg, aim, gauge, on, seg, width};
 use super::theme::C;
 use super::{Overlay, Ui};
 
-/// A card's width, its gap, and its rows (borders included).
-const CARD: usize = 40;
+/// The least a card is wide, its gap, and its rows (borders included).
+const CARD: usize = 39;
 const GAP: usize = 1;
 const CARD_ROWS: usize = 10;
 /// A card's chart's rows.
@@ -518,8 +518,23 @@ fn border(ui: &Ui, controller: &Controller, index: usize, picked: bool) -> C {
     }
 }
 
-/// App `index`'s card, `CARD` wide, its rows aimed at it.
-fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled: &Rolled) -> Vec<Vec<Seg>> {
+/// The widths of the cards side by side in `cells`, a cell before the first: as many as fit, though no more than there
+/// are `apps`, sharing it all evenly.
+fn widths(cells: usize, apps: usize) -> Vec<usize> {
+    let room = cells.saturating_sub(1);
+    let across = ((room + GAP) / (CARD + GAP)).min(apps).max(1);
+    let cards = room.saturating_sub((across - 1) * GAP).max(CARD);
+    (0..across).map(|at| cards / across + usize::from(at < cards % across)).collect()
+}
+
+/// App `index`'s card, `cells` wide, its rows aimed at it.
+fn card(
+    ui: &Ui,
+    controller: &Controller,
+    (index, picked): (usize, bool),
+    cells: usize,
+    rolled: &Rolled,
+) -> Vec<Vec<Seg>> {
     let app = &controller.apps[index];
     let edge = border(ui, controller, index, picked);
     let throb = super::health_runtime::border_throb(ui, controller, index).filter(|_| edge != C::White);
@@ -527,7 +542,7 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
         Some(share) => super::jobs_motion::mixed(ui, text, (C::Yellow, C::Red), share),
         None => seg(text, edge),
     };
-    let inner = CARD - 4;
+    let inner = cells - 4;
     let icon = icons::app(ui.nerd, app, controller.framework(&app.key));
     let name = nerv::unit(ui, &app.name).unwrap_or_else(|| format!("{icon} {}", app.name));
     let mut title = vec![seg(name, if picked { C::White } else { C::Gray })];
@@ -543,7 +558,7 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
     lines.extend(chart_rows(ui, controller, index, inner));
     lines.push(state_line(ui, controller, index));
     let [top_left, top_right, bottom_left, bottom_right] = nerv::corners(ui);
-    let top = nerv_runtime::edge(ui, controller, index, CARD - 2);
+    let top = nerv_runtime::edge(ui, controller, index, cells - 2);
     let mut rows = vec![vec![paint(format!("{top_left}{top}{top_right}"))]];
     for line in lines {
         let mut row = vec![paint("│ ".into())];
@@ -551,8 +566,8 @@ fn card(ui: &Ui, controller: &Controller, (index, picked): (usize, bool), rolled
         row.push(paint(" │".into()));
         rows.push(row);
     }
-    rows.push(vec![paint(format!("{bottom_left}{}{bottom_right}", "─".repeat(CARD - 2)))]);
-    let rows = super::health_runtime::shockwave(ui, controller, index, rows, CARD);
+    rows.push(vec![paint(format!("{bottom_left}{}{bottom_right}", "─".repeat(cells - 2)))]);
+    let rows = super::health_runtime::shockwave(ui, controller, index, rows, cells);
     rows.into_iter().map(|row| aim(row, Target::Item(index))).collect()
 }
 
@@ -667,14 +682,18 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let top = lines.len();
     let side = cells > CARD + PANEL_GAP + PANEL;
     let card_cells = if side { cells - PANEL_GAP - PANEL } else { cells };
-    let across = ((card_cells.saturating_sub(1) + GAP) / (CARD + GAP)).max(1);
+    let widths = widths(card_cells, apps);
+    let across = widths.len();
     ui.health_columns = across;
     let mut body: Vec<Vec<Seg>> = Vec::new();
     let mut picked_rows = 0..0;
     let card_rows = card_rows(controller);
     for (row, chunk) in order(controller, ui.health_sort).chunks(across).enumerate() {
-        let cards: Vec<Vec<Vec<Seg>>> =
-            chunk.iter().map(|&at| card(ui, controller, (at, at == picked), &rolled)).collect();
+        let cards: Vec<Vec<Vec<Seg>>> = chunk
+            .iter()
+            .zip(&widths)
+            .map(|(&at, &cells)| card(ui, controller, (at, at == picked), cells, &rolled))
+            .collect();
         if chunk.contains(&picked) {
             picked_rows = row * card_rows..(row + 1) * card_rows;
         }
@@ -735,4 +754,26 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     lines.truncate(rows);
     lines.resize(rows, Vec::new());
     lines.into_iter().map(|line| aim(line, Target::Box)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cards_share_the_whole_width_evenly() {
+        assert_eq!(widths(122, 5), [40, 40, 39], "beside the panel on a 170 wide screen: the third fits too");
+        assert_eq!(widths(82, 5), [40, 40]);
+        assert_eq!(widths(80, 5), [39, 39], "a narrow terminal has two");
+        assert_eq!(widths(62, 5), [61], "one takes it all");
+        assert_eq!(widths(122, 2), [60, 60], "no room is kept for apps there aren't");
+        for cells in 40..400 {
+            let widths = widths(cells, 5);
+            let taken = 1 + widths.iter().sum::<usize>() + (widths.len() - 1) * GAP;
+            assert_eq!(taken, cells, "nothing is left over");
+            assert!(widths.iter().all(|width| *width >= CARD), "{cells}: {widths:?}");
+        }
+        assert_eq!(widths(20, 5), [CARD], "never narrower than its readings");
+        assert_eq!(widths(122, 0).len(), 1);
+    }
 }

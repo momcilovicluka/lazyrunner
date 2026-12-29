@@ -10,24 +10,24 @@ expression: "screen.render(MIDDLE.0, MIDDLE.1)"
  cpu    ▕┃┃┃┃┃┃╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎╎▏ 12% of the machine · 88% headroom
          ■ Orders  ■ Billing    予 備 電 力  · RESERVE ENERGY REMAINING
 
- ╱──────────────────────────────────────╲                                  目 標  · TARGETS · Orders
- │ UNIT · ORDERS               EXTERNAL │                                                    target       now
- │ cpu 12%   mem 1300 MB                │                                  p95              1000 ms         -
- │ p95 -  5xx -  0.0 req/s              │                                  5xx                 5.0%         -
- │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%   │                                  memory           2048 MB   1300 MB 承 認
- │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶      │                                  cpu                  90%       12% 承 認
- │                                      │                                  memory growth       +20%         -
- │         cpu · no samples yet         │                                  thread pool     0 queued  0 queued 承 認
- │                                      │                                  time in gc           20%        3% 承 認
- │ cpu · last 60 s · v another          │                                  heap growth         +20%         -
- │ OPEN · ✓ within its targets          │                                  exceptions        10.0/s     4.0/s 承 認
- ╲──────────────────────────────────────╱
- ╱──────────────────────────────────────╲                                  警 告  · WARNING
- │ UNIT · BILLING              EXTERNAL │                                  none
- │ cpu -   mem -                        │
- │ p95 -  5xx -  0.0 req/s              │                                  SLOWEST ENDPOINTS · 5 min
- │ ⚙ pid 4242 refuses                   │                                  none in the last 5 minutes
- │ another user's or an admin's         │
+ ╱─────────────────────────────────────────────────────────────────────╲   目 標  · TARGETS · Orders
+ │ UNIT · ORDERS                                              EXTERNAL │                     target       now
+ │ cpu 12%   mem 1300 MB                                               │   p95              1000 ms         -
+ │ p95 -  5xx -  0.0 req/s                                             │   5xx                 5.0%         -
+ │ heap ▕┃┃┃┃┃┃┃┃┃┃╎╎▏  179 MB  gc 3%                                  │   memory           2048 MB   1300 MB 承 認
+ │ tp •··•··•▸ 8t 0q  ex 4/s ⣶⣶⣶⣶⣶                                     │   cpu                  90%       12% 承 認
+ │                                                                     │   memory growth       +20%         -
+ │                        cpu · no samples yet                         │   thread pool     0 queued  0 queued 承 認
+ │                                                                     │   time in gc           20%        3% 承 認
+ │ cpu · last 60 s · v another                                         │   heap growth         +20%         -
+ │ OPEN · ✓ within its targets                                         │   exceptions        10.0/s     4.0/s 承 認
+ ╲─────────────────────────────────────────────────────────────────────╱
+ ╱─────────────────────────────────────────────────────────────────────╲   警 告  · WARNING
+ │ UNIT · BILLING                                             EXTERNAL │   none
+ │ cpu -   mem -                                                       │
+ │ p95 -  5xx -  0.0 req/s                                             │   SLOWEST ENDPOINTS · 5 min
+ │ ⚙ pid 4242 refuses                                                  │   none in the last 5 minutes
+ │ another user's or an admin's                                        │
 ─ L O G S  記 録  ────────────────────────────────────────────────────────────────────────────────────────────────────────
  lazyrunner   ● all up (2)   ⎇ main   DB ShopLocal @ localhost   /work/sample                                      MAGI
   r  restart   w  open   /  search   S  stop all                                       :  commands   x  menu   ?  keys
