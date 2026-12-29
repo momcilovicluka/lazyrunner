@@ -24,6 +24,7 @@ mod health;
 pub use health::TARGETS;
 mod crashes;
 mod faults;
+mod hidden_lines;
 mod log_levels;
 mod tunnels;
 pub use crashes::{Crash, LOOP_CRASHES, Recovery};
@@ -543,6 +544,7 @@ impl Controller {
         let db_links = super::db_links::load(&state_dir);
         for state in &mut states {
             state.filter = apptypes::level_filter(&config, &state.key);
+            state.hidden = super::hidden_lines::load(&config, &state.key);
             state.view = apptypes::column_view(&config, &state.key);
             state.previous = runs.remove(&state.key);
             if let Err(error) = state.open_log(&own_dir.join(own_state::LOGS)) {
@@ -1314,6 +1316,7 @@ impl Controller {
         self.config = self.config_file.load(Some(&self.project.id));
         for state in &mut self.states {
             state.filter = apptypes::level_filter(&self.config, &state.key);
+            state.hidden = super::hidden_lines::load(&self.config, &state.key);
             state.view = apptypes::column_view(&self.config, &state.key);
         }
     }
@@ -1323,16 +1326,23 @@ impl Controller {
         if let Some(state) = self.states.iter_mut().find(|state| state.key == key) {
             (state.filter, state.scroll) = (filter, 0);
         }
+        let chosen = (filter != crate::output::LevelFilter::All).then(|| json!(filter.key()));
+        self.set_app_setting(key, "filter", chosen);
+    }
+
+    /// Saves one of app `key`'s own settings, or drops it.
+    fn set_app_setting(&mut self, key: &str, name: &str, value: Option<Value>) {
         let mut apps = self.config["apps"].clone();
         if !apps.is_object() {
             apps = json!({});
         }
-        if filter == crate::output::LevelFilter::All {
-            if let Some(app) = apps.get_mut(key).and_then(Value::as_object_mut) {
-                app.remove("filter");
+        match value {
+            Some(value) => apps[key][name] = value,
+            None => {
+                if let Some(app) = apps.get_mut(key).and_then(Value::as_object_mut) {
+                    app.remove(name);
+                }
             }
-        } else {
-            apps[key]["filter"] = json!(filter.key());
         }
         self.set_setting("apps", apps);
     }

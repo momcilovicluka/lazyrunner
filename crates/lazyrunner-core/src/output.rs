@@ -296,13 +296,22 @@ const FNV_PRIME: u64 = 0x0100_0000_01b3;
 /// A line's text with every word that has a digit in it - a time, a duration, a port, an id, a GUID's part -
 /// blanked, hashed: the same line in another run has the same shape (`run::diff`).
 pub fn shape(text: &str) -> u64 {
-    text.split_inclusive(|c: char| !c.is_alphanumeric()).fold(FNV_OFFSET, |hash, word| {
+    blanked_words(text).fold(FNV_OFFSET, |hash, (body, end)| mix(mix(hash, body.as_bytes()), end.as_bytes()))
+}
+
+/// A line's text as its shape has it: `#` for every word with a digit in it.
+pub fn blanked(text: &str) -> String {
+    blanked_words(text).flat_map(|(body, end)| [body, end]).collect()
+}
+
+/// A text's words, each blanked when it has a digit in it, and what ends it.
+fn blanked_words(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.split_inclusive(|c: char| !c.is_alphanumeric()).map(|word| {
         let (body, end) = match word.char_indices().last() {
             Some((at, c)) if !c.is_alphanumeric() => (&word[..at], &word[at..]),
             _ => (word, ""),
         };
-        let body = if body.bytes().any(|byte| byte.is_ascii_digit()) { "#" } else { body };
-        mix(mix(hash, body.as_bytes()), end.as_bytes())
+        (if body.bytes().any(|byte| byte.is_ascii_digit()) { "#" } else { body }, end)
     })
 }
 

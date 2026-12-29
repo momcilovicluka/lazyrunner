@@ -40,6 +40,10 @@ pub struct Entry {
     structured: bool,
     /// Its header came without a message: the next indented line is it.
     awaiting: bool,
+    /// What another of it looks like, as it stands (`kind`).
+    kind: u64,
+    /// It says something went wrong, whatever its level: an answer that failed, an exception, a line in red.
+    alarming: bool,
 }
 
 /// An EF Core command: how long it took and the SQL it ran.
@@ -64,6 +68,8 @@ impl Entry {
             repeats: 1,
             structured: false,
             awaiting: false,
+            kind: 0,
+            alarming: false,
         }
     }
 
@@ -106,8 +112,24 @@ impl Entry {
         said
     }
 
-    /// What another of it looks like: its level, category and message with what changes each time blanked.
-    fn kind(&self) -> u64 {
+    /// What another of it looks like: its level, category and message with what changes each time blanked - but for the
+    /// status of an answer that failed, so it isn't like one that went well.
+    pub fn kind(&self) -> u64 {
+        self.kind
+    }
+
+    /// Whether it says something went wrong: an error, a stack, an exception, or an answer that failed.
+    pub fn went_wrong(&self) -> bool {
+        self.level == Level::Error || self.frames > 0 || self.alarming
+    }
+
+    /// Works out what it says once more of it came.
+    fn read(&mut self) {
+        self.kind = self.like();
+        self.alarming |= failed_status(&self.message).is_some() || EXCEPTION.is_match(&self.message);
+    }
+
+    fn like(&self) -> u64 {
         let category = self.category.as_deref().unwrap_or_default();
         let message = match NPM_NOISE.find(&self.message) {
             Some(prefix) => shape(prefix.as_str()),
@@ -115,7 +137,8 @@ impl Entry {
         };
         let sql = self.sql.as_ref().map_or(0, |sql| shape(&sql.command));
         let level = level_name(self.level);
-        [level.as_bytes(), category.as_bytes(), &message.to_le_bytes(), &sql.to_le_bytes()]
+        let failed = failed_status(&self.message).unwrap_or_default();
+        [level.as_bytes(), category.as_bytes(), &message.to_le_bytes(), &sql.to_le_bytes(), failed.as_bytes()]
             .iter()
             .fold(FNV_OFFSET, |hash, bytes| mix(hash, bytes))
     }
@@ -123,7 +146,11 @@ impl Entry {
     /// Whether `next` is this entry again: nothing more to it than a message (or an EF Core command) like its own.
     fn repeated_by(&self, next: &Entry) -> bool {
         let plain = |entry: &Entry| entry.frames == 0 && !entry.awaiting && (entry.details == 0 || entry.sql.is_some());
-        plain(self) && plain(next) && self.details == next.details && self.kind() == next.kind()
+        plain(self)
+            && plain(next)
+            && self.details == next.details
+            && self.kind == next.kind
+            && self.alarming == next.alarming
     }
 }
 
@@ -214,6 +241,7 @@ impl Entries {
         }
         if let Some(newest) = self.list.back_mut().filter(|newest| continues(newest, line)) {
             newest.add(number, text);
+            newest.alarming |= line.severity() == Level::Error || EXCEPTION.is_match(text.trim());
             return;
         }
         self.settle();
@@ -223,7 +251,8 @@ impl Entries {
         self.settle(); // a plain line is whole as it comes
     }
 
-    fn start(&mut self, entry: Entry) {
+    fn start(&mut self, mut entry: Entry) {
+        entry.read();
         self.list.push_back(entry);
         self.counted += 1;
     }
@@ -255,6 +284,7 @@ impl Entry {
             if let Some(ms) = requests::db_command_ms(trimmed).filter(|_| command) {
                 self.sql = Some(Sql { ms, command: String::new() });
             }
+            self.read();
             return;
         }
         if FRAME.is_match(text) {
@@ -267,6 +297,7 @@ impl Entry {
                 sql.command.push(' ');
             }
             sql.command.push_str(trimmed);
+            self.read();
         }
     }
 }
@@ -322,6 +353,21 @@ fn header(number: u64, text: &str) -> Option<Entry> {
     Some(entry)
 }
 
+/// The status of the answer `message` tells of, when it failed (4xx, 5xx).
+fn failed_status(message: &str) -> Option<&str> {
+    if let Some(told) = FAILED.captures(message).and_then(|found| found.get(1)) {
+        return Some(told.as_str());
+    }
+    if !REQUEST.is_match(message) {
+        return None;
+    }
+    let status = STATUS
+        .captures_iter(message)
+        .find(|found| found.get(2).is_none_or(|after| !UNIT.is_match(after.as_str())))
+        .and_then(|found| found.get(1))?;
+    Some(status.as_str()).filter(|status| status.starts_with(['4', '5']))
+}
+
 /// Whether a line is a stack frame: .NET's, Node's and Java's `at …`, Python's `File "…"`.
 pub fn is_frame(text: &str) -> bool {
     FRAME.is_match(text)
@@ -339,6 +385,17 @@ static FRAME: LazyLock<Regex> = LazyLock::new(|| pattern(r#"^\s+(at \S|File ")"#
 static INDENTED: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\s+\S"));
 /// An exception's first line, as Serilog prints it under its entry: `System.InvalidOperationException: no currency`.
 static EXCEPTION: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[\w.`]+(Exception|Error)\b"));
+/// An answer's status that says it failed: `responded 503`, `after 12ms - 500`, `HTTP/1.1" 404`, `"statusCode":401`.
+static FAILED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r#"(?i)(?:\bresponded |\breturned |(?:status|\bcode)(?:[ _]?code)?["' :=]*| - |[-=]> ?|→ ?|HTTP/[\d.]+"? )([45]\d\d)\b"#,
+    )
+});
+/// A line about a request, a status in it as a word of its own, and what makes a number no status (`412 ms`).
+static REQUEST: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b|\b(?i:https?)\b"));
+static STATUS: LazyLock<Regex> = LazyLock::new(|| pattern(r#"(?:^|[\s"'(\[])([1-5]\d\d)(?:["'\]),;]|\s+(\S+)|$)"#));
+static UNIT: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?i:[mµun]?s|sec\w*|[kmg]?i?b|bytes)\b"));
 /// npm's chatter: the lines after it with the same word repeat it, whatever they say.
 static NPM_NOISE: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)^npm (verbose|info|timing|http|sill)\b"));
 
@@ -359,6 +416,50 @@ mod tests {
 
     fn gray(lines: &[&str]) -> Vec<Entry> {
         entries(&lines.iter().map(|line| (*line, Hue::Gray)).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn an_answer_that_failed_is_known_however_a_server_says_it_and_a_number_is_not_one() {
+        for failed in [
+            "HTTP GET /rates responded 503 in 5 ms",
+            "Received HTTP response headers after 12.5ms - 500",
+            r#"127.0.0.1 - "GET /rates HTTP/1.1" 404 Not Found"#,
+            "GET /api/x 500 in 12ms",
+            "POST /api/x 422",
+            "rates returned 502",
+            "/rates -> 503",
+            r#"{"path":"/rates","statusCode":500}"#,
+            "npm http fetch GET 404 https://registry.npmjs.org/x 80ms",
+            "took 212 ms: GET /x 500",
+        ] {
+            let entry = &gray(&[failed])[0];
+            assert!(entry.went_wrong(), "{failed}");
+        }
+        for fine in [
+            "HTTP GET /rates responded 200 in 503 ms",
+            r#""GET /rates HTTP/1.1" 200 512"#,
+            "GET /rates took 412 ms",
+            "GET /api/x 200 in 500ms",
+            "Polled 412 orders",
+            "npm http fetch GET 200 https://registry.npmjs.org/x 80ms",
+            "Now listening on: http://localhost:500",
+        ] {
+            assert!(!gray(&[fine])[0].went_wrong(), "{fine}");
+        }
+        let kinds = gray(&["GET /x 200 in 5ms", "GET /x 500 in 5ms", "GET /x 200 in 9ms"]);
+        assert_eq!(kinds.len(), 3, "a failed one is no repeat of the others: {kinds:?}");
+    }
+
+    #[test]
+    fn an_exception_or_a_red_line_under_an_info_entry_says_it_went_wrong() {
+        let timeout =
+            gray(&["info: Orders.Worker[1]", "      Processing batch", "      System.TimeoutException: gateway"]);
+        assert!(timeout[0].went_wrong(), "{timeout:?}");
+        let serilog = gray(&["[10:00:00 INF] Retrying", "System.InvalidOperationException: no currency"]);
+        assert!(serilog[0].went_wrong(), "{serilog:?}");
+        let red = entries(&[("info: Orders.Worker[1] Batch", Hue::Gray), ("      it broke", Hue::Red)]);
+        assert!(red[0].went_wrong(), "{red:?}");
+        assert!(!gray(&["info: Orders.Worker[1]", "      Processing batch", "      of 12"])[0].went_wrong());
     }
 
     #[test]

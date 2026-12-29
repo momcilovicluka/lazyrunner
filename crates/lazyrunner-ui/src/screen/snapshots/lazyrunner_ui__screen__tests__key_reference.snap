@@ -27,9 +27,9 @@ expression: screen.frame()
   │   e           Start sheet: what the focused app is started with                   Ctrl+O      Jump ba… │
   │   p           Run the focused app on another launch profile or npm variant        Alt+→       Jump fo… │
   │   Alt+l       Log levels of the focused app                                       f           Filter … │
-  │   Alt+g       What changed for running on the last branch switch                  v           Raw / p… │
-  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           m           Mark a … │
-  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      [           Older m… │
-  │   Alt+s       Share the focused app through a tunnel (again: stop)                ]           Newer m… │
+  │   Alt+g       What changed for running on the last branch switch                  Alt+h       Hide li… │
+  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           v           Raw / p… │
+  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      m           Mark a … │
+  │   Alt+s       Share the focused app through a tunnel (again: stop)                [           Older m… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

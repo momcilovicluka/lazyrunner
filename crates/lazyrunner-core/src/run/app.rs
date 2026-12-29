@@ -13,6 +13,7 @@ use regex::Regex;
 use super::access_lines::AccessLines;
 use super::child::Child;
 use super::client_lines::ClientLines;
+use super::hidden_lines::HiddenLines;
 use super::sql_lines::SqlLines;
 use super::{browser, diff, requests};
 use crate::output::{ColumnView, Hue, LevelFilter, Output};
@@ -96,6 +97,8 @@ pub struct AppState {
     pub scroll: usize,
     /// Which of its lines the column shows (`f`), kept for the app between runs.
     pub filter: LevelFilter,
+    /// The kinds of its lines the column leaves out (`Alt+h`), kept for the app between runs.
+    pub hidden: Vec<HiddenLines>,
     /// Its lines as the app printed them, or one row per log entry (`v`), kept for the app between runs.
     pub view: ColumnView,
     /// The lines marked (`m`), by number, oldest first; they go when the app starts again.
@@ -231,6 +234,7 @@ impl AppState {
             output: Output::new(MAX_PANE_LINES),
             scroll: 0,
             filter: LevelFilter::All,
+            hidden: Vec::new(),
             view: ColumnView::Raw,
             marks: Vec::new(),
             notes: std::collections::BTreeMap::new(),
@@ -345,19 +349,13 @@ impl AppState {
 
     /// A line in the column (and its log file).
     pub fn add_line(&mut self, text: &str, hue: Hue, now: Instant) {
-        let entries = self.output.entries().counted();
+        // A scrolled-back view stays put: it moves by the rows the line adds - none when its filter hides it, or when it
+        // goes on an entry a parsed view has - and back by those of an entry it makes one the column leaves out.
+        let before = (self.scroll > 0).then(|| self.changing_from()).map(|from| (from, self.rows_since(from)));
         self.output.push_hued(text, Some(hue), now);
-        let shown = match self.view {
-            // A parsed view moves by an entry its filter shows, not by a line that goes on one or repeats it.
-            ColumnView::Parsed => {
-                let newest = self.output.entries().iter().next_back();
-                self.output.entries().counted() > entries
-                    && newest.is_some_and(|entry| self.filter.admits_level(entry.level))
-            }
-            ColumnView::Raw => self.output.newest_first(0).next().is_some_and(|line| self.filter.admits(line)),
-        };
-        if self.scroll > 0 && shown {
-            self.scroll = (self.scroll + 1).min(self.output.len().saturating_sub(1)); // a scrolled-back view stays put
+        if let Some((from, before)) = before {
+            let added = self.rows_since(from) as isize - before as isize;
+            self.scroll = self.scroll.saturating_add_signed(added).min(self.output.len().saturating_sub(1));
         }
         self.log_line(text);
     }

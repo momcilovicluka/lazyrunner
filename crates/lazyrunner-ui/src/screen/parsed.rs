@@ -58,7 +58,7 @@ pub fn shown<'a>(state: &'a AppState, search: Option<&Search>) -> Vec<Shown<'a>>
     let kept: Vec<Shown<'a>> = output
         .entries()
         .iter()
-        .filter(|entry| state.filter.admits_level(entry.level))
+        .filter(|entry| state.filter.admits_level(entry.level) && !state.hides(entry))
         .filter_map(|entry| {
             let position = output.position_of(entry.first)?;
             Some(Shown { position, line: output.at(position)?, context: false, entry: Some(entry) })
@@ -504,7 +504,7 @@ pub fn preview(state: &AppState, position: usize) -> Option<String> {
 }
 
 /// `1,204`.
-fn grouped(count: usize) -> String {
+pub(super) fn grouped(count: usize) -> String {
     let digits = count.to_string();
     let mut out = String::new();
     for (at, digit) in digits.chars().enumerate() {

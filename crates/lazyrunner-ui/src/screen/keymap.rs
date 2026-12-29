@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 80] = [
+pub const IDS: [&str; 81] = [
     "toggle",
     "start",
     "stop",
@@ -132,6 +132,7 @@ pub const IDS: [&str; 80] = [
     "jump-back",
     "jump-forward",
     "level-filter",
+    "hidden-lines",
     "parsed-view",
     "mark",
     "prev-mark",
@@ -206,6 +207,7 @@ pub fn id(run: &Run) -> String {
         Run::Diagnostics => "diagnostics",
         Run::Snapshot => "snapshot",
         Run::LevelFilter => "level-filter",
+        Run::HiddenLines => "hidden-lines",
         Run::ParsedView => "parsed-view",
         Run::Mark => "mark",
         Run::PrevMark => "prev-mark",

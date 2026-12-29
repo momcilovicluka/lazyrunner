@@ -54,6 +54,7 @@ pub mod heatmap;
 pub mod heatmap_motion;
 pub mod heatmap_paint;
 pub mod held;
+pub mod hidden_lines;
 pub mod icons;
 pub mod jobs;
 pub mod jobs_motion;
@@ -325,6 +326,8 @@ pub enum Overlay {
         index: usize,
         level: usize,
     },
+    /// `Alt+h`: the kinds of lines a column leaves out, or could.
+    HiddenLines(Box<hidden_lines::View>),
     /// `x` then `e`: what an app is started with; the picked variable, when Space showed it, the override being
     /// typed, whether only the overrides show, and the override saved last (its row flashes).
     Sheet {
@@ -457,6 +460,7 @@ impl Overlay {
             Self::Sheet { .. } => "sheet",
             Self::Launch { .. } => "launch",
             Self::LogLevels { .. } => "log levels",
+            Self::HiddenLines(_) => "hidden lines",
             Self::Repeats { .. } => "repeats",
             Self::ShareQr { .. } => "qr code",
             Self::Crashes { .. } => "crashes",
@@ -1359,6 +1363,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::Sheet { .. }
             | Overlay::Launch { .. }
             | Overlay::LogLevels { .. }
+            | Overlay::HiddenLines(_)
             | Overlay::Repeats { .. }
             | Overlay::ShareQr { .. }
             | Overlay::Crashes { .. }
@@ -1469,6 +1474,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Sheet { .. }) => return sheet::rows(ui, controller, width, rows),
         Some(Overlay::Launch { .. }) => return launch::rows(ui, controller, width, rows),
         Some(Overlay::LogLevels { .. }) => return log_levels::rows(ui, controller, width, rows),
+        Some(Overlay::HiddenLines(_)) => return hidden_lines::rows(ui, controller, width, rows),
         Some(Overlay::Repeats { .. }) => return repeat::history_rows(ui, controller, width, rows),
         Some(Overlay::ShareQr { .. }) => return share::rows(ui, controller, width, rows),
         Some(Overlay::Crashes { .. }) => return crashes::rows(ui, controller, width, rows),

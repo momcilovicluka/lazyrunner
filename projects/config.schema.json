@@ -90,7 +90,17 @@
               "launchProfile": { "type": "string", "minLength": 1, "x-team": "launchProfile", "x-needs": "restart", "description": "A .NET app's launch profile on this machine, instead of the profile's" },
               "restart": { "enum": ["never", "onCrash"], "x-team": "restart", "x-needs": "restart", "description": "Whether the app starts again after a crash on this machine (`onCrash`), instead of what the profile says" },
               "includeInAll": { "type": "boolean", "default": true, "description": "`false` keeps that app running on Stop all / Restart all" },
-              "filter": { "enum": ["errors", "warnings", "info"], "description": "The lines its column shows (`f`): errors only, warnings and errors, info and up; all without it" }
+              "filter": { "enum": ["errors", "warnings", "info"], "description": "The lines its column shows (`f`): errors only, warnings and errors, info and up; all without it" },
+              "hidden": {
+                "type": "array", "description": "The kinds of lines its column leaves out (`Alt+h`, which writes them): `kind` tells the lines, `text` is what they say",
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["kind"],
+                  "properties": {
+                    "kind": { "type": "string", "pattern": "^[0-9a-f]{1,16}$", "description": "What tells the lines, as `Alt+h` worked it out" },
+                    "text": { "type": "string", "description": "What the lines say, `#` for what changes" }
+                  }
+                }
+              }
             }
           }
         },

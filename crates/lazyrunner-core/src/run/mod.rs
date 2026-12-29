@@ -65,6 +65,7 @@ pub mod headless;
 pub mod health;
 pub mod heatmap;
 pub mod held_program;
+pub mod hidden_lines;
 pub mod history;
 pub mod hooks;
 pub mod impact;

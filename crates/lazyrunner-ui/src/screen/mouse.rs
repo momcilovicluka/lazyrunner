@@ -80,6 +80,8 @@ pub enum Target {
     Field(usize),
     /// A place in the settings editor (#115).
     Settings(super::settings_view::Spot),
+    /// A column's top row, saying which kinds of lines it leaves out: a click lists them (`Alt+h`).
+    HiddenLines(usize),
     /// An agent's chip in the panel's header (#36), by its place: a click shows its last calls.
     Agent(usize),
 }
@@ -273,6 +275,10 @@ fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, doubl
         Some(Target::Jobs) => super::jobs::open_on(ui, controller, super::jobs::Tab::Jobs),
         Some(Target::Agent(at)) => super::agent_chips::open(ui, at),
         Some(Target::Marks) => super::marks::open(ui, controller),
+        Some(Target::HiddenLines(index)) => {
+            ui.focus = index;
+            super::hidden_lines::open(ui, controller);
+        }
         Some(Target::Health) => super::health::open(ui, controller),
         Some(Target::Branch) => super::branch_changes::open(ui),
         Some(Target::TaskResult(index)) => {
@@ -340,6 +346,7 @@ fn wheel(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, direc
         Target::Output(index)
         | Target::Entry { column: index, .. }
         | Target::Title(index)
+        | Target::HiddenLines(index)
         | Target::Link { column: index, .. }
         | Target::Rail { column: index, .. },
     ) = target
@@ -360,6 +367,7 @@ fn select(ui: &mut Ui, controller: &mut Controller, index: usize) {
             | Overlay::Tests { index, .. },
         ) => *index,
         Some(Overlay::Requests(view)) => view.index,
+        Some(Overlay::HiddenLines(view)) => view.index,
         Some(
             Overlay::Install { index }
             | Overlay::Copy { index }

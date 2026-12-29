@@ -9,6 +9,7 @@ use std::time::Instant;
 use crossterm::event::KeyEvent;
 
 use lazyrunner_core::output::Hue;
+use lazyrunner_core::run::app::AppState;
 use lazyrunner_core::run::bookmarks::Bookmark;
 use lazyrunner_core::run::{Controller, format_age};
 
@@ -29,15 +30,21 @@ const NAME_CELLS: usize = 12;
 /// How much of a marked line the log repeats.
 const LOGGED_CELLS: usize = 60;
 
+/// The line of `state`'s column a key acts on, by its place among those kept: the search match when it shows, else
+/// the one at the bottom.
+pub(super) fn picked(ui: &Ui, state: &AppState) -> Option<usize> {
+    let matched =
+        ui.search.as_ref().filter(|search| search.key == state.key && !search.typing).and_then(|search| search.index);
+    let shown = columns::shown_lines(state, ui.search.as_ref());
+    let matched = matched.filter(|&position| shown.iter().any(|item| item.holds(state, position)));
+    matched.or_else(|| shown.len().checked_sub(1 + state.scroll).map(|at| shown[at].position))
+}
+
 /// m: marks the line at the bottom of the focused column, or the search match it is on; again unmarks it.
 pub fn toggle(ui: &mut Ui, controller: &mut Controller) {
     let focus = ui.focus;
     let Some(state) = controller.states.get(focus) else { return };
-    let matched =
-        ui.search.as_ref().filter(|search| search.key == state.key && !search.typing).and_then(|search| search.index);
-    let shown = columns::shown_lines(state, ui.search.as_ref());
-    let bottom = shown.len().checked_sub(1 + state.scroll).map(|at| shown[at].position);
-    let Some(position) = matched.or(bottom) else {
+    let Some(position) = picked(ui, state) else {
         controller.add_log("Nothing to mark yet: the column has no output.", Hue::DarkGray);
         return;
     };
@@ -473,7 +480,7 @@ pub(super) fn go_to(ui: &mut Ui, controller: &mut Controller, app: usize, number
         let why = if kept.is_none() {
             "That line has left the column's buffer."
         } else {
-            "That line is hidden by the column's filter (f) or search."
+            "That line is hidden by the column's filter (f), its hidden lines or the search."
         };
         controller.add_log(why, Hue::DarkGray);
         return;
