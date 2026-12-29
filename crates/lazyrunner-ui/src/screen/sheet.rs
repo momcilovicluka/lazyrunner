@@ -408,6 +408,7 @@ fn started_with(
                 let services =
                     if compose.services.is_empty() { "all".to_string() } else { compose.services.join(", ") };
                 rows.push(pair("services", &services));
+                rows.extend(compose.built_in.iter().map(|service| pair(service.recipe.name, &service.said_ports())));
                 rows.push(pair("ready", "once its services run, healthy when they have a healthcheck"));
                 return rows;
             }

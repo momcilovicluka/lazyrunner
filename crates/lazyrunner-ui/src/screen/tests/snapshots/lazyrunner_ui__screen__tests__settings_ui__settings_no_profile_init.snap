@@ -14,7 +14,7 @@ expression: frame
    Code map           │     [x] ▸ Shop (npm)    An npm app ("type": "npm")
    Database           │     + add               a adds one
                       │   Logs                   ▾                              Optional. lazyrunner receives…
- No profile yet:      │
+ No profile yet:      │   ▸ Services            (not set)                       Optional. Dev services run in…
  pick the apps found, │
  then Ctrl+S          │
                       │

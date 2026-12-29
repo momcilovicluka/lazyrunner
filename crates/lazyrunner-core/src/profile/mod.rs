@@ -18,6 +18,7 @@ pub mod migrated;
 pub mod outgoing;
 pub mod pasted;
 pub mod preset;
+pub mod services;
 pub mod sources;
 pub mod tested;
 #[cfg(test)]
@@ -147,10 +148,12 @@ pub const COMPOSE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-com
 
 /// A compose app (`"type": "compose"`, #56): its compose file (Docker's own when `None`) and the services it runs
 /// (all when empty).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Compose {
     pub file: Option<String>,
     pub services: Vec<String>,
+    /// The built-in services it is made of ([`services`]): lazyrunner writes its file.
+    pub built_in: Vec<services::Service>,
 }
 
 impl Compose {

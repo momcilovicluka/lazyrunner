@@ -4829,6 +4829,17 @@ async fn the_start_sheet_shows_what_an_app_is_started_with_and_copies_it() {
 }
 
 #[tokio::test]
+async fn the_start_sheet_of_the_built_in_services_lists_their_ports() {
+    use lazyrunner_core::profile::{AppKind, services};
+    let mut screen = composed("sheet-services");
+    let AppKind::Command(command) = &mut screen.controller.apps[0].kind else { panic!("a compose app") };
+    command.compose.as_mut().unwrap().built_in = services::listed(&json!(["seq", "redis:6400"]));
+    screen.press("x e");
+    let frame = screen.frame();
+    assert!(frame.contains(":5341 events · :5380 UI") && frame.contains(":6400 Redis"), "{frame}");
+}
+
+#[tokio::test]
 async fn the_start_sheet_overrides_a_variable_on_this_machine_over_the_profiles() {
     let mut screen = screen("sheet-overrides", json!({}));
     let type_in = |screen: &mut Screen, text: &str| {
@@ -5402,7 +5413,7 @@ fn composed(label: &str) -> Screen {
     use lazyrunner_core::run::app::Status;
     use lazyrunner_core::run::compose::{Service, State};
     let mut screen = screen(label, json!({ "layout": "stacked" }));
-    let compose = Compose { file: None, services: vec!["db".into(), "cache".into()] };
+    let compose = Compose { services: vec!["db".into(), "cache".into()], ..Compose::default() };
     let command = Command {
         run: vec!["docker".into()],
         cwd: String::new(),

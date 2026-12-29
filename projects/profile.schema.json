@@ -111,6 +111,12 @@
       "type": "string", "enum": ["lazyrunner"], "x-section": "Apps",
       "description": "Optional. lazyrunner receives the apps' structured logs. As a Seq on localhost would: each .NET app whose projects reference Serilog.Sinks.Seq starts with Seq__ServerUrl pointing at a free local port of lazyrunner's (never 5341) and Seq__ApiKey set, and its events show in its column as its console would print them, its requests (H) read from them. An app whose own args or env set a Seq key (\"--Seq:ApiKey=\") keeps that choice. And over OpenTelemetry, in any language: each app whose own packages have an OTLP exporter that speaks HTTP starts with OTEL_EXPORTER_OTLP_LOGS_ENDPOINT pointing there, its logs alone, unless its env already says where they go. Nothing is written to the app's settings or user secrets. Off without it: the apps start exactly as they do now.",
       "examples": ["lazyrunner"]
+    },
+    "services": {
+      "type": "array", "x-section": "Apps",
+      "items": { "type": "string", "pattern": "^(seq|azurite|aspire|sqlserver|redis|postgres)(:[0-9]{1,5})?$" },
+      "description": "Optional. Dev services run in containers beside the apps, as one compose app after them (its key is devservices, for an app's dependsOn): seq, azurite, aspire (the Aspire dashboard), sqlserver, redis, postgres. A name with a port (redis:6380) has the apps connect to it there, its other ports moved by as much. Their ports are open to this computer only, and their data stays when they stop. Naming seq or sqlserver accepts its licence terms. The compose file is lazyrunner's, in its state folder; nothing is written to the repo. From lazyrunner 1.206.0.",
+      "examples": [["seq", "azurite", "redis:6380"]]
     }
   },
   "allOf": [{

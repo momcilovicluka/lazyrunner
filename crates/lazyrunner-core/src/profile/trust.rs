@@ -85,6 +85,11 @@ pub fn summary(project: &Project) -> Vec<String> {
             AppKind::Dotnet { project, launch_profile, .. } => {
                 format!("  {}: dotnet build + run {project} (launch profile {launch_profile})", app.name)
             }
+            AppKind::Command(command)
+                if command.compose.as_ref().is_some_and(|compose| !compose.built_in.is_empty()) =>
+            {
+                services_summary(&app.name, command)
+            }
             AppKind::Command(command) => {
                 let place = if command.cwd.is_empty() { "the repo root".to_string() } else { command.cwd.clone() };
                 let mut line = format!("  {}: {} in {place}", app.name, command.run.join(" "));
@@ -105,6 +110,17 @@ pub fn summary(project: &Project) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// The built-in services' line: the images they run, and those whose terms running them accepts.
+fn services_summary(name: &str, command: &super::Command) -> String {
+    let recipes: Vec<_> =
+        command.compose.iter().flat_map(|compose| &compose.built_in).map(|service| service.recipe).collect();
+    let images: Vec<&str> = recipes.iter().map(|recipe| recipe.image).collect();
+    let terms: Vec<&str> = recipes.iter().filter(|recipe| recipe.accepts_terms).map(|recipe| recipe.name).collect();
+    let accepting =
+        if terms.is_empty() { String::new() } else { format!(", accepting the terms of {}", terms.join(" and ")) };
+    format!("  {name}: {} in containers{accepting}", images.join(", "))
 }
 
 /// Asks before using a repo profile that isn't trusted yet, or changed since; `ask` shows the question and returns

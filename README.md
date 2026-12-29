@@ -2696,7 +2696,7 @@ Starting it runs `docker compose up` for its `services` (all the file's without 
 compose file there - `compose.yaml` or `docker-compose.yml` and its override - or the one `file` names. Its column
 shows their output, error and warning lines coloured and counted, and its title each service's state: `● db` up,
 `◌ redis` starting, `✗` unhealthy or exited with an error, `✓` a one-off (migrations, a seed) that did its job. It is
-up once each runs - healthy, when it has a healthcheck - so the apps after it start against a database that answers.
+up once each runs - healthy, when it has a healthcheck. The other apps don't wait for that: they start at once.
 A service whose state changes says so in the column (`● db: running (healthy)`), and a starting one's dot breathes.
 Compose's `db-1  |` prefix becomes a thin `▎` gutter in the service's colour, its name shown where the service changes,
 so the interleaved lines are told apart and the column keeps its width.
@@ -2743,6 +2743,47 @@ this in `%USERPROFILE%\.wslconfig` before the `wsl --shutdown`:
 [wsl2]
 memory=4GB
 ```
+
+### Built-in dev services
+
+What the apps lean on, without writing a compose file: name them in the profile's `"services"`.
+
+```json
+"services": ["seq", "azurite", "redis:6380"]
+```
+
+They are one compose app after the profile's own, **Dev services** (its key is `devservices`), with all of the above:
+each one's state and output, its ports in the ports view and port conflicts, stopped when it stops or lazyrunner quits.
+Its start sheet (`x` then `e`) lists each one's ports. Without `"services"` nothing changes.
+
+| Name | What | The apps connect to | Also on | Licence |
+|---|---|---|---|---|
+| `seq` | Seq, a log server, 2 GB of memory at most | `http://localhost:5341` | UI `http://localhost:5380` | Seq's EULA: free for one person, a team needs a licence |
+| `azurite` | Azure Storage's emulator | `UseDevelopmentStorage=true` (blobs `10000`) | queues `10001`, tables `10002` | MIT |
+| `aspire` | The Aspire dashboard: traces, metrics and logs | OTLP/gRPC `localhost:4317` | OTLP/HTTP `4318`, UI `http://localhost:18888` | MIT |
+| `sqlserver` | SQL Server 2022, Developer edition | `localhost,14330`, login `sa` | | SQL Server's EULA: never for production |
+| `redis` | Redis 8 | `localhost:6379` | | RSALv2, SSPLv1 or AGPLv3 |
+| `postgres` | PostgreSQL 18 | `localhost:5432`, login `postgres` | | PostgreSQL License |
+
+- **Terms**: Seq and SQL Server only run once their terms are accepted, and naming them in the profile does that. The
+  question whether to trust a repo's profile says so, as `profile check` does.
+- **Ports** are open to this computer only. A name with a port (`redis:6380`, `azurite:11000`) has the apps connect to
+  it there, its other ports moved by as much. SQL Server is on `14330`, out of the way of one that's installed.
+- **Passwords**: Seq has none. SQL Server's is `Lazyrunner-dev-1` and Postgres' is `postgres`, or what
+  `MSSQL_SA_PASSWORD` and `POSTGRES_PASSWORD` say in your terminal (with Docker in WSL, in the start sheet) the first
+  time each starts: its data keeps the password it was made with. The Aspire dashboard writes a link with a login token
+  in the column; on another port, change the link's to its UI's.
+- **Data** stays when they stop, in volumes named `lazyrunner-<project id>_<service>`; the Aspire dashboard keeps none.
+  To start one over, remove its container, then its volume (`docker volume rm`).
+- **Worktrees** of one repo share the services and their data - as any two folders whose profiles have the same `id` do:
+  stopping them in one stops them for all. Two projects that run the same service at once need a port each.
+- **Up**: Azurite, SQL Server, Redis and Postgres are up once they answer, Seq and the Aspire dashboard once their
+  container runs. The first start downloads the images.
+- The compose file is lazyrunner's, `services/compose.yaml` in its state folder, and is written again when the list
+  changes, once lazyrunner is reopened; nothing is written to the repo. For anything else - another version, a service that isn't here - use a
+  compose file of your own.
+- On one machine, `"apps": { "devservices": { "enabled": false } }` under the project in `lazyrunner.config.json`
+  leaves them out.
 
 ## Tasks
 

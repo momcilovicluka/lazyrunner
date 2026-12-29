@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::Controller;
 use crate::output::Hue;
-use crate::profile::App;
+use crate::profile::{App, Compose, services};
 use crate::run::Event;
 use crate::run::compose::{self, Asked, Service, State};
 use crate::run::engine::Engine;
@@ -300,6 +300,41 @@ impl Controller {
         }
     }
 
+    /// Has the built-in services run from this checkout's state folder, with their compose file written there.
+    pub(super) fn place_services(&mut self) {
+        services::place(&mut self.project.apps, &self.own_dir);
+        services::place(&mut self.apps, &self.own_dir);
+        if let Err(error) = services::write(&self.project.id, &self.apps, &self.own_dir) {
+            let said =
+                format!("✗ The dev services' compose file couldn't be written ({error}): they run as it last was");
+            self.add_log(said, Hue::Red);
+        }
+    }
+
+    /// The services the lazyrunner before this one ran, by the file it ran them by: the one replaced since, or the
+    /// one still there when the profile lists none any more.
+    fn left_services(&self) -> Option<Asked> {
+        let file = if self.app(services::KEY).is_some() { services::REPLACED } else { services::FILE };
+        let dir = self.own_dir.join(services::FOLDER);
+        dir.join(file).is_file().then_some(())?;
+        Some(Asked {
+            engine: self.engine()?.ok()?,
+            dir,
+            compose: Compose { file: Some(file.into()), ..Compose::default() },
+            env: services::project_env(&self.project.id),
+        })
+    }
+
+    /// Stops the services a handover left running, all of them: the list changed, so this lazyrunner's own stop
+    /// wouldn't name those it lost.
+    pub(super) fn stop_left_services(&mut self) {
+        let stopped = self.left_services().ok_or_else(|| "what runs them isn't known".to_string());
+        match stopped.and_then(|asked| asked.stop()) {
+            Ok(child) => self.composed.stopping.push((services::KEY.into(), child)),
+            Err(error) => self.add_log(format!("✗ Couldn't stop the dev services as they were: {error}"), Hue::Red),
+        }
+    }
+
     /// A start of compose apps still being stopped waits on the tick: their `up` would attach to services on their
     /// way down.
     pub(super) fn wait_for_compose_stops(&mut self, only: Option<&[String]>, force_build: bool) -> bool {
@@ -313,7 +348,9 @@ impl Controller {
             return false;
         }
         if !self.retrying_start {
-            self.add_log(format!("Waiting for {} to stop…", self.names(&waiting)), Hue::DarkGray);
+            let names = self.names(&waiting);
+            let names = if names.is_empty() { services::NAME } else { &names };
+            self.add_log(format!("Waiting for {names} to stop…"), Hue::DarkGray);
         }
         self.park_start(only, force_build);
         true
@@ -482,6 +519,122 @@ mod tests {
         let shared =
             command.spec.env.iter().find(|(name, _)| name == "WSLENV").map(|(_, value)| value.to_string_lossy());
         assert!(shared.is_some_and(|names| names.contains("DB_PASSWORD/u")), "{:?}", command.spec.env);
+    }
+
+    /// A controller whose profile lists built-in services beside an app.
+    fn with_services(temp: &TempDir) -> Controller {
+        let repo = temp.join("repo");
+        crate::testing::write(repo.join("shop.sln"), "");
+        let profile = json!({
+            "schemaVersion": 1, "id": "shop", "name": "Shop", "detect": { "anyFile": ["shop.sln"] }, "watch": ["."],
+            "apps": [{ "key": "web", "name": "Web", "type": "command", "run": "node web.js" }],
+            "services": ["redis:6380", "postgres"]
+        });
+        let file = temp.join("profile.json");
+        crate::config::write(&file, &profile).unwrap();
+        let profiles =
+            ProfileDirs { user: temp.join("profiles"), bundled: temp.join("bundled"), only: Some(file.clone()) };
+        let paths = Paths { config_file: temp.join("config.json"), state_dir: temp.join("state"), profiles };
+        crate::config::write(&paths.config_file, &json!({})).unwrap();
+        let project = import(&file, &paths.profiles).unwrap();
+        let (events, _) = mpsc::unbounded_channel();
+        let mut controller = Controller::new(Setup { project, root: repo, paths, events, guard: None }).unwrap();
+        controller.composed.on_path = OnPath(|| Some(Engine::Docker));
+        controller
+    }
+
+    #[tokio::test]
+    async fn the_built_in_services_run_from_lazyrunners_own_file_outside_the_repo() {
+        let temp = TempDir::new("compose-built-in");
+        let controller = with_services(&temp);
+        assert!(controller.is_compose("devservices"));
+        let asked = controller.asked(controller.app("devservices").unwrap()).unwrap();
+        assert!(asked.dir.starts_with(temp.join("state")), "{:?}", asked.dir);
+        let yaml = std::fs::read_to_string(asked.dir.join("compose.yaml")).unwrap();
+        assert!(yaml.contains("127.0.0.1:6380:6379") && yaml.contains("127.0.0.1:5432:5432"), "{yaml}");
+        assert_eq!(asked.env, [("COMPOSE_PROJECT_NAME".to_string(), "lazyrunner-shop".to_string())]);
+        assert_eq!(
+            asked.compose.args("stop", &[]).join(" "),
+            "compose --ansi never -f compose.yaml stop redis postgres"
+        );
+        let in_repo: Vec<_> =
+            std::fs::read_dir(temp.join("repo")).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(in_repo, ["shop.sln"], "nothing is written to the repo");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn the_built_in_services_run_in_wsl_from_the_same_folder() {
+        let temp = TempDir::new("compose-built-in-wsl");
+        let mut controller = with_services(&temp);
+        controller.composed.on_path = OnPath(|| None);
+        controller.engine_arrived(Ok(Engine::Wsl("Ubuntu".into())));
+        let Ok(command) = controller.server_command("devservices") else { return }; // a Windows without wsl.exe
+        assert_eq!(command.label, "wsl -d Ubuntu --exec docker compose --ansi never -f compose.yaml up redis postgres");
+        assert!(command.spec.dir.join("compose.yaml").is_file(), "{:?}", command.spec.dir);
+        let shared =
+            command.spec.env.iter().find(|(name, _)| name == "WSLENV").map(|(_, names)| names.to_string_lossy());
+        assert!(shared.is_some_and(|names| names.contains("COMPOSE_PROJECT_NAME/u")), "{:?}", command.spec.env);
+    }
+
+    #[tokio::test]
+    async fn the_services_a_handover_left_are_stopped_by_the_file_they_ran_by() {
+        let temp = TempDir::new("compose-built-in-left");
+        let mut controller = with_services(&temp);
+        assert!(controller.left_services().is_none(), "the list didn't change");
+        let folder = controller.own_dir.join(services::FOLDER);
+        crate::testing::write(folder.join(services::REPLACED), "services: {}\n");
+        let left = controller.left_services().unwrap();
+        assert_eq!(left.compose.args("stop", &[]).join(" "), "compose --ansi never -f compose.replaced.yaml stop");
+        assert_eq!((left.dir, left.env), (folder, vec![("COMPOSE_PROJECT_NAME".into(), "lazyrunner-shop".into())]));
+        controller.apps.retain(|app| app.key != services::KEY);
+        let gone = controller.left_services().unwrap();
+        assert_eq!(gone.compose.file.as_deref(), Some("compose.yaml"), "the profile lists none any more");
+    }
+
+    #[tokio::test]
+    async fn another_checkout_runs_the_services_from_its_own_state_folder() {
+        let temp = TempDir::new("compose-built-in-moved");
+        let mut controller = with_services(&temp);
+        let before = controller.asked(controller.app(services::KEY).unwrap()).unwrap().dir;
+        controller.own_dir = temp.join("other");
+        controller.place_services();
+        let after = controller.asked(controller.app(services::KEY).unwrap()).unwrap().dir;
+        assert!(before != after && after.join("compose.yaml").is_file(), "{after:?}");
+    }
+
+    #[tokio::test]
+    async fn a_compose_file_that_cant_be_written_is_said() {
+        let temp = TempDir::new("compose-built-in-unwritten");
+        let mut controller = with_services(&temp);
+        crate::testing::write(temp.join("taken"), "a file where the folder would be");
+        controller.own_dir = temp.join("taken");
+        controller.place_services();
+        let said = controller.log.back().map(|entry| entry.text.clone()).unwrap_or_default();
+        assert!(said.contains("The dev services' compose file couldn't be written"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn services_turned_off_on_this_machine_have_no_file() {
+        let temp = TempDir::new("compose-built-in-off");
+        let file = temp.join("profile.json");
+        crate::testing::write(temp.join("repo").join("shop.sln"), "");
+        let off = json!({ "projects": { "shop": { "apps": { "devservices": { "enabled": false } } } } });
+        crate::config::write(&temp.join("config.json"), &off).unwrap();
+        let profile = json!({
+            "schemaVersion": 1, "id": "shop", "name": "Shop", "detect": { "anyFile": ["shop.sln"] }, "watch": ["."],
+            "apps": [{ "key": "web", "name": "Web", "type": "command", "run": "node web.js" }], "services": ["redis"]
+        });
+        crate::config::write(&file, &profile).unwrap();
+        let profiles =
+            ProfileDirs { user: temp.join("profiles"), bundled: temp.join("bundled"), only: Some(file.clone()) };
+        let paths = Paths { config_file: temp.join("config.json"), state_dir: temp.join("state"), profiles };
+        let project = import(&file, &paths.profiles).unwrap();
+        let (events, _) = mpsc::unbounded_channel();
+        let root = temp.join("repo");
+        let controller = Controller::new(Setup { project, root, paths, events, guard: None }).unwrap();
+        assert!(controller.app("devservices").is_none());
+        assert!(!controller.own_dir.join("services").exists());
     }
 
     #[tokio::test]

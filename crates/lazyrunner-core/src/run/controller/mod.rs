@@ -507,9 +507,9 @@ impl Controller {
         let Setup { project, root, paths, events, guard } = setup;
         let config_file = ConfigFile::new(&paths.config_file);
         let config = config_file.load(Some(&project.id));
-        let apps = project.active_apps(&config, &config_file.path)?;
         let state_dir = paths.project_state(&project.id)?;
         let own_dir = own_state::own_state_dir(&state_dir, &root);
+        let apps = project.active_apps(&config, &config_file.path)?;
         let lint = lint::LintState::new(crate::run::lint::load(&own_dir));
         let log_path = paths.state_dir.join("lazyrunner.log");
         if std::fs::metadata(&log_path).is_ok_and(|meta| meta.len() > LOG_FILE_CAP) {
@@ -770,6 +770,7 @@ impl Controller {
         self.git_dir = super::tools::git_dir(root);
         let own = super::worktrees::state_folder(&self.state_dir, root, self.git_dir.as_deref());
         self.switch_own_state(own);
+        self.place_services();
         self.branch = self.git_dir.as_deref().and_then(super::tools::branch).unwrap_or_default();
         self.pending_branch = None;
         self.apply_launch_choices();
