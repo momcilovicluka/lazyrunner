@@ -56,6 +56,7 @@ pub const FIELDS: Fields = Fields {
         "worktreeEnv",
         "compareIgnore",
         "logs",
+        super::services::FIELD,
     ],
     detect: &["anyFile"],
     dotnet: &[
@@ -310,6 +311,15 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     let mut keys: HashMap<String, &Value> = HashMap::new();
     for (index, app) in apps.iter().enumerate() {
         check_app(app, index, &mut keys, &mut problems);
+    }
+    let services = field(data, super::services::FIELD);
+    super::services::check(services, &mut problems);
+    if truthy(services) && keys.insert(super::services::KEY.into(), services).is_some() {
+        problems.push(format!(
+            "{} is the key of the profile's \"{}\": the app that has it needs another",
+            super::services::KEY,
+            super::services::FIELD
+        ));
     }
     let npm = apps.iter().filter(|app| app.is_object() && text(field(app, "type")).eq_ignore_ascii_case("npm"));
     for variant in npm.flat_map(|app| list(field(app, "variants"))) {

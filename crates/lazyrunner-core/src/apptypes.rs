@@ -539,6 +539,14 @@ fn compose_problems(dir: &Path, compose: &crate::profile::Compose, at: &str, pro
         let message = format!("no container engine found - {}", crate::run::engine::HOW_TO_GET);
         problems.push(Problem::new(Severity::Warning, at.to_string(), message));
     }
+    if !compose.built_in.is_empty() {
+        // lazyrunner writes their file when it opens.
+        problems.extend(compose.built_in.iter().filter(|service| service.recipe.accepts_terms).map(|service| {
+            let recipe = service.recipe;
+            Problem::new(Severity::Info, at, format!("running {} accepts {}", recipe.name, recipe.licence))
+        }));
+        return;
+    }
     match &compose.file {
         Some(file) if !dir.join(file).is_file() => {
             problems.push(Problem::new(Severity::Error, format!("{at}.file"), format!("{file} doesn't exist")));

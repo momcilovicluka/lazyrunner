@@ -32,6 +32,9 @@ pub enum Severity {
     Info,
 }
 
+/// Where the built-in services' app is in the profile: it's in none of its `apps`.
+const SERVICES: &str = profile::services::FIELD;
+
 /// One thing `profile check` found: `at` is the field it is about (empty when the whole profile).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Problem {
@@ -192,8 +195,11 @@ pub fn checkout_problems(project: &Project, root: &Path) -> Vec<Problem> {
     }
     let mut ports: Vec<(u16, Vec<&str>)> = Vec::new();
     for (index, app) in project.apps.iter().enumerate() {
-        problems.extend(apptypes::setup_problems(root, app, &format!("apps[{index}] ({})", app.key), &project.apps));
-        if let Some(port) = apptypes::port(root, app, &project.apps) {
+        let services = app.command().and_then(|command| command.compose.as_ref()).map_or(&[][..], |it| &it.built_in);
+        let at = if services.is_empty() { format!("apps[{index}] ({})", app.key) } else { SERVICES.to_string() };
+        problems.extend(apptypes::setup_problems(root, app, &at, &project.apps));
+        let own = services.iter().flat_map(|service| service.ports().iter().copied());
+        for port in apptypes::port(root, app, &project.apps).into_iter().chain(own) {
             match ports.iter_mut().find(|(used, _)| *used == port) {
                 Some((_, names)) => names.push(&app.name),
                 None => ports.push((port, vec![&app.name])),

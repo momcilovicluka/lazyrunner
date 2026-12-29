@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.206.0] - 2026-12-29
+
+### Added
+- Built-in dev services: `"services": ["seq", "azurite", "redis:6380"]` in the profile runs what your apps lean on in containers beside them, with no compose file to write - Seq, Azurite, the Aspire dashboard, SQL Server, Redis and Postgres. They are one **Dev services** column with each one's state, health and ports, stop when lazyrunner quits, and keep their data. Their ports are open to this computer only, and a name can say another port. Naming Seq or SQL Server accepts its licence terms: the trust question and `profile check` say so. README, "Built-in dev services". Without `"services"`, nothing changes.
+
+### Fixed
+- The README said that the apps after a compose app start once its database answers: they start at once, and it says so now.
+
 ## [1.205.2] - 2026-12-28
 
 ### Fixed

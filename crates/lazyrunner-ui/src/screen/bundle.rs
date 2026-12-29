@@ -10,7 +10,7 @@ use std::path::Path;
 
 use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::output::Hue;
-use lazyrunner_core::profile::AppKind;
+use lazyrunner_core::profile::{AppKind, services};
 use lazyrunner_core::run::checks::Status;
 use lazyrunner_core::run::secrets::{SECRET_WORDS, mask_text};
 use lazyrunner_core::run::{Controller, checks};
@@ -127,6 +127,7 @@ pub fn checklist_report(ui: &Ui, controller: &Controller, list: &Checklist) -> S
         let place = match &app.kind {
             AppKind::Dotnet { project, .. } => project,
             AppKind::Npm { dir, .. } => dir,
+            AppKind::Command(_) if services::is_theirs(app) => "lazyrunner's state folder",
             AppKind::Command(command) => &command.cwd,
         };
         lines.push(format!("| {} | {port} | {} |", cell(&app.name), cell(place)));

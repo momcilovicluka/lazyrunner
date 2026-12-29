@@ -150,7 +150,9 @@ impl Controller {
             .unwrap_or_else(|_| {
                 format!("{:?}", self.apps[index].command().map(|command| (&command.run, &command.cwd)))
             });
-        Sha256::digest(command.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+        // The built-in services run what their file says, whatever the command.
+        let file = crate::profile::services::file_of(&self.project.id, &self.apps[index]).unwrap_or_default();
+        Sha256::digest(format!("{command}{file}").as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     /// Step one: lets go of the running apps without stopping them (this lazyrunner stops reading their output).
@@ -268,6 +270,9 @@ impl Controller {
             let Some(index) = self.index(&app.key) else {
                 // SAFETY: the caller's contract. Gone from the profile: it stops.
                 unsafe { child::discard(&app.handles, true) };
+                if app.key == crate::profile::services::KEY {
+                    self.stop_left_services();
+                }
                 continue;
             };
             let name = self.apps[index].name.clone();
@@ -281,6 +286,9 @@ impl Controller {
             if self.command_of(index) != app.command {
                 // SAFETY: the caller's contract. It ends without events, before it starts again.
                 unsafe { child::discard(&app.handles, true) };
+                if crate::profile::services::is_theirs(&self.apps[index]) {
+                    self.stop_left_services();
+                }
                 self.states[index].generation = app.generation; // the new run's events can't be mistaken for its
                 self.add_log(format!("{name} changed - starting it again"), Hue::Cyan);
                 restart.push(app.key);

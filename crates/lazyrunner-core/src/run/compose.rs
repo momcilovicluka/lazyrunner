@@ -263,12 +263,16 @@ mod tests {
 
     #[test]
     fn compose_commands_name_the_file_and_the_services() {
-        let compose = Compose { file: Some("ops/compose.yaml".into()), services: vec!["db".into(), "cache".into()] };
+        let compose = Compose {
+            file: Some("ops/compose.yaml".into()),
+            services: vec!["db".into(), "cache".into()],
+            ..Compose::default()
+        };
         assert_eq!(
             compose.args(COMPOSE_PS, &PS_OPTIONS).join(" "),
             "compose --ansi never -f ops/compose.yaml ps --all --format json db cache"
         );
-        let all = Compose { file: None, services: Vec::new() };
+        let all = Compose::default();
         assert_eq!(all.args(COMPOSE_STOP, &[]).join(" "), "compose --ansi never stop");
     }
 }

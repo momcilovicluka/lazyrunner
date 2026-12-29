@@ -2,7 +2,7 @@ use super::*;
 use crate::profile::COMPOSE_PS;
 
 fn infra() -> Compose {
-    Compose { file: Some(r"ops\compose.yaml".into()), services: vec!["db".into()] }
+    Compose { file: Some(r"ops\compose.yaml".into()), services: vec!["db".into()], ..Compose::default() }
 }
 
 fn env(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {

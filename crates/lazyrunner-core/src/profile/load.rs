@@ -220,9 +220,11 @@ pub fn text_hash(text: &str) -> String {
 
 /// The checked profile as a [`Project`] (root, source and hashes are filled in by [`resolve`]).
 fn to_project(data: &Value, path: &Path) -> Project {
-    let apps = list(field(data, "apps")).into_iter().map(to_app).collect();
+    let id = text(field(data, "id"));
+    let services = super::services::app(&id, super::services::listed(field(data, super::services::FIELD)));
+    let apps = list(field(data, "apps")).into_iter().map(to_app).chain(services).collect();
     Project {
-        id: text(field(data, "id")),
+        id,
         name: text(field(data, "name")),
         path: path.to_path_buf(),
         repo_marker: native(&list(field(field(data, "detect"), "anyFile")).first().map_or(String::new(), |m| text(m))),
@@ -403,17 +405,22 @@ fn to_command(app: &Value) -> super::Command {
 const COMPOSE_ERRORS: &str = r"(?i)\b(error|fatal|panic|exception)\b";
 const COMPOSE_WARNINGS: &str = r"(?i)\bwarn(ing)?\b";
 
-/// A compose app: a command app whose run is `docker compose up` of its services, up once they are.
 fn to_compose(app: &Value) -> super::Command {
     let compose = super::Compose {
         file: truthy(field(app, "file")).then(|| native(&text(field(app, "file")))),
         services: list(field(app, "services")).into_iter().map(text).collect(),
+        built_in: Vec::new(),
     };
+    compose_command(compose, native(&text(field(app, "cwd"))))
+}
+
+/// A compose app: a command app whose run is `docker compose up` of its services, up once they are.
+pub(super) fn compose_command(compose: super::Compose, cwd: String) -> super::Command {
     let mut run = vec![super::DOCKER.to_string()];
     run.extend(compose.args(super::COMPOSE_UP, &[]));
     super::Command {
         run,
-        cwd: native(&text(field(app, "cwd"))),
+        cwd,
         port: None,
         build: Vec::new(),
         install: Vec::new(),

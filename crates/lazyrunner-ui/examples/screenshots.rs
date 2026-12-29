@@ -201,7 +201,7 @@ fn languages(demo: &mut Demo) {
         &[r"^[A-Za-z_][\w.]*(Error|Exception)(: |$)", r"\b(ERROR|CRITICAL)\b"],
         None,
     );
-    let services = Compose { file: None, services: Vec::new() };
+    let services = Compose::default();
     let infra = command(&["docker", "compose", "up"], None, &[r"(?i)\b(error|fatal)\b"], Some(services));
     for (index, name, kind) in [(4, "Pricing", python), (3, "Infra", infra)] {
         let app = &mut demo.controller.apps[index];
