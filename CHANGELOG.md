@@ -3,6 +3,12 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.210.1] - 2026-12-29
+
+### Fixed
+- An installed update opens by itself, even with a full-screen view or a checklist you opened left on the screen: a view only holds it until you've pressed nothing for 3 s, and opens again after. Updates installed after the checklist closed, or with its `f`, are no longer forgotten. A build, tests, lint, an audit scan, an open box or something you're typing still hold it back, and the log says which (#130, thanks @ognjen004028).
+- The diagnostics zip (`,` `A` then `z`) leaves the project out, as it's made to be attached to public issues: no app output and no picture of the screen, the project's names, paths, queries and addresses taken out of lazyrunner's log, and only the shape of the settings and the profile. It says more about lazyrunner instead: its update, the screen open, each app's kind and state. Still look over its log before you share it (#130, thanks @ognjen004028).
+
 ## [1.210.0] - 2026-12-29
 
 ### Added
