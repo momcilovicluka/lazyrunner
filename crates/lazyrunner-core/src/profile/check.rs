@@ -1,13 +1,13 @@
 //! Every problem in a profile, each naming the field it is about (`apps[2].port` ...). The messages say what to
 //! write, so a person or an LLM can fix the file from them alone.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
 
-use super::{REPO_PROFILE_FILE, SCHEMA_VERSION};
+use super::{REPO_PROFILE_FILE, SCHEMA_VERSION, WAIT_FOR};
 use crate::json::{field, is_integer, keys, list, text, truthy};
 
 /// The fields each part of a profile can have (profile.schema.json has the same): anything else is most likely a
@@ -75,6 +75,7 @@ pub const FIELDS: Fields = Fields {
         "lint",
         "migrations",
         "dependsOn",
+        "waitFor",
         "health",
         "restart",
         "logFile",
@@ -92,6 +93,7 @@ pub const FIELDS: Fields = Fields {
         "tests",
         "lint",
         "dependsOn",
+        "waitFor",
         "health",
         "restart",
         "logFile",
@@ -127,11 +129,25 @@ pub const FIELDS: Fields = Fields {
         "tests",
         "lint",
         "dependsOn",
+        "waitFor",
         "health",
         "restart",
         "logFile",
     ],
-    compose: &["key", "name", "icon", "nerdIcon", "type", "enabled", "file", "cwd", "services", "env", "dependsOn"],
+    compose: &[
+        "key",
+        "name",
+        "icon",
+        "nerdIcon",
+        "type",
+        "enabled",
+        "file",
+        "cwd",
+        "services",
+        "env",
+        "dependsOn",
+        "waitFor",
+    ],
     command_ready: &["port", "line", "http", "orPort"],
     preset: &[
         "id",
@@ -333,8 +349,10 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
         }
     }
     for app in apps.iter().filter(|app| app.is_object()) {
-        check_depends_on(app, &keys, &mut problems);
+        check_app_keys(app, "dependsOn", &keys, &mut problems);
+        check_app_keys(app, WAIT_FOR, &keys, &mut problems);
     }
+    check_waits(&apps.iter().copied().filter(|app| app.is_object()).collect::<Vec<_>>(), &mut problems);
     check_layers(field(data, "layers"), &mut problems);
     check_presets(field(data, "presets"), &mut problems);
     check_tasks(field(data, "tasks"), &mut problems);
@@ -428,24 +446,61 @@ fn check_layers(layers: &Value, problems: &mut Vec<String>) {
     }
 }
 
-/// `dependsOn`: other apps' keys.
-fn check_depends_on(app: &Value, keys: &HashMap<String, &Value>, problems: &mut Vec<String>) {
-    let depends_on = field(app, "dependsOn");
-    if depends_on.is_null() {
+/// `dependsOn`, `waitFor`: other apps' keys.
+fn check_app_keys(app: &Value, name: &str, keys: &HashMap<String, &Value>, problems: &mut Vec<String>) {
+    let named = field(app, name);
+    if named.is_null() {
         return;
     }
     let key = text(field(app, "key"));
-    let Some(called) = depends_on.as_array().filter(|called| called.iter().all(Value::is_string)) else {
-        problems.push(format!("{key}.dependsOn must list app keys, e.g. [\"billing\"]"));
+    let Some(named) = named.as_array().filter(|named| named.iter().all(Value::is_string)) else {
+        problems.push(format!("{key}.{name} must list app keys, e.g. [\"billing\"]"));
         return;
     };
-    for called in called.iter().map(text) {
-        if called.eq_ignore_ascii_case(&key) {
-            problems.push(format!("{key}.dependsOn names the app itself"));
-        } else if !keys.contains_key(&called.to_lowercase()) {
-            problems.push(format!("{key}.dependsOn: '{called}' isn't an app's key"));
+    for other in named.iter().map(text) {
+        if other.eq_ignore_ascii_case(&key) {
+            problems.push(format!("{key}.{name} names the app itself"));
+        } else if !keys.contains_key(&other.to_lowercase()) {
+            problems.push(format!("{key}.{name}: '{other}' isn't an app's key"));
         }
     }
+}
+
+/// Apps that wait for each other would never start: the first such circle is named.
+fn check_waits(apps: &[&Value], problems: &mut Vec<String>) {
+    let waits: HashMap<String, Vec<String>> = apps
+        .iter()
+        .map(|app| {
+            let on = list(field(app, WAIT_FOR)).into_iter().map(|other| text(other).to_lowercase());
+            (text(field(app, "key")).to_lowercase(), on.collect())
+        })
+        .collect();
+    for app in apps {
+        let key = text(field(app, "key")).to_lowercase();
+        let mut way = vec![key.clone()];
+        if circle(&waits, &key, &mut way, &mut HashSet::new()) {
+            problems.push(format!("{WAIT_FOR}: {} wait for each other, so none would start", way.join(" → ")));
+            return;
+        }
+    }
+}
+
+/// Whether the apps `way` ends at lead back to `start`, `way` then being how; one naming itself is said elsewhere.
+fn circle(
+    waits: &HashMap<String, Vec<String>>,
+    start: &str,
+    way: &mut Vec<String>,
+    seen: &mut HashSet<String>,
+) -> bool {
+    let at = way.last().cloned().unwrap_or_default();
+    for next in waits.get(&at).into_iter().flatten().filter(|next| **next != at) {
+        way.push(next.clone());
+        if next == start || (seen.insert(next.clone()) && circle(waits, start, way, seen)) {
+            return true;
+        }
+        way.pop();
+    }
+    false
 }
 
 fn check_detect(data: &Value, in_repo: bool, problems: &mut Vec<String>) {
@@ -744,7 +799,7 @@ fn check_tasks(tasks: &Value, problems: &mut Vec<String>) {
         problems.push("tasks must be a list, e.g. [{ \"key\": \"seed\", \"name\": \"Seed the database\", \"run\": \"python seed.py\" }]".into());
         return;
     };
-    let mut keys = std::collections::HashSet::new();
+    let mut keys = HashSet::new();
     for (index, task) in tasks.iter().enumerate() {
         let mut at = format!("tasks[{index}]");
         if !task.is_object() {
@@ -800,7 +855,7 @@ fn check_lint(folders: &Value, apps: &HashMap<String, &Value>, problems: &mut Ve
         problems.push("lint must be a list, e.g. [{ \"key\": \"e2e\", \"dir\": \"tests/e2e\" }]".into());
         return;
     };
-    let mut keys = std::collections::HashSet::new();
+    let mut keys = HashSet::new();
     for (index, folder) in folders.iter().enumerate() {
         let mut at = format!("lint[{index}]");
         if !folder.is_object() {

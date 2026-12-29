@@ -329,6 +329,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
                 "language": lazyrunner_core::apptypes::language(app),
                 "status": state.status.name(),
                 "up": state.is_up(),
+                "waiting_for": controller.is_held(&app.key).then(|| controller.waits_on(&app.key)),
                 "restart": controller.recovery(&app.key).map(|recovery| recovery.said(std::time::Instant::now())),
                 "port": port,
                 "url": port.map(|port| format!("http://localhost:{port}")),
@@ -359,6 +360,7 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
         .iter()
         .filter(|key| controller.state(key).is_some_and(|state| state.is_running() && !state.is_up()))
         .cloned()
+        .chain(controller.held_keys())
         .collect();
     let totals = controller.test_totals();
     let branch_changes = controller.branch_changes.as_ref().map(|(from, to, changes)| {
@@ -1113,6 +1115,7 @@ pub(crate) fn stack(controller: &Controller) -> Value {
                 "up": state.is_up(),
                 "port": controller.port(&app.key),
                 "dependsOn": app.depends_on,
+                "waitFor": app.wait_for,
             })
         })
         .collect();

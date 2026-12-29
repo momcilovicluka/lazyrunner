@@ -164,6 +164,7 @@ impl Controller {
         self.tick_gate(now);
         self.request_listening(false);
         self.watch_states();
+        self.tick_waits(now);
         self.schedule_probes(now);
         self.tail_external_logs();
         if !self.test_queue.is_empty() {
@@ -299,8 +300,9 @@ impl Controller {
             let payload = self.app_payload(&key, serde_json::json!({ "up_after_ms": super::events::millis(up_after) }));
             self.happened("app.up", Some(&key), format!("{name} {what}"), payload);
         }
-        // Ready once every app this start launched is up in its current run, and nothing is still building.
-        if self.building.is_some() || !self.build_queue.is_empty() || self.ready_pending.is_empty() {
+        // Ready once every app this start launched is up in its current run, and nothing is still building or held.
+        let coming = self.building.is_some() || !self.build_queue.is_empty() || !self.held.is_empty();
+        if coming || self.ready_pending.is_empty() {
             return;
         }
         if self.ready_pending.iter().any(|key| !self.state(key).is_some_and(|state| state.is_up())) {
@@ -460,7 +462,9 @@ impl Controller {
         self.update_modes();
         self.test_lock_changed();
         self.migrations_changed();
-        let running: Vec<String> = self.keys().into_iter().filter(|key| self.is_running(key)).collect();
+        // One that waits to start is built already: it's built again too.
+        let waits = |key: &String| self.is_held(key) && self.builds(key);
+        let running: Vec<String> = self.keys().into_iter().filter(|key| self.is_running(key) || waits(key)).collect();
         if !self.setting(Toggle::AutoRestartOnBranchChange) {
             self.add_log(format!("Branch changed {previous} → {branch} (auto-restart is off, press R)"), Hue::Yellow);
             return;
@@ -542,7 +546,7 @@ impl Controller {
     pub fn rebuild_pending(&self) -> bool {
         self.code.count != self.code.handled
             && self.setting(Toggle::RestartOnCodeChange)
-            && self.apps.iter().any(|app| app.is_dotnet() && self.is_running(&app.key))
+            && self.apps.iter().any(|app| app.is_dotnet() && (self.is_running(&app.key) || self.is_held(&app.key)))
     }
 
     /// restartOnCodeChange: once saving has been quiet for a moment, rebuild and restart the running apps that build.
@@ -561,7 +565,7 @@ impl Controller {
         let apis: Vec<String> = self
             .apps
             .iter()
-            .filter(|app| app.is_dotnet() && self.is_running(&app.key))
+            .filter(|app| app.is_dotnet() && (self.is_running(&app.key) || self.is_held(&app.key)))
             .map(|app| app.key.clone())
             .collect();
         if !apis.is_empty() {
@@ -577,7 +581,7 @@ impl Controller {
 
     /// restartOnCodeChange for command apps: once saving a command app's code (its `watch`) has been quiet for a
     /// moment, it restarts if it runs - built first when it builds.
-    fn test_command_changes(&mut self, now: Instant) {
+    pub(super) fn test_command_changes(&mut self, now: Instant) {
         let settled: Vec<(String, PathBuf)> = self
             .command_changes
             .iter()
@@ -586,7 +590,8 @@ impl Controller {
             .collect();
         for (key, path) in settled {
             self.command_changes.remove(&key);
-            if !self.setting(Toggle::RestartOnCodeChange) || !self.is_running(&key) {
+            let runs = self.is_running(&key) || (self.is_held(&key) && self.builds(&key));
+            if !self.setting(Toggle::RestartOnCodeChange) || !runs {
                 continue;
             }
             let file = path.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());

@@ -25,8 +25,8 @@ const KEY_ROWS: usize = 2;
 /// The block starts this far down: a quarter of the way.
 const TOP_SHARE: usize = 4;
 
-/// Whether the app has nothing to show yet: stopped, never started this session, no output, nothing building, no
-/// last start or build kept.
+/// Whether the app has nothing to show yet: stopped, never started this session, no output, nothing building, not
+/// waiting for another app, no last start or build kept.
 pub fn empty(controller: &Controller, index: usize) -> bool {
     let (Some(app), Some(state)) = (controller.apps.get(index), controller.states.get(index)) else { return false };
     let key = &app.key;
@@ -37,6 +37,7 @@ pub fn empty(controller: &Controller, index: usize) -> bool {
         && state.started_wall.is_none()
         && state.output.is_empty()
         && !tooling
+        && !controller.is_held(key)
         && !kept(Kind::Start)
         && !kept(Kind::Build)
 }

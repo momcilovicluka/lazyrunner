@@ -255,6 +255,7 @@ mod tests {
             migrations: None,
             env: env.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect(),
             depends_on: Vec::new(),
+            wait_for: Vec::new(),
             health: crate::profile::Health::default(),
             restart_on_crash: false,
             log_file: None,

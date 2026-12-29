@@ -2696,7 +2696,8 @@ Starting it runs `docker compose up` for its `services` (all the file's without 
 compose file there - `compose.yaml` or `docker-compose.yml` and its override - or the one `file` names. Its column
 shows their output, error and warning lines coloured and counted, and its title each service's state: `● db` up,
 `◌ redis` starting, `✗` unhealthy or exited with an error, `✓` a one-off (migrations, a seed) that did its job. It is
-up once each runs - healthy, when it has a healthcheck. The other apps don't wait for that: they start at once.
+up once each runs - healthy, when it has a healthcheck. The other apps don't wait for that, unless their
+[`waitFor`](#apps-that-wait-for-others) names it.
 A service whose state changes says so in the column (`● db: running (healthy)`), and a starting one's dot breathes.
 Compose's `db-1  |` prefix becomes a thin `▎` gutter in the service's colour, its name shown where the service changes,
 so the interleaved lines are told apart and the column keeps its width.
@@ -2784,6 +2785,32 @@ Its start sheet (`x` then `e`) lists each one's ports. Without `"services"` noth
   compose file of your own.
 - On one machine, `"apps": { "devservices": { "enabled": false } }` under the project in `lazyrunner.config.json`
   leaves them out.
+
+## Apps that wait for others
+
+An app that can't work before another one is up - an API before its database - names it in the profile:
+
+```json
+{ "key": "web", "name": "Web", "type": "npm", "dir": "web", "waitFor": ["infra"] }
+```
+
+Whatever starts `web` while `infra` is still starting, building or waiting itself holds it until `infra` is up; its
+column says for what: `◌ waiting for Infra · db starting`. When all it names are up, it starts. "Up" is what it is
+everywhere here: listening on its port, its `ready` met, a compose app's services running and healthy. An app nothing
+can tell that of - a .NET worker without a port - counts once it runs.
+
+- **When one fails** - it exits, can't start, or its build fails - what waits for it doesn't start, and the log says why.
+  One that restarts by itself after a crash (`"restart": "onCrash"`) is still waited for.
+- **`u` starts a waiting app anyway**, and `s` keeps it from starting. After a minute the log says once that it still
+  waits; it goes on waiting.
+- **An app started on its own** doesn't start what it names: with `infra` stopped, `web` starts at once, and the log
+  says that it does so without it.
+- **On the stack map** (`K`) a waiting app's box is dashed, and its line to what it waits for fills as that gets up - a
+  compose app's by its services, another one's by its usual start time. The box lights as it starts.
+- The names are the profile's app keys, `devservices` for the [built-in dev services](#built-in-dev-services). Apps
+  that wait for each other are an error in the profile. `dependsOn` stays what it was: it only draws the map's lines.
+
+lazyrunner can't reopen on a new version or profile (`,` then `p`) while an app waits.
 
 ## Tasks
 

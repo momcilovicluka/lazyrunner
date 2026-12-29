@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.207.0] - 2026-12-29
+
+### Added
+- Apps that wait for others: `"waitFor": ["infra"]` on an app in the profile holds it until `infra` is up - its services healthy, its port listening - so an API no longer starts before its database answers. Its column says what it waits for (`◌ waiting for Infra · db starting`), `u` starts it anyway and `s` lets it go; when what it waits for fails, it doesn't start and the log says why. On the stack map (`K`) a waiting app's box is dashed and its line fills as each service gets healthy. README, "Apps that wait for others". Without `"waitFor"`, nothing changes.
+
 ## [1.206.0] - 2026-12-29
 
 ### Added

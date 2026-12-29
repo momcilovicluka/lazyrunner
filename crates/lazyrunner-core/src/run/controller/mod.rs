@@ -36,6 +36,9 @@ mod gate;
 pub use gate::{AgentDoing, Ask, RunRecord, RunState};
 mod memory;
 pub use memory::LowMemory;
+mod waits;
+#[cfg(test)]
+mod waits_tests;
 mod whose;
 pub use whose::{SuiteResults, TestRunResults};
 #[cfg(test)]
@@ -263,6 +266,10 @@ pub struct Controller {
     modes: HashMap<String, Option<Mode>>,
     frameworks: HashMap<String, Framework>,
     ready_pending: Vec<String>,
+    /// The apps that wait to start until what they need is up (`"waitFor"`).
+    held: Vec<waits::Held>,
+    /// Held apps asked for by name: their next start doesn't wait.
+    unwaited: Vec<String>,
     action_started: Option<Instant>,
     timeline: HashMap<String, Timeline>,
     /// The current start: all its keys (a cancelled build stops them), the APIs built so far, the build fingerprint.
@@ -628,6 +635,8 @@ impl Controller {
             modes: HashMap::new(),
             frameworks: HashMap::new(),
             ready_pending: Vec::new(),
+            held: Vec::new(),
+            unwaited: Vec::new(),
             action_started: None,
             timeline: HashMap::new(),
             start_keys: Vec::new(),
@@ -1082,6 +1091,7 @@ impl Controller {
             }
         }
         self.ready_pending.retain(|key| !keys.contains(key));
+        let waited = self.unhold(&keys);
         self.forget_crashes(&keys);
         for key in &keys {
             self.probes.remove(key); // results in flight belong to the old servers
@@ -1095,7 +1105,11 @@ impl Controller {
         if quiet {
             return;
         }
-        if stopped.is_empty() && let_go.is_empty() {
+        if !waited.is_empty() {
+            let names = self.names(&waited);
+            self.add_log(format!("{names} no longer waits to start."), Hue::Gray);
+        }
+        if stopped.is_empty() && let_go.is_empty() && waited.is_empty() {
             self.add_log("Nothing was running.", Hue::Gray);
         }
         if !stopped.is_empty() {
@@ -1205,6 +1219,7 @@ impl Controller {
             return;
         }
         if self.npm_ci.as_ref().is_some_and(|job| job.key == key) {
+            self.unhold(&[key.to_string()]);
             self.stop_npm_ci();
             return;
         }

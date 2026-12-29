@@ -4829,6 +4829,47 @@ async fn the_start_sheet_shows_what_an_app_is_started_with_and_copies_it() {
 }
 
 #[tokio::test]
+async fn a_held_app_says_what_it_waits_for_and_its_line_on_the_map_fills() {
+    let mut screen = screen("waits", json!({}));
+    let at = |screen: &Screen, key: &str| screen.controller.apps.iter().position(|app| app.key == key).unwrap();
+    let (shop, orders) = (at(&screen, "shop"), at(&screen, "orders"));
+    screen.controller.apps[shop].wait_for = vec!["orders".into()];
+    let state = &mut screen.controller.states[orders];
+    (state.status, state.generation, state.started_at) = (AppStatus::Running, 1, Some(screen.ui.now));
+    screen.controller.pretend_held("shop", &["orders"]);
+    screen.ui.focus = shop;
+    let frame = screen.frame();
+    assert!(frame.contains(" waiting for Orders") && frame.contains("start now"), "its column: {frame}");
+    let status = agent(&mut screen, "status", json!({}), None);
+    let apps = status["result"]["apps"].as_array().cloned().unwrap_or_default();
+    let waiting = apps.iter().find(|app| app["key"] == "shop").map(|app| app["waiting_for"].clone());
+    assert_eq!(waiting, Some(json!(["orders"])), "{status}");
+    assert_eq!(status["result"]["busy"]["getting_ready"], json!(["shop"]), "a wait for ready goes on");
+    screen.press("K");
+    let map = screen.render(170, 44);
+    assert!(map.contains("◌ waiting for Orders") && map.contains("┄"), "dashed while it waits: {map}");
+    let edges = agent(&mut screen, "stack", json!({}), None)["result"]["edges"].clone();
+    assert!(edges.as_array().unwrap().iter().any(|edge| edge["declaredIn"] == "waitFor"), "{edges}");
+
+    screen.ui.motion.enabled = true;
+    assert!(super::stack::animating(&screen.ui, &screen.controller), "the line fills");
+    let state = &mut screen.controller.states[orders];
+    state.up_generation = Some(1);
+    let full = |screen: &mut Screen| {
+        let (buffer, _) = screen.cells();
+        buffer
+            .content
+            .iter()
+            .filter(|cell| cell.symbol() == "─" && cell.fg == ratatui::style::Color::LightGreen)
+            .count()
+    };
+    let before = full(&mut screen);
+    screen.ui.now += Duration::from_millis(600);
+    assert!(full(&mut screen) > before, "full, in green, once what it waits for is up");
+    screen.press("Esc x e");
+}
+
+#[tokio::test]
 async fn the_start_sheet_of_the_built_in_services_lists_their_ports() {
     use lazyrunner_core::profile::{AppKind, services};
     let mut screen = composed("sheet-services");

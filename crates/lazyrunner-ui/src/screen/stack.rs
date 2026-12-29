@@ -36,6 +36,9 @@ const DOT_FASTEST: f64 = 30.0;
 const FAULT_SPEED: f64 = 6.0;
 const HOT_HITS: usize = 10;
 const SPARK: &str = "↯";
+/// How fast the line to what an app waits for fills up to where it is, and how long the box lights once it starts.
+const FILL_RATE: f64 = 6.0;
+const LIT: Duration = Duration::from_millis(700);
 /// A box's edge kept this far from the view's side when it scrolls to the picked one.
 const MARGIN: usize = 2;
 
@@ -115,6 +118,10 @@ fn status(ui: &Ui, controller: &Controller, index: usize) -> (String, String, C)
     }
     if let Some(job) = controller.npm_ci.as_ref().filter(|job| job.key == *key) {
         return (busy(), job.what.to_string(), C::Yellow);
+    }
+    if controller.is_held(key) {
+        let on = controller.names(&controller.waits_on(key));
+        return ("◌".into(), format!("waiting for {}", nerv::name(ui, &on)), C::DarkYellow);
     }
     let (mark, word, color) = match &state.status {
         Status::Running if state.is_up() => ("●", "up", C::Green),
@@ -202,7 +209,12 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
     let (dot, word, color) = status(ui, controller, index);
     let port = controller.port(&app.key).map_or(String::new(), |port| format!(" · :{port}"));
     let name = seg(format!("{icon} {}", nerv::name(ui, &app.name)), if picked { C::White } else { C::Gray });
-    let border = if picked { C::Cyan } else { super::columns::border(controller, index) };
+    let border = match () {
+        () if lit(ui, controller, index) => C::White,
+        () if picked => C::Cyan,
+        () => super::columns::border(controller, index),
+    };
+    let dashed = controller.is_held(&app.key);
     let target = Some(Target::Item(index));
     let services = services_line(ui, controller, &app.key);
     if detail == 0 {
@@ -210,7 +222,7 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
         let mut lines = vec![vec![name], line];
         lines.extend(services);
         lines.extend(marks(controller, &app.key, detail));
-        return graph::Node { lines, pad: 1, border, dashed: false, target, bare: false };
+        return graph::Node { lines, pad: 1, border, dashed, target, bare: false };
     }
     let running = matches!(state.status, Status::Running);
     let since = state
@@ -245,7 +257,23 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
         let label = state.label.as_deref().map_or(String::new(), |label| format!(" · {label}"));
         lines.push(line(ui, format!("npm run {script}{label}"), C::DarkGray));
     }
-    graph::Node { lines, pad: 2, border, dashed: false, target, bare: false }
+    graph::Node { lines, pad: 2, border, dashed, target, bare: false }
+}
+
+/// Whether app `index`'s box lights: what it waited for is up, and it just started.
+fn lit(ui: &Ui, controller: &Controller, index: usize) -> bool {
+    let started = controller.states[index].started_at.filter(|_| !controller.apps[index].wait_for.is_empty());
+    moving(ui) && started.is_some_and(|at| ui.now.saturating_duration_since(at) < LIT)
+}
+
+/// The line from a held app to one it waits for: as full as that one is far on its way up, green once it is.
+fn filling(ui: &Ui, controller: &Controller, (from, to): (&str, &str), dots: &mut Dots) -> Option<(f64, C)> {
+    if !controller.is_held_for(from, to) {
+        return None;
+    }
+    let ready = controller.readiness(to);
+    let filled = if moving(ui) { dots.fill(&format!("wait:{from}>{to}"), ready, ui.now) } else { ready };
+    Some((filled, if ready < 1.0 { C::Yellow } else { C::Green }))
 }
 
 /// What waits on an app in the other screens, each with the screen's key: its migrations to apply, its failing tests,
@@ -371,6 +399,15 @@ impl Dots {
         *last = now;
         *travelled
     }
+
+    /// Moves how full an edge is towards `ready`, quickly at first.
+    fn fill(&mut self, edge: &str, ready: f64, now: Instant) -> f64 {
+        let (filled, last) = self.0.entry(edge.to_string()).or_insert((0.0, now));
+        let seconds = now.saturating_duration_since(*last).as_secs_f64();
+        *filled += (ready - *filled) * (1.0 - (-seconds * FILL_RATE).exp());
+        *last = now;
+        *filled
+    }
 }
 
 struct Traffic {
@@ -408,7 +445,7 @@ fn spark(ui: &Ui, opened: Instant, dots: &mut Dots, edge: &str, color: C) -> Mot
     }
     let shown = ui.now.saturating_duration_since(opened).as_secs_f64() / EDGES_IN.as_secs_f64();
     let travelled = dots.advance(&format!("fault:{edge}"), FAULT_SPEED, ui.now);
-    Motion { shown, dot: Some((travelled, color)), color: None, glyph: SPARK }
+    Motion { shown, dot: Some((travelled, color)), glyph: SPARK, ..Motion::default() }
 }
 
 /// The faults on `from`'s calls to `to`: what each does, and how many calls they answered - amber, red once hot.
@@ -459,7 +496,8 @@ fn model(
                     lines.failing.push((from, to));
                 }
                 edges.push(graph::Edge { from, to, color, dashed: edge.seen == 0, label, quiet: false, top: false });
-                motions.push(motion(ui, opened, &Traffic::of(&edge), dots, &id));
+                let fill = filling(ui, controller, (&edge.from, &edge.to), dots);
+                motions.push(Motion { fill, ..motion(ui, opened, &Traffic::of(&edge), dots, &id) });
             }
             Some((label, color)) => {
                 edges.push(graph::Edge { from, to, color, dashed: true, label, quiet: false, top: false });
@@ -574,6 +612,8 @@ pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     let busy_database = controller.database_users().iter().any(|key| controller.database_commands(key) > 0);
     ui.now.saturating_duration_since(opened) < EDGES_IN
         || busy_database
+        || !controller.held_keys().is_empty()
+        || (0..controller.apps.len()).any(|index| lit(ui, controller, index))
         || controller.faults().iter().any(|fault| fault.to_app.is_some())
         || controller.stack_edges().iter().any(|edge| edge.calls > 0 || pulsing(edge))
 }

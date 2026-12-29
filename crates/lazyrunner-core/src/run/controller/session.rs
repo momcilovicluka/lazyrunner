@@ -34,7 +34,7 @@ impl Controller {
         if !self.setting(Toggle::RestoreSession) || self.resume.is_some() {
             return;
         }
-        let running = self.keys().into_iter().filter(|key| self.is_running(key)).collect();
+        let running = self.keys().into_iter().filter(|key| self.is_running(key) || self.is_held(key)).collect();
         let at = crate::time::now_rfc3339();
         let snapshot = Snapshot { at, branch: self.branch.clone(), running, view };
         if let Err(error) = session::save(&self.own_dir, &snapshot) {

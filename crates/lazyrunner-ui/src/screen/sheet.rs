@@ -363,6 +363,9 @@ fn started_with(
             rows.push(Row::Text(format!("it can't start: {error}")));
         }
     }
+    if !app.wait_for.is_empty() {
+        rows.push(pair("waits for", &controller.names(&app.wait_for)));
+    }
     match &app.kind {
         AppKind::Dotnet { args, .. } => {
             match launch {

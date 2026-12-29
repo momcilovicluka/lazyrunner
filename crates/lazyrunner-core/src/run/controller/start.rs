@@ -51,6 +51,9 @@ impl Controller {
             let started = only.map_or_else(|| self.keys(), <[String]>::to_vec);
             self.forget_crashes(&started); // a start by hand; a restart after a crash keeps its count
         }
+        if let Some(only) = only.filter(|_| !self.retrying_start) {
+            self.wait_no_longer(only);
+        }
         if self.start_waits_for_rewind(only, force_build) {
             return;
         }
@@ -69,7 +72,8 @@ impl Controller {
         let mut keys: Vec<String> = self
             .keys()
             .into_iter()
-            .filter(|key| only.is_none_or(|only| only.contains(key)) && !self.is_running(key))
+            .filter(|key| only.is_none_or(|only| only.contains(key)))
+            .filter(|key| !self.is_running(key) && !self.is_held(key))
             .collect();
         for key in keys.clone() {
             let variants = self.app(&key).is_some_and(|app| app.traits().variants);
@@ -90,7 +94,14 @@ impl Controller {
             }
         }
         if keys.is_empty() {
-            self.add_log("Already running.", Hue::Gray);
+            let asked = |key: &String| only.is_none_or(|only| only.contains(key));
+            let waiting: Vec<String> = self.held_keys().into_iter().filter(asked).collect();
+            for key in &waiting {
+                self.say_waiting(key);
+            }
+            if waiting.is_empty() {
+                self.add_log("Already running.", Hue::Gray);
+            }
             return;
         }
         let keys = self.without_fixed_ports(keys);
@@ -110,14 +121,12 @@ impl Controller {
         self.last_build_failed = false;
 
         let direct: Vec<String> = keys.iter().filter(|key| !self.builds(key)).cloned().collect();
-        for key in &direct {
-            self.start_app(key);
-        }
+        let apis: Vec<String> = keys.iter().filter(|key| self.builds(key)).cloned().collect();
+        let direct = self.start_in_order(&direct, &apis, &keys);
         if !direct.is_empty() {
             let names = self.names(&direct);
             self.add_log(format!("Starting {names}"), Hue::Cyan);
         }
-        let apis: Vec<String> = keys.iter().filter(|key| self.builds(key)).cloned().collect();
         let started: Vec<String> = direct.iter().filter(|key| self.is_running(key)).cloned().collect();
         self.ready_pending.extend(started);
         if !apis.is_empty() {
@@ -196,6 +205,8 @@ impl Controller {
             let name = self.app(&key).map(|app| app.name.clone()).unwrap_or_default();
             if self.is_running(&key) {
                 self.add_log(format!("{name} is already running."), Hue::Gray);
+            } else if self.is_held(&key) {
+                self.say_waiting(&key);
             } else if !self.builds(&key) {
                 self.start_without_build(&key);
             } else if self.build_only && self.building.as_ref().is_some_and(|job| job.key == key) {
@@ -240,7 +251,9 @@ impl Controller {
         if self.find_port_conflicts(&[key.to_string()]) {
             return;
         }
-        self.start_app(key);
+        if self.start_in_order(&[key.to_string()], &[], &[]).is_empty() {
+            return;
+        }
         self.add_log(format!("Starting {name}"), Hue::Cyan);
         if !self.ready_pending.iter().any(|pending| pending == key) {
             self.ready_pending.push(key.to_string());
@@ -518,8 +531,7 @@ impl Controller {
             self.timeline.clear();
             self.ready_pending.clear();
         }
-        for key in keys {
-            self.start_app(key);
+        for key in &self.start_in_order(keys, &[], keys) {
             if !self.ready_pending.contains(key) {
                 self.ready_pending.push(key.clone());
             }
