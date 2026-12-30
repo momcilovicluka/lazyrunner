@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.212.1] - 2026-12-30
+
+### Security
+- Linux builds use zbus 6.10.0, what desktop notifications go through there: 6.9.0 could be made to use a lot of memory or lose its connection by another program on the same bus (RUSTSEC-2026-0740). The Windows version never had it.
+
 ## [1.212.0] - 2026-12-30
 
 ### Added
