@@ -5545,6 +5545,7 @@ fn composed(label: &str) -> Screen {
         detail: "running".into(),
         ports: vec![5432],
         image: image.into(),
+        ..Service::default()
     };
     let services = Ok(vec![service("cache", State::Starting, "redis:7"), service("db", State::Up, "postgres:16")]);
     let key = screen.controller.apps[0].key.clone();
@@ -7164,6 +7165,7 @@ mod migrations_languages_ui;
 mod missing_db;
 mod ports_ui;
 mod select_ui;
+mod seq_web_ui;
 mod settings_reach_ui;
 mod settings_ui;
 mod sources_ui;

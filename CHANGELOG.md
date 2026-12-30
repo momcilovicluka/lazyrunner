@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.213.0] - 2026-12-30
+
+### Added
+- `Alt+o` ("Open Seq" in the palette) opens the project's Seq in the browser, on what you're looking at: the request picked in `H` by its `RequestId`, a .NET app's own events from its column, else all events. It finds the Seq that `"services"` or a compose app of your own (`datalust/seq`) runs, on the port it really has, and opens it only once it answers; until then the log says how far it is. `Enter` on Seq's box in the stack map opens it too, and an agent's `get_status` has its address.
+
 ## [1.212.1] - 2026-12-30
 
 ### Security

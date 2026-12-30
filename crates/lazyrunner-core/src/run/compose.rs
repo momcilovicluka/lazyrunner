@@ -53,6 +53,22 @@ pub fn parse_config_ports(output: &str) -> Vec<u16> {
     ports
 }
 
+/// What a compose app's compose file says of its services: the ports they publish, and whether one of them is a Seq.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Config {
+    pub ports: Vec<u16>,
+    pub has_seq: bool,
+}
+
+/// `docker compose config --format json`'s answer.
+pub fn parse_config(output: &str) -> Config {
+    let config = serde_json::from_str::<Value>(output).unwrap_or_default();
+    let services = field(&config, "services").as_object();
+    let has_seq =
+        services.into_iter().flat_map(|all| all.values()).any(|service| is_seq(&text(field(service, "image"))));
+    Config { ports: parse_config_ports(output), has_seq }
+}
+
 /// An app's compose as it's asked and stopped: what runs it, the folder, the variables it gets.
 pub struct Asked {
     pub engine: Engine,
@@ -66,9 +82,9 @@ impl Asked {
         self.engine.command(&self.dir, &self.env, &self.engine.compose_args(&self.compose, verb, options))
     }
 
-    /// The ports the app's services publish, as its compose file says.
-    pub fn config_ports(&self) -> Result<Vec<u16>, String> {
-        Ok(parse_config_ports(&self.engine.answer(self.command(COMPOSE_CONFIG, &CONFIG_OPTIONS)?)?))
+    /// What the app's compose file says of its services.
+    pub fn config(&self) -> Result<Config, String> {
+        Ok(parse_config(&self.engine.answer(self.command(COMPOSE_CONFIG, &CONFIG_OPTIONS)?)?))
     }
 
     /// The app's services now.
@@ -83,6 +99,8 @@ impl Asked {
     }
 }
 
+/// The addresses a port is published on that localhost reaches: this computer's own, or every one.
+const LOCAL_ADDRESSES: [&str; 6] = ["", "0.0.0.0", "::", "127.0.0.1", "::1", "localhost"];
 const RUNNING: &str = "running";
 const CREATED: &str = "created";
 const EXITED: &str = "exited";
@@ -103,7 +121,8 @@ pub enum State {
     Done,
 }
 
-/// A compose service: its name, how it's doing (and Docker's words for it), the ports it publishes, and its image.
+/// A compose service: its name, how it's doing (and Docker's words for it), the ports it publishes, its image, and
+/// each port inside its container that's reached at localhost, with the port it's reached on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Service {
     pub name: String,
@@ -111,6 +130,27 @@ pub struct Service {
     pub detail: String,
     pub ports: Vec<u16>,
     pub image: String,
+    pub local: Vec<(u16, u16)>,
+}
+
+impl Service {
+    /// The port of this computer the container's port `inside` is reached on.
+    pub fn local_port(&self, inside: u16) -> Option<u16> {
+        self.local.iter().find(|(container, _)| *container == inside).map(|(_, here)| *here)
+    }
+}
+
+/// Seq's image, whatever registry it comes from.
+const SEQ_IMAGE: &str = "datalust/seq";
+
+/// Whether an image is Seq's (`datalust/seq:2026`, `registry.local:5000/datalust/seq@sha256:1`), not one of the tools
+/// around it (`datalust/seq-input-gelf`).
+pub fn is_seq(image: &str) -> bool {
+    let image = image.to_lowercase();
+    let name = image.split('@').next().unwrap_or_default();
+    let tag = name.rfind(':').filter(|at| !name[*at..].contains('/'));
+    let name = &name[..tag.unwrap_or(name.len())];
+    name == SEQ_IMAGE || name.strip_suffix(SEQ_IMAGE).is_some_and(|registry| registry.ends_with('/'))
 }
 
 /// Images of a database: a service running one is the database the stack map draws.
@@ -167,15 +207,19 @@ fn service(item: &Value) -> Service {
         _ if health.is_empty() => state,
         _ => format!("{state} ({health})"),
     };
-    let mut ports: Vec<u16> = list(field(item, "Publishers"))
-        .into_iter()
-        .filter_map(|publisher| field(publisher, "PublishedPort").as_u64())
-        .filter_map(|port| u16::try_from(port).ok())
-        .filter(|port| *port != 0)
+    let port = |publisher: &Value, name: &str| {
+        field(publisher, name).as_u64().and_then(|port| u16::try_from(port).ok()).filter(|port| *port != 0)
+    };
+    let publishers = list(field(item, "Publishers"));
+    let mut ports: Vec<u16> = publishers.iter().filter_map(|publisher| port(publisher, "PublishedPort")).collect();
+    let local = publishers
+        .iter()
+        .filter(|publisher| LOCAL_ADDRESSES.contains(&text(field(publisher, "URL")).as_str()))
+        .filter_map(|publisher| Some((port(publisher, "TargetPort")?, port(publisher, "PublishedPort")?)))
         .collect();
     ports.sort_unstable();
     ports.dedup();
-    Service { name, state: how, detail, ports, image: text(field(item, "Image")) }
+    Service { name, state: how, detail, ports, image: text(field(item, "Image")), local }
 }
 
 /// Compose's prefix on a service's line: `db-1  | `, the service's name and its replica.
@@ -224,6 +268,11 @@ mod tests {
             "worker":{}}}"#;
         assert_eq!(parse_config_ports(config), [5432, 8080, 9000, 9001, 9002]);
         assert!(parse_config_ports("not json").is_empty());
+        assert!(!parse_config(config).has_seq);
+        let with_seq =
+            r#"{"services":{"logs":{"image":"datalust/seq:2026","ports":[{"target":80,"published":"8081"}]}}}"#;
+        assert_eq!(parse_config(with_seq), Config { ports: vec![8081], has_seq: true });
+        assert_eq!(parse_config("not json"), Config::default());
         assert!(is_docker_process("com.docker.backend.exe") && is_docker_process("wslrelay.exe"));
         assert!(!is_docker_process("postgres.exe"));
     }
@@ -246,6 +295,24 @@ mod tests {
         for image in ["redis:7", "nginx", "rabbitmq:3-management", "mcr.microsoft.com/azure-storage/azurite"] {
             assert!(!is_database(image), "{image}");
         }
+    }
+
+    #[test]
+    fn seqs_page_is_where_its_container_is_reached_on_this_computer() {
+        for image in ["datalust/seq", "datalust/seq:2026", "docker.io/datalust/seq@sha256:1", "reg:5000/datalust/seq"] {
+            assert!(is_seq(image), "{image}");
+        }
+        for image in ["", "seq", "datalust/seq-input-gelf:3", "notdatalust/seq", "datalust/seqcli:2026"] {
+            assert!(!is_seq(image), "{image}");
+        }
+        let of = |address: &str| {
+            let line = format!(
+                r#"{{"Service":"seq","Image":"datalust/seq:2026","State":"running","Publishers":[{{"URL":"{address}","TargetPort":5341,"PublishedPort":5341}},{{"URL":"{address}","TargetPort":80,"PublishedPort":5381}}]}}"#
+            );
+            parse(&line)[0].local_port(80)
+        };
+        assert_eq!((of("127.0.0.1"), of("0.0.0.0"), of("::")), (Some(5381), Some(5381), Some(5381)));
+        assert_eq!(of("192.168.1.20"), None, "localhost doesn't reach it there");
     }
 
     #[test]

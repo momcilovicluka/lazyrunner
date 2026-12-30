@@ -77,7 +77,7 @@ pub const RESERVED: [&str; 34] = [
 const RESERVED_DIGITS: [&str; 2] = ["8", "9"];
 
 /// Every action's id, as `list_actions` gives them (a task's is `task:` and its key).
-pub const IDS: [&str; 81] = [
+pub const IDS: [&str; 82] = [
     "toggle",
     "start",
     "stop",
@@ -98,6 +98,7 @@ pub const IDS: [&str; 81] = [
     "npm-install",
     "open",
     "open-all",
+    "open-seq",
     "open-log",
     "open-in-editor",
     "start-sheet",
@@ -182,6 +183,7 @@ pub fn id(run: &Run) -> String {
         Run::Install => "install",
         Run::OpenFocused => "open",
         Run::OpenAll => "open-all",
+        Run::OpenSeq => "open-seq",
         Run::OpenLog => "open-log",
         Run::OpenInEditor => "open-in-editor",
         Run::Copy => "copy",

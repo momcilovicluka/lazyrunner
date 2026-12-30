@@ -173,7 +173,7 @@ pub fn url(port: u16, operation: &Operation, values: &[(String, String)]) -> Str
 }
 
 /// Percent-encodes what a URL can't carry as it is.
-fn encode(text: &str) -> String {
+pub(super) fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),

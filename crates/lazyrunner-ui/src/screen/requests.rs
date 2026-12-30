@@ -168,6 +168,11 @@ pub fn followed(ui: &Ui, controller: &Controller) -> Option<Followed> {
     Followed::request(picked.flatten()?)
 }
 
+/// The request the view is on, in its list or its details.
+pub(super) fn picked<'a>(view: &View, controller: &'a Controller) -> Option<&'a Request> {
+    shown(view, controller).get(view.index).copied().filter(|_| view.tab == Tab::Requests)
+}
+
 /// The requests the filters let through, newest (or slowest) first.
 fn shown<'a>(view: &View, controller: &'a Controller) -> Vec<&'a Request> {
     let mut list: Vec<&Request> = controller
@@ -845,7 +850,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
     let reveal = super::request_waterfall::reveal(ui);
     let moving = super::stack::moving(ui);
     let Some(Overlay::Requests(view)) = &ui.overlay else { return Vec::new() };
-    let keys = super::viewbar::keys(&hint(view, controller), width);
+    let keys = super::viewbar::keys(&hint(view, controller, &super::seq_web::hint(ui, controller)), width);
     let (band, labels) = (nerv::band(ui, controller, (width, rows)), nerv_screens::labels(ui));
     let drift = drift::look(ui, controller, rows);
     let band = drift.as_ref().map_or(band, |look| vec![look.legend(width)]);
@@ -1324,7 +1329,7 @@ pub(super) fn header(
     fit(segs, width)
 }
 
-fn hint(view: &View, controller: &Controller) -> String {
+fn hint(view: &View, controller: &Controller, in_seq: &str) -> String {
     if !controller.apps.iter().any(|app| app.traits().counts_requests) {
         return " No app here logs its requests: a .NET app does, and a command app with \"requests\" in its profile."
             .into();
@@ -1343,7 +1348,7 @@ fn hint(view: &View, controller: &Controller) -> String {
         (Tab::Requests, filtered) => format!(
             " {} · j k choose · Enter details · v errors only · a app · s sort ({sort}) · / filter · y copy (curl…) · \
              m baseline · C compare · b burst · p profile its app · . send again · u edit its URL and send · ] [ its bars · w open · o log · \
-             O open in editor · c clear · Esc back",
+             O open in editor{in_seq} · c clear · Esc back",
             match (filtered, view.window) {
                 (true, Some(_)) => "h heatmap",
                 (true, None) => "h endpoints",

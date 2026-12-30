@@ -108,6 +108,7 @@ mod runtime_e2e;
 pub mod save_points;
 pub mod secrets;
 pub mod seq;
+pub mod seq_web;
 pub mod session;
 pub mod slots;
 pub mod sql;
@@ -242,10 +243,15 @@ pub enum Event {
     },
     /// What runs the compose apps' containers, or that there's nothing that can.
     ContainerEngine(Result<engine::Engine, String>),
-    /// The ports a compose app's services publish, as its compose file says, or why they couldn't be read.
-    ComposePorts {
+    /// What a compose app's compose file says of its services, or why it couldn't be read.
+    ComposeConfig {
         key: String,
-        ports: Result<Vec<u16>, String>,
+        config: Result<compose::Config, String>,
+    },
+    /// Whether the Seq on this port, of this run of its app, says it's in service.
+    SeqAnswered {
+        of: (u16, u64),
+        ready: bool,
     },
     /// A hook that didn't go well: its event, its command, and what went wrong.
     HookFailed {

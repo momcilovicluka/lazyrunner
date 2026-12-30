@@ -110,6 +110,7 @@ mod scrub;
 pub mod seen;
 pub mod seg;
 pub mod select;
+pub mod seq_web;
 pub mod session;
 pub mod settings_change;
 pub mod settings_diff;

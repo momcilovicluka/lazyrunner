@@ -13,6 +13,7 @@ use std::path::Path;
 use lazyrunner_core::changelog::VERSION;
 use lazyrunner_core::config::Toggle;
 use lazyrunner_core::output::Hue;
+use lazyrunner_core::run::controller::seq_web::Seq;
 use lazyrunner_core::run::impact::Impact;
 use lazyrunner_core::run::requests::{Endpoint, Request, Source, Times, endpoints, slowest_first};
 use lazyrunner_core::run::suites::{Outcome, Suite};
@@ -409,6 +410,9 @@ pub(crate) fn status(ui: &Ui, controller: &Controller) -> Value {
     let lint = lint::status(controller);
     if !lint.is_null() {
         status["lint"] = lint;
+    }
+    if let Some((seq, url)) = controller.seq().and_then(|seq| Some((seq, seq.address()?))) {
+        status["seq"] = json!({ "url": url, "ready": seq.state == Seq::Ready });
     }
     status
 }

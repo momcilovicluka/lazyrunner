@@ -357,6 +357,7 @@ at once while the palette wipes away.
 | `o` | Open the focused app's full log file (or the failed build's log) |
 | `O` | **Open in your editor**: the focused app's last error at its own frame - and in the views, what they show (below) |
 | `p` | Run the focused app on another launch profile (a .NET app's, from its `launchSettings.json`, with their URLs) or npm variant: `Enter` restarts it on the one picked (`●` marks the one it runs), remembered for this branch in lazyrunner's state, not the shared profile. Its column's title says so (`Orders · Orders-Https`); picking the profile's own forgets the choice |
+| `Alt+o` | **Open Seq** in the browser, on what you're looking at: the request picked in `H`, the focused app from its column, anywhere else its events page (below, "Opening Seq") |
 | `Alt+l` | A .NET app's **log levels**: the default, EF Core's SQL (`Microsoft.EntityFrameworkCore.Database.Command`), HttpClient's calls, ASP.NET Core and its own namespace, each at Trace, Debug, Information or Warning. `j` `k` pick a category, `h` `l` a level, `Enter` sets it - restarting the app when it runs - `x` gives the category back to its own settings, `r` all of them, `s` keeps them on this machine (else they're for this session). They go after lazyrunner's own `--Logging` arguments, so they win; the column's title says `Debug` (or `log*`) while they differ. Each category says how many lines it logged the last minute, the loudest ones show under them, and the levels are a slider whose knob snaps as `Enter` sets one. `t` sets the picked level live instead, for 10 minutes and without a restart, as an agent's `set_log_level` does |
 | `Alt+g` | **What changed for running** on the last branch switch (or a click on the branch in the status line): of what git says changed, what makes the apps run differently rather than their code - the profile, an app's `appsettings*.json` (the keys whose values changed, never the values), `launchSettings.json` and project file, an npm app's `package.json` / lock, migrations added or removed, `.env` files. Each with its fix - `Enter` runs `npm ci`, opens `M` or reloads the profile. On a switch the log sums it up (`main → feature/x: Orders appsettings (2 keys), web package-lock, 1 migration`) and the status line says `· 3 changed`; opened on another branch than the session it closed on, the checklist's Branch row says what changed since. `d` shows a settings file's keys that changed (`+` `-` `~`, never their values); a change whose fix ran is ticked off once it's done |
 | `Alt+w` | **Worktrees**: the repo's checkouts - branch, changed files, ahead/behind, last commit, size - switching lazyrunner to another, `n` a new one, `Del` removing one; `Tab` for the **branches** - ahead/behind the default branch, pull requests and their checks, `Enter` switching this checkout to one (below) |
@@ -1551,7 +1552,8 @@ the name and state, so nothing overlaps:
 
 A line too long for a box (an endpoint) scrolls through. Under the map, every edge's figures over the last minute: calls, p95 and
 failures, the picked app's bright. `h` `j` `k` `l` choose an app, `Enter` (or a double click) goes to its column,
-`H` `M` `A` `I` `T` `P` open its requests, migrations, audit, lint, tests or port, `Esc` closes. It moves (not with reduced motion): the edges draw in as it opens, a dot travels along each edge that carries
+`H` `M` `A` `I` `T` `P` open its requests, migrations, audit, lint, tests or port, `Esc` closes. On a box that is only
+Seq, `Enter` opens Seq's page once it answers, as the line under the map says. It moves (not with reduced motion): the edges draw in as it opens, a dot travels along each edge that carries
 anything - faster the more it carries; white, yellow on a failing edge, cyan to the database - and an edge's new
 failure pulses it twice. The MCP's `get_stack` gives an agent the same
 map, with the newest failed calls (url, status, or no answer).
@@ -1884,6 +1886,22 @@ arguments beat environment variables in .NET, and the profile's come after lazyr
 that once it's removed its requests come from its events. The startup checklist's `Logs` row names the apps it
 receives from and why any other isn't, and `get_status` has the receiver's port and each app's event count. Without
 the key the apps start exactly as they did.
+
+**Opening Seq** (`Alt+o`, "Open Seq" in the palette): when a Seq runs with the project - `seq` in the profile's
+[`"services"`](#built-in-dev-services), or a compose app's service whose image is `datalust/seq` - its page opens in
+the browser, on the port it really has on this computer:
+
+| From | Seq shows |
+|---|---|
+| a request picked in `H`, or its details | that request: by its `RequestId`, else its trace, else its path |
+| a .NET app's column | that app: by its `Application` property when its settings or variables give it one, else by the loggers in its namespace (`SourceContext`) |
+| anywhere else | all its events |
+
+It opens only once Seq answers. While it starts, is down or isn't running the log says so instead, and without a Seq
+it says what would give one. The log also says what it opened Seq on. A Seq elsewhere, in an app's settings, is never
+opened. Seq only has what the apps send it: with `"logs": "lazyrunner"` an app's events come to lazyrunner instead (`V`
+shows them), and the log says that too. lazyrunner doesn't pass them on. `get_status` has Seq's address, and whether it
+answers, when there is one.
 
 **Structured logs from any language, over OpenTelemetry**: with the same `"logs": "lazyrunner"`, the port takes
 OpenTelemetry's logs too (OTLP over HTTP, `/v1/logs`, protobuf or JSON, gzip or not). An app whose own packages have
@@ -2345,7 +2363,7 @@ claude mcp add --scope user lazyrunner -- lazyrunner mcp
 
 | Tool | What it does |
 |------|--------------|
-| `get_status` | Each app's kind, a command app's language (`python`), its state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen |
+| `get_status` | Each app's kind, a command app's language (`python`), its state, port, url and error count, and its environment overrides (secrets masked); a .NET app's `runtime` - its latest second's GC, heap, thread pool, exceptions and lock contentions, or why it can't be read; what's busy; the test totals; the settings; what's on screen; `seq`, the address of the project's Seq and whether it answers, when it runs one |
 | `get_logs` | An app's output as one text, each line after its number: `since` (only what's new), `limit`, `grep`, `errors_only`; `parsed` gives its log entries instead of its lines, one a line after its first line's number - level, time, category, message, an EF Core command's time and SQL, an exception's frame count, a repeat's `×12`. A line you bookmarked starts `[bookmark: <name>]` |
 | `get_events` | The structured events the apps sent, each with its properties (`"logs": "lazyrunner"`), the newest `limit`: by `app`, `level` and up, `minutes`, `since`, a `filter` as in `V` (`StatusCode=500 SourceContext~Orders`), and one request's - `request` (its id from `get_requests`) or `request_id` - with those of the apps it called |
 | `get_errors` | An app's last error with its stack (a failed build's errors, with full paths), or every error or warning - a frontend's browser errors among them (`browser ✗ ...`) |

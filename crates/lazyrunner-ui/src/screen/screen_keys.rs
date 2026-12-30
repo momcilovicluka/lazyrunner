@@ -14,7 +14,7 @@ pub type Keys = &'static [(&'static str, &'static str)];
 
 const MAP: Keys = &[
     ("h j k l", "choose an app"),
-    ("Enter", "its column"),
+    ("Enter", "its column, Seq's page"),
     ("c", "its code"),
     ("Tab", "the code map"),
     ("p", "profile it"),
