@@ -3,9 +3,9 @@
 
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::build_map::{BuildRun, ProjectState};
-use lazyrunner_core::run::history::Kind;
 
 use super::super::super::Ui;
+use super::super::super::build_fill::{elapsed, so_far, usual};
 use super::super::super::seg::{Seg, styled};
 use super::super::canvas::hue;
 use super::super::nerv;
@@ -26,15 +26,14 @@ pub fn plugs(ui: &Ui, controller: &Controller, run: &BuildRun) -> Vec<Option<f64
     if labels(ui).is_none() || !run.running() {
         return Vec::new();
     }
-    let elapsed =
-        controller.under_way(Kind::Build, &run.key).map(|since| ui.now.saturating_duration_since(since).as_secs_f64());
-    let usual =
-        |at: usize| controller.durations.usual(Kind::Project, &format!("{}/{}", run.key, run.projects[at].name));
+    let elapsed = elapsed(ui, controller, run);
     (0..run.projects.len())
         .map(|at| match run.state(at) {
             ProjectState::Done | ProjectState::UpToDate => Some(1.0),
             ProjectState::Queued => Some(0.0),
-            ProjectState::Building => Some(filling(elapsed.map(|elapsed| elapsed - run.ready_at(at)), usual(at))),
+            ProjectState::Building => {
+                Some(filling(elapsed.map(|elapsed| so_far(run, at, elapsed)), usual(controller, run, at)))
+            }
             ProjectState::Failed | ProjectState::Unfinished | ProjectState::Skipped => None,
         })
         .collect()
@@ -42,7 +41,7 @@ pub fn plugs(ui: &Ui, controller: &Controller, run: &BuildRun) -> Vec<Option<f64
 
 /// A building plug: its own time against its usual, short of full; without one, creeping towards full.
 pub fn filling(own: Option<f64>, usual: Option<f64>) -> f64 {
-    let Some(own) = own.map(|own| own.max(0.0)) else { return 0.0 };
+    let Some(own) = own else { return 0.0 };
     let fill = match usual {
         Some(usual) if usual > 0.0 => own / usual,
         _ => own / (own + HALF_WITHOUT_USUAL),

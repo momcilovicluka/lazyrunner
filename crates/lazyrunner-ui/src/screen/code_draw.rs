@@ -16,6 +16,7 @@ use lazyrunner_core::run::history::Kind as Timed;
 use lazyrunner_core::run::{Controller, format_duration};
 
 use super::Ui;
+use super::build_fill::{self, Fill};
 use super::code::{PULSE, Scale, Shown, View, Zoom, distances, moving, progress, since};
 use super::graph::{self, Map, Motion, Rect};
 use super::icons::{self, Icon};
@@ -145,7 +146,21 @@ pub(super) struct Layer<'a> {
     pub spinner: &'a str,
     /// NERV mode while it runs: how full each project's entry plug is.
     pub plugs: Vec<Option<f64>>,
+    /// Outside it: how much of each project's box is filled.
+    pub fills: Vec<Option<Fill>>,
+    /// The build's seconds so far, in the session it ran in.
+    pub elapsed: Option<f64>,
 }
+
+impl Layer<'_> {
+    fn fill(&self, at: usize) -> Option<Fill> {
+        self.fills.get(at).copied().flatten()
+    }
+}
+
+/// What a building project's box says, and past its usual time - as wide, so the map stays where it is.
+const BUILDING: &str = "building";
+const OVERTIME: &str = "overtime";
 
 /// A time as the build map says it: tenths under ten seconds.
 fn took(seconds: f64) -> String {
@@ -159,7 +174,10 @@ fn build_state(layer: &Layer, at: usize) -> (&'static str, String, C) {
             let own = layer.run.own_seconds(at).map_or("built".into(), took);
             ("✓", format!("✓ {own}"), C::Green)
         }
-        ProjectState::Building => ("◌", format!("{} building", layer.spinner), C::Yellow),
+        ProjectState::Building if layer.fill(at).is_some_and(|fill| fill.is_over) => {
+            ("▲", format!("{} {OVERTIME}", layer.spinner), C::Yellow)
+        }
+        ProjectState::Building => ("◌", format!("{} {BUILDING}", layer.spinner), C::Yellow),
         ProjectState::Queued => ("·", "· queued".into(), C::DarkGray),
         ProjectState::Failed => ("✗", "✗ failed".into(), C::Red),
         ProjectState::UpToDate => ("✓", "✓ up to date".into(), C::DarkGreen),
@@ -204,7 +222,8 @@ fn summary_of(ui: &Ui, run: &BuildRun) -> Vec<Seg> {
     }
 }
 
-/// Under the map, the picked project in the build: its own time against its usual, or how it failed.
+/// Under the map, the picked project in the build: its own time - so far, while it builds - against its usual, or how
+/// it failed.
 pub(super) fn build_details(
     ui: &Ui,
     controller: &Controller,
@@ -228,6 +247,12 @@ pub(super) fn build_details(
             _ => "",
         };
         text.push_str(&format!(" · usual {}{mark}", took(usual)));
+    }
+    if let Some(elapsed) = layer.elapsed.filter(|_| layer.run.state(at) == ProjectState::Building) {
+        text.push_str(&format!(" · {}", took(build_fill::so_far(layer.run, at, elapsed))));
+        if let Some(usual) = usual {
+            text.push_str(&format!(" · usual {}", took(usual)));
+        }
     }
     if layer.critical.contains(&at) {
         text.push_str(&format!(" · on the {}", plug::limit(ui).unwrap_or_else(|| CRITICAL.into())));
@@ -459,11 +484,25 @@ pub(super) fn drawn(
         .collect();
     let (edges, motions) = edges(ui, map, shown, view, look, layer);
     let mut drawn = Map::draw(&nodes, &edges, &motions);
+    if let Some(layer) = layer {
+        fill(ui, map, shown, look, layer, &mut drawn);
+    }
     super::magi::screens::code::corners(ui, &mut drawn, nodes.len());
     if layer.is_none() {
         spread::dress(ui, &mut drawn, &shown.parts, (&edges, shown.links.len()));
     }
     drawn
+}
+
+/// The build's boxes filled as far as their projects are; what's dimmed isn't.
+fn fill(ui: &Ui, map: &CodeMap, shown: &Shown, look: Look, layer: &Layer, drawn: &mut Map) {
+    let of = |at: usize| layer.run.at_path(&map.parts[at].path).and_then(|place| layer.fill(place));
+    let is_in_build = |at: usize| map.parts[at].inside.is_none() && !shown.dim.contains(&at);
+    for (index, &at) in shown.parts.iter().enumerate().filter(|(_, at)| is_in_build(**at)) {
+        if let Some(fill) = of(at) {
+            drawn.fill(index, look.bare, fill.share, |cell| build_fill::paint(&ui.theme, fill, cell));
+        }
+    }
 }
 
 /// The map as its scale has it - at the normal one with as much in its boxes as fits the room, names cut when nothing

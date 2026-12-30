@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.212.0] - 2026-12-30
+
+### Added
+- The build map's boxes fill as their projects build: from the left, each project's own time so far against its usual build time. Past its usual time a box turns amber and says `overtime`; a finished one's tint fades out. A project that's never been built here before has no usual time and doesn't fill. The line under the map says the picked project's time so far and its usual one while it builds (`building · 4.2s · usual 9.1s`).
+
 ## [1.211.0] - 2026-12-30
 
 ### Added

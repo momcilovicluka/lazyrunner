@@ -25,6 +25,7 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::build_map::{BuildRun, ProjectState};
 use lazyrunner_core::run::code::{CodeMap, Kind, Link, STACK, Stack};
 
+use super::build_fill;
 use super::code_draw::{self, Look, MINI};
 use super::graph;
 use super::magi::screens::code_spread as spread;
@@ -731,10 +732,12 @@ pub fn click(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, d
     true
 }
 
-/// Whether the tab moves: a level zooming, focus fading, its edges drawing in, a cycle's pulse.
+/// Whether the tab moves: a level zooming, focus fading, its edges drawing in, a cycle's pulse, a build filling its
+/// boxes.
 pub fn animating(ui: &Ui, controller: &Controller) -> bool {
     let Some(view) = view(ui) else { return false };
-    let building = view.build.as_deref().and_then(|key| controller.build_run(key)).is_some_and(|run| run.running());
+    let run = view.build.as_deref().and_then(|key| controller.build_run(key));
+    let building = run.is_some_and(|run| run.running() || build_fill::lingers(ui, controller, run));
     moving(ui) && (controller.reading_code() || since(ui, view) < PULSE || building || spread::moving(ui))
 }
 
@@ -960,6 +963,8 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         critical: run.critical_path(),
         spinner: super::columns::spinner(ui),
         plugs: super::magi::screens::plugs::plugs(ui, controller, run),
+        fills: build_fill::fills(ui, controller, run),
+        elapsed: build_fill::elapsed(ui, controller, run),
     });
     let mut below = details(ui, controller, map, &shown, width);
     if let (Some(layer), Some(at)) = (&layer, shown.picked) {

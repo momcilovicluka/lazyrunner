@@ -11,7 +11,12 @@ const STEP: f64 = 0.02;
 /// `color` when it reads on `back`, else its hue darker or lighter - to the side `text`, which is made for `back`, is
 /// on - until it does, or reads as well as `text`.
 pub fn on(color: Rgb, back: Rgb, text: Rgb) -> Rgb {
-    let least = contrast(text, back).min(ENOUGH);
+    reaching(color, back, text, ENOUGH)
+}
+
+/// As [`on`], for a contrast of `wanted`.
+pub fn reaching(color: Rgb, back: Rgb, text: Rgb, wanted: f64) -> Rgb {
+    let least = contrast(text, back).min(wanted);
     if contrast(color, back) >= least {
         return color;
     }
