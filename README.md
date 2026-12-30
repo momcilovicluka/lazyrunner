@@ -1626,8 +1626,10 @@ build over its projects - the running build, else its last (a Rust or Java app's
 queued, building (spinning), `✓` with its own time - from when the last project it references was done - `✗` failed,
 or not built when the build stopped first; projects the build doesn't have are dimmed. The **critical path** - the
 chain of references that decided how long the build took - is in the accent colour, and the row under the keys says
-`Orders built in 52s · critical path 38s of 52s` (or how far a running build is). Under the map the picked project
-says its time in this build against its usual, and whether it's on the critical path. Where it comes from: the
+`Orders built in 52s · critical path 38s of 52s` (or how far a running build is). A building project's box fills from
+its left against its usual build time; past it the box is amber and says `overtime`, and one that's never been built
+here before doesn't fill. Under the map the picked project says its time in this build against its usual, while it
+builds too (`building · 4.2s · usual 9.1s`), and whether it's on the critical path. Where it comes from: the
 `<ProjectReference>`s, and MSBuild's own `Project -> output.dll` lines, stamped as they arrive - no new tooling. Each
 project's own time goes into the durations (`D`, **Projects built**), so they say which project got slower; an app's
 last build is kept, so `D` opens it in the next session too. `b` again hides it.

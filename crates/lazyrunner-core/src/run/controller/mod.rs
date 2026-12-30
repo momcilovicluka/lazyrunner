@@ -400,6 +400,8 @@ pub struct Controller {
     build_units: HashMap<String, usize>,
     /// Each app's build as a map (#82): the running one, else the last, kept across sessions.
     pub build_runs: HashMap<String, crate::run::build_map::BuildRun>,
+    /// When each app's last build of this session began.
+    pub builds_began: HashMap<String, Instant>,
     /// What reads the running build of a Rust or Java app into its map (#95).
     build_reader: Option<crate::run::build_map_reader::Reader>,
     /// The CPU capture under way (#83), each app's kept captures, the one just done, and dotnet-trace installing.
@@ -678,6 +680,7 @@ impl Controller {
             build_units: HashMap::new(),
             build_reader: None,
             build_runs,
+            builds_began: HashMap::new(),
             profiling: None,
             profiles,
             last_profiled: None,

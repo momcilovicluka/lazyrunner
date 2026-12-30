@@ -249,6 +249,7 @@ impl Controller {
                 if let Some(since) = self.since_start() {
                     self.timeline_entry(key).build_from = Some(since);
                 }
+                self.builds_began.insert(key.to_string(), started);
                 self.building = Some(ToolJob {
                     key: key.to_string(),
                     id,
@@ -265,6 +266,7 @@ impl Controller {
                 BuildStep::Started
             }
             Err(error) => {
+                self.builds_began.remove(key);
                 if self.build_reader.take().is_some() {
                     self.build_runs.remove(key);
                 }

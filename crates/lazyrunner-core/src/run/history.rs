@@ -207,9 +207,18 @@ impl Durations {
 
     /// How long a run of it usually takes: the median of its last successful ones, once it has one.
     pub fn usual(&self, kind: Kind, key: &str) -> Option<f64> {
-        let item = self.item(kind, key)?;
-        let mut done: Vec<f64> =
-            item.runs.iter().rev().filter(|run| run.ok).map(|run| run.sec).take(TREND_BASE_RUNS).collect();
+        self.usual_but(kind, key, 0)
+    }
+
+    /// How long a run of it usually took before its last successful one: what that one was up against.
+    pub fn usual_before(&self, kind: Kind, key: &str) -> Option<f64> {
+        self.usual_but(kind, key, 1)
+    }
+
+    /// The median of its last successful runs, the newest `skipped` of them left out.
+    fn usual_but(&self, kind: Kind, key: &str, skipped: usize) -> Option<f64> {
+        let done = self.item(kind, key)?.runs.iter().rev().filter(|run| run.ok).map(|run| run.sec);
+        let mut done: Vec<f64> = done.skip(skipped).take(TREND_BASE_RUNS).collect();
         (!done.is_empty()).then(|| median(&mut done))
     }
 
@@ -300,6 +309,22 @@ mod tests {
         assert_eq!(trend.usual, Some(13.0));
         assert_eq!(trend.change, Some(1.0));
         assert_eq!(trend.notable(), Some(1.0));
+    }
+
+    #[test]
+    fn a_run_just_kept_was_up_against_those_before_it() {
+        let temp = TempDir::new("usual-before");
+        let mut durations = Durations::load(temp.path());
+        let mut add = |sec: f64, ok: bool| {
+            durations.add(Kind::Project, "orders/Orders.Core", "Orders.Core", sec, ok);
+            let of = |usual: fn(&Durations, Kind, &str) -> Option<f64>| {
+                usual(&durations, Kind::Project, "orders/Orders.Core")
+            };
+            (of(Durations::usual), of(Durations::usual_before))
+        };
+        assert_eq!(add(4.0, true), (Some(4.0), None), "its first: nothing before it");
+        assert_eq!(add(8.0, true), (Some(6.0), Some(4.0)));
+        assert_eq!(add(99.0, false), (Some(6.0), Some(4.0)), "a failed one isn't counted");
     }
 
     #[test]

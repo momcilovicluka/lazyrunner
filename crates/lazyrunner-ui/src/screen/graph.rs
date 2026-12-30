@@ -6,10 +6,15 @@
 //! target. No line runs behind a box.
 
 mod cut;
+mod fill;
 mod flow;
+
+pub use fill::Reached;
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
+
+use ratatui::style::Style;
 
 use super::mouse::Target;
 use super::seg::{Seg, seg};
@@ -87,12 +92,24 @@ struct Cell {
     double: bool,
     color: C,
     bg: Option<C>,
+    /// A style of its own over those colours (a box's fill).
+    style: Option<Style>,
     target: Option<Target>,
 }
 
 impl Default for Cell {
     fn default() -> Self {
-        Self { text: None, mask: 0, ends: None, dashed: false, double: false, color: C::Gray, bg: None, target: None }
+        Self {
+            text: None,
+            mask: 0,
+            ends: None,
+            dashed: false,
+            double: false,
+            color: C::Gray,
+            bg: None,
+            style: None,
+            target: None,
+        }
     }
 }
 
@@ -561,8 +578,7 @@ impl Map {
 
     fn put(&mut self, x: usize, y: usize, text: &str, color: C, bg: Option<C>, target: Option<Target>) {
         if let Some(cell) = self.cell(x, y) {
-            *cell =
-                Cell { text: Some(text.into()), mask: 0, ends: None, dashed: false, double: false, color, bg, target };
+            *cell = Cell { text: Some(text.into()), color, bg, target, ..Cell::default() };
         }
     }
 
@@ -690,12 +706,15 @@ impl Map {
                     }
                     used += text.width();
                     match segs.last_mut() {
-                        Some(last) if last.fg == cell.color && last.bg == cell.bg && last.target == cell.target => {
+                        Some(last)
+                            if (last.fg, last.bg, last.style) == (cell.color, cell.bg, cell.style)
+                                && last.target == cell.target =>
+                        {
                             last.text.push_str(text);
                         }
                         _ => {
                             let mut part = seg(text, cell.color);
-                            part.bg = cell.bg;
+                            (part.bg, part.style) = (cell.bg, cell.style);
                             part.target = cell.target;
                             segs.push(part);
                         }

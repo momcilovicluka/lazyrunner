@@ -114,6 +114,11 @@ impl Theme {
         self.fg.get(&color).and_then(|code| sgr(code).fg).and_then(color_rgb)
     }
 
+    /// The colour `color` is as a background, as [`Self::rgb`] says one of text.
+    pub fn back_rgb(&self, color: C) -> Option<(u8, u8, u8)> {
+        self.bg.get(&color).and_then(|code| sgr(code).bg).and_then(color_rgb)
+    }
+
     /// The background the theme gives the terminal, if it gives one.
     pub fn background(&self) -> Option<(u8, u8, u8)> {
         let hex = self.terminal.as_ref()?.1.as_deref()?.strip_prefix('#')?;
@@ -123,7 +128,7 @@ impl Theme {
 
     /// `color` as it reads on the selection bar, when its own shade there doesn't: the same hue, darker or lighter.
     fn on_bar(&self, color: C) -> Option<(u8, u8, u8)> {
-        let bar = self.bg.get(&C::FocusBack).and_then(|code| sgr(code).bg).and_then(color_rgb)?;
+        let bar = self.back_rgb(C::FocusBack)?;
         let shade = self.rgb(color)?;
         let readable = super::readable::on(shade, bar, self.rgb(C::FocusText)?);
         (readable != shade).then_some(readable)

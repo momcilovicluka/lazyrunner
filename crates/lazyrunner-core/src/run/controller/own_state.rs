@@ -85,6 +85,7 @@ impl Controller {
         (self.audits, self.log_levels, self.build_runs, self.profiles) = (audits, log_levels, build_runs, profiles);
         (self.build_warnings, self.test_history, self.test_runs, self.coverage) =
             (build_warnings, test_history, test_runs, coverage);
+        self.builds_began.clear();
         self.code_map = super::code_map::CodeMapJob::default();
         let logs = self.own_dir.join(LOGS);
         let mut problems = Vec::new();
