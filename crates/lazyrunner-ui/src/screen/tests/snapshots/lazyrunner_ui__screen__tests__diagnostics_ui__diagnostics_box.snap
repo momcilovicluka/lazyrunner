@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/diagnostics_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━┳ ■ Billing   ○ stopped ──┬ ■ Shop   ○ stopped ─────┬ ■ Docs   ○ stopped ─────┬ ■ Console   ○ stopped ───
+                         ┃                         │   dev server · dev      │   watch build · watch   │   live · dev
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃┌─ Diagnostics · Sample ─────────────────────────────────────────────────────┐
+            ◆            ┃│   g  New diagnostics zip               leaves your project out             │
+                         ┃│   c  Clean up…                         286 B to free                       │
+    not started yet      ┃│                                                                            │            ■
+                         ┃│   Earlier zips · the last 5 are kept                                       │
+    port 47201 · free    ┃│   ▸ 12 Nov 2025       v1.209.0      684 B                                  │    not started yet
+                         ┃│     29 Oct 2025       v1.35.0       286 B  ! holds your apps' output       │
+     u  starts it        ┃│ Enter look inside · o in folder · y copy path · d delete · Esc closes      │    port 47303 · free
+     b  builds it        ┃└────────────────────────────────────────────────────────────────────────────┘
+     U  starts all       ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                     :  commands   x  menu   ?  keys   ,  settings   q  quit

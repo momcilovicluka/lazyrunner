@@ -3,6 +3,14 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.211.0] - 2026-12-30
+
+### Added
+- The diagnostics zips have a box of their own: `,` `A` then `z` lists the ones written before, newest first, with the lazyrunner that wrote each and its size, and `g` writes a new one. `Enter` looks inside a zip right there, so you can see what's in it before you attach it; `o` shows it in its folder, `y` copies its path and `d` deletes it after a y/n. A zip an older lazyrunner made says so when it holds your apps' output. `c` cleans up: older zips, the old bug report zips and the logs from before the current ones, picked with `Space` and gone after one y/n that says how much it frees; logs being written now are never touched (#131, thanks @ognjen004028).
+
+### Changed
+- `,` `A` then `z` opens that box instead of writing a zip right away: `g` does that now. Only the last 5 zips are kept as a new one is written.
+
 ## [1.210.1] - 2026-12-29
 
 ### Fixed

@@ -34,6 +34,9 @@ pub mod database_files;
 pub mod database_jobs;
 pub mod db_rows;
 pub mod db_sync;
+pub mod diagnostics;
+pub mod diagnostics_files;
+pub mod diagnostics_paint;
 pub mod diff;
 pub mod dive;
 pub mod divergence;
@@ -330,6 +333,8 @@ pub enum Overlay {
     },
     /// `Alt+h`: the kinds of lines a column leaves out, or could.
     HiddenLines(Box<hidden_lines::View>),
+    /// `, A z`: the diagnostics zips, what's inside one, a clean-up (#131).
+    Diagnostics(Box<diagnostics::View>),
     /// `x` then `e`: what an app is started with; the picked variable, when Space showed it, the override being
     /// typed, whether only the overrides show, and the override saved last (its row flashes).
     Sheet {
@@ -463,6 +468,7 @@ impl Overlay {
             Self::Launch { .. } => "launch",
             Self::LogLevels { .. } => "log levels",
             Self::HiddenLines(_) => "hidden lines",
+            Self::Diagnostics(_) => "diagnostics",
             Self::Repeats { .. } => "repeats",
             Self::ShareQr { .. } => "qr code",
             Self::Crashes { .. } => "crashes",
@@ -686,6 +692,8 @@ pub struct Ui {
     pub log_newest: Option<(String, Instant)>,
     /// Requests sent again (p in the requests view): how each went, once it has.
     pub replays: Vec<std::sync::mpsc::Receiver<(lazyrunner_core::output::Hue, String)>>,
+    /// A diagnostics zip being written.
+    pub zip_writing: Option<diagnostics::Writing>,
     /// `L` was pressed: the loop opens the git tool.
     pub git_tool_wanted: bool,
     /// `Enter` on a worktree (#36): the loop switches lazyrunner to it.
@@ -876,6 +884,7 @@ impl Ui {
             phases: phases::Phases::default(),
             log_newest: None,
             replays: Vec::new(),
+            zip_writing: None,
             git_tool_wanted: false,
             switch_root: None,
             take_over: None,
@@ -1199,6 +1208,7 @@ impl Ui {
             || worktree_new::typing(self);
         typing
             || jobs::stepping(self)
+            || diagnostics::stepping(self)
             || !self.marquees.borrow().is_empty()
             || self.busy.is_some()
             || controller.building.is_some()
@@ -1376,6 +1386,7 @@ fn boxed_over(overlay: &Overlay) -> bool {
             | Overlay::Launch { .. }
             | Overlay::LogLevels { .. }
             | Overlay::HiddenLines(_)
+            | Overlay::Diagnostics(_)
             | Overlay::Repeats { .. }
             | Overlay::ShareQr { .. }
             | Overlay::Crashes { .. }
@@ -1397,6 +1408,7 @@ fn body(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> Vec<
     database_files::poll(ui, controller);
     pull_view::poll(ui, controller);
     db_sync::poll(ui, controller);
+    diagnostics::poll(ui, controller);
     if theme_picker::picking(ui) {
         return with_theme_picker(ui, controller, width, rows);
     }
@@ -1487,6 +1499,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Launch { .. }) => return launch::rows(ui, controller, width, rows),
         Some(Overlay::LogLevels { .. }) => return log_levels::rows(ui, controller, width, rows),
         Some(Overlay::HiddenLines(_)) => return hidden_lines::rows(ui, controller, width, rows),
+        Some(Overlay::Diagnostics(_)) => return diagnostics_paint::rows(ui, controller, width, rows),
         Some(Overlay::Repeats { .. }) => return repeat::history_rows(ui, controller, width, rows),
         Some(Overlay::ShareQr { .. }) => return share::rows(ui, controller, width, rows),
         Some(Overlay::Crashes { .. }) => return crashes::rows(ui, controller, width, rows),

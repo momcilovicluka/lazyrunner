@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/diagnostics_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━┳ ■ Billing   ○ stopped ──┬ ■ Shop   ○ stopped ─────┬ ■ Docs   ○ stopped ─────┬ ■ Console   ○ stopped ───
+                         ┃                         │   dev server · dev      │   watch build · watch   │   live · dev
+                         ┃                         │                         │                         │
+     ┌─ Diagnostics · 12 Nov 2025 · v1.209.0 ───────────────────────────────────────────────────────────────────────────────┐
+     │   about.txt  settings.json  lazyrunner.log                                                                           │
+     │                                                                                                                      │
+     │  12:00:01 line 1                                                                                                     │
+     │  12:00:02 line 2                                                                                                     │
+     │  12:00:03 line 3                                                                                                     │
+     │  12:00:04 line 4                                                                                                     │
+     │  12:00:05 line 5                                                                                                     │
+     │  12:00:06 line 6                                                                                                     │
+     │  12:00:07 line 7                                                                                                     │
+     │  12:00:08 line 8                                                                                                     │
+    n│  12:00:09 line 9                                                                                                     │
+     │  12:00:10 line 10                                                                                                    │
+    p│  12:00:11 line 11                                                                                                    │
+     │  12:00:12 line 12                                                                                                    │
+     │  12:00:13 line 13                                                                                                    │
+     │  12:00:14 line 14                                                                                                    │
+     │  12:00:15 line 15                                                                                                    │
+     │  12:00:16 line 16                                                                                                    │
+     │  12:00:17 line 17                                                                                                    │
+     │  12:00:18 line 18                                                                                                    │
+     │  12:00:19 line 19                                                                                                    │
+     │  lines 1-19 of 80                                                                                                    │
+     │ j k scroll · h l another file · o show in folder · y copy path · d delete · Esc back                                 │
+     └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                     :  commands   x  menu   ?  keys   ,  settings   q  quit

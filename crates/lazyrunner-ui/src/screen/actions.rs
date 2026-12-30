@@ -524,7 +524,7 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
         )
         .safe(),
         action("Help", "?", "Key reference", "", Run::Help).safe(),
-        action("Help", ", A z", "Diagnostics zip to attach", "", Run::Diagnostics).safe(),
+        action("Help", ", A z", "Diagnostics zip to attach", "look inside, clean up", Run::Diagnostics).safe(),
         action("Help", ", A v", "Snapshot of this run, to hand on", "a read-only page", Run::Snapshot).safe(),
         action("Help", ":", "Command palette", "", Run::Palette).safe().alt(&["Ctrl+P"]),
     ]);
