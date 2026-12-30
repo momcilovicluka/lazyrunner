@@ -22,12 +22,14 @@ use serde_json::Value;
 
 use super::Ui;
 use super::checklist::Checklist;
+use super::diagnostics_files::{self, FOLDER, PREFIX};
 use super::scrub::{self, Scrub};
 use crate::svg;
 
-const FOLDER: &str = "diagnostics";
 /// The log's line for a zip written: these around its path.
 pub const WRITTEN: &str = "Diagnostics zip: ";
+/// The extension of a zip that isn't whole yet.
+const PART: &str = "zip.part";
 pub const SHARE: &str = " - look over its log before you share it";
 /// What isn't in it, said in it: whoever reads it knows to ask.
 const LEFT_OUT: &str = "Left out: the project's names, paths, queries and addresses, the apps' output and the picture of \
@@ -171,8 +173,12 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
-/// `, A z`: gathers the report, then writes it in the background; the log says where it went.
+/// `g` in the diagnostics box: gathers the report, then writes it in the background, unless one is being written; the
+/// log says where it went, and only the last few stay.
 pub fn write(ui: &mut Ui, controller: &mut Controller) {
+    if ui.zip_writing.is_some() {
+        return;
+    }
     let size = crossterm::terminal::size().unwrap_or(SCREEN);
     let profile = lazyrunner_core::json::read(&controller.project.path).unwrap_or(Value::Null);
     let mut files: Vec<(String, Vec<u8>)> = vec![
@@ -180,11 +186,19 @@ pub fn write(ui: &mut Ui, controller: &mut Controller) {
         ("profile.json".into(), pretty(&scrub::profile(&profile))),
         ("lazyrunner.log".into(), Scrub::new(controller).log(controller).into_bytes()),
     ];
+    // What was on screen before the diagnostics box: the box itself tells nothing.
+    let own_box = ui.overlay.take();
+    let behind = ui.behind.take();
+    ui.overlay = behind;
     let about = doing(ui, controller, size);
+    ui.behind = std::mem::replace(&mut ui.overlay, own_box);
     let stamp = jiff::ZonedDateTime::now().strftime(lazyrunner_core::time::STAMP);
-    let path = controller.state_folder().join(FOLDER).join(format!("lazyrunner-diagnostics-{stamp}.zip"));
+    let path = controller.state_folder().join(FOLDER).join(format!("{PREFIX}{stamp}.zip"));
     let (send, receive) = std::sync::mpsc::channel();
     ui.replays.push(receive);
+    let (tell, writing) = std::sync::mpsc::channel();
+    ui.zip_writing = Some(writing);
+    let state = controller.state_folder().to_path_buf();
     controller.add_log("Writing the diagnostics zip…", Hue::DarkGray);
     std::thread::spawn(move || {
         let tools: Vec<String> = checks::tool_versions()
@@ -196,8 +210,15 @@ pub fn write(ui: &mut Ui, controller: &mut Controller) {
             ("about.txt".into(), format!("{about}\n\ntools:\n{}\n\n{LEFT_OUT}\n", tools.join("\n")).into_bytes()),
         );
         let said = match zip(&path, &files) {
-            Ok(()) => (Hue::Green, format!("{WRITTEN}{}{SHARE}", path.display())),
-            Err(error) => (Hue::Red, format!("✗ Couldn't write the diagnostics zip: {error}")),
+            Ok(()) => {
+                diagnostics_files::prune(&state);
+                let _ = tell.send(Some(path.clone()));
+                (Hue::Green, format!("{WRITTEN}{}{SHARE}", path.display()))
+            }
+            Err(error) => {
+                let _ = tell.send(None);
+                (Hue::Red, format!("✗ Couldn't write the diagnostics zip: {error}"))
+            }
         };
         let _ = send.send(said);
     });
@@ -212,20 +233,35 @@ pub fn written(text: &str) -> Option<&str> {
 pub fn reveal(ui: &Ui, controller: &mut Controller, link: usize) {
     let Some(links::Target::File { path, .. }) = ui.links.get(link) else { return };
     let zip = std::path::PathBuf::from(path);
+    show(ui, controller, &zip);
+}
+
+/// The zip in the file manager; the log says so.
+pub fn show(ui: &Ui, controller: &mut Controller, zip: &Path) {
     let name = zip.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
     if !zip.exists() {
         controller.add_log(format!("{name} isn't there any more"), Hue::Yellow);
-    } else if (ui.revealer)(&zip) {
+    } else if (ui.revealer)(zip) {
         controller.add_log(format!("Showing {name} in its folder"), Hue::DarkGray);
     } else {
         controller.add_log(format!("✗ Couldn't show {name} in its folder"), Hue::Red);
     }
 }
 
+/// Writes the zip beside its place and moves it there once it's whole: a failed one leaves nothing behind.
 fn zip(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
+    let part = path.with_extension(PART);
+    let written = fill(&part, files).and_then(|()| std::fs::rename(&part, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written
+}
+
+fn fill(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path)?);
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (name, bytes) in files {
@@ -239,6 +275,20 @@ fn zip(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_zip_that_cant_be_written_leaves_nothing_behind() {
+        let temp = lazyrunner_core::testing::TempDir::new("bundle-failed");
+        let taken = temp.path().join("taken.zip");
+        std::fs::create_dir_all(taken.join("full")).expect("made");
+        let files = [("about.txt".to_string(), b"lazyrunner".to_vec())];
+        assert!(zip(&taken, &files).is_err());
+        zip(&temp.path().join("fine.zip"), &files).expect("written");
+        let mut left: Vec<_> =
+            std::fs::read_dir(temp.path()).expect("read").flatten().map(|entry| entry.file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["fine.zip", "taken.zip"]);
+    }
 
     #[test]
     fn secrets_are_masked_in_lines() {

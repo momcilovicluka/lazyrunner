@@ -380,6 +380,7 @@ fn select(ui: &mut Ui, controller: &mut Controller, index: usize) {
         ) => *index,
         Some(Overlay::Requests(view)) => view.index,
         Some(Overlay::HiddenLines(view)) => view.index,
+        Some(Overlay::Diagnostics(view)) => super::diagnostics::picked_row(view),
         Some(
             Overlay::Install { index }
             | Overlay::Copy { index }

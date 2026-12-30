@@ -4604,10 +4604,10 @@ async fn ctrl_o_jumps_back_to_where_you_were_and_alt_right_forward_again() {
     assert!(screen.controller.log.iter().any(|entry| entry.text.starts_with("Skipped a place")), "the gone one");
 }
 
-/// What `, A z` writes: each file's name and text, and the line the log says about it.
+/// What `, A z g` writes: each file's name and text, and the line the log says about it.
 fn diagnostics(screen: &mut Screen) -> (Vec<(String, String)>, Hue, String) {
     use std::io::Read as _;
-    screen.press(", A z");
+    screen.press(", A z g");
     let said = screen.ui.replays.pop().expect("writing in the background").recv_timeout(Duration::from_secs(60));
     let (hue, line) = said.expect("it finishes");
     assert_eq!(hue, Hue::Green, "{line}");
@@ -7126,6 +7126,7 @@ mod code_languages_ui;
 mod compare_all_ui;
 mod compare_suites_ui;
 mod compare_ui;
+mod diagnostics_ui;
 mod endpoints_ui;
 mod event_requests_ui;
 mod events_ui;

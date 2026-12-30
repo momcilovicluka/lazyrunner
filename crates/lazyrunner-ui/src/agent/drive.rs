@@ -164,9 +164,11 @@ fn typing(ui: &Ui) -> bool {
     keys::prompt(ui) && ui.user_key_at.is_some_and(|at| ui.now.saturating_duration_since(at) < TYPING)
 }
 
-/// What `y` would send now: requests that change data, once the user said so.
+/// What `y` would send or delete now: requests that change data, files - once the user said so.
 fn sends(ui: &Ui) -> Option<String> {
-    crate::screen::burst::asking(ui).or_else(|| crate::screen::compare::asking(ui))
+    crate::screen::burst::asking(ui)
+        .or_else(|| crate::screen::compare::asking(ui))
+        .or_else(|| crate::screen::diagnostics::asking(ui))
 }
 
 /// Presses keys as the user would - in follow mode too - for what no tool covers.

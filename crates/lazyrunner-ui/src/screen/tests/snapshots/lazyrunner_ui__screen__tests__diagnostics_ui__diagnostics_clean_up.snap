@@ -1,0 +1,38 @@
+---
+source: crates/lazyrunner-ui/src/screen/tests/diagnostics_ui.rs
+expression: frame
+---
+ ▸ ◆ Orders   ○ stopped ━┳ ■ Billing   ○ stopped ──┬ ■ Shop   ○ stopped ─────┬ ■ Docs   ○ stopped ─────┬ ■ Console   ○ stopped ───
+                         ┃                         │   dev server · dev      │   watch build · watch   │   live · dev
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃┌─ Diagnostics · clean up ───────────────────────────────────────────────────┐
+            ◆            ┃│   [x] 1 old bug report zip                 286 B  with the apps' output    │
+                         ┃│   [x] previous log of gone-app              50 B                           │
+    not started yet      ┃│   [x] previous log of Orders                3 KB                           │            ■
+                         ┃│                                                                            │
+    port 47201 · free    ┃│  4 KB picked                                                               │    not started yet
+                         ┃│  The logs being written now stay, and so does everything else.             │
+     u  starts it        ┃│ Space picks · a all or none · Enter deletes the picked ones · Esc back     │    port 47303 · free
+     b  builds it        ┃└────────────────────────────────────────────────────────────────────────────┘
+     U  starts all       ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+                         ┃                         │                         │                         │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ lazyrunner   ○ stopped   ⎇ main   DB ShopLocal @ localhost   /work/sample
+  u  start   b  build   U  start all                                     :  commands   x  menu   ?  keys   ,  settings   q  quit
