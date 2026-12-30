@@ -9,7 +9,7 @@ use super::Controller;
 use crate::output::Hue;
 use crate::profile::{App, Compose, services};
 use crate::run::Event;
-use crate::run::compose::{self, Asked, Service, State};
+use crate::run::compose::{self, Asked, Config, Service, State};
 use crate::run::engine::Engine;
 
 /// How often a running compose app's services are asked for.
@@ -29,6 +29,8 @@ pub struct Composed {
     /// The ports each app's services publish, as its compose file says; the apps asked about.
     ports: HashMap<String, Vec<u16>>,
     asked: Vec<String>,
+    /// The apps whose compose file has a Seq.
+    with_seq: Vec<String>,
     /// What runs the containers, or that nothing here can, once known; whether it's being looked for.
     engine: Option<Result<Engine, String>>,
     looking: bool,
@@ -199,13 +201,26 @@ impl Controller {
         true
     }
 
-    /// The ports a compose file says its services publish, once read.
-    pub(super) fn compose_ports_arrived(&mut self, key: String, ports: Result<Vec<u16>, String>) {
-        let ports = ports.unwrap_or_else(|error| {
+    /// What a compose file says of its services, once read.
+    pub(super) fn compose_config_arrived(&mut self, key: String, config: Result<Config, String>) {
+        let config = config.unwrap_or_else(|error| {
             self.pane(&key, &format!("{} compose config: {error}", self.engine_name()), Hue::DarkGray);
-            Vec::new()
+            Config::default()
         });
-        self.composed.ports.insert(key, ports);
+        self.composed.with_seq.retain(|with| *with != key);
+        if config.has_seq {
+            self.composed.with_seq.push(key.clone());
+        }
+        self.composed.ports.insert(key, config.ports);
+    }
+
+    /// Whether a Seq is among a compose app's services, by its compose file or the profile's list.
+    pub(super) fn composes_seq(&self, app: &App) -> bool {
+        let listed = app
+            .command()
+            .and_then(|command| command.compose.as_ref())
+            .is_some_and(|compose| compose.built_in.iter().any(|service| compose::is_seq(service.recipe.image)));
+        listed || self.composed.with_seq.contains(&app.key)
     }
 
     /// Whether a compose app's services are up.
@@ -242,10 +257,10 @@ impl Controller {
                 (Ok(_), Some(asked)) => {
                     let (key, events) = (app.key.clone(), self.events.clone());
                     tokio::task::spawn_blocking(move || {
-                        let _ = events.send(Event::ComposePorts { key, ports: asked.config_ports() });
+                        let _ = events.send(Event::ComposeConfig { key, config: asked.config() });
                     });
                 }
-                (Err(error), _) => self.compose_ports_arrived(app.key.clone(), Err(error.clone())),
+                (Err(error), _) => self.compose_config_arrived(app.key.clone(), Err(error.clone())),
                 _ => {}
             }
         }
@@ -456,7 +471,7 @@ mod tests {
         controller.states[0].status = Status::Stopped;
         let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = held.local_addr().unwrap().port();
-        controller.compose_ports_arrived("infra".into(), Ok(vec![port]));
+        controller.compose_config_arrived("infra".into(), Ok(Config { ports: vec![port], ..Config::default() }));
         assert_eq!(controller.app_ports("infra"), [port]);
         controller.start(None, false);
         let log: Vec<String> = controller.log.iter().map(|entry| entry.text.clone()).collect();
@@ -501,7 +516,7 @@ mod tests {
         assert!(controller.waiting_start.is_none(), "stopped: it no longer waits to start");
         controller.engine_arrived(Ok(Engine::Wsl("Ubuntu".into())));
         assert!(controller.wait_for_engine(None, false), "its ports aren't known yet");
-        controller.compose_ports_arrived("infra".into(), Err("no answer in 45s".into()));
+        controller.compose_config_arrived("infra".into(), Err("no answer in 45s".into()));
         assert!(!controller.wait_for_engine(None, false), "nor will they be: it goes on");
         assert_eq!(controller.wsl_engine().as_deref(), Some("Ubuntu"));
         let mut next = running(&temp);

@@ -73,6 +73,7 @@ mod pull_tests;
 mod queries;
 mod runtime;
 pub mod save_points;
+pub mod seq_web;
 mod session;
 pub mod settings;
 mod slots;
@@ -396,6 +397,8 @@ pub struct Controller {
     /// The tasks running, and how each one's last run went.
     task_jobs: Vec<tasks::TaskJob>,
     composed: compose::Composed,
+    /// Whether Seq's page answers yet.
+    seq_web: seq_web::Answers,
     /// The most units a command app's build has compiled in this session (cargo's `Compiling` lines): its bar's end.
     build_units: HashMap<String, usize>,
     /// Each app's build as a map (#82): the running one, else the last, kept across sessions.
@@ -677,6 +680,7 @@ impl Controller {
             command_fingerprints: HashMap::new(),
             task_jobs: Vec::new(),
             composed: compose::Composed::default(),
+            seq_web: seq_web::Answers::default(),
             build_units: HashMap::new(),
             build_reader: None,
             build_runs,
@@ -1035,7 +1039,8 @@ impl Controller {
             Event::HookFailed { event, run, problem } => self.hook_failed(&event, &run, &problem),
             Event::ComposeServices { key, generation, services } => self.compose_arrived(key, generation, services),
             Event::ContainerEngine(engine) => self.engine_arrived(engine),
-            Event::ComposePorts { key, ports } => self.compose_ports_arrived(key, ports),
+            Event::ComposeConfig { key, config } => self.compose_config_arrived(key, config),
+            Event::SeqAnswered { of, ready } => self.seq_answered(of, ready),
             Event::Sql { job, news } => self.sql_news(job, news),
             Event::DatabaseFiles { job, news } => self.files_news(job, news),
             Event::Pull { job, news } => self.pull_news(job, news),

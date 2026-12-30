@@ -4,24 +4,25 @@ expression: screen.frame()
 ---
 
   ┌─ Keys · lazyrunner v<version> ───────────────────────────────────────────────────────────────────────────┐
-  │ You use most                                                                      Alt+S       Share t… │
-  │   ?           Key reference ×1                                                    Alt+q       Show th… │
-  │ Run                                                                               y           Copy (y… │
-  │   Space       Start / stop the focused app                                        D           Duratio… │
-  │   u U         Start · focused / all                                               E           Problems │
-  │   s S         Stop · focused / all                                                V           Events:… │
-  │   r R         Restart · focused / all                                             H           Request… │
-  │   b B         Build · focused / all                                               M           Migrati… │
-  │   .           Repeat the last action                                              A           Audit: … │
-  │   Alt+.       Repeat one of the last few actions                                  P           Ports: … │
-  │   q           Quit                                                                I           Lint: w… │
-  │   Alt+x       The focused app's crashes this session                              K           Stack: … │
-  │ Tools                                                                             K Tab       Code ma… │
-  │   d           Switch database                                                     T           Tests: … │
-  │   i           Install packages: npm ci or npm install                             L           lazygit… │
-  │   i c         npm ci                                                              x           Menu fo… │
-  │   i n         npm install                                                         F           Follow … │
-  │   w W         Open in the browser · focused / all                               View                 … │
+  │ You use most                                                                      Alt+s       Share t… │
+  │   ?           Key reference ×1                                                    Alt+S       Share t… │
+  │ Run                                                                               Alt+q       Show th… │
+  │   Space       Start / stop the focused app                                        y           Copy (y… │
+  │   u U         Start · focused / all                                               D           Duratio… │
+  │   s S         Stop · focused / all                                                E           Problems │
+  │   r R         Restart · focused / all                                             V           Events:… │
+  │   b B         Build · focused / all                                               H           Request… │
+  │   .           Repeat the last action                                              M           Migrati… │
+  │   Alt+.       Repeat one of the last few actions                                  A           Audit: … │
+  │   q           Quit                                                                P           Ports: … │
+  │   Alt+x       The focused app's crashes this session                              I           Lint: w… │
+  │ Tools                                                                             K           Stack: … │
+  │   d           Switch database                                                     K Tab       Code ma… │
+  │   i           Install packages: npm ci or npm install                             T           Tests: … │
+  │   i c         npm ci                                                              L           lazygit… │
+  │   i n         npm install                                                         x           Menu fo… │
+  │   w W         Open in the browser · focused / all                                 F           Follow … │
+  │   Alt+o       Open Seq                                                          View                 … │
   │   o           Open the focused app's log file                                     /           Search … │
   │   O           Open the focused app's last error in your editor                    z           Zoom th… │
   │   e           Start sheet: what the focused app is started with                   Ctrl+O      Jump ba… │
@@ -30,6 +31,5 @@ expression: screen.frame()
   │   Alt+g       What changed for running on the last branch switch                  Alt+h       Hide li… │
   │   Alt+w       Worktrees: the repo's checkouts, and switching to another           v           Raw / p… │
   │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      m           Mark a … │
-  │   Alt+s       Share the focused app through a tunnel (again: stop)                [           Older m… │
   │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
   └────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -30,6 +30,8 @@ pub enum Run {
     Install,
     OpenFocused,
     OpenAll,
+    /// `Alt+o`: Seq's page, on the picked request or the focused app.
+    OpenSeq,
     OpenLog,
     /// O: the focused app's last error in the editor, at its own place (#107).
     OpenInEditor,
@@ -259,6 +261,14 @@ pub fn defaults(ui: &Ui, controller: &Controller) -> Vec<Action> {
             .safe()
             .focused(),
         action("Tools", "W", "Open everything in the browser", "every Swagger and npm app", Run::OpenAll).safe(),
+        action(
+            "Tools",
+            super::seq_web::KEY,
+            "Open Seq",
+            "on the request picked in H, or the focused app's events",
+            Run::OpenSeq,
+        )
+        .safe(),
         action("Tools", "o", "Open the focused app's log file", "its full output", Run::OpenLog).safe().focused(),
         action("Tools", "O", "Open the focused app's last error in your editor", "at its own frame", Run::OpenInEditor)
             .safe()

@@ -225,6 +225,7 @@ fn languages(demo: &mut Demo) {
         detail: detail.into(),
         ports: Vec::new(),
         image: image.into(),
+        ..Service::default()
     };
     let polled = vec![
         service("cache", State::Up, "running (healthy)", "redis:7"),

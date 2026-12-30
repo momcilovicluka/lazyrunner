@@ -41,6 +41,7 @@ const MINIMAL: Bindings = &[
     ("install", &[]),
     ("npm-ci", &[]),
     ("npm-install", &[]),
+    ("open-seq", &[]),
     ("open-log", &[]),
     ("open-in-editor", &["Alt+e"]),
     ("launch-profile", &[]),

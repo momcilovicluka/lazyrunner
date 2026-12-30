@@ -22,6 +22,8 @@ use super::{Exit, Overlay, Picker, Search, Ui};
 const JOBS_KEY: &str = "j";
 /// `Alt+h`, without its Alt: which lines a column hides.
 const HIDE_KEY: &str = "h";
+/// `Alt+o`, without its Alt: Seq's page.
+const SEQ_KEY: &str = "o";
 /// gg: the second g has to follow within this time.
 pub(crate) const CHORD: Duration = Duration::from_millis(600);
 const DEFAULT_WIDTH: f64 = 33.0;
@@ -119,8 +121,9 @@ fn press_key(ui: &mut Ui, controller: &mut Controller, key: KeyEvent) {
         {
             format!("Alt+{name}")
         }
-        // Alt+j opens the background jobs (#120) and Alt+h hides lines, but where a list moves with one it still moves.
-        name if matches!(name.as_str(), JOBS_KEY | HIDE_KEY)
+        // Alt+j opens the background jobs (#120), Alt+h hides lines and Alt+o opens Seq, but where a list moves with
+        // one it still moves, and text being typed is text.
+        name if matches!(name.as_str(), JOBS_KEY | HIDE_KEY | SEQ_KEY)
             && key.modifiers == KeyModifiers::ALT
             && !prompt(ui)
             && !matches!(ui.overlay, Some(Overlay::AllSettings(_))) =>
@@ -337,6 +340,9 @@ pub(super) fn fix_check(
 /// A key a view (tests, requests) doesn't use, run as on the columns; what it opens (settings, the key reference,
 /// the database picker…) goes back to the view when it closes.
 fn from_view(ui: &mut Ui, controller: &mut Controller, name: &str) {
+    if actions::find(ui, controller, name).is_some_and(|action| action.run == Run::OpenSeq) {
+        return action_key(ui, controller, name); // it opens on what the view has picked: the view stays
+    }
     let view = ui.overlay.take();
     action_key(ui, controller, name);
     let opened = ui.overlay.is_some() || ui.picker.is_some() || ui.search.as_ref().is_some_and(|search| search.typing);
@@ -935,6 +941,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
         Run::Install => ui.overlay = Some(Overlay::Install { index: 0 }),
         Run::OpenFocused => open_focused(ui, controller, &key),
         Run::OpenAll => open_all(ui, controller),
+        Run::OpenSeq => super::seq_web::open(ui, controller),
         Run::OpenLog => open_log(ui, controller),
         Run::OpenInEditor => super::editor::column(ui, controller),
         Run::Copy => ui.overlay = Some(Overlay::Copy { index: 0 }),

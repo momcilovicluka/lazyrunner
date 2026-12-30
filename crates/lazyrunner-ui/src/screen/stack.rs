@@ -2,7 +2,7 @@
 //! the profile's order - and the database after the apps that use it. Each edge is the calls one app made to
 //! another (its HTTP client's log, by the port they went to) or the profile's `dependsOn` (dashed until a call is seen),
 //! coloured by its last minute: cyan with calls, red with a failure, with its calls a second on it. Under the map,
-//! every edge's figures. `h` `j` `k` `l` choose an app, `Enter` goes to its column.
+//! every edge's figures. `h` `j` `k` `l` choose an app, `Enter` goes to its column, and on Seq's box to its page.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -567,6 +567,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str) -> bool {
         }
         "f" if picked < count => super::faults::open(ui, picked),
         "F" => controller.clear_faults(None, None),
+        "Enter" if picked < count && super::seq_web::open_box(ui, controller, picked) => {}
         "Enter" if picked < count => {
             ui.overlay = None;
             ui.focus = picked;
@@ -741,9 +742,12 @@ pub fn rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize) -> 
         heading.extend(super::magi::screens::faults::experiment(ui, !controller.faults().is_empty()));
         below[0] = heading;
     }
-    let hint = " h j k l choose an app · Enter its column · c its code · Tab the code map · H M A I T P its screens · p \
-                profile it · f faults on its calls · F take them all away · Esc back";
-    let keys = super::viewbar::keys(hint, width);
+    let enter = if super::seq_web::ready_box(controller, picked).is_some() { "Seq's page" } else { "its column" };
+    let hint = format!(
+        " h j k l choose an app · Enter {enter} · c its code · Tab the code map · H M A I T P its screens · p \
+         profile it · f faults on its calls · F take them all away · Esc back"
+    );
+    let keys = super::viewbar::keys(&hint, width);
     let map_rows = rows.saturating_sub(2 + keys.len() + below.len() + 1).max(3);
     let mut dots = std::mem::take(&mut ui.stack_dots);
     let (model, mut map) = fitting(ui, controller, (picked, opened), &edges, (room, map_rows), &mut dots);

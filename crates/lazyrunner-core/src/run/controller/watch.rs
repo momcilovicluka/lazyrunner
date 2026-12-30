@@ -177,6 +177,7 @@ impl Controller {
         self.expire_calls(now);
         self.tick_code(now);
         self.tick_compose(now);
+        self.tick_seq(now);
         self.tick_recoveries(now);
         self.tick_tunnels(now);
         self.tick_faults();
