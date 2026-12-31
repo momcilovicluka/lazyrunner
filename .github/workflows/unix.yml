@@ -1,0 +1,85 @@
+name: unix
+
+# Linux and macOS, on the branch that prepares their downloads: clippy on the code only they compile, every test, and
+# the binaries a release would publish.
+on:
+  push:
+    branches: [unix]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unix
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the tests
+        run: cargo test --workspace --no-run
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --workspace --no-fail-fast 2>&1 | tee tests.log
+      - name: Clippy
+        if: always()
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}
+          path: tests.log
+
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Install musl's compiler
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update -q && sudo apt-get install -qy musl-tools
+      - name: Build
+        run: cargo build --profile dist -p lazyrunner --target ${{ matrix.target }}
+      - name: Run it
+        shell: bash
+        run: |
+          bin=target/${{ matrix.target }}/dist/lazyrunner
+          ls -la "$bin"; file "$bin"
+          "$bin" --version
+          cd examples/demo && "../../$bin" profile check || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lazyrunner-${{ matrix.target }}
+          path: target/${{ matrix.target }}/dist/lazyrunner
