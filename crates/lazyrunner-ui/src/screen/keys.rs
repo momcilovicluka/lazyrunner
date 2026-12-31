@@ -551,8 +551,8 @@ fn find_match(ui: &mut Ui, controller: &mut Controller, older: bool) {
 
 // ---------------------------------------------------------------- overlays
 
-/// Scrolls a box of lines (the drawing keeps `top` in range).
-fn scroll_box(top: &mut usize, name: &str) {
+/// Scrolls a box of lines (the drawing keeps `top` in range). False: not a key that scrolls.
+pub(super) fn scroll_box(top: &mut usize, name: &str) -> bool {
     match name {
         "j" | "DownArrow" => *top += 1,
         "k" | "UpArrow" => *top = top.saturating_sub(1),
@@ -560,8 +560,9 @@ fn scroll_box(top: &mut usize, name: &str) {
         "Ctrl+U" | "PageUp" => *top = top.saturating_sub(10),
         "g" | "Home" | "<" => *top = 0,
         "G" | "End" | ">" => *top = usize::MAX / 2,
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent) {
@@ -574,13 +575,13 @@ fn overlay_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEv
     }
     match &mut ui.overlay {
         Some(Overlay::Checklist(_)) => {} // press() has it
-        Some(Overlay::Help) => super::overlays::help_key(ui, name, key),
+        Some(Overlay::Help) => super::key_reference::key(ui, name, key),
         Some(Overlay::Themes { .. }) => super::theme_picker::key(ui, controller, name, key),
         Some(Overlay::About { .. }) => super::about::key(ui, controller, name),
         Some(Overlay::Divergence { .. }) => super::divergence::key(ui, name),
         Some(Overlay::Changelog { top, .. }) => match name {
             "Escape" | "q" | "c" => ui.overlay = None,
-            _ => scroll_box(top, name),
+            _ => _ = scroll_box(top, name),
         },
         Some(Overlay::Marks { .. }) => super::marks::key(ui, controller, name, key),
         Some(Overlay::Sheet { .. }) => super::sheet::key(ui, controller, name, key),
@@ -1049,7 +1050,7 @@ fn perform(ui: &mut Ui, controller: &mut Controller, action: &Run) {
             super::settings_view::open(ui, controller, super::settings_view::Tab::Machine, from_menu);
             super::key_editor::open(ui);
         }
-        Run::Help => ui.overlay = Some(Overlay::Help),
+        Run::Help => super::key_reference::open(ui),
         Run::Palette => {
             ui.recent_commands = super::palette::recent(controller);
             ui.overlay = Some(Overlay::Palette { query: String::new(), index: 0 });

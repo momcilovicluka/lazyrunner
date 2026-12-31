@@ -72,13 +72,13 @@ impl Dots {
     }
 }
 
-/// Under a memory chart with the last run's line: what's drawn, as much of it as fits in `inner` cells.
-pub fn caption(chart: Chart, target: &str, inner: usize) -> Vec<Seg> {
-    let name = chart.name();
+/// Under a chart: what's drawn, the last run's line too when there `is_one`, as much of it as fits in `inner` cells.
+pub fn caption(chart: Chart, target: &str, is_one: bool, inner: usize) -> Vec<Seg> {
+    let (name, legend) = (chart.name(), if is_one { LEGEND } else { "" });
     let said = [
-        format!("{name} · last 60 s{target}{LEGEND} · v another"),
-        format!("{name} · last 60 s{target}{LEGEND}"),
-        format!("{name}{target}{LEGEND}"),
+        format!("{name} · last 60 s{target}{legend} · v another"),
+        format!("{name} · last 60 s{target}{legend}"),
+        format!("{name}{target}{legend}"),
     ];
     vec![seg(first_fitting(said, inner, |said| said.chars().count()), C::DarkGray)]
 }
@@ -144,10 +144,13 @@ mod tests {
 
     #[test]
     fn a_caption_drops_the_least_it_says_first() {
-        let said = |inner| text(&caption(Chart::Memory, " · ┄ 2048 MB", inner));
+        let said = |inner| text(&caption(Chart::Memory, " · ┄ 2048 MB", true, inner));
         assert_eq!(said(60), "memory · last 60 s · ┄ 2048 MB · ╌ last run · v another");
         assert_eq!(said(45), "memory · last 60 s · ┄ 2048 MB · ╌ last run");
         assert_eq!(said(NARROW), "memory · ┄ 2048 MB · ╌ last run");
+        let first_run = |inner| text(&caption(Chart::Memory, " · ┄ 2048 MB", false, inner));
+        assert_eq!(first_run(60), "memory · last 60 s · ┄ 2048 MB · v another");
+        assert_eq!(first_run(NARROW), "memory · last 60 s · ┄ 2048 MB");
     }
 
     #[test]

@@ -2,34 +2,34 @@
 source: crates/lazyrunner-ui/src/screen/tests.rs
 expression: screen.frame()
 ---
-
-  ┌─ Keys · lazyrunner v<version> ───────────────────────────────────────────────────────────────────────────┐
-  │ You use most                                                                      Alt+s       Share t… │
-  │   ?           Key reference ×1                                                    Alt+S       Share t… │
-  │ Run                                                                               Alt+q       Show th… │
-  │   Space       Start / stop the focused app                                        y           Copy (y… │
-  │   u U         Start · focused / all                                               D           Duratio… │
-  │   s S         Stop · focused / all                                                E           Problems │
-  │   r R         Restart · focused / all                                             V           Events:… │
-  │   b B         Build · focused / all                                               H           Request… │
-  │   .           Repeat the last action                                              M           Migrati… │
-  │   Alt+.       Repeat one of the last few actions                                  A           Audit: … │
-  │   q           Quit                                                                P           Ports: … │
-  │   Alt+x       The focused app's crashes this session                              I           Lint: w… │
-  │ Tools                                                                             K           Stack: … │
-  │   d           Switch database                                                     K Tab       Code ma… │
-  │   i           Install packages: npm ci or npm install                             T           Tests: … │
-  │   i c         npm ci                                                              L           lazygit… │
-  │   i n         npm install                                                         x           Menu fo… │
-  │   w W         Open in the browser · focused / all                                 F           Follow … │
-  │   Alt+o       Open Seq                                                          View                 … │
-  │   o           Open the focused app's log file                                     /           Search … │
-  │   O           Open the focused app's last error in your editor                    z           Zoom th… │
-  │   e           Start sheet: what the focused app is started with                   Ctrl+O      Jump ba… │
-  │   p           Run the focused app on another launch profile or npm variant        Alt+→       Jump fo… │
-  │   Alt+l       Log levels of the focused app                                       f           Filter … │
-  │   Alt+g       What changed for running on the last branch switch                  Alt+h       Hide li… │
-  │   Alt+w       Worktrees: the repo's checkouts, and switching to another           v           Raw / p… │
-  │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs      m           Mark a … │
-  │ / filters · any key closes · : searches every command · lowercase = focused app, uppercase = all apps  │
-  └────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+               ┌─ Keys · lazyrunner v<version> ─────────────────────────────────────────────────┐
+               │ You use most                                                                 │
+               │   ?           Key reference ×1                                               │
+               │ Run                                                                          │
+               │   Space       Start / stop the focused app                                   │
+               │   u U         Start · focused / all                                          │
+               │   s S         Stop · focused / all                                           │
+               │   r R         Restart · focused / all                                        │
+               │   b B         Build · focused / all                                          │
+               │   .           Repeat the last action                                         │
+               │   Alt+.       Repeat one of the last few actions                             │
+               │   q           Quit                                                           │
+               │   Alt+x       The focused app's crashes this session                         │
+               │ Tools                                                                        │
+               │   d           Switch database                                                │
+               │   i           Install packages: npm ci or npm install                        │
+               │   i c         npm ci                                                         │
+               │   i n         npm install                                                    │
+               │   w W         Open in the browser · focused / all                            │
+               │   Alt+o       Open Seq                                                       │
+               │   o           Open the focused app's log file                                │
+               │   O           Open the focused app's last error in your editor               │
+               │   e           Start sheet: what the focused app is started with              │
+               │   p           Run the focused app on another launch profile or npm variant   │
+               │   Alt+l       Log levels of the focused app                                  │
+               │   Alt+g       What changed for running on the last branch switch             │
+               │   Alt+w       Worktrees: the repo's checkouts, and switching to another      │
+               │   Alt+j       Background jobs: Hangfire's recurring, running and failed jobs │
+               │   Alt+s       Share the focused app through a tunnel (again: stop)           │
+               │ 1-28 of 81 · j k scroll · / filters · any other key closes                   │
+               └──────────────────────────────────────────────────────────────────────────────┘

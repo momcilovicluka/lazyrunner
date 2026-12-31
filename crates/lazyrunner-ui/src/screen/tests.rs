@@ -339,8 +339,8 @@ async fn key_reference() {
     let mut screen = screen("snap-help", json!({}));
     screen.press("?");
     insta::assert_snapshot!(screen.frame());
-    screen.press("j");
-    assert!(screen.ui.overlay.is_none(), "any key closes it");
+    screen.press("Esc");
+    assert!(screen.ui.overlay.is_none());
 }
 
 #[tokio::test]
@@ -7147,6 +7147,7 @@ mod heatmap_ui;
 mod hidden_lines_ui;
 mod hidden_ui;
 mod jobs_ui;
+mod key_reference_ui;
 mod keymap_ui;
 mod keys_ui;
 mod language_calls_ui;

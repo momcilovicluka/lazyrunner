@@ -77,7 +77,7 @@ pub fn key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyEvent)
         "p" => reload(ui, controller),
         "?" => {
             ui.behind = ui.overlay.take();
-            ui.overlay = Some(super::Overlay::Help);
+            super::key_reference::open(ui);
         }
         _ => ui.shake_at = Some(ui.now),
     }
@@ -93,7 +93,7 @@ fn keys_tab_key(ui: &mut Ui, controller: &mut Controller, name: &str, key: &KeyE
         "Escape" | "q" | "," => ui.overlay = None,
         "?" => {
             ui.behind = ui.overlay.take();
-            ui.overlay = Some(super::Overlay::Help);
+            super::key_reference::open(ui);
         }
         _ => {
             if let Some(screen) = screens::Screen::by_bound(ui, name) {

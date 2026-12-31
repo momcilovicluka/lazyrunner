@@ -391,11 +391,11 @@ fn readings(controller: &Controller, index: usize, rolled: &Rolled) -> [Vec<Seg>
 fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> Vec<Vec<Seg>> {
     let chart = Chart::ALL[ui.health_chart % Chart::ALL.len()];
     let offer = chart == Chart::ThreadPool && starving_alert(controller, index);
-    let caption = |extra: String| {
+    let caption = |extra: String, is_told: bool| {
         if offer {
             vec![seg(format!("{} starves · p profile it", chart.name()), C::Yellow)]
         } else {
-            vec![seg(format!("{} · last 60 s{extra} · v another", chart.name()), C::DarkGray)]
+            last_run::caption(chart, &extra, is_told, inner)
         }
     };
     match health_draw::series(controller, index, chart).filter(|(values, _)| !values.is_empty()) {
@@ -422,8 +422,7 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
                     let target = target
                         .zip(chart.metric())
                         .map_or(String::new(), |(target, metric)| format!(" · ┄ {}", metric.say(target)));
-                    let is_told = !behind.is_empty() && !offer;
-                    rows.push(if is_told { last_run::caption(chart, &target, inner) } else { caption(target) });
+                    rows.push(caption(target, !behind.is_empty()));
                 }
             }
             rows
@@ -439,7 +438,7 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
                 nerv::locked(ui).filter(|_| !up).map_or_else(|| format!("{} · {why}", chart.name()), String::from);
             let mut rows: Vec<Vec<Seg>> = (0..CHART_ROWS).map(|_| Vec::new()).collect();
             rows[CHART_ROWS / 2] = vec![seg(format!("{said:^inner$}"), C::DarkGray)];
-            rows.push(caption(String::new()));
+            rows.push(caption(String::new(), false));
             rows
         }
     }
