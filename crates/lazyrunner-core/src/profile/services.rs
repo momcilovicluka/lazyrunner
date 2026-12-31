@@ -9,13 +9,18 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{App, AppKind, Compose};
+use super::{App, AppKind, Command, Compose, Ready};
 use crate::json::text;
 
 /// The profile's field, and the key and name of the app its services are.
 pub const FIELD: &str = "services";
 pub const KEY: &str = "devservices";
 pub const NAME: &str = "Dev services";
+/// The entry for a Seq installed on this computer, instead of one in a container; the key and name of its own app.
+pub const INSTALLED: &str = "seq:installed";
+pub const INSTALLED_KEY: &str = "seq";
+pub const INSTALLED_NAME: &str = "Seq";
+const INSTALLED_RUN: [&str; 3] = ["seq", "service", "start"];
 /// The compose file, and its folder in the checkout's state folder.
 pub const FILE: &str = "compose.yaml";
 /// The file as it was before the list last changed.
@@ -198,7 +203,15 @@ pub fn listed(services: &Value) -> Vec<Service> {
     entries.filter_map(|entry| Service::parse(&text(entry)).ok()).collect()
 }
 
-/// `services`: names of [`RECIPES`], each once, no two on one port.
+/// The keys of the apps the listed services are.
+pub(super) fn keys(services: &Value) -> Vec<&'static str> {
+    let entries: Vec<String> = services.as_array().into_iter().flatten().map(text).collect();
+    let installed = entries.iter().any(|entry| entry == INSTALLED).then_some(INSTALLED_KEY);
+    let contained = entries.iter().any(|entry| entry != INSTALLED).then_some(KEY);
+    contained.into_iter().chain(installed).collect()
+}
+
+/// `services`: names of [`RECIPES`] or [`INSTALLED`], each once, no two on one port.
 pub(super) fn check(services: &Value, problems: &mut Vec<String>) {
     if services.is_null() {
         return;
@@ -208,8 +221,17 @@ pub(super) fn check(services: &Value, problems: &mut Vec<String>) {
         return;
     }
     let mut known: Vec<Service> = Vec::new();
+    let mut installed = false;
     for (index, entry) in services.as_array().into_iter().flatten().enumerate() {
-        let service = match Service::parse(&text(entry)) {
+        let entry = text(entry);
+        if entry == INSTALLED {
+            if installed || known.iter().any(|other| other.recipe.name == INSTALLED_KEY) {
+                problems.push(format!("{FIELD}[{index}] '{INSTALLED_KEY}' is listed twice"));
+            }
+            installed = true;
+            continue;
+        }
+        let service = match Service::parse(&entry) {
             Ok(service) => service,
             Err(why) => {
                 problems.push(format!("{FIELD}[{index}] {why}"));
@@ -217,7 +239,8 @@ pub(super) fn check(services: &Value, problems: &mut Vec<String>) {
             }
         };
         let name = service.recipe.name;
-        if known.iter().any(|other| other.recipe == service.recipe) {
+        let twice = known.iter().any(|other| other.recipe == service.recipe) || (installed && name == INSTALLED_KEY);
+        if twice {
             problems.push(format!("{FIELD}[{index}] '{name}' is listed twice"));
         } else if let Some((port, other)) = known
             .iter()
@@ -239,22 +262,45 @@ pub(super) fn app(project_id: &str, services: Vec<Service>) -> Option<App> {
         services: services.iter().map(|service| service.recipe.name.to_string()).collect(),
         built_in: services,
     };
-    Some(App {
-        key: KEY.into(),
-        name: NAME.into(),
+    let command = super::load::compose_command(compose, String::new());
+    Some(an_app(KEY, NAME, command, project_env(project_id)))
+}
+
+/// The app of a Seq installed here, when the services list it.
+pub(super) fn installed(services: &Value) -> Option<App> {
+    services.as_array()?.iter().any(|entry| text(entry) == INSTALLED).then_some(())?;
+    let command = Command {
+        run: INSTALLED_RUN.map(String::from).to_vec(),
+        ready: Ready::Installed,
+        tools: Vec::new(),
+        compose: None,
+        ..super::load::compose_command(Compose::default(), String::new())
+    };
+    Some(an_app(INSTALLED_KEY, INSTALLED_NAME, command, Vec::new()))
+}
+
+/// Whether `app` is a Seq installed here.
+pub fn is_installed(app: &App) -> bool {
+    app.command().is_some_and(|command| command.ready == Ready::Installed)
+}
+
+fn an_app(key: &str, name: &str, command: Command, env: Vec<(String, String)>) -> App {
+    App {
+        key: key.into(),
+        name: name.into(),
         icon: None,
         nerd_icon: None,
-        kind: AppKind::Command(Box::new(super::load::compose_command(compose, String::new()))),
+        kind: AppKind::Command(Box::new(command)),
         tests: Vec::new(),
         migrations: None,
-        env: project_env(project_id),
+        env,
         depends_on: Vec::new(),
         wait_for: Vec::new(),
         health: super::Health::default(),
         restart_on_crash: false,
         log_file: None,
         enabled: true,
-    })
+    }
 }
 
 /// One compose project for all of a repo's checkouts: they share the services and their data.

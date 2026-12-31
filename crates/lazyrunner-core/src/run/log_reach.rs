@@ -172,6 +172,7 @@ fn has_exporter(root: &Path, app: &App) -> bool {
         }
         // Compose passes its own environment on to no container.
         AppKind::Command(command) if command.compose.is_some() => false,
+        AppKind::Command(_) if crate::profile::services::is_installed(app) => false,
         AppKind::Command(command) => {
             let folder = root.join(&command.cwd);
             let packages = dependencies::of(&folder, root);

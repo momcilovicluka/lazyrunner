@@ -243,7 +243,9 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
             (Status::Ok, format!("node {node} · npm {}", npm_version().unwrap_or_else(|| "?".into())))
         }));
     }
-    for app in controller.apps.iter().filter(|app| app.command().is_some_and(|command| command.compose.is_none())) {
+    let is_installed = crate::profile::services::is_installed;
+    let own = |app: &&App| app.command().is_some_and(|command| command.compose.is_none()) && !is_installed(app);
+    for app in controller.apps.iter().filter(own) {
         checks.push(Check { language: crate::apptypes::language(app), ..command_check(controller, app) });
     }
     if controller.apps.iter().any(|app| app.command().is_some_and(|command| command.compose.is_some())) {
@@ -253,6 +255,7 @@ pub fn checks(controller: &Controller) -> Vec<Check> {
             Err(error) => (Status::Fail, error),
         }));
     }
+    checks.extend(controller.apps.iter().filter(|app| is_installed(app)).map(installed_check));
     checks.push(ports_check(controller));
     checks.extend(slot_checks(controller));
     if controller.apps.iter().any(|app| app.traits().uses_secrets) {
@@ -484,6 +487,15 @@ pub fn missing_tools(missing: &[&str]) -> String {
 pub const DOCKER_CHECK: &str = "Docker";
 /// And when Podman does.
 pub const PODMAN_CHECK: &str = "Podman";
+
+/// The Seq installed here: its version, or how to get it.
+fn installed_check(app: &App) -> Check {
+    use super::installed_seq;
+    check(Kind::Tool, app.name.clone(), || match installed_seq::find() {
+        Ok(program) => (Status::Ok, installed_seq::version(&program).unwrap_or_else(|| "installed".into())),
+        Err(why) => (Status::Fail, why),
+    })
+}
 
 fn command_check(controller: &Controller, app: &App) -> Check {
     let command = app.command().expect("a command app").clone();

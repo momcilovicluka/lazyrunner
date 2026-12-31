@@ -70,6 +70,7 @@ pub mod history;
 pub mod hooks;
 pub mod impact;
 pub mod ingest;
+pub mod installed_seq;
 pub mod instances;
 pub mod jobs;
 pub mod jobs_dashboard;
@@ -247,6 +248,16 @@ pub enum Event {
     ComposeConfig {
         key: String,
         config: Result<compose::Config, String>,
+    },
+    /// The installed Seq's start ended (`start` counts them).
+    SeqBegun {
+        start: u64,
+        begun: controller::installed_seq::Begun,
+    },
+    /// Whether the installed Seq's service stopped, asked as it no longer answered.
+    SeqService {
+        generation: u64,
+        gone: bool,
     },
     /// Whether the Seq on this port, of this run of its app, says it's in service.
     SeqAnswered {

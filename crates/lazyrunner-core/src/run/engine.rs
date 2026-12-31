@@ -257,7 +257,7 @@ fn command(spec: &Spec) -> Command {
 }
 
 /// Runs `command` and waits for it, `wait` at most.
-fn output(mut command: Command, wait: Duration) -> Result<Output, String> {
+pub(super) fn output(mut command: Command, wait: Duration) -> Result<Output, String> {
     let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| error.to_string())?;
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {

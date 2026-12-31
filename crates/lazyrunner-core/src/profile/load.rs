@@ -221,7 +221,9 @@ pub fn text_hash(text: &str) -> String {
 /// The checked profile as a [`Project`] (root, source and hashes are filled in by [`resolve`]).
 fn to_project(data: &Value, path: &Path) -> Project {
     let id = text(field(data, "id"));
-    let services = super::services::app(&id, super::services::listed(field(data, super::services::FIELD)));
+    let listed = field(data, super::services::FIELD);
+    let services = super::services::app(&id, super::services::listed(listed));
+    let services = services.into_iter().chain(super::services::installed(listed));
     let apps = list(field(data, "apps")).into_iter().map(to_app).chain(services).collect();
     Project {
         id,

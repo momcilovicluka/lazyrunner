@@ -138,6 +138,8 @@ pub enum Ready {
     Http(String),
     /// Once its compose services are running, and healthy when they have a healthcheck.
     Services,
+    /// Once the installed Seq answers: only [`services::INSTALLED`]'s app has it.
+    Installed,
 }
 
 /// What runs Docker Compose, and its commands.

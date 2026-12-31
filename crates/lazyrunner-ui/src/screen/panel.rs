@@ -359,7 +359,9 @@ fn focused_hints(ui: &Ui, controller: &Controller) -> Vec<(Run, &'static str, &'
     let mut hints = Vec::new();
     match &state.status {
         _ if busy => hints.push((Run::StopFocused, "s", "cancel", C::Gray)),
-        AppStatus::Running if state.external.is_some() => hints.push((Run::StopFocused, "s", "let go", C::Gray)),
+        AppStatus::Running if state.external.is_some() || controller.leaves_running(&app.key) => {
+            hints.push((Run::StopFocused, "s", "let go", C::Gray))
+        }
         AppStatus::Exited(_) if state.external.is_some() => hints.push((Run::StartFocused, "u", "start here", C::Gray)),
         AppStatus::Stopped if controller.is_held(&app.key) => {
             hints.extend([(Run::StartFocused, "u", "start now", C::Gray), (Run::StopFocused, "s", "cancel", C::Gray)]);

@@ -114,8 +114,8 @@
     },
     "services": {
       "type": "array", "x-section": "Apps",
-      "items": { "type": "string", "pattern": "^(seq|azurite|aspire|sqlserver|redis|postgres)(:[0-9]{1,5})?$" },
-      "description": "Optional. Dev services run in containers beside the apps, as one compose app after them (its key is devservices, for an app's dependsOn): seq, azurite, aspire (the Aspire dashboard), sqlserver, redis, postgres. A name with a port (redis:6380) has the apps connect to it there, its other ports moved by as much. Their ports are open to this computer only, and their data stays when they stop. Naming seq or sqlserver accepts its licence terms. The compose file is lazyrunner's, in its state folder; nothing is written to the repo. From lazyrunner 1.206.0.",
+      "items": { "type": "string", "pattern": "^(seq:installed|(seq|azurite|aspire|sqlserver|redis|postgres)(:[0-9]{1,5})?)$" },
+      "description": "Optional. Dev services run in containers beside the apps, as one compose app after them (its key is devservices, for an app's dependsOn): seq, azurite, aspire (the Aspire dashboard), sqlserver, redis, postgres. A name with a port (redis:6380) has the apps connect to it there, its other ports moved by as much. Their ports are open to this computer only, and their data stays when they stop. Naming seq or sqlserver accepts its licence terms. The compose file is lazyrunner's, in its state folder; nothing is written to the repo. seq:installed is no container but the Seq installed on this computer (Windows), an app of its own after them (its key is seq): its Windows service is started with the apps when it isn't running, and stopped only when lazyrunner started it. From lazyrunner 1.206.0; seq:installed is newer, and an older one says it isn't a port.",
       "examples": [["seq", "azurite", "redis:6380"]]
     }
   },

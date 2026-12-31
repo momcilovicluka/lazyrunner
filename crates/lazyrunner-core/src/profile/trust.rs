@@ -90,6 +90,9 @@ pub fn summary(project: &Project) -> Vec<String> {
             {
                 services_summary(&app.name, command)
             }
+            AppKind::Command(_) if super::services::is_installed(app) => {
+                format!("  {}: the Windows service of the Seq installed here, started when it isn't running", app.name)
+            }
             AppKind::Command(command) => {
                 let place = if command.cwd.is_empty() { "the repo root".to_string() } else { command.cwd.clone() };
                 let mut line = format!("  {}: {} in {place}", app.name, command.run.join(" "));

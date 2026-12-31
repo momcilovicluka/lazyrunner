@@ -3,7 +3,7 @@
 //! would give one.
 
 use lazyrunner_core::output::Hue;
-use lazyrunner_core::profile::App;
+use lazyrunner_core::profile::{App, services};
 use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::controller::seq_web::{Seq, SeqPage};
 use lazyrunner_core::run::log_reach::{self, Reach};
@@ -14,8 +14,8 @@ use super::actions::Run;
 use super::{Overlay, Ui};
 
 pub const KEY: &str = "Alt+o";
-const NO_SEQ: &str = "No Seq here: \"services\": [\"seq\"] in the profile runs one in a container, and one in a compose \
-                      app of your own (datalust/seq) opens too";
+const NO_SEQ: &str = "No Seq here: \"services\": [\"seq\"] in the profile runs one in a container, [\"seq:installed\"] uses \
+                      the one installed on this computer, and one in a compose app of your own (datalust/seq) opens too";
 
 /// What Seq is opened on.
 enum About {
@@ -85,7 +85,7 @@ fn open_on(ui: &Ui, controller: &mut Controller, port: u16, about: About) {
     };
     let app = match about {
         About::Request(request) => controller.app(&request.app).cloned(),
-        About::App(app) => Some(*app).filter(|app| !controller.is_compose(&app.key)),
+        About::App(app) => Some(*app).filter(|app| !controller.is_compose(&app.key) && !services::is_installed(app)),
         About::Everything => None,
     };
     let filtered = seq_web::events_page(port, filter.as_deref());

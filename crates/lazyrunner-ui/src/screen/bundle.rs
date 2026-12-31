@@ -154,6 +154,7 @@ pub fn checklist_report(ui: &Ui, controller: &Controller, list: &Checklist) -> S
             AppKind::Dotnet { project, .. } => project,
             AppKind::Npm { dir, .. } => dir,
             AppKind::Command(_) if services::is_theirs(app) => "lazyrunner's state folder",
+            AppKind::Command(_) if services::is_installed(app) => "its Windows service",
             AppKind::Command(command) => &command.cwd,
         };
         lines.push(format!("| {} | {port} | {} |", cell(&app.name), cell(place)));

@@ -1,12 +1,13 @@
 //! `Alt+o`: Seq's page on the picked request, the focused app, or as it is; and what's said while there's none to open.
 
+use lazyrunner_core::json;
 use lazyrunner_core::run::compose::{Service, State};
 use lazyrunner_core::run::requests::Finished;
 use lazyrunner_core::run::{Event, app::Status};
 use serde_json::json;
 
 use super::super::Overlay;
-use super::{OPENED, Screen, agent, composed, screen};
+use super::{OPENED, Screen, agent, composed, of_profile, sample_profile, screen};
 
 const PAGE: &str = "http://localhost:5381/#/events";
 
@@ -138,4 +139,51 @@ async fn enter_on_seqs_own_box_opens_its_page_and_on_any_other_goes_to_its_colum
     assert!(both.render(170, 40).contains("Enter its column"));
     both.press("Enter");
     assert!(opened().is_empty() && both.ui.overlay.is_none(), "the box is redis' too");
+}
+
+/// The shop with the Seq installed on this computer in its profile, as if its service ran.
+fn installed(label: &str, ours: bool) -> Screen {
+    let mut profile = json::read(&sample_profile()).unwrap();
+    profile["services"] = json!(["seq:installed"]);
+    let mut screen = of_profile(label, json!({}), &profile);
+    let at = screen.controller.apps.len() - 1;
+    let state = &mut screen.controller.states[at];
+    (state.status, state.generation) = (Status::Running, 1);
+    screen.controller.pretend_installed(5342, ours);
+    screen
+}
+
+#[tokio::test]
+async fn the_installed_seq_opens_from_its_column_the_map_and_w() {
+    let mut screen = installed("seq-installed", true);
+    let at = screen.controller.apps.len() - 1;
+    screen.ui.focus = at;
+    screen.press("w");
+    assert_eq!(screen.last_log(), "Seq is still starting - try again in a moment");
+    screen.controller.pretend_seq(at, 5342, true);
+    let page = "http://localhost:5342/#/events";
+    screen.press("w Alt+o");
+    assert_eq!(opened(), [page, page]);
+    assert_eq!(screen.last_log(), "Opening Seq (http://localhost:5342)");
+    screen.press("K");
+    let map = screen.render(170, 90);
+    assert!(map.contains("its Windows service") && map.contains(":5342") && map.contains("Enter Seq's page"), "{map}");
+    screen.press("Enter");
+    assert_eq!(opened(), [page]);
+    let status = agent(&mut screen, "status", json!({}), None);
+    assert_eq!(status["result"]["seq"], json!({ "url": "http://localhost:5342", "ready": true }));
+}
+
+#[tokio::test]
+async fn a_seq_that_ran_before_is_let_go_and_the_panel_says_so() {
+    let mut screen = installed("seq-installed-theirs", false);
+    let at = screen.controller.apps.len() - 1;
+    screen.ui.focus = at;
+    assert!(screen.render(170, 40).contains("let go"), "{}", screen.render(170, 40));
+    screen.press("s");
+    assert_eq!(screen.last_log(), "Let Seq go - running on outside lazyrunner.");
+    screen.press("Alt+o");
+    assert_eq!(screen.last_log(), "Seq isn't running: start Seq, then open it");
+    screen.press("x e");
+    assert!(screen.render(170, 60).contains("left alone when it runs already"), "{}", screen.render(170, 60));
 }

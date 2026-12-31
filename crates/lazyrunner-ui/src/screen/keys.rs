@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use lazyrunner_core::changelog;
 use lazyrunner_core::output::Hue;
-use lazyrunner_core::profile::AppKind;
+use lazyrunner_core::profile::{AppKind, services};
 use lazyrunner_core::run::secrets;
 use lazyrunner_core::run::{Command, Controller, Origin};
 use serde_json::{Map, Value, json};
@@ -1163,6 +1163,7 @@ fn open_app_page(ui: &Ui, controller: &mut Controller, key: &str) {
 fn open_focused(ui: &Ui, controller: &mut Controller, key: &str) {
     let Some(app) = controller.app(key).cloned() else { return };
     match &app.kind {
+        AppKind::Command(_) if services::is_installed(&app) => super::seq_web::open(ui, controller),
         AppKind::Npm { .. } | AppKind::Command(_) => open_app_page(ui, controller, key),
         AppKind::Dotnet { swagger, .. } => {
             let url = format!("{}{}", app_url(controller, key), swagger.clone().unwrap_or_default());
