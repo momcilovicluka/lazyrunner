@@ -1,8 +1,9 @@
-# The README's second recording, on the code: the tests, a migration applied, ESLint's findings, the code map and the
-# build over it, the packages' audit and the worktrees. .github/workflows/demo.yml records it.
+# The README's second recording, on the code: the tests, a migration applied, ESLint's findings, a build filling its box
+# on the code map, the packages' audit and the worktrees. .github/workflows/demo.yml records it.
 
 Output docs/demo/code.gif
 
+Set FontSize 15
 Source docs/demo/settings.tape
 Source docs/demo/start.tape
 Show
@@ -50,13 +51,18 @@ Sleep 2.5s
 Escape
 Sleep 500ms
 
-# The code map, and the last build over it.
-Type "K"
-Sleep 1s
-Tab
-Sleep 2.5s
+# Orders is built, and the code map shows it: its box fills against its usual time.
+Type "1"
+Sleep 400ms
 Type "b"
-Sleep 3.5s
+Sleep 150ms
+Type "K"
+Sleep 150ms
+Tab
+Sleep 150ms
+Type "b"
+Wait+Screen@60s /Build done/
+Sleep 3s
 Escape
 Sleep 300ms
 Escape

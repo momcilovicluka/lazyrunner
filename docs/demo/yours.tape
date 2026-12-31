@@ -3,6 +3,7 @@
 
 Output docs/demo/yours.gif
 
+Set FontSize 15
 Source docs/demo/settings.tape
 Source docs/demo/start.tape
 Show
@@ -66,9 +67,15 @@ Sleep 300ms
 Escape
 Sleep 500ms
 
-# The keys, and what's new.
+# The keys, filtered - all of them need a taller terminal than this one - and what's new.
 Type "?"
-Sleep 2.5s
+Sleep 300ms
+Type "/"
+Sleep 300ms
+Type "log"
+Sleep 2s
+Escape
+Sleep 200ms
 Escape
 Sleep 500ms
 Type ","

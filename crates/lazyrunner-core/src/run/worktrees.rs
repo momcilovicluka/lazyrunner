@@ -329,9 +329,9 @@ pub fn folder_size(folder: &Path, budget: Budget) -> Size {
 
 /// The free space of the volume `path` is on.
 pub fn free_space(path: &Path) -> Option<u64> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     let mounts: Vec<(PathBuf, u64)> =
-        disks.list().iter().map(|disk| (disk.mount_point().to_path_buf(), disk.available_space())).collect();
+        disks.iter().map(|disk| (disk.mount_point().to_path_buf(), disk.available_space())).collect();
     volume_free(path, &mounts)
 }
 

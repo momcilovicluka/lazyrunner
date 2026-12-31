@@ -8,7 +8,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 pub fn machine_memory_mb() -> f32 {
     static TOTAL: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *TOTAL.get_or_init(|| {
-        let mut system = System::new();
+        let mut system = system();
         system.refresh_memory();
         system.total_memory() as f32 / 1_048_576.0
     })
@@ -16,9 +16,14 @@ pub fn machine_memory_mb() -> f32 {
 
 /// The machine's memory free now, in MB: what a stack about to start has (#36).
 pub fn available_memory_mb() -> f32 {
-    let mut system = System::new();
+    let mut system = system();
     system.refresh_memory();
     system.available_memory() as f32 / 1_048_576.0
+}
+
+/// A view of this computer with nothing read yet: there is one on every system lazyrunner runs on.
+pub(crate) fn system() -> System {
+    System::new().expect("sysinfo knows this system")
 }
 
 /// What a look at the process table reads: the processes alone. On Linux sysinfo otherwise lists each thread as a
@@ -29,7 +34,7 @@ fn without_threads() -> ProcessRefreshKind {
 
 /// The processes of the trees under `roots`, the roots too: who is lazyrunner's own among a database's sessions.
 pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
-    let mut system = System::new();
+    let mut system = system();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, without_threads());
     let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
     for (pid, process) in system.processes() {
@@ -50,7 +55,7 @@ pub fn tree_pids(roots: &[u32]) -> std::collections::HashSet<u32> {
 /// The programs that the processes of the tree under `root` run.
 pub fn tree_programs(root: u32) -> Vec<std::path::PathBuf> {
     let pids: Vec<Pid> = tree_pids(&[root]).into_iter().map(Pid::from_u32).collect();
-    let mut system = System::new();
+    let mut system = system();
     let program = without_threads().with_exe(sysinfo::UpdateKind::OnlyIfNotSet);
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, program);
     system.processes().values().filter_map(|process| Some(process.exe()?.to_path_buf())).collect()
@@ -58,7 +63,7 @@ pub fn tree_programs(root: u32) -> Vec<std::path::PathBuf> {
 
 /// The processes of the tree under `root`, each with its depth (the root's is 0); none once the root is gone.
 pub fn tree_depths(root: u32) -> Vec<(u32, usize)> {
-    let mut system = System::new();
+    let mut system = system();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, without_threads());
     if system.process(Pid::from_u32(root)).is_none() {
         return Vec::new();
@@ -96,7 +101,7 @@ impl Default for TreeSampler {
 impl TreeSampler {
     pub fn new() -> Self {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
-        Self { system: System::new(), cores }
+        Self { system: system(), cores }
     }
 
     /// Per (name, root pid): CPU as a share of the machine since the last call (0 on the first), and memory in MB.
