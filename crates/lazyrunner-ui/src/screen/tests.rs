@@ -87,7 +87,18 @@ fn screen(label: &str, config: Value) -> Screen {
 
 /// `screen` with what `seed` puts into the project's state folder first, as an earlier lazyrunner left it.
 fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Screen {
+    profiled(TempDir::new(label), config, sample_profile(), seed)
+}
+
+/// `screen` on `profile` instead of the sample's own.
+fn of_profile(label: &str, config: Value, profile: &Value) -> Screen {
     let temp = TempDir::new(label);
+    let file = temp.join("profile.json");
+    lazyrunner_core::config::write(&file, profile).unwrap();
+    profiled(temp, config, file, |_| {})
+}
+
+fn profiled(temp: TempDir, config: Value, profile: std::path::PathBuf, seed: impl FnOnce(&std::path::Path)) -> Screen {
     let repo = sample_repo(&temp.join("repo"));
     let paths = Paths {
         config_file: temp.join("config.json"),
@@ -95,7 +106,7 @@ fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Sc
         profiles: ProfileDirs {
             user: temp.join("profiles"),
             bundled: temp.join("bundled"),
-            only: Some(sample_profile()),
+            only: Some(profile.clone()),
         },
     };
     // Side by side unless a test says otherwise: SIZE is narrow enough that auto would stack the apps. Plain icons
@@ -111,7 +122,7 @@ fn seeded(label: &str, config: Value, seed: impl FnOnce(&std::path::Path)) -> Sc
         config["followAgent"] = json!(false);
     }
     lazyrunner_core::config::write(&paths.config_file, &config).unwrap();
-    let project = import(&sample_profile(), &paths.profiles).unwrap();
+    let project = import(&profile, &paths.profiles).unwrap();
     seed(&paths.project_state(&project.id).unwrap());
     let (events, rx) = mpsc::unbounded_channel();
     let mut controller = Controller::new(Setup { project, root: repo, paths, events, guard: None }).unwrap();

@@ -23,7 +23,7 @@ use crossterm::event::KeyEvent;
 use lazyrunner_core::apptypes;
 use lazyrunner_core::json;
 use lazyrunner_core::output::Hue;
-use lazyrunner_core::profile::{App, AppKind, Ready};
+use lazyrunner_core::profile::{App, AppKind, Ready, services};
 use lazyrunner_core::run::app::AppState;
 use lazyrunner_core::run::{Controller, secrets};
 use serde_json::Value;
@@ -393,6 +393,12 @@ fn started_with(
                 rows.push(pair("port", &mode.port.map_or("none (a watch build)".into(), |port| port.to_string())));
             }
         }
+        AppKind::Command(command) if services::is_installed(app) => {
+            rows.push(heading("Profile", changed(&controller.project.path)));
+            rows.push(pair("run", &command.run.join(" ")));
+            rows.push(pair("service", "Seq's own on Windows: left alone when it runs already"));
+            rows.push(pair("ready", "once Seq answers"));
+        }
         AppKind::Command(command) => {
             rows.push(heading("Profile", changed(&controller.project.path)));
             let none = |words: &[String]| if words.is_empty() { "none".to_string() } else { words.join(" ") };
@@ -425,6 +431,7 @@ fn started_with(
                 Ready::LineOrPort(line) => format!("once a line matches {line}, or its port listens"),
                 Ready::Http(path) => format!("once {path} answers 2xx"),
                 Ready::Services => "once its services are up".to_string(),
+                Ready::Installed => "once Seq answers".to_string(),
             };
             rows.push(pair("ready", &ready));
         }

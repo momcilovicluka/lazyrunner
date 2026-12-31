@@ -50,6 +50,7 @@ mod held_program;
 mod held_program_tests;
 mod hooks;
 mod impact;
+pub mod installed_seq;
 mod instances;
 #[cfg(test)]
 mod java_suites_tests;
@@ -400,6 +401,8 @@ pub struct Controller {
     composed: compose::Composed,
     /// Whether Seq's page answers yet.
     seq_web: seq_web::Answers,
+    /// The Seq installed here, when the profile lists it.
+    installed: installed_seq::InstalledSeq,
     /// The most units a command app's build has compiled in this session (cargo's `Compiling` lines): its bar's end.
     build_units: HashMap<String, usize>,
     /// Each app's build as a map (#82): the running one, else the last, kept across sessions.
@@ -685,6 +688,7 @@ impl Controller {
             task_jobs: Vec::new(),
             composed: compose::Composed::default(),
             seq_web: seq_web::Answers::default(),
+            installed: installed_seq::InstalledSeq::default(),
             build_units: HashMap::new(),
             build_reader: None,
             build_runs,
@@ -1046,6 +1050,8 @@ impl Controller {
             Event::ContainerEngine(engine) => self.engine_arrived(engine),
             Event::ComposeConfig { key, config } => self.compose_config_arrived(key, config),
             Event::SeqAnswered { of, ready } => self.seq_answered(of, ready),
+            Event::SeqBegun { start, begun } => self.seq_begun(start, begun),
+            Event::SeqService { generation, gone } => self.seq_service(generation, gone),
             Event::Sql { job, news } => self.sql_news(job, news),
             Event::DatabaseFiles { job, news } => self.files_news(job, news),
             Event::Pull { job, news } => self.pull_news(job, news),
@@ -1069,6 +1075,9 @@ impl Controller {
     /// Stops one app's process tree; false when it wasn't running.
     fn stop_app(&mut self, key: &str, reason: &str) -> bool {
         let Some(index) = self.index(key) else { return false };
+        if crate::profile::services::is_installed(&self.apps[index]) {
+            return self.stop_installed(index);
+        }
         if self.states[index].child.is_none() && self.states[index].external.is_some() {
             return self.let_go(index);
         }
@@ -1111,8 +1120,10 @@ impl Controller {
         for key in &keys {
             self.probes.remove(key); // results in flight belong to the old servers
         }
-        let adopted =
-            |key: &String| self.state(key).is_some_and(|state| state.external.is_some() && state.is_running());
+        let adopted = |key: &String| {
+            let external = self.state(key).is_some_and(|state| state.external.is_some() && state.is_running());
+            external || self.leaves_running(key)
+        };
         let (outside, owned): (Vec<String>, Vec<String>) = keys.iter().cloned().partition(adopted);
         let stopped: Vec<String> = owned.iter().filter(|key| self.stop_app(key, "stopped")).cloned().collect();
         let let_go: Vec<String> = outside.iter().filter(|key| self.stop_app(key, "let go")).cloned().collect();
@@ -1260,6 +1271,7 @@ impl Controller {
         }
         self.stop_npm_ci();
         self.stop(None, true);
+        self.finish_installed();
         self.save_memory_peaks();
         self.save_memory_curves();
         self.gate_release_all();

@@ -12,6 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::installed_seq::HandedSeq;
 use super::{Controller, LogEntry};
 use crate::changelog;
 use crate::output::Hue;
@@ -44,6 +45,8 @@ pub struct Handover {
     pub log: Vec<(String, String, Hue)>,
     /// The WSL distro whose Docker runs the compose apps.
     pub wsl_docker: Option<String>,
+    /// The installed Seq, while it runs.
+    pub seq: Option<HandedSeq>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -79,6 +82,7 @@ pub struct Passed {
     pub file: PathBuf,
     pub handles: Vec<u64>,
     released: Vec<(usize, Released)>,
+    seq: Option<HandedSeq>,
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -134,6 +138,9 @@ impl Controller {
         }
         if !self.held.is_empty() {
             return Some(format!("{} waits to start", self.names(&self.held_keys())));
+        }
+        if self.installed_is_busy() {
+            return Some("Seq's service is starting".into());
         }
         if self.start_waits_for_engine() {
             return Some("a start is waiting for the container engine".into());
@@ -220,11 +227,13 @@ impl Controller {
             .map(|entry| (entry.time.clone(), entry.text.clone(), entry.hue))
             .collect();
         let handles = apps.iter().flat_map(|app| app.handles.values()).collect();
+        let seq = self.hand_installed_over();
         let handover = Handover {
             version: HANDOVER_VERSION,
             from: changelog::VERSION.to_string(),
             pid: std::process::id(),
             wsl_docker: self.wsl_engine(),
+            seq,
             project: self.project.id.clone(),
             root: self.root.display().to_string(),
             apps,
@@ -234,7 +243,7 @@ impl Controller {
         let file = self.state_dir.join(format!("handover-{}.json", std::process::id()));
         let text = serde_json::to_string(&handover).map_err(|error| error.to_string())?;
         std::fs::write(&file, text).map_err(|error| format!("couldn't write {} - {error}", file.display()))?;
-        Ok(Passed { file, handles, released })
+        Ok(Passed { file, handles, released, seq })
     }
 
     /// Takes back the apps it handed over when nobody took them (a takeover that failed, #36): it reads their output
@@ -255,6 +264,9 @@ impl Controller {
                 }
             }
         }
+        if let Some(seq) = passed.seq {
+            self.take_installed_over(seq);
+        }
         self.update_metric_roots();
         self.add_log(format!("Not taken over ({why}) - the apps run on here"), Hue::Yellow);
     }
@@ -268,6 +280,9 @@ impl Controller {
         let now = (self.now)();
         let mut restart = handover.restart.clone();
         self.take_over_engine(handover.wsl_docker.clone());
+        if let Some(seq) = handover.seq {
+            self.take_installed_over(seq);
+        }
         let mut taken = Vec::new();
         let logs = self.own_dir.join(super::own_state::LOGS);
         for app in handover.apps {

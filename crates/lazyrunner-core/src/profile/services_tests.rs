@@ -209,3 +209,45 @@ fn a_check_says_a_port_an_app_wants_too_and_asks_for_no_compose_file() {
     let terms = problems.iter().find(|problem| problem.message.contains("Seq's EULA")).unwrap();
     assert_eq!((terms.level, terms.at.as_str()), (Severity::Info, "services"));
 }
+
+#[test]
+fn an_installed_seq_is_an_app_of_its_own_beside_the_containers() {
+    let temp = TempDir::new("services-installed");
+    let mut data = profile(json!(["redis:6400", "seq:installed"]));
+    data["apps"][0]["dependsOn"] = json!([KEY, INSTALLED_KEY]);
+    assert_eq!((validate(&data), schema_errors(&data)), (Vec::new(), Vec::new()));
+    let project = loaded(&temp, &data);
+    let keys: Vec<&str> = project.apps.iter().map(|app| app.key.as_str()).collect();
+    assert_eq!(keys, ["web", KEY, INSTALLED_KEY]);
+    assert!(is_installed(&project.apps[2]) && !is_theirs(&project.apps[2]) && !is_installed(&project.apps[1]));
+    assert!(!file_of("shop", &project.apps[1]).unwrap().contains("seq"));
+    assert_eq!(
+        trust::summary(&project).pop().unwrap(),
+        "  Seq: the Windows service of the Seq installed here, started when it isn't running"
+    );
+
+    data["services"] = json!(["seq:installed"]);
+    data["apps"][0]["dependsOn"] = json!([INSTALLED_KEY]);
+    assert!(validate(&data).is_empty());
+    let alone = loaded(&temp, &data);
+    assert_eq!(alone.apps.len(), 2, "no containers");
+    assert!(alone.apps.iter().all(|app| file_of("shop", app).is_none()));
+}
+
+#[test]
+fn an_installed_seq_is_listed_once_and_its_key_is_its_own() {
+    for twice in [
+        json!(["seq", "seq:installed"]),
+        json!(["seq:installed", "seq:6341"]),
+        json!(["seq:installed", "seq:installed"]),
+    ] {
+        let said = validate(&profile(twice.clone())).join("\n");
+        assert!(said.contains("services[1] 'seq' is listed twice"), "{twice}: {said}");
+    }
+    let mut data = profile(json!(["seq:installed", "redis"]));
+    data["apps"][0]["key"] = json!(INSTALLED_KEY);
+    let said = validate(&data).join("\n");
+    assert!(said.contains("seq is the key of the profile's \"services\""), "{said}");
+    let said = validate(&profile(json!(["redis:installed"]))).join("\n");
+    assert!(said.contains("must end in a port number"), "{said}");
+}

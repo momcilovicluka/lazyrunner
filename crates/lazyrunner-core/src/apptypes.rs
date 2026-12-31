@@ -503,6 +503,11 @@ pub fn setup_problems(root: &Path, app: &App, at: &str, active: &[App]) -> Vec<P
 /// A command app: its folder is there, each of its programs can be found, and a preset is suggested when its folder
 /// looks like one's.
 fn command_problems(root: &Path, command: &Command, at: &str, problems: &mut Vec<Problem>) {
+    if command.ready == Ready::Installed {
+        let missing = crate::run::installed_seq::find().err();
+        problems.extend(missing.map(|why| Problem::new(Severity::Warning, at.to_string(), why)));
+        return;
+    }
     let (dir, folders) = crate::run::tools::command_folders(root, command);
     if !dir.is_dir() {
         let message = format!("{} doesn't exist", command.cwd);

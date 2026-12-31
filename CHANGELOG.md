@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.215.0] - 2026-12-31
+
+### Added
+- A Seq installed on your Windows computer can be part of the project, without containers: `"seq:installed"` in the profile's `"services"`. It gets a column of its own, and `Alt+o` opens its page. lazyrunner starts its Windows service with the apps when it isn't running, and stops it again only if it started it; a Seq that was already running is used and left alone. If Windows wants an administrator to start it, lazyrunner says which command to run and carries on with the other apps. Nothing changes without the entry. It's tested against a stand-in for Seq's own command so far: if a real one answers differently, please open an issue.
+
 ## [1.214.0] - 2026-12-31
 
 ### Added

@@ -308,6 +308,9 @@ impl Controller {
         self.states[index].taken_over = outside.then_some(now);
         self.probes.remove(key);
         let app = self.apps[index].clone();
+        if crate::profile::services::is_installed(&app) {
+            return self.start_installed(index, &app);
+        }
         let command = self.started_with(key, &app);
         let overrides: Vec<(String, String)> =
             self.env_overrides(key).iter().map(|found| (found.name.clone(), found.value.clone())).collect();

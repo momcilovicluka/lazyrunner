@@ -1891,8 +1891,8 @@ receives from and why any other isn't, and `get_status` has the receiver's port 
 the key the apps start exactly as they did.
 
 **Opening Seq** (`Alt+o`, "Open Seq" in the palette): when a Seq runs with the project - `seq` in the profile's
-[`"services"`](#built-in-dev-services), or a compose app's service whose image is `datalust/seq` - its page opens in
-the browser, on the port it really has on this computer:
+[`"services"`](#built-in-dev-services), the one installed on this computer with `seq:installed` there, or a compose
+app's service whose image is `datalust/seq` - its page opens in the browser, on the port it really has on this computer:
 
 | From | Seq shows |
 |---|---|
@@ -2820,6 +2820,29 @@ Its start sheet (`x` then `e`) lists each one's ports. Without `"services"` noth
 - On one machine, `"apps": { "devservices": { "enabled": false } }` under the project in `lazyrunner.config.json`
   leaves them out.
 
+**A Seq that's installed** (Windows, no containers): `"seq:installed"` in place of `"seq"`.
+
+```json
+"services": ["seq:installed", "redis"]
+```
+
+It's an app of its own after them, **Seq** (its key is `seq`, for `dependsOn` and `waitFor`), with its own column and
+box on the stack map. lazyrunner finds it in `C:\Program Files\Seq` or on PATH and asks it, through its own `seq`
+command, where it listens (`http://localhost:5341` unless you changed that). It's up once it answers, and `Alt+o`, `w`
+in its column and `Enter` on its box open its page.
+
+- **Its Windows service** is started with the apps when it isn't running, and stopped when the app stops or lazyrunner
+  quits - only if lazyrunner started it. One that ran before is used and left running: `s` lets it go. A reload or an
+  update of lazyrunner remembers which it was; after a crash of lazyrunner it counts as one that ran before.
+- **Administrator**: Windows may not let you start a service. The column and the log then say so, with the command to
+  run in a terminal opened as administrator, and the other apps go on without it (one that names it in `waitFor`
+  doesn't start). lazyrunner never raises its own rights and never asks for a password.
+- **Not here**: when Seq isn't installed, or this isn't Windows, the column, the startup checklist and `profile check`
+  say so. lazyrunner installs nothing, and never starts a second Seq on the same data (`seq run`).
+- lazyrunner sends it nothing itself: the apps do, as they're set up to.
+- Two worktrees share it: the lazyrunner that started it stops it for both.
+- On one machine, `"apps": { "seq": { "enabled": false } }` leaves it out.
+
 ## Apps that wait for others
 
 An app that can't work before another one is up - an API before its database - names it in the profile:
@@ -2841,7 +2864,8 @@ can tell that of - a .NET worker without a port - counts once it runs.
   says that it does so without it.
 - **On the stack map** (`K`) a waiting app's box is dashed, and its line to what it waits for fills as that gets up - a
   compose app's by its services, another one's by its usual start time. The box lights as it starts.
-- The names are the profile's app keys, `devservices` for the [built-in dev services](#built-in-dev-services). Apps
+- The names are the profile's app keys, `devservices` for the [built-in dev services](#built-in-dev-services) and `seq`
+  for an installed Seq. Apps
   that wait for each other are an error in the profile. `dependsOn` stays what it was: it only draws the map's lines.
 
 lazyrunner can't reopen on a new version or profile (`,` then `p`) while an app waits.

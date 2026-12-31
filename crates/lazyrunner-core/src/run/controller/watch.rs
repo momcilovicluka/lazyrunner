@@ -179,6 +179,7 @@ impl Controller {
         self.tick_code(now);
         self.tick_compose(now);
         self.tick_seq(now);
+        self.tick_installed();
         self.tick_recoveries(now);
         self.tick_tunnels(now);
         self.tick_faults();
@@ -255,6 +256,7 @@ impl Controller {
                 Ready::LineOrPort(_) => state.ready_line == Some(state.generation) || self.listens(index),
                 Ready::Http(_) => self.listens(index) && self.probes.get(key).is_some_and(answered),
                 Ready::Services => self.compose_up(key),
+                Ready::Installed => self.seq_answered_once(index),
             };
         }
         if self.port(key).is_some() {

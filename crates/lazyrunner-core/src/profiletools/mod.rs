@@ -196,7 +196,8 @@ pub fn checkout_problems(project: &Project, root: &Path) -> Vec<Problem> {
     let mut ports: Vec<(u16, Vec<&str>)> = Vec::new();
     for (index, app) in project.apps.iter().enumerate() {
         let services = app.command().and_then(|command| command.compose.as_ref()).map_or(&[][..], |it| &it.built_in);
-        let at = if services.is_empty() { format!("apps[{index}] ({})", app.key) } else { SERVICES.to_string() };
+        let listed = !services.is_empty() || profile::services::is_installed(app);
+        let at = if listed { SERVICES.to_string() } else { format!("apps[{index}] ({})", app.key) };
         problems.extend(apptypes::setup_problems(root, app, &at, &project.apps));
         let own = services.iter().flat_map(|service| service.ports().iter().copied());
         for port in apptypes::port(root, app, &project.apps).into_iter().chain(own) {

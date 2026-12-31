@@ -33,7 +33,10 @@ impl Controller {
 
     /// The command apps the audit leaves out: nothing says how their packages are listed. A compose app has none.
     pub fn audit_left_out(&self) -> Vec<&App> {
-        let has_packages = |app: &&App| app.command().is_some_and(|command| command.compose.is_none());
+        let has_packages = |app: &&App| {
+            app.command().is_some_and(|command| command.compose.is_none())
+                && !crate::profile::services::is_installed(app)
+        };
         self.apps.iter().filter(has_packages).filter(|app| !audit::audited(app)).collect()
     }
 

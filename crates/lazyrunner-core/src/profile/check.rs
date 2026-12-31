@@ -330,12 +330,13 @@ pub fn validate(data: &Value, in_repo: bool) -> Vec<String> {
     }
     let services = field(data, super::services::FIELD);
     super::services::check(services, &mut problems);
-    if truthy(services) && keys.insert(super::services::KEY.into(), services).is_some() {
-        problems.push(format!(
-            "{} is the key of the profile's \"{}\": the app that has it needs another",
-            super::services::KEY,
-            super::services::FIELD
-        ));
+    for key in super::services::keys(services) {
+        if keys.insert(key.into(), services).is_some() {
+            problems.push(format!(
+                "{key} is the key of the profile's \"{}\": the app that has it needs another",
+                super::services::FIELD
+            ));
+        }
     }
     let npm = apps.iter().filter(|app| app.is_object() && text(field(app, "type")).eq_ignore_ascii_case("npm"));
     for variant in npm.flat_map(|app| list(field(app, "variants"))) {

@@ -38,6 +38,14 @@ pub fn find_on_path(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// Every program of this name on PATH, in its order.
+pub fn executables_on_path(name: &str) -> Vec<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let extensions = executable_extensions();
+    let in_folder = |dir: PathBuf| extensions.iter().map(move |extension| dir.join(format!("{name}{extension}")));
+    std::env::split_paths(&path).flat_map(in_folder).filter(|candidate| candidate.is_file()).collect()
+}
+
 /// A file as named, or with one of Windows' extensions - on Windows those first: a name without an extension there is
 /// a shell script beside its `.cmd` (`mvnw` and `mvnw.cmd`), which Windows can't run.
 fn executable(path: &Path) -> Option<PathBuf> {

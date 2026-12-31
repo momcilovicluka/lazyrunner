@@ -207,7 +207,8 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
     let state = &controller.states[index];
     let icon = icons::app(ui.nerd, app, controller.framework(&app.key));
     let (dot, word, color) = status(ui, controller, index);
-    let port = controller.port(&app.key).map_or(String::new(), |port| format!(" · :{port}"));
+    let port = controller.port(&app.key).or_else(|| controller.installed_page(index));
+    let port = port.map_or(String::new(), |port| format!(" · :{port}"));
     let name = seg(format!("{icon} {}", nerv::name(ui, &app.name)), if picked { C::White } else { C::Gray });
     let border = match () {
         () if lit(ui, controller, index) => C::White,
@@ -232,6 +233,7 @@ fn app_node(ui: &Ui, controller: &Controller, index: usize, picked: bool, detail
     let first = vec![seg(dot, color), seg(format!(" {word}{port}{since}"), C::DarkGray)];
     let load = match (state.cpu, state.memory_mb) {
         (Some(cpu), Some(memory)) if running => format!("cpu {cpu:.0}% · {memory:.0} MB"),
+        _ if running && lazyrunner_core::profile::services::is_installed(app) => "its Windows service".to_string(),
         _ => "not running".to_string(),
     };
     let serves = app.traits().counts_requests;
