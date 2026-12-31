@@ -67,6 +67,7 @@ pub mod key_clash;
 pub mod key_editor;
 pub mod key_editor_draw;
 pub mod key_names;
+pub mod key_reference;
 pub mod keymap;
 pub mod keymap_presets;
 pub mod keys;
@@ -636,6 +637,9 @@ pub struct Ui {
     pub restoring: Vec<String>,
     pub fades: HashMap<String, Instant>,
     pub help_typing: bool,
+    /// The key reference's first line shown, and whether it's longer than the screen (its last frame says).
+    pub help_top: usize,
+    pub help_scrolls: bool,
     pub key_counts: HashMap<String, usize>,
     pub health_edit: Option<health::Editing>,
     /// What moves on the Health cards' runtime rows and charts (#119).
@@ -855,6 +859,8 @@ impl Ui {
             restoring: Vec::new(),
             fades: HashMap::new(),
             help_typing: false,
+            help_top: 0,
+            help_scrolls: false,
             key_counts: HashMap::new(),
             health_edit: None,
             health_runtime: health_runtime::Motion::default(),
@@ -1281,7 +1287,7 @@ fn draw_screen(frame: &mut Frame, ui: &mut Ui, controller: &Controller) {
     }
     let opened = if revealing.is_some() { ui.motion.revealed(ui.now) } else { 1.0 };
     let rows: Vec<Vec<Seg>> = if matches!(ui.overlay, Some(Overlay::Help)) {
-        reveal(overlays::help(ui, controller, width, height), opened) // the whole screen
+        reveal(key_reference::rows(ui, controller, width, height), opened) // the whole screen
     } else {
         let panel = panel::rows(ui, controller, width);
         let body_height = height.saturating_sub(panel.len());
@@ -1489,7 +1495,7 @@ fn overlay_rows(ui: &mut Ui, controller: &Controller, width: usize, rows: usize)
         Some(Overlay::Checklist(_)) => return overlays::checklist(ui, width, rows),
         Some(Overlay::Confirm(_)) => return migrations::confirm_rows(ui, width, rows),
         Some(Overlay::Pull(_)) => return pull_view::card_rows(ui, controller, width, rows),
-        Some(Overlay::Help) if ui.picker.is_some() => return overlays::help(ui, controller, width, rows),
+        Some(Overlay::Help) if ui.picker.is_some() => return key_reference::rows(ui, controller, width, rows),
         Some(Overlay::Palette { .. }) if ui.picker.is_some() => return palette::rows(ui, controller, width, rows),
         _ if ui.picker.is_some() => return database::rows(ui, controller, width, rows),
         Some(Overlay::Palette { .. }) => return palette::rows(ui, controller, width, rows),

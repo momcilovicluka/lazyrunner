@@ -3,6 +3,13 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.215.2] - 2026-12-31
+
+### Fixed
+- The key list (`?`) is no longer cut off on smaller terminals: it uses only as many columns as fit whole and scrolls with `j` `k`, the page keys and the wheel. Long descriptions go on in the next line, and any other key still closes it.
+- The About box names every kind of app lazyrunner runs, not just .NET and npm.
+- The line under a Health chart no longer ends in "…" on a narrow card when the app has no earlier run to compare with.
+
 ## [1.215.1] - 2026-12-31
 
 ### Changed

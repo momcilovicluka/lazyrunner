@@ -4,7 +4,7 @@
 <circle cx="22" cy="17" r="6" fill="#ff5f57"/><circle cx="42" cy="17" r="6" fill="#febc2e"/><circle cx="62" cy="17" r="6" fill="#28c840"/>
 <text x="669" y="22" fill="#cdd6f4" fill-opacity="0.6" font-size="13" text-anchor="middle">lazyrunner — shop</text>
 <text x="47.6" y="79.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">┌─</text>
-<text x="64.4" y="79.7" fill="#ffffff" textLength="235.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Keys · lazyrunner v1.215.0 </text>
+<text x="64.4" y="79.7" fill="#ffffff" textLength="235.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Keys · lazyrunner v1.215.2 </text>
 <text x="299.6" y="79.7" fill="#94e2d5" textLength="982.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
 <text x="47.6" y="97.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="97.7" fill="#ffffff" textLength="100.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">You use most</text>
@@ -235,8 +235,8 @@
 <text x="47.6" y="799.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="799.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  K           </text>
 <text x="182.0" y="799.7" fill="#cdd6f4" textLength="554.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Stack: which app calls which                                      </text>
-<text x="736.4" y="799.7" fill="#f9e2af" textLength="126.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ? on a screen</text>
-<text x="862.4" y="799.7" fill="#cdd6f4" textLength="403.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">its own keys, listed first                      </text>
+<text x="736.4" y="799.7" fill="#f9e2af" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ?           </text>
+<text x="854.0" y="799.7" fill="#cdd6f4" textLength="411.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">on a screen: its own keys, listed first          </text>
 <text x="1265.6" y="799.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
 <text x="47.6" y="817.7" fill="#94e2d5" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
 <text x="64.4" y="817.7" fill="#a6e3a1" textLength="117.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  K Tab       </text>

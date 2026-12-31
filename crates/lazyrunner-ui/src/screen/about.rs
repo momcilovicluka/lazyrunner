@@ -235,7 +235,7 @@ pub fn rows(ui: &mut Ui, controller: &Controller, cells: usize, rows: usize) -> 
     let inner = super::overlays::fit_inner(cells, INNER, widest);
     let mut lines = vec![
         version_line(controller, nerd),
-        vec![seg("  Runs a project's .NET and npm apps side by side.", C::Gray)],
+        vec![seg("  Runs your .NET, npm, Python, Go, Rust and Java apps side by side.", C::Gray)],
         Vec::new(),
         vec![seg("  Core contributors", C::DarkCyan)],
     ];

@@ -10,7 +10,7 @@ expression: "screen.render(SIZE.0, 44)"
                 │                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                  │
                 │                                                                           │
                 │   ⇩ v<version> · released <date>    · windows x86_64 · running Sample      │
-                │   Runs a project's .NET and npm apps side by side.                        │
+                │   Runs your .NET, npm, Python, Go, Rust and Java apps side by side.       │
                 │                                                                           │
                 │   This session                                                            │
                 │    up 10s · 0 builds (0 failed) · 0 apps up                               │

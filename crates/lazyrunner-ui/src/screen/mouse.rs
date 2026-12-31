@@ -347,6 +347,12 @@ fn wheel(ui: &mut Ui, controller: &mut Controller, target: Option<Target>, direc
             }
             return;
         }
+        Some(Overlay::Help) if ui.help_scrolls && !ui.help_typing => {
+            for _ in 0..WHEEL_LINES {
+                press(ui, controller, arrow);
+            }
+            return;
+        }
         Some(Overlay::Checklist(_) | Overlay::Help) => return,
         Some(Overlay::Tests { .. }) => return super::suites::wheel(ui, controller, target, direction > 0),
         Some(Overlay::Migrations { .. }) => return super::migrations::wheel(ui, controller, target, direction > 0),
