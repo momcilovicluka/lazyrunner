@@ -25,7 +25,7 @@ const SLOW_TICK_EVERY: Duration = Duration::from_secs(1);
 const DB_LABEL_EVERY: Duration = Duration::from_secs(5);
 const PROBE_EVERY: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-const METRICS_EVERY: Duration = Duration::from_secs(2);
+pub(super) const METRICS_EVERY: Duration = Duration::from_secs(2);
 /// A branch switch is acted on once the checkout has been quiet this long; a code change likewise.
 const BRANCH_SETTLE: Duration = Duration::from_secs(3);
 const CODE_SETTLE: Duration = Duration::from_secs(2);
@@ -110,6 +110,7 @@ impl Controller {
             push_history(&mut state.request_history, state.requests as f32 / seconds);
             state.requests = 0;
         }
+        self.note_memory_curves(&peaks);
         for (key, run, memory) in peaks {
             self.note_memory(&key, run, memory);
         }

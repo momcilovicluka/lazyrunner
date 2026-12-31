@@ -8,6 +8,7 @@ use lazyrunner_core::run::Controller;
 use lazyrunner_core::run::health::Metric;
 
 use super::super::super::Ui;
+use super::super::super::last_run::LINE;
 use super::super::super::seg::{EIGHTHS, Seg, seg, styled};
 use super::super::super::theme::C;
 use super::super::canvas::{hue, mix};
@@ -173,7 +174,8 @@ pub fn open(ui: &Ui) -> &'static str {
     if labels(ui).is_some() { OPEN } else { "" }
 }
 
-/// A card's chart in NERV mode: each cell brighter the higher its values, a cell over the target left red.
+/// A card's chart in NERV mode: each cell brighter the higher its values, a cell over the target left red and the last
+/// run's line dim.
 pub fn lit(ui: &Ui, rows: Vec<Vec<Seg>>, values: &[f32]) -> Vec<Vec<Seg>> {
     if labels(ui).is_none() || values.is_empty() {
         return rows;
@@ -185,7 +187,7 @@ pub fn lit(ui: &Ui, rows: Vec<Vec<Seg>>, values: &[f32]) -> Vec<Vec<Seg>> {
             row.into_iter()
                 .enumerate()
                 .map(|(cell, part)| {
-                    if part.fg == C::Red {
+                    if matches!(part.fg, C::Red | LINE) {
                         return part;
                     }
                     let at = (cell * values.len() / cells).min(values.len() - 1);

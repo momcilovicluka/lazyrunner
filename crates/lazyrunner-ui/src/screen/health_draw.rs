@@ -14,6 +14,7 @@ use lazyrunner_core::run::runtime::Counters;
 
 use super::health::Rolled;
 use super::icons::Icon;
+use super::last_run::{self, Dots};
 use super::magi::labels::Labels;
 use super::magi::screens::health as nerv;
 use super::seg::{EIGHTHS, Seg, eighths, seg};
@@ -101,8 +102,7 @@ impl Chart {
 /// The apps' colours in the capacity bars.
 const APPS: [C; 8] = [C::Cyan, C::Green, C::Yellow, C::Magenta, C::Blue, C::DarkCyan, C::DarkGreen, C::DarkYellow];
 /// Braille dots from the bottom up: the left column, the right one.
-const LEFT: [u32; 4] = [0x40, 0x04, 0x02, 0x01];
-const RIGHT: [u32; 4] = [0x80, 0x20, 0x10, 0x08];
+pub(super) const DOTS: [[u32; 4]; 2] = [[0x40, 0x04, 0x02, 0x01], [0x80, 0x20, 0x10, 0x08]];
 /// The capacity bar's cells at most.
 const CAPACITY: usize = 50;
 /// The side panel's rows: its slowest endpoints and the log's lines.
@@ -169,21 +169,37 @@ pub fn series(controller: &Controller, index: usize, chart: Chart) -> Option<(Ve
 
 /// A filled braille area of `series`, `cells` wide and `rows` high (the top row first), stretched across the width:
 /// the target dotted across where the area is under it, a cell over it red.
-pub fn area(series: &[f32], target: Option<f64>, (cells, rows): (usize, usize), color: C) -> Vec<Vec<Seg>> {
+pub fn area(series: &[f32], target: Option<f64>, size: (usize, usize), color: C) -> Vec<Vec<Seg>> {
+    area_over(series, &[], target, size, color)
+}
+
+/// [`area`] with a thin line behind it: `behind` at each of its samples, none where there's nothing to draw (all of it,
+/// when it's empty).
+pub fn area_over(
+    series: &[f32],
+    behind: &[Option<f32>],
+    target: Option<f64>,
+    (cells, rows): (usize, usize),
+    color: C,
+) -> Vec<Vec<Seg>> {
     let columns = cells * 2;
     let levels = rows * 4;
     let blank = || vec![seg(" ".repeat(cells), C::Gray)];
     if series.is_empty() || columns == 0 {
         return (0..rows).map(|_| blank()).collect();
     }
-    let value = |column: usize| f64::from(series[(column * series.len() / columns).min(series.len() - 1)]);
-    let highest = series.iter().map(|&value| f64::from(value)).fold(0.0, f64::max);
+    let sample = |column: usize| (column * series.len() / columns).min(series.len() - 1);
+    let value = |column: usize| f64::from(series[sample(column)]);
+    let drawn = series.iter().chain(behind.iter().flatten());
+    let highest = drawn.map(|&value| f64::from(value)).fold(0.0, f64::max);
     let top = target.map_or(highest, |target| highest.max(target * 4.0 / 3.0)).max(f64::EPSILON);
-    let height = |column: usize| {
-        let value = value(column);
+    let level = |value: f64| {
         let level = ((value / top) * levels as f64).round() as usize;
         if value > 0.0 { level.clamp(1, levels) } else { 0 }
     };
+    let height = |column: usize| level(value(column));
+    let last = |column: usize| behind.get(sample(column)).copied().flatten().map(|value| level(f64::from(value)));
+    let strokes = last_run::strokes(&(0..columns).map(last).collect::<Vec<_>>());
     let line = target.map(|target| (((target / top) * levels as f64).round() as usize).clamp(1, levels));
     (0..rows)
         .map(|row| {
@@ -191,19 +207,30 @@ pub fn area(series: &[f32], target: Option<f64>, (cells, rows): (usize, usize), 
             (0..cells)
                 .map(|cell| {
                     let mut bits = 0;
-                    for (side, dots) in [LEFT, RIGHT].iter().enumerate() {
-                        let filled = height(cell * 2 + side).saturating_sub(base).min(4);
+                    let mut last = Dots::default();
+                    for (side, dots) in DOTS.iter().enumerate() {
+                        let height = height(cell * 2 + side);
+                        let filled = height.saturating_sub(base).min(4);
                         bits |= dots.iter().take(filled).fold(0, |all, dot| all | dot);
+                        let own = strokes[cell * 2 + side].map(|stroke| stroke.dots(side, base, height));
+                        last = last.with(own.unwrap_or_default());
                     }
+                    let is_last = bits == 0 && last.over != 0;
+                    bits = if bits == 0 { last.over } else { bits & !last.through | last.apart };
                     if let Some(line) = line.filter(|&line| line > base && line <= base + 4)
                         && height(cell * 2) < line
                         && cell % 2 == 0
                     {
-                        bits |= LEFT[line - base - 1];
+                        bits |= DOTS[0][line - base - 1];
                     }
-                    let over = target.is_some_and(|target| (0..2).any(|side| value(cell * 2 + side) > target));
+                    let is_over = target.is_some_and(|target| (0..2).any(|side| value(cell * 2 + side) > target));
                     let glyph = char::from_u32(0x2800 + bits).unwrap_or(' ');
-                    seg(glyph.to_string(), if over { C::Red } else { color })
+                    let color = match () {
+                        _ if is_last => last_run::LINE,
+                        _ if is_over => C::Red,
+                        _ => color,
+                    };
+                    seg(glyph.to_string(), color)
                 })
                 .collect()
         })
@@ -211,7 +238,7 @@ pub fn area(series: &[f32], target: Option<f64>, (cells, rows): (usize, usize), 
 }
 
 /// A value said in MB or GB.
-fn megabytes(mb: f64) -> String {
+pub(super) fn megabytes(mb: f64) -> String {
     if mb >= 1024.0 { format!("{:.1} GB", mb / 1024.0) } else { format!("{mb:.0} MB") }
 }
 
@@ -419,6 +446,41 @@ pub fn log(controller: &Controller, width: usize) -> Vec<Vec<Seg>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn text(row: &[Seg]) -> String {
+        row.iter().map(|part| part.text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_line_behind_an_area_is_dim_over_it_and_left_out_of_it() {
+        let behind = |mb: f32| [Some(mb); 4];
+        let over = area_over(&[25.0; 4], &behind(100.0), None, (2, 2), C::Cyan);
+        assert_eq!(
+            (text(&over[0]), text(&over[1])),
+            ("⠉⠉".into(), "⣤⣤".into()),
+            "the line at the top, the area under it"
+        );
+        assert_eq!((over[0][0].fg, over[1][0].fg), (last_run::LINE, C::Cyan));
+        let through = area_over(&[100.0; 4], &behind(25.0), None, (2, 2), C::Cyan);
+        assert_eq!((text(&through[0]), text(&through[1])), ("⣿⣿".into(), "⣛⣛".into()));
+        let near = area_over(&[75.0; 4], &behind(100.0), None, (2, 2), C::Cyan);
+        assert_eq!((text(&near[0]).as_str(), near[0][0].fg), ("⣭⣭", C::Cyan), "in one cell: a dot between them");
+        let level = area_over(&[100.0; 4], &behind(100.0), None, (2, 2), C::Cyan);
+        assert_eq!(level, area(&[100.0; 4], None, (2, 2), C::Cyan), "level with it: the area alone");
+    }
+
+    #[test]
+    fn a_line_raises_the_charts_top_and_ends_where_the_run_did() {
+        let rows = area_over(&[50.0; 4], &[Some(100.0), Some(100.0), None, None], None, (4, 2), C::Cyan);
+        assert_eq!(text(&rows[0]), "⠉⠉\u{2800}\u{2800}", "nothing after it");
+        assert_eq!(text(&rows[1]), "⣿⣿⣿⣿", "half as high as the line");
+    }
+
+    #[test]
+    fn a_line_that_jumps_is_drawn_up_to_where_it_goes_on() {
+        let rows = area_over(&[0.0, 0.0], &[Some(25.0), Some(100.0)], None, (1, 2), C::Cyan);
+        assert_eq!((text(&rows[0]), text(&rows[1])), ("⢸".into(), "⠜".into()));
+    }
 
     #[test]
     fn an_area_fills_up_to_each_reading_with_its_target_dotted_and_what_is_over_it_red() {

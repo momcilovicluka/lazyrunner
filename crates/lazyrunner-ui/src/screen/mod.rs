@@ -70,6 +70,7 @@ pub mod key_names;
 pub mod keymap;
 pub mod keymap_presets;
 pub mod keys;
+mod last_run;
 pub mod launch;
 pub mod line_digits;
 pub mod link_card;

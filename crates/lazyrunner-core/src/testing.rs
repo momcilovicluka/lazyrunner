@@ -33,6 +33,11 @@ pub fn peaked(controller: &mut crate::run::Controller, key: &str, mb: f32) {
     controller.note_memory(key, std::time::Instant::now(), mb);
 }
 
+/// App `key`'s last run took `mb` of memory, a sample every two seconds from its start; the one going on is `age` old.
+pub fn ran_before(controller: &mut crate::run::Controller, key: &str, mb: &[f32], age: std::time::Duration) {
+    controller.pretend_last_run(key, mb, age);
+}
+
 /// A folder of its own under the temp folder, removed when dropped.
 pub struct TempDir(PathBuf);
 

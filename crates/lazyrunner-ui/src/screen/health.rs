@@ -14,6 +14,7 @@ use lazyrunner_core::run::requests::{Endpoint, endpoints, slowest_first};
 
 use super::health_draw::{self, Chart, Condition, NEAR};
 use super::icons::{self, Icon};
+use super::last_run;
 use super::magi::screens::{health as nerv, health_runtime as nerv_runtime};
 use super::mouse::Target;
 use super::seg::{Seg, aim, gauge, on, seg, width};
@@ -399,7 +400,8 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
     };
     match health_draw::series(controller, index, chart).filter(|(values, _)| !values.is_empty()) {
         Some((values, target)) => {
-            let rows = health_draw::area(&values, target, (inner, CHART_ROWS), C::DarkCyan);
+            let behind = last_run::behind(controller, index, chart);
+            let rows = health_draw::area_over(&values, &behind, target, (inner, CHART_ROWS), C::DarkCyan);
             let rows = super::health_runtime::drawn_in(ui, nerv::lit(ui, rows, &values));
             let mut rows: Vec<Vec<Seg>> = rows
                 .into_iter()
@@ -415,12 +417,13 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
                 _ => None,
             };
             match hovered {
-                Some(cell) => rows.push(moment(&values, target, chart, (cell, inner))),
+                Some(cell) => rows.push(moment((&values, &behind), target, chart, (cell, inner))),
                 None => {
                     let target = target
                         .zip(chart.metric())
                         .map_or(String::new(), |(target, metric)| format!(" · ┄ {}", metric.say(target)));
-                    rows.push(caption(target));
+                    let is_told = !behind.is_empty() && !offer;
+                    rows.push(if is_told { last_run::caption(chart, &target, inner) } else { caption(target) });
                 }
             }
             rows
@@ -443,8 +446,13 @@ fn chart_rows(ui: &Ui, controller: &Controller, index: usize, inner: usize) -> V
 }
 
 /// The reading under the pointer on a chart: its value against the target, and how long ago it was (its samples are
-/// `Chart::seconds` apart).
-fn moment(values: &[f32], target: Option<f64>, chart: Chart, (cell, cells): (usize, usize)) -> Vec<Seg> {
+/// `Chart::seconds` apart), beside what the last run had then, where it's `behind` it.
+fn moment(
+    (values, behind): (&[f32], &[Option<f32>]),
+    target: Option<f64>,
+    chart: Chart,
+    (cell, cells): (usize, usize),
+) -> Vec<Seg> {
     let at = (cell * 2 * values.len() / (cells * 2).max(1)).min(values.len().saturating_sub(1));
     let value = f64::from(values[at]);
     let ago = (values.len() - 1 - at) * chart.seconds();
@@ -452,6 +460,10 @@ fn moment(values: &[f32], target: Option<f64>, chart: Chart, (cell, cells): (usi
     let color = target.map_or(C::White, |target| tone(value, target));
     let against =
         target.zip(chart.metric()).map_or(String::new(), |(target, metric)| format!(" of {}", metric.say(target)));
+    if let Some(last) = behind.get(at).copied().flatten() {
+        let ago = format!(" · {ago} s ago");
+        return last_run::moment(chart.name(), (value, color), (&against, &ago), last, cells);
+    }
     vec![
         seg(format!("{} ", chart.name()), C::DarkGray),
         seg(said, color),
