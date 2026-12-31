@@ -18,15 +18,71 @@ and zoom.
 
 Inspired by lazygit: one command instead of a row of terminal tabs.
 
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="lazyrunner opening the demo shop: trusting its profile, the startup checklist, building and starting two .NET APIs, a Python service and a frontend; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the requests view and a request's details, and the command palette" width="100%"></p>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/demo.gif" alt="One command, lazyrunner, starting the demo shop: two .NET APIs, a Python service and a frontend, up side by side in columns; then the stack map with the calls moving, a fault set on them and the failures it brings, a search, the Problems screen, the requests view and a request's details, and the command palette" width="100%"></p>
+
+## Install
+
+**Windows**, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/momcilovicluka/lazyrunner/releases/latest/download/lazyrunner-installer.ps1 | iex"
+```
+
+It puts `lazyrunner.exe` in `%USERPROFILE%\.local\bin` and adds that to your PATH. Rather not pipe a script? Take the zip
+from the [latest release](https://github.com/momcilovicluka/lazyrunner/releases/latest), check it against the `.sha256` beside
+it, and put the exe on your PATH.
+
+**Linux and macOS** have no download yet: build it with [Rust](https://rustup.rs).
+
+```sh
+cargo install --locked --git https://github.com/momcilovicluka/lazyrunner lazyrunner
+```
+
+Then open a new terminal and run `lazyrunner` in your repo ([Quick start](#quick-start)), or try it on the demo first.
+
+## Try it on the demo shop
+
+Two .NET APIs, a Python service and a frontend, with a few things broken on purpose. It needs the .NET 10 SDK, Node.js and
+Python 3.10 or later:
+
+```sh
+git clone https://github.com/momcilovicluka/lazyrunner
+cd lazyrunner/examples/demo
+lazyrunner
+```
+
+It shows what it would run and asks you to trust it, then builds and starts everything. Then try:
+
+| Key | What you see |
+|---|---|
+| `K` | The stack map: which app calls which, live |
+| `H` | The requests the APIs served; `Enter` on a failed one shows its log lines and database commands |
+| `T`, then `R` | Runs every test suite; one test fails |
+| `i` on Pricing | Its Python packages get installed; then `M` and `u` make its database |
+| `?` | Every key |
+| `q` | Quits, and stops everything it started |
+
+[examples/demo](examples/demo/README.md) says what's broken and why.
+
+## Good to know
+
+- **Free to use, not open source.** Use it for anything, also at work. You can read the code and send pull requests, but not
+  redistribute it, sell it or publish changed versions without written permission: the [lazyrunner License](LICENSE).
+- **Built by AI.** The author decides what lazyrunner does and how it should work; coding agents, mostly Claude Code, write
+  the code. Every release has to pass the full test suite first.
+- **No telemetry.** lazyrunner sends nobody anything about you or your code. On its own it only asks GitHub for a newer
+  version and the contributors list, and `"autoUpdate": false` turns both off. Anything else that goes online - a package audit,
+  your pull requests, a tunnel - does so when you use it.
+
+## More recordings
 
 <details>
-<summary>More: the code - tests, a migration, ESLint, the code map, the packages' audit and the worktrees</summary>
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/code.gif" alt="lazyrunner running the demo shop's tests and showing the one that fails, applying a Python service's Alembic migration, what ESLint found by project and by rule, the code map with the last build over it, the packages' audit, and the repo's worktrees and branches" width="100%"></p>
+<summary>More: the code - tests, a migration, ESLint, a build on the code map, the packages' audit and the worktrees</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/code.gif" alt="lazyrunner running the demo shop's tests and showing the one that fails, applying a Python service's Alembic migration, what ESLint found by project and by rule, the code map with a build filling its box, the packages' audit, and the repo's worktrees and branches" width="100%"></p>
 </details>
 <details>
-<summary>More: the apps as they run - the timeline, health, a CPU profile, the endpoints, a burst, the events, log levels and ports</summary>
-<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/runtime.gif" alt="lazyrunner's timeline of every app's output, the Health tab, a CPU profile as a flame chart, the requests by endpoint, beside the OpenAPI documents and as a heatmap, a burst of one request, the structured events, the parsed log, the log levels, the ports and the durations" width="100%"></p>
+<summary>More: the apps as they run - the timeline, health, a CPU profile, the endpoints, a burst, the events, hidden lines, log levels and ports</summary>
+<p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/runtime.gif" alt="lazyrunner's timeline of every app's output, the Health tab with each app's last run behind this one, a CPU profile as a flame chart, the requests by endpoint, beside the OpenAPI documents and as a heatmap, a burst of one request, the structured events, the parsed log with lines like one hidden, the log levels, the ports and the durations" width="100%"></p>
 </details>
 <details>
 <summary>More: an agent at work - lazyrunner follows what it looks at</summary>
@@ -36,10 +92,6 @@ Inspired by lazygit: one command instead of a row of terminal tabs.
 <summary>More: making it yours - themes, layouts, the start sheet, the settings and the keys</summary>
 <p align="center"><img src="https://github.com/momcilovicluka/lazyrunner/releases/download/demo/yours.gif" alt="lazyrunner's theme picker previewing themes, the column layouts and the zoom, the focused app's menu and start sheet, the settings, the key reference and the changelog" width="100%"></p>
 </details>
-
-> [!IMPORTANT]
-> lazyrunner is source-available, not open source. It is free to use - personally, for a non-profit, or at work -
-> under the [lazyrunner License](LICENSE). Redistributing it or selling it needs written permission.
 
 ## Features
 
@@ -136,7 +188,7 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
     <td align="center"><code>f</code> on the map: faults on an app's calls</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/health.svg" alt="The Health tab: a card per app against its targets, Orders red for its memory over 2 GB for a minute and a half, its targets, slowest endpoints and the alert"></td>
+    <td><img src="docs/screenshots/health.svg" alt="The Health tab: a card per app against its targets, Orders red for its memory over 2 GB for a minute and a half, each app's last run dotted behind this one, Orders' targets, slowest endpoints and the alert"></td>
     <td><img src="docs/screenshots/codemap.svg" alt="The code map: the .NET and TypeScript projects and what each depends on, a cycle and a broken layer rule marked"></td>
   </tr>
   <tr>
@@ -200,12 +252,20 @@ CPU and memory; below them the panel with the branch, the database, the keys tha
     <td align="center"><code>?</code> every key</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/about.svg" alt="The About box: the version, the contributors and links to the README, the license and the issue forms"></td>
+    <td><img src="docs/screenshots/building.svg" alt="A build under way over the code map: four of seven .NET projects done, one filling against its usual time, one over it in amber, the API queued"></td>
     <td><img src="docs/screenshots/build.svg" alt="The last build over the code map: seven .NET projects, how long each took, and the critical path from the API to the shared kernel lit"></td>
   </tr>
   <tr>
-    <td align="center"><code>, A</code> about lazyrunner</td>
+    <td align="center"><code>Alt+b</code> a build, filling as its projects build</td>
     <td align="center"><code>Alt+b</code> the last build, over the code map</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/waiting.svg" alt="The stack map as everything starts: Dev services with Postgres still starting, Redis and Seq up, two APIs waiting for them and two frontends waiting for the APIs"></td>
+    <td><img src="docs/screenshots/about.svg" alt="The About box: the version, the contributors and links to the README, the license and the issue forms"></td>
+  </tr>
+  <tr>
+    <td align="center"><code>K</code> as it starts: who waits for whom</td>
+    <td align="center"><code>, A</code> about lazyrunner</td>
   </tr>
 </table>
 
@@ -224,19 +284,7 @@ title](docs/screenshots/languages.svg)
 - What a project runs is described in a small JSON **profile** - in the repo (`.lazyrunner.json`) or in your own
   folder. `lazyrunner profile init` writes a first one for you.
 
-## Install
-
-In PowerShell:
-
-```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/momcilovicluka/lazyrunner/releases/latest/download/lazyrunner-installer.ps1 | iex"
-```
-
-It puts `lazyrunner.exe` in `%USERPROFILE%\.local\bin` and adds that to your PATH. On Linux or macOS, build it from
-source (with [Rust](https://rustup.rs)): `cargo install --locked --git https://github.com/momcilovicluka/lazyrunner lazyrunner`.
-
-Then open a new terminal and run `lazyrunner` in your repo. A shorter name: add an alias of your own
-(`Set-Alias lr lazyrunner` in your PowerShell profile, `alias lr=lazyrunner` in your shell's).
+## Updating and requirements
 
 **Updating:** lazyrunner updates itself. When it opens, its startup checklist (or a quiet check when the checklist is
 off, in the background) asks the GitHub releases for the latest version, installs a higher one, reopens on it and shows
@@ -247,6 +295,9 @@ off; `lazyrunner version` shows the version and where updates come from.
 
 **Requirements:** git; the .NET SDK for .NET apps and Node.js / npm for npm apps (nvm works). Any terminal works;
 Windows Terminal is best (tab colours and progress).
+
+A shorter name: add an alias of your own
+(`Set-Alias lr lazyrunner` in your PowerShell profile, `alias lr=lazyrunner` in your shell's).
 
 ## Set up a project
 
@@ -2628,7 +2679,7 @@ does with `https` and no proxy) isn't covered. Turning it off or on applies from
   program is found on PATH, or by its path from `cwd` (`.venv/Scripts/python`, with Windows' extensions); a `.ps1`
   runs in PowerShell. `{port}` in it, in `build`, `install` and `env` is the app's `port`, which the ports view (`P`)
   and port conflicts see as they do the other apps'; `{host}` is the host its browser pages are on - `localhost`, or
-  `wt1.localhost` in a worktree's [slot](#worktrees).
+  `wt1.localhost` in a worktree's [slot](#slots-ports-and-hosts-per-worktree).
 - **`build`** runs before a start and on `b`, one build at a time with the .NET ones, and is skipped when nothing in
   `cwd` changed since its last good build (as git sees the folder). Its title shows a bar against its usual build
   time; cargo's `Compiling x` lines move it too, once a build has counted them.

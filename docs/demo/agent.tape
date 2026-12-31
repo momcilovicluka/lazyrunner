@@ -4,6 +4,7 @@
 
 Output docs/demo/agent.gif
 
+Set FontSize 15
 Source docs/demo/settings.tape
 # Hidden: it waits until the four apps listen, then 16 s more.
 Type "(node agent.mjs 16 > /tmp/lazyrunner-demo/agent.log 2>&1 &)"

@@ -3,6 +3,15 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.215.1] - 2026-12-31
+
+### Changed
+- Newer packages under the hood: a burst of file changes on Windows is less likely to be missed (notify 9), and sysinfo, jsonschema, qrcode and ureq are up to date.
+- The README starts with installing lazyrunner and trying it on the demo shop, and says plainly that it's free but not open source, built by AI, and has no telemetry. Its screenshots and recordings show today's screens.
+
+### Fixed
+- The demo shop's Python packages no longer have known vulnerabilities.
+
 ## [1.215.0] - 2026-12-31
 
 ### Added

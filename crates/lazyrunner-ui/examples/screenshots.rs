@@ -28,6 +28,8 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use serde_json::json;
 
+#[path = "screenshots/starting.rs"]
+mod starting;
 #[path = "screenshots/views.rs"]
 mod views;
 #[path = "screenshots/work.rs"]
@@ -35,7 +37,7 @@ mod work;
 
 const SIZE: (u16, u16) = (170, 40);
 /// Every key fits, in two columns.
-const TALL: (u16, u16) = (156, 44);
+const TALL: (u16, u16) = (156, 46);
 /// A Windows Terminal pane or a laptop screen: narrow enough that the apps stack.
 const NARROW: (u16, u16) = (100, 40);
 const THEME: &str = "catppuccin-mocha";
@@ -48,7 +50,7 @@ async fn main() {
         .nth(1)
         .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/screenshots"), PathBuf::from);
     std::fs::create_dir_all(&out).expect("the screenshots folder");
-    let scenes: [(&str, Scene, (u16, u16)); 37] = [
+    let scenes: [(&str, Scene, (u16, u16)); 39] = [
         ("overview", overview, SIZE),
         ("languages", languages, SIZE),
         ("palette", palette, SIZE),
@@ -68,6 +70,8 @@ async fn main() {
         ("health", health, SIZE),
         ("codemap", codemap, SIZE),
         ("build", work::build, SIZE),
+        ("building", starting::building, SIZE),
+        ("waiting", starting::waiting, SIZE),
         ("problems", problems, SIZE),
         ("doctor", doctor, SIZE),
         ("database", database, SIZE),
@@ -478,6 +482,10 @@ fn health(demo: &mut Demo) {
         let reading = Some((f64::from(ORDERS_MEMORY), MEMORY_TARGET));
         demo.controller.health.step("orders", Metric::Memory, reading, now - Duration::from_secs(ago));
     }
+    for (key, first, growth) in LAST_RUN {
+        let samples: Vec<f32> = (0..LAST_RUN_SAMPLES).map(|n| first + n as f32 * growth).collect();
+        lazyrunner_core::testing::ran_before(&mut demo.controller, key, &samples, RUN_AGE);
+    }
     views::runtimes(demo);
     for code in [KeyCode::Char('K'), KeyCode::Tab, KeyCode::Tab, KeyCode::Char('v')] {
         demo.press(code);
@@ -721,6 +729,16 @@ const FAULT_SHARE: u8 = 30;
 const FAILING_EVERY: usize = 3;
 const ORDERS_MEMORY: f32 = 3000.0;
 const MEMORY_TARGET: f64 = 2048.0;
+/// How long the apps have run, and their last run's memory: at its start, and what it grew by each sample.
+const RUN_AGE: Duration = Duration::from_secs(180);
+const LAST_RUN_SAMPLES: usize = 120;
+const LAST_RUN: [(&str, f32, f32); 5] = [
+    ("orders", 2400.0, 0.0),
+    ("billing", 160.0, 14.0),
+    ("shop", 352.0, 0.2),
+    ("docs", 96.0, 0.0),
+    ("console", 129.0, 0.0),
+];
 const NODE_APPS: [&str; 2] = ["shop", "console"];
 /// Who calls whom, what, how often over the last minute and how fast.
 const CALLS: [(&str, u16, &str, &str, usize, f64); 4] = [
@@ -879,6 +897,7 @@ impl Demo {
         controller.db_label = Some("ShopLocal @ localhost".into());
         controller.log.clear();
         let started = Instant::now();
+        controller.session_started = started;
         let (mut ui, _) = Ui::new(&controller, None, started);
         ui.keymap.place = lazyrunner_ui::screen::key_clash::Place::default();
         ui.now = started + Duration::from_secs(600);
@@ -986,8 +1005,12 @@ impl Demo {
             ("● Orders is listening on :47201 - up in 4s", Hue::Green),
             ("Ready in 38s", Hue::Green),
         ] {
-            self.controller.log.push_back(LogEntry { time: "09:41:07".into(), text: text.into(), hue, task: None });
+            self.log(text, hue);
         }
+    }
+
+    fn log(&mut self, text: &str, hue: Hue) {
+        self.controller.log.push_back(LogEntry { time: CLOCK.into(), text: text.into(), hue, task: None });
     }
 
     /// The screen as a terminal window: an SVG of every cell, in the theme's colours.

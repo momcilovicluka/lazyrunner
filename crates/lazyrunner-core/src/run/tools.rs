@@ -565,8 +565,8 @@ fn hosting_wt() -> Option<PathBuf> {
 
 /// The Windows Terminal this process runs in: the first `WindowsTerminal.exe` up its process tree.
 fn hosting_terminal() -> Option<PathBuf> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut system = System::new();
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    let mut system = crate::metrics::system();
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
@@ -596,7 +596,7 @@ fn wt_alias(terminal: &Path, apps: &Path) -> Option<PathBuf> {
 /// Whether a program with this name (`lazygit`, its `.exe` or not) runs with one of `dirs` as its working folder.
 /// Processes whose folder can't be read (another user's, elevated) don't count.
 pub fn running_in(name: &str, dirs: &[&Path]) -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
     let stem = |text: &str| {
         let lower = text.to_lowercase();
         lower.strip_suffix(".exe").map_or(lower.clone(), str::to_string)
@@ -608,7 +608,7 @@ pub fn running_in(name: &str, dirs: &[&Path]) -> bool {
         if cfg!(windows) { text.to_lowercase() } else { text.to_string() }
     };
     let (name, dirs): (String, Vec<String>) = (stem(name), dirs.iter().map(|dir| folder(dir)).collect());
-    let mut system = System::new();
+    let mut system = crate::metrics::system();
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,

@@ -68,8 +68,8 @@ impl Drop for TempDir {
 
 /// The pid of a process that runs and is older than this test: this one's parent.
 pub fn older_process() -> u32 {
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut system = System::new();
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
+    let mut system = crate::metrics::system();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     system.process(Pid::from_u32(std::process::id())).and_then(sysinfo::Process::parent).map_or(0, |pid| pid.as_u32())
 }

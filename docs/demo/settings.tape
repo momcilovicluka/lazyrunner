@@ -1,5 +1,5 @@
-# What every recording shares: how it looks, lazyrunner's own settings and state, and the demo shop (setup.sh). It
-# ends hidden, at the shell's prompt in the shop's folder.
+# What every recording shares: how it looks (but its FontSize, which each tape sets before this), lazyrunner's own
+# settings and state, and the demo shop (setup.sh). It ends hidden, at the shell's prompt in the shop's folder.
 
 Require lazyrunner
 Require dotnet
@@ -7,7 +7,6 @@ Require node
 Require python3
 
 Set Shell "bash"
-Set FontSize 15
 Set Width 1600
 Set Height 900
 Set Padding 18

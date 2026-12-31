@@ -1,13 +1,23 @@
-# The README's third recording, on what the apps do as they run: the timeline, the Health tab, a CPU profile as a
-# flame chart, the endpoints, the OpenAPI documents and the heatmap, a burst, the structured events, the parsed log,
-# the log levels, the ports and the durations. .github/workflows/demo.yml records it.
+# The README's third recording, on what the apps do as they run: the timeline, the Health tab with each app's last run
+# behind this one, a CPU profile as a flame chart, the endpoints, the OpenAPI documents and the heatmap, a burst, the
+# structured events, the parsed log with the lines like one hidden, the log levels, the ports and the durations.
+# .github/workflows/demo.yml records it.
 
 Output docs/demo/runtime.gif
 
+Set FontSize 15
 Source docs/demo/settings.tape
+# Hidden: a run before, for Health to draw its memory behind this one's.
 Source docs/demo/start.tape
+Sleep 90s
+Source docs/demo/end.tape
+Type "clear"
+Enter
+Type "lazyrunner"
+Enter
+Wait+Screen@180s /Ready in/
 # A minute more, so the charts have something to draw.
-Sleep 60s
+Sleep 72s
 Show
 Sleep 1s
 
@@ -17,13 +27,13 @@ Sleep 3s
 Escape
 Sleep 500ms
 
-# Each app against its targets, a .NET one's heap and thread pool too; v draws another chart.
+# Each app against its targets, a .NET one's heap and thread pool too, and its last run's memory; v draws another chart.
 Type "K"
 Sleep 700ms
 Tab
 Sleep 300ms
 Tab
-Sleep 2.5s
+Sleep 3s
 Type "v"
 Sleep 1.5s
 Type "v"
@@ -105,11 +115,15 @@ Sleep 300ms
 Escape
 Sleep 500ms
 
-# Orders' output read as log entries, and its log levels.
+# Orders' output read as log entries, every line like its last one hidden, and its log levels.
 Type "1"
 Sleep 500ms
 Type "v"
-Sleep 2.5s
+Sleep 2s
+Alt+h
+Sleep 2s
+Enter
+Sleep 2s
 Type "v"
 Sleep 300ms
 Alt+l

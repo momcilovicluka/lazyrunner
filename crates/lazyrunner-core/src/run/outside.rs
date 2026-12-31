@@ -33,11 +33,11 @@ pub struct Seen {
 /// Of `pids`, those that run from `root`, each with what started it; blocking: one look at the process table, the
 /// programs and folders of `pids` alone.
 pub fn from_repo(root: &Path, pids: &[u32]) -> HashMap<u32, String> {
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
     if pids.is_empty() {
         return HashMap::new();
     }
-    let mut system = System::new();
+    let mut system = crate::metrics::system();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let wanted: Vec<Pid> = pids.iter().map(|pid| Pid::from_u32(*pid)).collect();
     let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet).with_cwd(UpdateKind::OnlyIfNotSet);

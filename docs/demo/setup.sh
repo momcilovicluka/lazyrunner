@@ -10,6 +10,7 @@ cat > "$demo/config.json" <<'JSON'
   "nerdIcons": false,
   "autoStartOnOpen": true,
   "autoUpdate": false,
+  "startupChecklist": false,
   "profileSeconds": 4
 }
 JSON

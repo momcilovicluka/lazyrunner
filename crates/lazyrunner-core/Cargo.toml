@@ -16,19 +16,19 @@ anyhow.workspace = true
 flate2.workspace = true
 interprocess = { version = "2.4.5", features = ["tokio"] }
 jiff = "1.0.1"
-jsonschema = { version = "0.58.6", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 listeners = "0.6.1"
-notify = "8"
+notify = "9.0.1"
 regex = "1.13.1"
 roxmltree = "0.21.1"
 self-replace = "1.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
-sysinfo = "0.39.6"
+sysinfo = { version = "0.40.5", default-features = false, features = ["disk", "system"] }
 tar.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "net", "fs"] }
-ureq = { version = "3.4.2", features = ["platform-verifier"] }
+ureq = { version = "~3.5.2", features = ["platform-verifier"] }
 zip.workspace = true
 
 [target."cfg(unix)".dependencies]

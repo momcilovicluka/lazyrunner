@@ -52,12 +52,12 @@ impl Listening {
 /// The command lines of processes `pids` (blocking: one look at the process table); those that can't be read
 /// (gone, another user's, the system's) are left out.
 pub fn command_lines(pids: &[u32]) -> HashMap<u32, String> {
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
     if pids.is_empty() {
         return HashMap::new();
     }
     let wanted: Vec<Pid> = pids.iter().map(|pid| Pid::from_u32(*pid)).collect();
-    let mut system = System::new();
+    let mut system = crate::metrics::system();
     system.refresh_processes_specifics(
         ProcessesToUpdate::Some(&wanted),
         true,

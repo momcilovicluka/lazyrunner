@@ -298,8 +298,8 @@ pub(crate) fn runs_since(pid: u32, since: u64) -> bool {
 
 /// When process `pid` started, in seconds since 1970; none when there's no such process.
 fn started(pid: u32) -> Option<u64> {
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut system = System::new();
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
+    let mut system = crate::metrics::system();
     let wanted = [Pid::from_u32(pid)];
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&wanted), true, ProcessRefreshKind::nothing());
     system.process(wanted[0]).map(sysinfo::Process::start_time)

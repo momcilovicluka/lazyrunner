@@ -4,6 +4,7 @@
 use std::io::{BufRead, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
 
+use lazyrunner_core::run::build_map::BuildRun;
 use lazyrunner_core::run::burst_figures::{Latency, bucket};
 use lazyrunner_core::run::burst_summary::{Load, Summary};
 use lazyrunner_core::run::requests::Request;
@@ -166,7 +167,15 @@ fn answering() -> u16 {
 
 /// The last build over the code map (Alt+b): Orders' projects, how long each took and the path the build waited for.
 pub fn build(demo: &mut Demo) {
-    use lazyrunner_core::run::build_map::{BuildRun, ProjectRun, Tool};
+    let mut run = orders_build(demo);
+    run.finish(BUILD_SECONDS, true);
+    demo.controller.build_runs.insert("orders".into(), run);
+    demo.press_alt('b');
+}
+
+/// Orders' build, every project of it done, and the code map it's drawn over.
+pub fn orders_build(demo: &mut Demo) -> BuildRun {
+    use lazyrunner_core::run::build_map::{ProjectRun, Tool};
     use lazyrunner_core::run::code::{CodeMap, Kind as Part, Link};
     let [app, library, ..] = <[_; 14]>::try_from(code_parts()).expect("the shop's parts");
     let parts = BUILT.iter().map(|(name, ..)| {
@@ -187,10 +196,7 @@ pub fn build(demo: &mut Demo) {
         done_at: Some(done_at),
         ..ProjectRun::default()
     };
-    let mut run = BuildRun::of("orders", "Orders", Tool::Dotnet, BUILT.iter().map(project).collect());
-    run.finish(BUILD_SECONDS, true);
-    demo.controller.build_runs.insert("orders".into(), run);
-    demo.press_alt('b');
+    BuildRun::of("orders", "Orders", Tool::Dotnet, BUILT.iter().map(project).collect())
 }
 
 fn built_path(name: &str) -> PathBuf {
@@ -445,7 +451,7 @@ const BURST_SPREAD: [(f64, usize); 9] =
     [(12.0, 4), (18.0, 9), (25.0, 21), (40.0, 45), (62.0, 55), (90.0, 40), (140.0, 17), (180.0, 5), (260.0, 4)];
 
 /// A project of Orders' build: its name, what it references (by place) and when it was done (seconds).
-const BUILT: [(&str, &[usize], f64); 7] = [
+pub const BUILT: [(&str, &[usize], f64); 7] = [
     ("Orders.Api", &[1, 2, 3], 9.4),
     ("Orders.Data", &[4], 7.9),
     ("Orders.Checkout", &[4, 5], 6.2),
