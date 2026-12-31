@@ -3,6 +3,11 @@
 What changed in each lazyrunner version, newest first. lazyrunner shows the new entries in its startup checklist after
 it updates itself; `,` then `c` shows the whole file. How to release a version: README, "Releasing".
 
+## [1.214.0] - 2026-12-31
+
+### Added
+- Health's memory chart shows the app's last run behind this one: a dim line with what it took at the same age, so a leak or a heavier start stands out. The pointer on the chart says it in numbers too (`2.7 GB · 8 s ago · last run 3.9 GB`). The line goes on when an update or another lazyrunner takes the apps over, and a crash right after a start doesn't replace a longer run. An app needs one earlier run with this version before the line shows.
+
 ## [1.213.0] - 2026-12-30
 
 ### Added

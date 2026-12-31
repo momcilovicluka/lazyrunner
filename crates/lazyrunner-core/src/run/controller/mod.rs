@@ -36,6 +36,7 @@ pub mod events;
 mod gate;
 pub use gate::{AgentDoing, Ask, RunRecord, RunState};
 mod memory;
+mod memory_curve;
 pub use memory::LowMemory;
 mod waits;
 #[cfg(test)]
@@ -512,6 +513,8 @@ pub struct Controller {
     pub free_memory: fn() -> f32,
     /// Each app's memory at its peak in its last run, and in this one.
     memory: memory::Peaks,
+    /// Each app's memory over its run and its last one.
+    memory_curves: memory_curve::Curves,
 }
 
 impl Controller {
@@ -562,6 +565,7 @@ impl Controller {
         let otlp_port = crate::run::otlp::listen(events.clone(), project.receive_logs);
         let logs = logs::Receiver::start(project.receive_logs, events.clone());
         let memory = memory::Peaks::load(&state_dir);
+        let memory_curves = memory_curve::Curves::new(&state_dir);
         let mut controller = Self {
             timings: Timings::load(&state_dir),
             durations: Durations::load(&state_dir),
@@ -747,6 +751,7 @@ impl Controller {
             reserved: super::net::reserved_ranges,
             free_memory: crate::metrics::available_memory_mb,
             memory,
+            memory_curves,
         };
         if let Some(problem) = controller.durations.problem.take() {
             controller.add_log(problem, Hue::Yellow);
@@ -1256,6 +1261,7 @@ impl Controller {
         self.stop_npm_ci();
         self.stop(None, true);
         self.save_memory_peaks();
+        self.save_memory_curves();
         self.gate_release_all();
         for state in &mut self.states {
             state.flush_log();

@@ -182,6 +182,7 @@ impl Controller {
     /// Step two, once the output read before step one is in: writes the handover file.
     pub fn write_handover(&mut self, releasing: Releasing) -> Result<Passed, String> {
         let now = (self.now)();
+        self.save_memory_curves(); // before the next one reads them: the runs go on there
         let mut apps = Vec::new();
         let mut released = Vec::new();
         for (index, done) in releasing.apps {
